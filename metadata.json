@@ -1,0 +1,6 @@
+{
+  "name": "BILLION H 485/140 — MC600AM 3D Armoire Digital Twin",
+  "description": "Interactive 3D electrical cabinet digital twin, orthogonal wiring explorer, and Bakelite injection cycle simulator for BILLION H 485/140 with MC600AM, PW350, and K112R.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

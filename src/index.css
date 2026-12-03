@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: #0d1219;
+    color: #f1f5f9;
+    font-family: var(--font-sans);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom slim technical scrollbar for inspector drawers */
+.tech-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.tech-scroll::-webkit-scrollbar-track {
+  background: #0f1722;
+}
+.tech-scroll::-webkit-scrollbar-thumb {
+  background: #2c3a4f;
+  border-radius: 3px;
+}
+.tech-scroll::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}

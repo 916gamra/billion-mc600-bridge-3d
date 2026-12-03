@@ -1,0 +1,791 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  CABINET_SCHEMA,
+  CabinetSchema,
+  SignalCategory,
+} from '../data/cabinetSchema';
+import { CablingEngine } from './cablingEngine';
+import { HardwareBuildResult, buildCabinetHardware } from './hardwareBuilders';
+
+export type SelectionTarget =
+  | { kind: 'component'; componentId: string }
+  | { kind: 'pin'; componentId: string; pinId: string }
+  | { kind: 'wire'; wireId: string }
+  | null;
+
+export type CameraMode = '3D' | 'DRAFTING';
+
+export type CameraPresetId = 'OVERVIEW' | 'CONTROL' | 'RELAY' | 'FIELD' | 'STRONG';
+
+export interface SceneVisualState {
+  selection: SelectionTarget;
+  tracedWireIds: Set<string>;
+  activeStepWireIds: Set<string>;
+  primaryStepWireIds: Set<string>;
+  categoryFilter: SignalCategory | 'ALL';
+  cameraMode: CameraMode;
+  showDucts: boolean;
+  showEmcOverlay: boolean;
+  showPinLabels: boolean;
+  simulationRunning: boolean;
+}
+
+export interface HoverInfo {
+  target: SelectionTarget;
+  screenX: number;
+  screenY: number;
+}
+
+export interface CabinetSceneCallbacks {
+  onSelect: (target: SelectionTarget) => void;
+  onHover: (info: HoverInfo | null) => void;
+  onWebglError?: (message: string) => void;
+}
+
+interface CameraGoal {
+  position: THREE.Vector3;
+  target: THREE.Vector3;
+  orthoZoom: number;
+}
+
+const ORTHO_FRUSTUM_H = 12.2;
+
+const PRESET_GOALS: Record<
+  CameraPresetId,
+  { pos: [number, number, number]; target: [number, number, number]; zoom: number }
+> = {
+  OVERVIEW: { pos: [0.05, -0.08, 15.8], target: [0.05, -0.2, 0.2], zoom: 0.96 },
+  CONTROL: { pos: [-0.35, 0.78, 7.15], target: [-0.35, 0.78, 0.2], zoom: 1.85 },
+  RELAY: { pos: [-0.35, -2.42, 5.15], target: [-0.35, -2.42, 0.2], zoom: 2.1 },
+  FIELD: { pos: [-4.5, 0.05, 7.6], target: [-4.65, 0.05, 0.2], zoom: 1.5 },
+  STRONG: { pos: [4.45, 0.08, 10.6], target: [4.45, -0.58, 0.2], zoom: 1.24 },
+};
+
+function detectSoftwareWebGL(): boolean {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param) || '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Full Three.js scene controller for the BILLION H 485/140 — PORCHESON MC600AM + EK112T
+ * 3D Armoire Digital Twin. Supports Perspective 3D + Orthographic Drafting modes,
+ * software-WebGL safe render pacing, throttled raycasting, hardware LED energization,
+ * and complete resource cleanup.
+ */
+export class CabinetSceneController {
+  private readonly container: HTMLElement;
+  private readonly schema: CabinetSchema;
+  private readonly callbacks: CabinetSceneCallbacks;
+
+  private readonly isSoftwareGl: boolean;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene: THREE.Scene;
+  private readonly perspCamera: THREE.PerspectiveCamera;
+  private readonly orthoCamera: THREE.OrthographicCamera;
+  private activeCamera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+  private controls: OrbitControls;
+
+  private readonly hardware: HardwareBuildResult;
+  private readonly cabling: CablingEngine;
+  private readonly envTexture: THREE.Texture;
+
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointerNdc = new THREE.Vector2();
+  private readonly interactables: THREE.Object3D[] = [];
+
+  private hoveredTarget: SelectionTarget = null;
+  private visualState: SceneVisualState;
+  private cameraGoal: CameraGoal | null = null;
+
+  private pointerDownPos = { x: 0, y: 0 };
+  private lastHoverRaycastMs = 0;
+
+  // Render scheduling state (coalesced on-demand + afterDraw pacing for software WebGL)
+  private rafId = 0;
+  private timeoutId = 0;
+  private renderBusy = false;
+  private renderDirty = false;
+  private continuousActive = false;
+  private lastFrameTimeMs = performance.now();
+  private lastWidth = 0;
+  private lastHeight = 0;
+  private disposed = false;
+
+  private readonly resizeObserver: ResizeObserver;
+
+  constructor(
+    container: HTMLElement,
+    initialState: SceneVisualState,
+    callbacks: CabinetSceneCallbacks,
+    schema: CabinetSchema = CABINET_SCHEMA,
+  ) {
+    this.container = container;
+    this.schema = schema;
+    this.callbacks = callbacks;
+    this.visualState = initialState;
+
+    this.isSoftwareGl = detectSoftwareWebGL();
+
+    const width = Math.max(container.clientWidth, 1);
+    const height = Math.max(container.clientHeight, 1);
+    this.lastWidth = width;
+    this.lastHeight = height;
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !this.isSoftwareGl,
+      powerPreference: 'high-performance',
+      alpha: false,
+    });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.setPixelRatio(
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
+    );
+    this.renderer.setSize(width, height, false);
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    this.renderer.domElement.style.display = 'block';
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    container.appendChild(this.renderer.domElement);
+
+    // Scene & Studio Environment Map
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x0d1219);
+    this.scene.fog = new THREE.FogExp2(0x0d1219, 0.018);
+
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const roomEnv = new RoomEnvironment();
+    this.envTexture = pmrem.fromScene(roomEnv, 0.04).texture;
+    this.scene.environment = this.envTexture;
+    roomEnv.dispose();
+    pmrem.dispose();
+
+    // Cameras (Perspective 3D + Orthographic Engineering Drafting)
+    const aspect = width / height;
+    const ov = PRESET_GOALS.OVERVIEW;
+    this.perspCamera = new THREE.PerspectiveCamera(42, aspect, 0.1, 100);
+    this.perspCamera.position.set(ov.pos[0], ov.pos[1], ov.pos[2]);
+
+    this.orthoCamera = new THREE.OrthographicCamera(
+      (-ORTHO_FRUSTUM_H * aspect) / 2,
+      (ORTHO_FRUSTUM_H * aspect) / 2,
+      ORTHO_FRUSTUM_H / 2,
+      -ORTHO_FRUSTUM_H / 2,
+      0.1,
+      100,
+    );
+    this.orthoCamera.position.set(ov.target[0], ov.target[1], 13.0);
+    this.orthoCamera.zoom = 1.0;
+    this.orthoCamera.updateProjectionMatrix();
+
+    this.activeCamera =
+      initialState.cameraMode === 'DRAFTING'
+        ? this.orthoCamera
+        : this.perspCamera;
+
+    this.controls = this.createControls(this.activeCamera);
+
+    // Balanced 3-Point Warm/Cool Studio Lighting Rig (1 shadow caster max)
+    const hemiLight = new THREE.HemisphereLight(0xcbe2ff, 0x16202e, 0.88);
+    this.scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.42);
+    keyLight.position.set(5.5, 7.0, 10.5);
+    if (!this.isSoftwareGl) {
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.left = -9;
+      keyLight.shadow.camera.right = 9;
+      keyLight.shadow.camera.top = 7;
+      keyLight.shadow.camera.bottom = -7;
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 28;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 0.02;
+    }
+    this.scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.55);
+    rimLight.position.set(-8.5, -2.5, -5.0);
+    this.scene.add(rimLight);
+
+    // Build Procedural Hardware & 90° Orthogonal Cabling Engine
+    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    this.hardware = buildCabinetHardware(this.schema, maxAniso);
+    this.scene.add(this.hardware.cabinetGroup);
+
+    this.cabling = new CablingEngine(this.schema);
+    this.scene.add(this.cabling.rootGroup);
+
+    // Populate dedicated raycast interactables array
+    this.interactables.push(...this.hardware.interactables);
+    this.interactables.push(...this.cabling.hitTargets);
+
+    if (!this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.activeCamera);
+    }
+
+    this.applyState(initialState);
+    this.bindEvents();
+
+    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver.observe(this.container);
+
+    this.requestRender();
+  }
+
+  private createControls(
+    camera: THREE.PerspectiveCamera | THREE.OrthographicCamera,
+  ): OrbitControls {
+    const ov = PRESET_GOALS.OVERVIEW;
+    const ctrl = new OrbitControls(camera, this.renderer.domElement);
+    ctrl.target.set(ov.target[0], ov.target[1], ov.target[2]);
+    ctrl.enableDamping = !this.isSoftwareGl;
+    ctrl.dampingFactor = 0.07;
+    ctrl.minDistance = 3.5;
+    ctrl.maxDistance = 24;
+    ctrl.minZoom = 0.6;
+    ctrl.maxZoom = 3.4;
+    ctrl.enableRotate = camera === this.perspCamera;
+    ctrl.screenSpacePanning = true;
+    ctrl.maxPolarAngle = Math.PI * 0.78;
+    ctrl.minPolarAngle = Math.PI * 0.22;
+
+    ctrl.addEventListener('start', () => {
+      this.cameraGoal = null;
+    });
+    ctrl.addEventListener('change', () => {
+      this.requestRender();
+    });
+    ctrl.update();
+    return ctrl;
+  }
+
+  private bindEvents(): void {
+    const dom = this.renderer.domElement;
+    dom.addEventListener('pointerdown', this.onPointerDown);
+    dom.addEventListener('pointerup', this.onPointerUp);
+    dom.addEventListener('pointermove', this.onPointerMove);
+    dom.addEventListener('pointerleave', this.onPointerLeave);
+    dom.addEventListener('webglcontextlost', this.onContextLost);
+    dom.addEventListener('webglcontextrestored', this.onContextRestored);
+  }
+
+  private onContextLost = (e: Event): void => {
+    e.preventDefault();
+    this.callbacks.onWebglError?.('تم فقدان سياق الرسوميات WebGL مؤقتاً.');
+  };
+
+  private onContextRestored = (): void => {
+    this.requestRender();
+  };
+
+  private updatePointerNdc(event: PointerEvent): void {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  }
+
+  private pickTarget(event: PointerEvent): SelectionTarget {
+    this.updatePointerNdc(event);
+    this.raycaster.setFromCamera(this.pointerNdc, this.activeCamera);
+    const hits = this.raycaster.intersectObjects(this.interactables, false);
+    if (hits.length === 0) return null;
+
+    let bestWire: SelectionTarget = null;
+    let bestComp: SelectionTarget = null;
+    const minDist = hits[0].distance;
+
+    for (const h of hits) {
+      if (h.distance > minDist + 0.65) break;
+      const ud = h.object.userData;
+      if (ud.pickKind === 'pin') {
+        return {
+          kind: 'pin',
+          componentId: String(ud.componentId),
+          pinId: String(ud.pinId),
+        };
+      }
+      if (ud.pickKind === 'wire' && !bestWire) {
+        bestWire = { kind: 'wire', wireId: String(ud.wireId) };
+      }
+      if (ud.pickKind === 'component' && !bestComp) {
+        bestComp = { kind: 'component', componentId: String(ud.componentId) };
+      }
+    }
+
+    return bestWire ?? bestComp;
+  }
+
+  private onPointerDown = (e: PointerEvent): void => {
+    this.pointerDownPos = { x: e.clientX, y: e.clientY };
+  };
+
+  private onPointerUp = (e: PointerEvent): void => {
+    const dx = e.clientX - this.pointerDownPos.x;
+    const dy = e.clientY - this.pointerDownPos.y;
+    if (Math.hypot(dx, dy) > 6) return;
+    const target = this.pickTarget(e);
+    this.callbacks.onSelect(target);
+  };
+
+  private onPointerMove = (e: PointerEvent): void => {
+    const now = performance.now();
+    if (now - this.lastHoverRaycastMs < 55) return;
+    this.lastHoverRaycastMs = now;
+
+    const target = this.pickTarget(e);
+    const changed = !targetsEqual(this.hoveredTarget, target);
+    this.hoveredTarget = target;
+
+    this.renderer.domElement.style.cursor = target ? 'pointer' : 'grab';
+
+    if (target) {
+      this.callbacks.onHover({
+        target,
+        screenX: e.clientX,
+        screenY: e.clientY,
+      });
+    } else if (changed) {
+      this.callbacks.onHover(null);
+    }
+
+    if (changed) {
+      this.syncCablingAndHardwareState();
+      this.requestRender();
+    }
+  };
+
+  private onPointerLeave = (): void => {
+    if (this.hoveredTarget !== null) {
+      this.hoveredTarget = null;
+      this.callbacks.onHover(null);
+      this.syncCablingAndHardwareState();
+      this.requestRender();
+    }
+  };
+
+  public applyState(next: SceneVisualState): void {
+    const prevMode = this.visualState.cameraMode;
+    this.visualState = next;
+
+    this.hardware.ductsGroup.visible = next.showDucts;
+    this.hardware.emcZoneGroup.visible = next.showEmcOverlay;
+    this.hardware.pinLabelsGroup.visible = next.showPinLabels;
+
+    if (prevMode !== next.cameraMode) {
+      this.switchCameraMode(next.cameraMode);
+    }
+
+    this.syncCablingAndHardwareState();
+    this.updateContinuousDemand();
+    this.requestRender();
+  }
+
+  private switchCameraMode(mode: CameraMode): void {
+    const prevTarget = this.controls.target.clone();
+    const ov = PRESET_GOALS.OVERVIEW;
+    this.controls.dispose();
+
+    if (mode === 'DRAFTING') {
+      this.orthoCamera.position.set(prevTarget.x, prevTarget.y, 13.0);
+      this.orthoCamera.lookAt(prevTarget);
+      this.orthoCamera.zoom = 1.0;
+      this.orthoCamera.updateProjectionMatrix();
+      this.activeCamera = this.orthoCamera;
+    } else {
+      this.perspCamera.position.set(ov.pos[0], ov.pos[1], ov.pos[2]);
+      this.perspCamera.lookAt(prevTarget);
+      this.activeCamera = this.perspCamera;
+    }
+
+    this.controls = this.createControls(this.activeCamera);
+    this.controls.target.copy(prevTarget);
+    this.controls.update();
+    this.cameraGoal = null;
+  }
+
+  public focusPreset(preset: CameraPresetId): void {
+    const p = PRESET_GOALS[preset];
+    if (this.visualState.cameraMode === 'DRAFTING') {
+      this.cameraGoal = {
+        position: new THREE.Vector3(p.target[0], p.target[1], 13.0),
+        target: new THREE.Vector3(p.target[0], p.target[1], p.target[2]),
+        orthoZoom: p.zoom,
+      };
+    } else {
+      this.cameraGoal = {
+        position: new THREE.Vector3(p.pos[0], p.pos[1], p.pos[2]),
+        target: new THREE.Vector3(p.target[0], p.target[1], p.target[2]),
+        orthoZoom: p.zoom,
+      };
+    }
+    this.updateContinuousDemand();
+    this.requestRender();
+  }
+
+  public focusComponent(componentId: string): void {
+    const presetMap: Record<string, CameraPresetId> = {
+      mc600am: 'CONTROL',
+      ek112t: 'RELAY',
+      field_io: 'FIELD',
+      pw350: 'FIELD',
+      power_valves: 'STRONG',
+    };
+    this.focusPreset(presetMap[componentId] ?? 'OVERVIEW');
+  }
+
+  private syncCablingAndHardwareState(): void {
+    const {
+      selection,
+      tracedWireIds,
+      activeStepWireIds,
+      primaryStepWireIds,
+      categoryFilter,
+    } = this.visualState;
+
+    const selectedWireId = selection?.kind === 'wire' ? selection.wireId : null;
+    const hoveredWireId =
+      this.hoveredTarget?.kind === 'wire' ? this.hoveredTarget.wireId : null;
+
+    this.cabling.applyState({
+      selectedWireId,
+      hoveredWireId,
+      tracedWireIds,
+      activeStepWireIds,
+      primaryStepWireIds,
+      categoryFilter,
+    });
+
+    const energizedPinKeys = new Set<string>();
+    const primaryPinKeys = new Set<string>();
+    for (const w of this.schema.wires) {
+      const fk = `${w.from[0]}::${w.from[1]}`;
+      const tk = `${w.to[0]}::${w.to[1]}`;
+      if (activeStepWireIds.has(w.id)) {
+        energizedPinKeys.add(fk);
+        energizedPinKeys.add(tk);
+      }
+      if (
+        primaryStepWireIds.has(w.id) ||
+        tracedWireIds.has(w.id) ||
+        selectedWireId === w.id
+      ) {
+        primaryPinKeys.add(fk);
+        primaryPinKeys.add(tk);
+      }
+    }
+
+    // Highlight components, EK112T internal relays, and Strong Power proportional coils/contactors
+    for (const [compId, handle] of this.hardware.componentHandles) {
+      const isSelected =
+        selection?.kind === 'component' && selection.componentId === compId;
+      const isHovered =
+        this.hoveredTarget?.kind === 'component' &&
+        this.hoveredTarget.componentId === compId;
+
+      if (isSelected) {
+        handle.bodyMaterial.emissive.set(handle.component.accent);
+        handle.bodyMaterial.emissiveIntensity = 0.22;
+      } else if (isHovered) {
+        handle.bodyMaterial.emissive.set(handle.component.accent);
+        handle.bodyMaterial.emissiveIntensity = 0.11;
+      } else {
+        handle.bodyMaterial.emissive.setHex(0x000000);
+        handle.bodyMaterial.emissiveIntensity = 0;
+      }
+
+      const isStrongBay = handle.component.hardwareKind === 'STRONG_POWER';
+      for (const [pinId, relayMat] of handle.relayCoilMaterials) {
+        const key = `${compId}::${pinId}`;
+        const isPrimary = primaryPinKeys.has(key);
+        const active = isPrimary || energizedPinKeys.has(key);
+
+        const glowHex = isStrongBay
+          ? pinId === 'pv_ol'
+            ? 0xf59e0b
+            : pinId === 'pv_ac_drive'
+              ? 0xf43f5e
+              : 0xc084fc
+          : 0x22c55e;
+
+        relayMat.emissive.setHex(active ? glowHex : 0x000000);
+        relayMat.emissiveIntensity = isPrimary ? 0.72 : active ? 0.34 : 0;
+
+        const ledMat = handle.ledMeshes.get(pinId);
+        if (ledMat) {
+          ledMat.emissive.setHex(active ? glowHex : 0x000000);
+          ledMat.emissiveIntensity = isPrimary ? 1.2 : active ? 0.7 : 0;
+        }
+      }
+
+      // Power & CPU status LEDs
+      const powered = activeStepWireIds.size > 0;
+      const dcOk = handle.ledMeshes.get('dc_ok');
+      if (dcOk) {
+        dcOk.emissiveIntensity = powered ? 1.1 : 0.4;
+      }
+      const cpuRun = handle.ledMeshes.get('cpu_run');
+      if (cpuRun) {
+        cpuRun.emissiveIntensity = powered ? 1.2 : 0.4;
+      }
+    }
+
+    // Highlight pins & their status LEDs
+    for (const [key, pinHandle] of this.hardware.pinHandles) {
+      const isSelected =
+        selection?.kind === 'pin' &&
+        selection.componentId === pinHandle.componentId &&
+        selection.pinId === pinHandle.pin.id;
+      const isHovered =
+        this.hoveredTarget?.kind === 'pin' &&
+        this.hoveredTarget.componentId === pinHandle.componentId &&
+        this.hoveredTarget.pinId === pinHandle.pin.id;
+      const isPrimary = primaryPinKeys.has(key);
+      const isEnergized = energizedPinKeys.has(key);
+
+      if (isSelected) {
+        pinHandle.material.emissive.setHex(0xffffff);
+        pinHandle.material.emissiveIntensity = 0.75;
+        pinHandle.mesh.scale.setScalar(1.38);
+      } else if (isHovered || isPrimary) {
+        pinHandle.material.emissive.copy(pinHandle.material.color);
+        pinHandle.material.emissiveIntensity = 0.55;
+        pinHandle.mesh.scale.setScalar(1.22);
+      } else {
+        pinHandle.material.emissive.setHex(0x000000);
+        pinHandle.material.emissiveIntensity = 0;
+        pinHandle.mesh.scale.setScalar(1.0);
+      }
+
+      if (isPrimary) {
+        pinHandle.ledMaterial.color.setHex(0x4ade80);
+        pinHandle.ledMaterial.emissive.setHex(0x22c55e);
+        pinHandle.ledMaterial.emissiveIntensity = 1.15;
+      } else if (isEnergized) {
+        pinHandle.ledMaterial.color.setHex(0xfacc15);
+        pinHandle.ledMaterial.emissive.setHex(0xeab308);
+        pinHandle.ledMaterial.emissiveIntensity = 0.65;
+      } else if (
+        pinHandle.componentId === 'ek112t' &&
+        pinHandle.pin.code === 'X10'
+      ) {
+        pinHandle.ledMaterial.color.setHex(0xef4444);
+        pinHandle.ledMaterial.emissive.setHex(0xef4444);
+        pinHandle.ledMaterial.emissiveIntensity = 0.65;
+      } else {
+        pinHandle.ledMaterial.color.setHex(0x334155);
+        pinHandle.ledMaterial.emissive.setHex(0x000000);
+        pinHandle.ledMaterial.emissiveIntensity = 0;
+      }
+    }
+  }
+
+  private updateContinuousDemand(): void {
+    const hasPulses =
+      this.visualState.primaryStepWireIds.size > 0 ||
+      this.visualState.tracedWireIds.size > 0 ||
+      this.visualState.selection?.kind === 'wire';
+    this.continuousActive = hasPulses || this.cameraGoal !== null;
+  }
+
+  private handleResize(): void {
+    if (this.disposed) return;
+    const width = Math.max(this.container.clientWidth, 1);
+    const height = Math.max(this.container.clientHeight, 1);
+    if (width === this.lastWidth && height === this.lastHeight) return;
+    this.lastWidth = width;
+    this.lastHeight = height;
+    const aspect = width / height;
+
+    this.perspCamera.aspect = aspect;
+    this.perspCamera.updateProjectionMatrix();
+
+    this.orthoCamera.left = (-ORTHO_FRUSTUM_H * aspect) / 2;
+    this.orthoCamera.right = (ORTHO_FRUSTUM_H * aspect) / 2;
+    this.orthoCamera.top = ORTHO_FRUSTUM_H / 2;
+    this.orthoCamera.bottom = -ORTHO_FRUSTUM_H / 2;
+    this.orthoCamera.updateProjectionMatrix();
+
+    this.renderer.setSize(width, height, false);
+    this.requestRender();
+  }
+
+  private afterDraw(cb: () => void): void {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    if (typeof gl.fenceSync !== 'function') {
+      this.timeoutId = window.setTimeout(cb, 80);
+      return;
+    }
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    const poll = () => {
+      if (this.disposed) {
+        if (sync) gl.deleteSync(sync);
+        return;
+      }
+      const status = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+      if (status === gl.UNSIGNALED) {
+        this.timeoutId = window.setTimeout(poll, 5);
+      } else {
+        if (sync) gl.deleteSync(sync);
+        this.timeoutId = window.setTimeout(cb, 80);
+      }
+    };
+    this.timeoutId = window.setTimeout(poll, 5);
+  }
+
+  public requestRender(): void {
+    if (this.disposed) return;
+    if (this.renderBusy) {
+      this.renderDirty = true;
+      return;
+    }
+    this.renderBusy = true;
+    this.rafId = requestAnimationFrame(() => this.renderFrame());
+  }
+
+  private renderFrame(): void {
+    if (this.disposed) return;
+    this.renderDirty = false;
+
+    const now = performance.now();
+    const dt = Math.min((now - this.lastFrameTimeMs) / 1000, 0.1);
+    this.lastFrameTimeMs = now;
+
+    let cameraMoving = false;
+    if (this.cameraGoal) {
+      const lambda = 7.5;
+      this.activeCamera.position.x = THREE.MathUtils.damp(
+        this.activeCamera.position.x,
+        this.cameraGoal.position.x,
+        lambda,
+        dt,
+      );
+      this.activeCamera.position.y = THREE.MathUtils.damp(
+        this.activeCamera.position.y,
+        this.cameraGoal.position.y,
+        lambda,
+        dt,
+      );
+      this.activeCamera.position.z = THREE.MathUtils.damp(
+        this.activeCamera.position.z,
+        this.cameraGoal.position.z,
+        lambda,
+        dt,
+      );
+      this.controls.target.x = THREE.MathUtils.damp(
+        this.controls.target.x,
+        this.cameraGoal.target.x,
+        lambda,
+        dt,
+      );
+      this.controls.target.y = THREE.MathUtils.damp(
+        this.controls.target.y,
+        this.cameraGoal.target.y,
+        lambda,
+        dt,
+      );
+      this.controls.target.z = THREE.MathUtils.damp(
+        this.controls.target.z,
+        this.cameraGoal.target.z,
+        lambda,
+        dt,
+      );
+
+      if (this.activeCamera === this.orthoCamera) {
+        this.orthoCamera.zoom = THREE.MathUtils.damp(
+          this.orthoCamera.zoom,
+          this.cameraGoal.orthoZoom,
+          lambda,
+          dt,
+        );
+        this.orthoCamera.updateProjectionMatrix();
+      }
+
+      const posDist = this.activeCamera.position.distanceTo(
+        this.cameraGoal.position,
+      );
+      const tgtDist = this.controls.target.distanceTo(this.cameraGoal.target);
+      if (posDist < 0.025 && tgtDist < 0.025) {
+        this.activeCamera.position.copy(this.cameraGoal.position);
+        this.controls.target.copy(this.cameraGoal.target);
+        this.cameraGoal = null;
+      } else {
+        cameraMoving = true;
+      }
+    }
+
+    this.controls.update();
+    const pulsesActive = this.cabling.updatePulses(dt);
+    this.renderer.render(this.scene, this.activeCamera);
+
+    const needsNextFrame =
+      this.renderDirty || cameraMoving || pulsesActive || this.continuousActive;
+
+    const done = () => {
+      if (this.disposed) return;
+      this.renderBusy = false;
+      if (needsNextFrame || this.renderDirty) {
+        this.requestRender();
+      }
+    };
+
+    if (this.isSoftwareGl) {
+      this.afterDraw(done);
+    } else {
+      done();
+    }
+  }
+
+  public dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.rafId);
+    window.clearTimeout(this.timeoutId);
+    this.resizeObserver.disconnect();
+
+    const dom = this.renderer.domElement;
+    dom.removeEventListener('pointerdown', this.onPointerDown);
+    dom.removeEventListener('pointerup', this.onPointerUp);
+    dom.removeEventListener('pointermove', this.onPointerMove);
+    dom.removeEventListener('pointerleave', this.onPointerLeave);
+    dom.removeEventListener('webglcontextlost', this.onContextLost);
+    dom.removeEventListener('webglcontextrestored', this.onContextRestored);
+
+    this.controls.dispose();
+    this.cabling.dispose();
+    this.hardware.dispose();
+    this.envTexture.dispose();
+    this.renderer.dispose();
+    if (dom.parentElement === this.container) {
+      this.container.removeChild(dom);
+    }
+  }
+}
+
+function targetsEqual(a: SelectionTarget, b: SelectionTarget): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === 'wire' && b.kind === 'wire') return a.wireId === b.wireId;
+  if (a.kind === 'component' && b.kind === 'component') {
+    return a.componentId === b.componentId;
+  }
+  if (a.kind === 'pin' && b.kind === 'pin') {
+    return a.componentId === b.componentId && a.pinId === b.pinId;
+  }
+  return false;
+}
