@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#131c29" />
+      <stop offset="100%" stop-color="#0b1018" />
+    </linearGradient>
+    <linearGradient id="plc" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e5c78a" />
+      <stop offset="100%" stop-color="#c49d4f" />
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed solid industrial background (safe for Android maskable cropping) -->
+  <rect width="512" height="512" fill="url(#bg)" />
+
+  <!-- Safe-zone inner cabinet frame (within central 76% circle) -->
+  <rect x="76" y="76" width="360" height="360" rx="40" fill="#172233" stroke="#334155" stroke-width="8" />
+
+  <!-- Orthogonal wiring traces inside safe zone -->
+  <path d="M126 164 H164 M126 218 H164 M126 272 H164 M126 326 H164" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" />
+  <path d="M348 164 H386 M348 218 H386 M348 272 H386 M348 326 H386" stroke="#f59e0b" stroke-width="8" stroke-linecap="round" />
+  <path d="M208 118 V142 M256 118 V142 M304 118 V142" stroke="#22c55e" stroke-width="8" stroke-linecap="round" />
+  <path d="M208 370 V394 M256 370 V394 M304 370 V394" stroke="#ef4444" stroke-width="8" stroke-linecap="round" />
+
+  <!-- Champagne-gold MC600AM PLC body -->
+  <rect x="166" y="142" width="180" height="228" rx="14" fill="url(#plc)" stroke="#f8fafc" stroke-width="4" stroke-opacity="0.35" />
+
+  <!-- Left & right black terminal barriers -->
+  <rect x="172" y="160" width="16" height="192" rx="3" fill="#111827" />
+  <rect x="324" y="160" width="16" height="192" rx="3" fill="#111827" />
+
+  <!-- Top RS422 port + live status LEDs -->
+  <rect x="220" y="164" width="72" height="28" rx="6" fill="#1e293b" stroke="#64748b" stroke-width="3" />
+  <circle cx="204" cy="178" r="7" fill="#22c55e" />
+  <circle cx="308" cy="178" r="7" fill="#ef4444" />
+
+  <!-- Crisp MC600 industrial badge -->
+  <rect x="198" y="226" width="116" height="58" rx="8" fill="#111827" />
+  <text x="256" y="253" font-family="monospace, sans-serif" font-size="26" font-weight="800" fill="#facc15" text-anchor="middle" dominant-baseline="middle">MC600</text>
+  <text x="256" y="274" font-family="monospace, sans-serif" font-size="14" font-weight="700" fill="#94a3b8" text-anchor="middle" dominant-baseline="middle">BILLION 3D</text>
+
+  <!-- Green bottom thermocouple strip -->
+  <rect x="200" y="346" width="112" height="16" rx="4" fill="#16a34a" />
+</svg>

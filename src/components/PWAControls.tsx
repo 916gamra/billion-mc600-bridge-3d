@@ -1,0 +1,93 @@
+import React, { useState } from 'react';
+import { Download, Share, WifiOff, X } from 'lucide-react';
+import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
+
+/**
+ * In-app PWA install trigger mounted in the top header.
+ * Auto-hides when already running in standalone installed mode;
+ * triggers native Chromium install prompt or displays an Arabic iOS Safari guide.
+ */
+export const PWAInstallButton: React.FC = () => {
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const [showIOSGuide, setShowIOSGuide] = useState(false);
+
+  if (isInstalled || (!isInstallable && !isIOS)) return null;
+
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="pwa-install-btn"
+        onClick={isInstallable ? () => void install() : () => setShowIOSGuide(true)}
+        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/50 text-xs font-semibold text-emerald-200 transition-colors cursor-pointer whitespace-nowrap"
+      >
+        <Download className="w-3.5 h-3.5" />
+        <span>تثبيت التطبيق</span>
+      </button>
+
+      {showIOSGuide && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ios-pwa-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+        >
+          <div className="w-full max-w-sm rounded-xl bg-[#111822] border border-slate-700 p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="ios-pwa-title" className="text-sm font-bold text-slate-100">
+                تثبيت التطبيق على iOS (العمل دون إنترنت)
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowIOSGuide(false)}
+                aria-label="إغلاق"
+                className="p-1 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <ol className="text-xs text-slate-300 space-y-2.5 list-decimal list-inside leading-relaxed">
+              <li className="flex items-center gap-1.5">
+                <span>اضغط على زر المشاركة</span>
+                <Share className="w-3.5 h-3.5 text-sky-400 inline shrink-0" />
+                <span>في شريط متصفح Safari.</span>
+              </li>
+              <li>
+                مرّر للأسفل واختر <strong>إضافة إلى الشاشة الرئيسية (Add to Home Screen)</strong>.
+              </li>
+              <li>
+                اضغط <strong>إضافة</strong> لتشغيل التوأم الرقمي للخزانة بوضع مستقل دون إنترنت.
+              </li>
+            </ol>
+            <button
+              type="button"
+              onClick={() => setShowIOSGuide(false)}
+              className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer transition-colors"
+            >
+              حسناً
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
+/**
+ * Non-intrusive connectivity banner displayed only when the browser is offline.
+ */
+export const OfflineIndicator: React.FC = () => {
+  const isOnline = useOnlineStatus();
+  if (isOnline) return null;
+
+  return (
+    <div
+      role="status"
+      data-testid="offline-indicator"
+      className="fixed top-16 right-4 z-30 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-500/18 border border-amber-400/60 text-xs font-medium text-amber-200 shadow-lg"
+    >
+      <WifiOff className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+      <span>وضع عدم الاتصال (Offline) — يعمل التطبيق من الذاكرة المحلية</span>
+    </div>
+  );
+};

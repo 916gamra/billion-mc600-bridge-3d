@@ -29,6 +29,7 @@ export interface HardwareBuildResult {
   ductsGroup: THREE.Group;
   emcZoneGroup: THREE.Group;
   pinLabelsGroup: THREE.Group;
+  vfdCoverGroup: THREE.Group;
   componentHandles: Map<string, ComponentVisualHandle>;
   pinHandles: Map<string, PinVisualHandle>;
   interactables: THREE.Object3D[];
@@ -163,13 +164,13 @@ function createMc600FaceplateTexture(
   drawCornerScrew(-1.72, -1.72);
   drawCornerScrew(1.76, -1.7);
 
-  // 2. TOP-LEFT 14-PIN TABLE (01 REF+ .. 14 10VG: RULER / PRESSURE / DAC)
+  // 2. TOP-LEFT 14-PIN TABLE (01 REF+ .. 14 10VG: RULER 动模/螺杆/托模/座台 / PRESSURE / DAC)
   const topLeftCodes = [
     { num: '01', text: 'REF+', dark: true },
-    { num: '02', text: 'AD1', dark: false },
-    { num: '03', text: 'AD2', dark: false },
-    { num: '04', text: 'AD3', dark: false },
-    { num: '05', text: 'AD4', dark: false },
+    { num: '02', text: '动模 AD1', dark: false },
+    { num: '03', text: '螺杆 AD2', dark: false },
+    { num: '04', text: '托模 AD3', dark: false },
+    { num: '05', text: '座台 AD4', dark: false },
     { num: '06', text: 'AD5', dark: false },
     { num: '07', text: 'AD6', dark: false },
     { num: '08', text: 'ADG', dark: true },
@@ -182,8 +183,8 @@ function createMc600FaceplateTexture(
   ];
   const cellStepX = 0.108;
   const tlTopV = toV(1.74);
-  const tlMidV = toV(1.52);
-  const tlBotV = toV(1.42);
+  const tlMidV = toV(1.53);
+  const tlBotV = toV(1.4);
   const tlStartX = -1.56 - cellStepX / 2;
 
   ctx.strokeStyle = ink;
@@ -192,12 +193,12 @@ function createMc600FaceplateTexture(
     const cx = toU(-1.56 + idx * cellStepX);
     const x0 = toU(tlStartX + idx * cellStepX);
     const cw = toW(cellStepX);
-    const numH = 38;
+    const numH = 34;
 
     // Number sub-box
     ctx.strokeRect(x0, tlTopV, cw, numH);
     ctx.fillStyle = ink;
-    ctx.font = 'bold 21px "IBM Plex Mono", monospace';
+    ctx.font = 'bold 20px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(cell.num, cx, tlTopV + numH / 2 + 1);
@@ -211,19 +212,54 @@ function createMc600FaceplateTexture(
     }
     ctx.strokeRect(x0, labelY, cw, labelH);
 
-    // Vertical rotated text matching photo
+    // Vertical rotated text matching real photo (includes 动模/螺杆/托模/座台)
     ctx.save();
     ctx.translate(cx, labelY + labelH / 2);
     ctx.rotate(Math.PI / 2);
     ctx.fillStyle = cell.dark ? '#f5e7ce' : ink;
-    ctx.font = 'bold 20px "IBM Plex Mono", monospace';
+    ctx.font =
+      cell.text.length > 5
+        ? 'bold 16px "IBM Plex Mono", sans-serif'
+        : 'bold 19px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(cell.text, 0, 0);
     ctx.restore();
   });
 
-  // Group footers: RULER (01..08), PRESSURE (09..11), DAC (12..14)
+  // Potentiometer wiper schematic below RULER (01 REF+ .. 08 ADG) matching real closeup photo
+  const rulerX0 = toU(tlStartX);
+  const rulerW = toW(8 * cellStepX);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(rulerX0, tlMidV, rulerW, tlBotV - tlMidV);
+  const refCx = toU(-1.56);
+  const adgCx = toU(-1.56 + 7 * cellStepX);
+  ctx.lineWidth = 2;
+  for (let rIdx = 0; rIdx < 4; rIdx++) {
+    const ry = tlMidV + 14 + rIdx * 13;
+    const wiperX = toU(-1.56 + (rIdx + 1) * cellStepX);
+    ctx.beginPath();
+    ctx.moveTo(refCx, ry);
+    ctx.lineTo(adgCx, ry);
+    ctx.stroke();
+    // Small potentiometer resistor body + wiper tap down from AD1..AD4
+    ctx.fillStyle = '#c89f5d';
+    ctx.fillRect(wiperX - 10, ry - 4, 20, 8);
+    ctx.strokeRect(wiperX - 10, ry - 4, 20, 8);
+    ctx.beginPath();
+    ctx.moveTo(wiperX, tlMidV);
+    ctx.lineTo(wiperX, ry - 4);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(refCx, tlMidV);
+  ctx.lineTo(refCx, tlMidV + 54);
+  ctx.moveTo(adgCx, tlMidV);
+  ctx.lineTo(adgCx, tlMidV + 54);
+  ctx.stroke();
+
+  // Group footers: PRESSURE (09..11), DAC (12..14)
   const drawHeaderFooter = (
     startIdx: number,
     spanCount: number,
@@ -235,12 +271,11 @@ function createMc600FaceplateTexture(
     ctx.lineWidth = 2.5;
     ctx.strokeRect(x0, tlMidV, w, tlBotV - tlMidV);
     ctx.fillStyle = ink;
-    ctx.font = 'bold 22px "IBM Plex Mono", monospace';
+    ctx.font = 'bold 21px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(title, x0 + w / 2, (tlMidV + tlBotV) / 2 + 1);
   };
-  drawHeaderFooter(0, 8, 'RULER');
   drawHeaderFooter(8, 3, 'PRESSURE');
   drawHeaderFooter(11, 3, 'DAC');
 
@@ -371,6 +406,15 @@ function createMc600FaceplateTexture(
   ctx.strokeStyle = ink;
   ctx.lineWidth = 2.5;
   ctx.strokeRect(runBoxX, runBoxY, runBoxW, runBoxH);
+  // Silkscreen LED sockets matching 3D RUN (-1.42, 1.325) & POWER (+1.42, 1.36) LEDs
+  ctx.fillStyle = '#2c251d';
+  ctx.beginPath();
+  ctx.arc(toU(-1.42), toV(1.325), 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(toU(1.42), toV(1.36), 13, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.fillStyle = ink;
   ctx.font = 'bold 26px "IBM Plex Mono", monospace';
   ctx.textAlign = 'left';
@@ -429,9 +473,10 @@ function createMc600FaceplateTexture(
   drawLeftGroupBar(-0.135, 'XCOM');
   drawLeftGroupBar(-0.825, 'XCOM');
 
-  // Render every X00..X37 row aligned 1:1 with its 3D pin offset!
+  // Render every X00..X37 row aligned 1:1 with its 3D pin offset (skip +24V / XCOM group bars already drawn above)
   for (const pin of comp.pins) {
     if (pin.side !== 'left') continue;
+    if (pin.type === 'DC_POS' || pin.type === 'DC_GND') continue;
     const cy = toV(pin.offset[1]);
     const digit = pin.code.slice(-1); // '0'..'7'
 
@@ -516,31 +561,38 @@ function createMc600FaceplateTexture(
 
   for (const pin of comp.pins) {
     if (pin.side !== 'right') continue;
+    if (pin.type === 'DC_GND') continue;
     const cy = toV(pin.offset[1]);
 
     if (pin.type === 'PROP_DAC') {
-      // Proportional coil schematic +P1/-, +F1/-, +P2/-
-      ctx.fillStyle = ink;
-      ctx.font = 'bold 27px "IBM Plex Mono", monospace';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`+${pin.code}`, toU(1.06), cy + 2);
+      if (pin.code.startsWith('+')) {
+        // Positive proportional terminal (+P1, +F1, +P2): label, LED socket at lx=+1.36, and [+] block
+        ctx.fillStyle = ink;
+        ctx.font = 'bold 27px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pin.code, toU(1.04), cy + 1);
 
-      // LED socket circle at lx = +1.36
-      ctx.fillStyle = '#2c251d';
-      ctx.beginPath();
-      ctx.arc(toU(1.36), cy + 2, 11, 0, Math.PI * 2);
-      ctx.fill();
+        ctx.fillStyle = '#2c251d';
+        ctx.beginPath();
+        ctx.arc(toU(1.36), cy, 11, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Polarity '+' & '-' blocks matching photo
-      ctx.fillStyle = ink;
-      ctx.fillRect(toU(1.47), cy - 30, 30, 22);
-      ctx.fillRect(toU(1.47), cy - 2, 30, 22);
-      ctx.fillStyle = '#f5e7ce';
-      ctx.font = 'bold 20px "IBM Plex Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('-', toU(1.47) + 15, cy - 18);
-      ctx.fillText('+', toU(1.47) + 15, cy + 10);
+        ctx.fillStyle = ink;
+        ctx.fillRect(toU(1.47), cy - 11, 30, 22);
+        ctx.fillStyle = '#f5e7ce';
+        ctx.font = 'bold 20px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('+', toU(1.47) + 15, cy + 1);
+      } else {
+        // Negative proportional return terminal (-P1, -F1, -P2): [-] block aligned 1:1 with screw
+        ctx.fillStyle = ink;
+        ctx.fillRect(toU(1.47), cy - 11, 30, 22);
+        ctx.fillStyle = '#f5e7ce';
+        ctx.font = 'bold 20px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('-', toU(1.47) + 15, cy + 1);
+      }
       continue;
     }
 
@@ -617,14 +669,21 @@ function createMc600FaceplateTexture(
   ctx.font = '900 62px "IBM Plex Mono", monospace';
   ctx.fillText('MC600AM', toU(0), toV(-1.26));
 
-  // 9. BOTTOM-LEFT THERMOCOUPLES K0–K5 (+/-) ALIGNED WITH PINS
-  const kPins = comp.pins.filter((p) => p.type === 'THERMOCOUPLE');
+  // 9. BOTTOM-LEFT THERMOCOUPLES K0–K5 (+/-) ALIGNED 1:1 WITH ALL 12 PHYSICAL SCREWS
+  const kPosPins = comp.pins.filter(
+    (p) => p.type === 'THERMOCOUPLE' && p.code.endsWith('+'),
+  );
   const kTopV = toV(-1.46);
   const kBotV = toV(-1.76);
   const kBoxW = toW(0.22);
-  kPins.forEach((kp) => {
-    const cx = toU(kp.offset[0]);
+  kPosPins.forEach((kp) => {
+    const centerX = kp.offset[0] + 0.045;
+    const cx = toU(centerX);
+    const posX = toU(kp.offset[0]);
+    const negX = toU(kp.offset[0] + 0.09);
     const x0 = cx - kBoxW / 2;
+    const kName = kp.code.slice(0, -1); // K0..K5
+
     ctx.strokeStyle = ink;
     ctx.lineWidth = 2.5;
     ctx.strokeRect(x0, kTopV, kBoxW, kBotV - kTopV);
@@ -637,28 +696,28 @@ function createMc600FaceplateTexture(
     ctx.font = 'bold 28px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(kp.code, 0, 0);
+    ctx.fillText(kName, 0, 0);
     ctx.restore();
 
-    // Thermocouple V-junction schematic lines
+    // Thermocouple V-junction schematic lines connecting directly to [+] and [-] screw centers
     ctx.beginPath();
-    ctx.moveTo(x0 + kBoxW * 0.26, kBotV - 36);
+    ctx.moveTo(posX, kBotV - 36);
     ctx.lineTo(cx, kTopV + 78);
-    ctx.lineTo(x0 + kBoxW * 0.74, kBotV - 36);
+    ctx.lineTo(negX, kBotV - 36);
     ctx.stroke();
 
-    // Polarity [+] (outline) and [-] (filled)
+    // Polarity [+] (outline) directly over Kx+ screw & [-] (filled) directly over Kx- screw
     const sqS = 26;
-    ctx.strokeRect(x0 + 10, kBotV - sqS - 8, sqS, sqS);
+    ctx.strokeRect(posX - sqS / 2, kBotV - sqS - 8, sqS, sqS);
     ctx.fillStyle = ink;
     ctx.font = 'bold 22px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('+', x0 + 10 + sqS / 2, kBotV - sqS / 2 - 7);
+    ctx.fillText('+', posX, kBotV - sqS / 2 - 7);
 
-    ctx.fillRect(x0 + kBoxW - sqS - 10, kBotV - sqS - 8, sqS, sqS);
+    ctx.fillRect(negX - sqS / 2, kBotV - sqS - 8, sqS, sqS);
     ctx.fillStyle = '#f5e7ce';
-    ctx.fillText('-', x0 + kBoxW - sqS / 2 - 10, kBotV - sqS / 2 - 7);
+    ctx.fillText('-', negX, kBotV - sqS / 2 - 7);
   });
 
   // 10. BOTTOM-RIGHT HEATER / OIL / STAR-DELTA TABLE (+24V T0..T5 NC OIL Δ Y M)
@@ -1057,13 +1116,11 @@ function createEk112tFaceplateTexture(
 }
 
 /**
- * High-resolution 1024x2048 silkscreen faceplate texture for the real
- * DELTA VFD-VJ Hybrid Servo Controller (油電伺服控制器, matching delta_vfd_vj_real.jpg 1:1).
- * Includes authentic DELTA logo, digital keypad with glowing red 7-segment "0" display,
- * L/A IN·OUT / RUN / ERR status legend, VFD-VJ silver nameplate with hydraulic wave emblem,
- * yellow-triangle WARNING safety block, and aligned edge terminal codes for all 16 pins.
+ * High-resolution 1024x2048 texture for the authentic OPEN-COVER internal green PCB
+ * (2945487804 / MCU V01.10.00) of the DELTA VFD-VJ Hybrid Servo Controller,
+ * matching real cabinet photo delta_vfd_vj_open_pcb.jpg 1:1.
  */
-function createDeltaVfdFaceplateTexture(
+function createDeltaVfdOpenPcbTexture(
   comp: CabinetComponent,
   faceW: number,
   faceH: number,
@@ -1081,7 +1138,317 @@ function createDeltaVfdFaceplateTexture(
   const toW = (dx: number) => (dx / faceW) * W;
   const toH = (dy: number) => (dy / faceH) * H;
 
-  // 1. Matte Dark-Charcoal Powder-Coated Steel Chassis Front Panel
+  // 1. Brushed Galvanized Inner Sheet-Metal Frame (matching real open-cover photo)
+  const metalGrad = ctx.createLinearGradient(0, 0, W, H);
+  metalGrad.addColorStop(0, '#c0c8d2');
+  metalGrad.addColorStop(0.5, '#adb7c4');
+  metalGrad.addColorStop(1, '#94a0b0');
+  ctx.fillStyle = metalGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  for (let y = 0; y < H; y += 3) {
+    ctx.fillStyle =
+      y % 6 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)';
+    ctx.fillRect(0, y, W, 1.5);
+  }
+
+  // Dark steel perimeter shadow & top bracket rail
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, W - 8, H - 8);
+  ctx.fillStyle = '#262d38';
+  ctx.fillRect(10, 8, W - 20, 48);
+
+  // Left inner frame DELTA QR sticker (top-left)
+  const qrX = toU(-1.14);
+  const qrY = toV(1.78);
+  const qrW = toW(0.24);
+  const qrH = toH(0.32);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(qrX, qrY, qrW, qrH);
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(qrX, qrY, qrW, qrH);
+  ctx.fillStyle = '#0f172a';
+  for (let r = 0; r < 6; r++) {
+    for (let c = 0; c < 6; c++) {
+      if ((r + c * 3 + r * c) % 2 === 0) {
+        ctx.fillRect(qrX + 14 + c * 11, qrY + 18 + r * 11, 8, 8);
+      }
+    }
+  }
+
+  // Left lower RFI SWITCH label plate
+  const rfiX = toU(-1.14);
+  const rfiY = toV(-0.36);
+  const rfiW = toW(0.36);
+  const rfiH = toH(0.16);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(rfiX, rfiY, rfiW, rfiH);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(rfiX, rfiY, rfiW, rfiH);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 21px "IBM Plex Mono", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('RFI SWITCH', rfiX + rfiW / 2, rfiY + rfiH / 2 + 1);
+
+  // 2. Emerald-Green Main Control PCB (2945487804) occupying center-right
+  const pcbX0 = toU(-0.78);
+  const pcbY0 = toV(2.26);
+  const pcbW = toW(1.78);
+  const pcbH = toH(3.74);
+
+  const pcbGrad = ctx.createLinearGradient(pcbX0, pcbY0, pcbX0 + pcbW, pcbY0 + pcbH);
+  pcbGrad.addColorStop(0, '#095c36');
+  pcbGrad.addColorStop(0.5, '#074b2c');
+  pcbGrad.addColorStop(1, '#053b22');
+  ctx.fillStyle = pcbGrad;
+  ctx.fillRect(pcbX0, pcbY0, pcbW, pcbH);
+  ctx.strokeStyle = '#032917';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(pcbX0, pcbY0, pcbW, pcbH);
+
+  // Realistic copper PCB traces, vias, and SMD IC silhouettes
+  ctx.strokeStyle = 'rgba(74, 222, 128, 0.22)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 18; i++) {
+    const tx = pcbX0 + 36 + i * 38;
+    ctx.beginPath();
+    ctx.moveTo(tx, pcbY0 + 120);
+    ctx.lineTo(tx, pcbY0 + pcbH - 220);
+    ctx.stroke();
+  }
+  for (let j = 0; j < 14; j++) {
+    const ty = pcbY0 + 150 + j * 86;
+    ctx.beginPath();
+    ctx.moveTo(pcbX0 + 28, ty);
+    ctx.lineTo(pcbX0 + pcbW - 28, ty);
+    ctx.stroke();
+  }
+
+  // Top-left white silkscreen PCB Revision "2945487804" + barcode label
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(pcbX0 + 115, pcbY0 + 14, 118, 42);
+  ctx.fillStyle = '#0f172a';
+  for (let i = 0; i < 14; i++) {
+    ctx.fillRect(pcbX0 + 124 + i * 7, pcbY0 + 20, i % 3 === 0 ? 4 : 2, 28);
+  }
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 34px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('2945487804', pcbX0 + 54, pcbY0 + 92);
+
+  // Main DSP/MCU IC Package with white "V01.10.00" firmware label below keypad
+  const mcuX = toU(0.18);
+  const mcuY = toV(1.16);
+  ctx.fillStyle = '#181c22';
+  ctx.fillRect(mcuX - 48, mcuY - 48, 96, 96);
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(mcuX - 48, mcuY - 48, 96, 96);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(mcuX - 30, mcuY - 22, 60, 44);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 14px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('V01.10.00', mcuX, mcuY + 2);
+
+  // Secondary SMD ICs & silver electrolytic capacitors on left/mid green PCB
+  const icSpecs = [
+    { x: -0.44, y: 1.38, w: 0.24, h: 0.24 },
+    { x: -0.46, y: 0.62, w: 0.22, h: 0.28 },
+    { x: -0.05, y: 0.34, w: 0.26, h: 0.22 },
+    { x: 0.42, y: -0.18, w: 0.22, h: 0.16 },
+  ];
+  for (const ic of icSpecs) {
+    ctx.fillStyle = '#161b22';
+    ctx.fillRect(
+      toU(ic.x - ic.w / 2),
+      toV(ic.y + ic.h / 2),
+      toW(ic.w),
+      toH(ic.h),
+    );
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(
+      toU(ic.x - ic.w / 2),
+      toV(ic.y + ic.h / 2),
+      toW(ic.w),
+      toH(ic.h),
+    );
+  }
+  for (const [cx, cy, r] of [
+    [-0.56, 0.96, 18],
+    [-0.44, 0.96, 14],
+    [0.52, -0.42, 16],
+    [0.62, -0.42, 14],
+    [-0.64, -0.84, 15],
+  ]) {
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath();
+    ctx.arc(toU(cx), toV(cy), r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(toU(cx), toV(cy), r, -0.7, 0.7);
+    ctx.fill();
+  }
+
+  // Right-side red/black internal control ribbon harness exiting right edge
+  for (let w = 0; w < 8; w++) {
+    ctx.strokeStyle = w % 2 === 0 ? '#dc2626' : '#111827';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(toU(0.84), toV(1.62 - w * 0.065));
+    ctx.quadraticCurveTo(
+      toU(1.06),
+      toV(1.62 - w * 0.065),
+      toU(1.18),
+      toV(1.52 - w * 0.055),
+    );
+    ctx.stroke();
+  }
+
+  // 3. Lower-Center Dual-Row Green Phoenix Control Terminal Silkscreen (aligned 1:1 to comp.pins!)
+  const row1Legend = [
+    { x: -0.48, t: 'AUI1/P1', c: '#f0abfc' },
+    { x: -0.24, t: 'AUI2/F1', c: '#7dd3fc' },
+    { x: 0.0, t: 'AUI/P2', c: '#f9a8d4' },
+    { x: 0.24, t: 'ACM', c: '#e2e8f0' },
+    { x: 0.48, t: 'PS/PRS', c: '#67e8f9' },
+  ];
+  ctx.fillStyle = 'rgba(4, 34, 20, 0.88)';
+  ctx.fillRect(toU(-0.62), toV(-0.36), toW(1.24), toH(0.18));
+  row1Legend.forEach((item) => {
+    ctx.fillStyle = item.c;
+    ctx.font = 'bold 17px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(item.t, toU(item.x), toV(-0.45));
+  });
+
+  const row2Legend = [
+    { x: -0.36, t: 'CAN ±', c: '#6ee7b7' },
+    { x: -0.06, t: 'MI1/RUN', c: '#bef264' },
+    { x: 0.24, t: 'R0/CMD', c: '#fda4af' },
+  ];
+  ctx.fillStyle = 'rgba(4, 34, 20, 0.88)';
+  ctx.fillRect(toU(-0.52), toV(-0.78), toW(0.92), toH(0.17));
+  row2Legend.forEach((item) => {
+    ctx.fillStyle = item.c;
+    ctx.font = 'bold 17px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(item.t, toU(item.x), toV(-0.86));
+  });
+
+  // Lower-Right 3-Pin Relay Block Silkscreen (RA/RB/RC)
+  ctx.fillStyle = 'rgba(4, 34, 20, 0.9)';
+  ctx.fillRect(toU(0.62), toV(-0.52), toW(0.36), toH(0.16));
+  ctx.fillStyle = '#fde047';
+  ctx.font = 'bold 18px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('RA RB RC', toU(0.8), toV(-0.6));
+
+  // Lower-Left DB15 Resolver Plug Silkscreen (PG/RES)
+  ctx.fillStyle = 'rgba(4, 34, 20, 0.9)';
+  ctx.fillRect(toU(-1.06), toV(-0.92), toW(0.42), toH(0.17));
+  ctx.fillStyle = '#93c5fd';
+  ctx.font = 'bold 18px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('PG / RES', toU(-0.85), toV(-1.0));
+
+  // 4. Bottom Dark Molded Power & Cable-Grommet Deck (y < -1.52) matching photo
+  const deckY = toV(-1.5);
+  ctx.fillStyle = '#181c23';
+  ctx.fillRect(10, deckY, W - 20, H - deckY - 10);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, deckY, W - 20, H - deckY - 10);
+
+  // Authentic Green/White Power Terminal Strip Header ("POWER/电源 · DC/B1-B2 · MOTOR/马达")
+  const stripY = toV(-1.58);
+  const stripH = toH(0.24);
+  ctx.fillStyle = '#0f6a3e';
+  ctx.fillRect(24, stripY, W - 48, stripH);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(toU(-1.05), stripY + 6, toW(1.0), stripH * 0.44);
+  ctx.fillRect(toU(0.02), stripY + 6, toW(0.38), stripH * 0.44);
+  ctx.fillRect(toU(0.42), stripY + 6, toW(0.64), stripH * 0.44);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 20px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('R/L1   S/L2   T/L3', toU(-0.56), stripY + stripH * 0.28);
+  ctx.fillText('DC B1/B2', toU(0.21), stripY + stripH * 0.28);
+  ctx.fillText('U/T1 V/T2 W/T3', toU(0.74), stripY + stripH * 0.28);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 19px "IBM Plex Mono", sans-serif';
+  ctx.fillText('POWER / 电源', toU(-0.56), stripY + stripH * 0.76);
+  ctx.fillStyle = '#fde047';
+  ctx.fillText('⚠ CAUTION', toU(0.21), stripY + stripH * 0.76);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('MOTOR / 马达', toU(0.74), stripY + stripH * 0.76);
+
+  // Bottom 380V terminal pin silkscreen aligned 1:1 with bottom power pins (y = -2.28)
+  const bBarY = toV(-1.92);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.fillRect(toU(-1.12), bBarY, toW(2.26), toH(0.56));
+  ctx.strokeStyle = '#f43f5e';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(toU(-1.12), bBarY, toW(2.26), toH(0.56));
+
+  for (const pin of comp.pins) {
+    if (pin.offset[1] > -2.0) continue;
+    const cx = toU(pin.offset[0]);
+    ctx.fillStyle =
+      pin.code === 'PE ⏚'
+        ? '#4ade80'
+        : pin.code === 'U/V/W' || pin.code === 'B1/B2'
+          ? '#fb7185'
+          : '#facc15';
+    ctx.font = 'bold 21px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pin.code, cx, toV(-2.04));
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/**
+ * High-resolution 1024x1600 texture for the removable CLOSED GRAY EXTERIOR FRONT COVER
+ * of the DELTA VFD-VJ Hybrid Servo Controller (matching delta_vfd_vj_real.jpg 1:1).
+ * Features transparent cutout around the top-right keypad so the 3D keypad sits cleanly proud
+ * in both Open and Closed inspection modes.
+ */
+function createDeltaVfdClosedCoverTexture(
+  coverW: number,
+  coverH: number,
+  coverCenterY: number,
+  maxAniso: number,
+): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 1600;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  const toU = (lx: number) => (lx / coverW + 0.5) * W;
+  const toV = (ly: number) => (0.5 - (ly - coverCenterY) / coverH) * H;
+  const toW = (dx: number) => (dx / coverW) * W;
+  const toH = (dy: number) => (dy / coverH) * H;
+
+  // 1. Matte Dark-Charcoal Powder-Coated Steel Exterior Front Cover
   const bg = ctx.createLinearGradient(0, 0, W, H);
   bg.addColorStop(0, '#555b65');
   bg.addColorStop(0.45, '#464c55');
@@ -1089,27 +1456,25 @@ function createDeltaVfdFaceplateTexture(
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle horizontal brushed/powder-coat micro-grain
   for (let y = 0; y < H; y += 4) {
     ctx.fillStyle =
       y % 8 === 0 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.03)';
     ctx.fillRect(0, y, W, 2);
   }
 
-  // Outer panel seam & upper/lower cover split line
   ctx.strokeStyle = '#252930';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(6, 6, W - 12, H - 12);
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, W - 8, H - 8);
 
-  // Subtle horizontal cover parting line at mid-panel
-  ctx.strokeStyle = 'rgba(20, 24, 30, 0.55)';
-  ctx.lineWidth = 3;
+  // Horizontal upper/lower cover parting line
+  ctx.strokeStyle = 'rgba(20, 24, 30, 0.58)';
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(toU(-0.72), toV(0.76));
+  ctx.moveTo(14, toV(0.76));
   ctx.lineTo(W - 14, toV(0.76));
   ctx.stroke();
 
-  // Corner mounting screws (top-right & bottom-right matching photo)
+  // Corner Phillips screws
   const drawChassisScrew = (lx: number, ly: number) => {
     const cx = toU(lx);
     const cy = toV(ly);
@@ -1129,11 +1494,13 @@ function createDeltaVfdFaceplateTexture(
     ctx.lineTo(cx, cy + 8);
     ctx.stroke();
   };
-  drawChassisScrew(1.06, 2.38);
-  drawChassisScrew(1.06, -2.02);
+  drawChassisScrew(-1.06, 2.34);
+  drawChassisScrew(1.06, 2.34);
+  drawChassisScrew(-1.06, -1.34);
+  drawChassisScrew(1.06, -1.34);
 
-  // 2. TOP-LEFT AUTHENTIC "DELTA" LOGO (white triangle + stylized inner curl + DELTA wordmark)
-  const logoTriX = toU(-0.62);
+  // 2. TOP-LEFT AUTHENTIC "DELTA" LOGO
+  const logoTriX = toU(-0.82);
   const logoTriY = toV(1.78);
   ctx.fillStyle = '#f8fafc';
   ctx.beginPath();
@@ -1142,7 +1509,6 @@ function createDeltaVfdFaceplateTexture(
   ctx.lineTo(logoTriX - 38, logoTriY + 28);
   ctx.closePath();
   ctx.fill();
-  // Inner dark cutout triangle swirl (DELTA emblem)
   ctx.fillStyle = '#474d56';
   ctx.beginPath();
   ctx.arc(logoTriX - 2, logoTriY + 10, 13, 0, Math.PI * 2);
@@ -1153,104 +1519,17 @@ function createDeltaVfdFaceplateTexture(
   ctx.fill();
 
   ctx.fillStyle = '#f8fafc';
-  ctx.font = '900 44px "IBM Plex Mono", sans-serif';
+  ctx.font = '900 46px "IBM Plex Mono", sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('DELTA', logoTriX + 46, logoTriY + 10);
 
-  // 3. TOP-RIGHT DIGITAL KEYPAD BEZEL (matching photo's red 7-seg "0" + LEDs + 6 button wells)
-  const kpX = toU(0.02);
-  const kpY = toV(2.14);
-  const kpW = toW(1.06);
-  const kpH = toH(0.76);
+  // 3. LOWER-RIGHT SILVER "VFD-VJ / HYBRID SERVO CONTROLLER / 油電伺服控制器" NAMEPLATE
+  const npX = toU(0.06);
+  const npY = toV(-0.34);
+  const npW = toW(1.02);
+  const npH = toH(0.76);
 
-  // Outer recessed dark frame + cyan lower pinstripe
-  ctx.fillStyle = '#181c22';
-  ctx.fillRect(kpX, kpY, kpW, kpH);
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(kpX + 4, kpY + 4, kpW - 8, kpH - 8);
-
-  // 7-Segment LED Display Window
-  const dispX = kpX + 18;
-  const dispY = kpY + 18;
-  const dispW = kpW - 36;
-  const dispH = 104;
-  ctx.fillStyle = '#110a0c';
-  ctx.fillRect(dispX, dispY, dispW, dispH);
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(dispX, dispY, dispW, dispH);
-
-  // Left LED labels (RUN / FWD / REV)
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = 'bold 16px "IBM Plex Mono", monospace';
-  ctx.textAlign = 'left';
-  ctx.fillText('RUN', dispX + 10, dispY + 26);
-  ctx.fillText('FWD', dispX + 10, dispY + 52);
-  ctx.fillText('REV', dispX + 10, dispY + 78);
-
-  // Dim ghost 8888 segments + bright glowing red "0" matching photo
-  ctx.font = 'bold 74px "IBM Plex Mono", monospace';
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
-  ctx.fillText('8888', dispX + 245, dispY + 58);
-  ctx.fillStyle = '#ff2a3c';
-  ctx.shadowColor = '#ff1e30';
-  ctx.shadowBlur = 16;
-  ctx.fillText('0', dispX + 245, dispY + 58);
-  ctx.shadowBlur = 0;
-
-  // STOP indicator + servo mode emblem
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 15px "IBM Plex Mono", monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('STOP', dispX + 278, dispY + 32);
-
-  // Right CAN / Servo status legend (L/A IN, L/A OUT, RUN, ERR)
-  ctx.textAlign = 'left';
-  ctx.font = 'bold 14px "IBM Plex Mono", monospace';
-  ctx.fillStyle = '#e2e8f0';
-  ctx.fillText('L/A IN', dispX + 332, dispY + 20);
-  ctx.fillText('L/A OUT', dispX + 332, dispY + 42);
-  ctx.fillText('RUN', dispX + 332, dispY + 64);
-  ctx.fillText('ERR', dispX + 332, dispY + 86);
-
-  // Printed key legends beneath 3D raised buttons (keeps crisp text even at grazing angles)
-  const btnCols = [
-    { top: 'RUN', bot: 'STOP', topBg: '#16a34a', botBg: '#dc2626', topFg: '#fff', botFg: '#fff' },
-    { top: '▲', bot: '</▼', topBg: '#cbd5e1', botBg: '#cbd5e1', topFg: '#111827', botFg: '#111827' },
-    { top: 'MODE', bot: 'ENTER', topBg: '#cbd5e1', botBg: '#0284c7', topFg: '#111827', botFg: '#fff' },
-  ];
-  const btnW = (dispW - 24) / 3;
-  const btnH = 56;
-  const row1Y = dispY + dispH + 22;
-  const row2Y = row1Y + btnH + 16;
-  btnCols.forEach((col, i) => {
-    const bx = dispX + i * (btnW + 12);
-    ctx.fillStyle = col.topBg;
-    ctx.fillRect(bx, row1Y, btnW, btnH);
-    ctx.fillStyle = col.topFg;
-    ctx.font = 'bold 26px "IBM Plex Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(col.top, bx + btnW / 2, row1Y + btnH / 2 + 1);
-
-    ctx.fillStyle = col.botBg;
-    ctx.fillRect(bx, row2Y, btnW, btnH);
-    ctx.fillStyle = col.botFg;
-    ctx.font = 'bold 24px "IBM Plex Mono", monospace';
-    ctx.fillText(col.bot, bx + btnW / 2, row2Y + btnH / 2 + 1);
-  });
-
-  // 4. LOWER-RIGHT SILVER "VFD-VJ / HYBRID SERVO CONTROLLER / 油電伺服控制器" NAMEPLATE
-  const npX = toU(0.08);
-  const npY = toV(-0.46);
-  const npW = toW(0.98);
-  const npH = toH(0.72);
-
-  // Rounded silver brushed aluminum badge
   ctx.fillStyle = '#dde3ea';
   ctx.beginPath();
   ctx.roundRect(npX, npY, npW, npH, 24);
@@ -1259,7 +1538,6 @@ function createDeltaVfdFaceplateTexture(
   ctx.lineWidth = 4;
   ctx.stroke();
 
-  // Black top pill "VFD-VJ"
   ctx.fillStyle = '#14171d';
   ctx.beginPath();
   ctx.roundRect(npX + 18, npY + 18, npW - 36, 56, 12);
@@ -1270,14 +1548,12 @@ function createDeltaVfdFaceplateTexture(
   ctx.textBaseline = 'middle';
   ctx.fillText('VFD-VJ', npX + npW / 2, npY + 47);
 
-  // HYBRID SERVO CONTROLLER
   ctx.fillStyle = '#111827';
   ctx.font = '800 28px "IBM Plex Mono", sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText('HYBRID SERVO', npX + 24, npY + 106);
   ctx.fillText('CONTROLLER', npX + 24, npY + 138);
 
-  // Horizontal black rule
   ctx.strokeStyle = '#1f2937';
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -1285,7 +1561,6 @@ function createDeltaVfdFaceplateTexture(
   ctx.lineTo(npX + npW - 20, npY + 166);
   ctx.stroke();
 
-  // Traditional Chinese title "油電伺服 / 控制器" + Hydraulic Wave Circle Icon
   ctx.fillStyle = '#111827';
   ctx.font = 'bold 34px sans-serif';
   ctx.fillText('油電伺服', npX + 24, npY + 204);
@@ -1297,7 +1572,6 @@ function createDeltaVfdFaceplateTexture(
   ctx.beginPath();
   ctx.arc(iconCx, iconCy, 46, 0, Math.PI * 2);
   ctx.fill();
-  // White hydraulic fluid wave lines inside emblem
   ctx.strokeStyle = '#f8fafc';
   ctx.lineWidth = 4;
   for (let w = -1; w <= 1; w++) {
@@ -1307,9 +1581,9 @@ function createDeltaVfdFaceplateTexture(
     ctx.stroke();
   }
 
-  // 5. LOWER-LEFT AUTHENTIC YELLOW-TRIANGLE "⚠ WARNING ⚠" SAFETY BLOCK
-  const wnX = toU(-0.62);
-  const wnY = toV(-1.42);
+  // 4. LOWER-LEFT AUTHENTIC YELLOW-TRIANGLE "⚠ WARNING ⚠" SAFETY BLOCK
+  const wnX = toU(-1.06);
+  const wnY = toV(-0.62);
   const drawWarnTri = (cx: number, cy: number) => {
     ctx.fillStyle = '#facc15';
     ctx.beginPath();
@@ -1327,14 +1601,14 @@ function createDeltaVfdFaceplateTexture(
     ctx.textBaseline = 'middle';
     ctx.fillText('!', cx, cy + 4);
   };
-  drawWarnTri(wnX + 24, wnY);
-  drawWarnTri(wnX + 296, wnY);
+  drawWarnTri(wnX + 26, wnY);
+  drawWarnTri(wnX + 356, wnY);
 
   ctx.fillStyle = '#e5e7eb';
-  ctx.font = 'bold 28px "IBM Plex Mono", sans-serif';
+  ctx.font = 'bold 30px "IBM Plex Mono", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('WARNING', wnX + 160, wnY + 2);
+  ctx.fillText('WARNING', wnX + 190, wnY + 2);
 
   const warnLines = [
     '• Read user manual before operation.',
@@ -1345,51 +1619,336 @@ function createDeltaVfdFaceplateTexture(
     '• Use proper grounding (<4Ω PE).',
   ];
   ctx.fillStyle = '#cbd5e1';
-  ctx.font = '600 18px "IBM Plex Mono", sans-serif';
+  ctx.font = '600 20px "IBM Plex Mono", sans-serif';
   ctx.textAlign = 'left';
   warnLines.forEach((line, idx) => {
-    ctx.fillText(line, wnX + 4, wnY + 38 + idx * 26);
+    ctx.fillText(line, wnX + 6, wnY + 42 + idx * 30);
   });
 
-  // 6. LEFT CONTROL & SERVO TERMINAL SILKSCREEN STRIP (10 pins aligned 1:1)
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-  ctx.fillRect(toU(-1.18), toV(2.14), toW(0.52), toH(4.36));
-  ctx.strokeStyle = '#64748b';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(toU(-1.18), toV(2.14), toW(0.52), toH(4.36));
+  // 5. Cut transparent window around the protruding 3D Keypad module
+  const kpCutX = toU(0.01);
+  const kpCutY = toV(2.15);
+  const kpCutW = toW(1.08);
+  const kpCutH = toH(0.78);
+  ctx.clearRect(kpCutX, kpCutY, kpCutW, kpCutH);
 
-  for (const pin of comp.pins) {
-    if (pin.side !== 'left') continue;
-    const cy = toV(pin.offset[1]);
-    const isPack = pin.wiringScope === 'CABINET_PACK';
-    ctx.fillStyle = isPack ? '#fde047' : '#cbd5e1';
-    ctx.font = 'bold 22px "IBM Plex Mono", monospace';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(pin.code, toU(-1.02), cy + 1);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/**
+ * Crisp 512x384 digital keypad screen texture mounted directly on the protruding 3D
+ * DELTA VFD-VJ keypad housing (visible in BOTH Open and Closed front cover states).
+ */
+function createDeltaVfdKeypadTexture(maxAniso: number): THREE.CanvasTexture {
+  const W = 512;
+  const H = 384;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#181c22';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(5, 5, W - 10, H - 10);
+
+  // Upper 7-Segment Red LED Display Window
+  const dispX = 22;
+  const dispY = 20;
+  const dispW = W - 44;
+  const dispH = 148;
+  ctx.fillStyle = '#110a0c';
+  ctx.fillRect(dispX, dispY, dispW, dispH);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(dispX, dispY, dispW, dispH);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 20px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('RUN', dispX + 14, dispY + 34);
+  ctx.fillText('FWD', dispX + 14, dispY + 72);
+  ctx.fillText('REV', dispX + 14, dispY + 110);
+
+  ctx.font = 'bold 94px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
+  ctx.fillText('8888', dispX + 305, dispY + 80);
+  ctx.fillStyle = '#ff2a3c';
+  ctx.shadowColor = '#ff1e30';
+  ctx.shadowBlur = 18;
+  ctx.fillText('0', dispX + 305, dispY + 80);
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 17px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('STOP', dispX + 336, dispY + 38);
+
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 17px "IBM Plex Mono", monospace';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillText('L/A IN', dispX + 372, dispY + 26);
+  ctx.fillText('L/A OUT', dispX + 372, dispY + 58);
+  ctx.fillText('RUN', dispX + 372, dispY + 90);
+  ctx.fillText('ERR', dispX + 372, dispY + 122);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/**
+ * High-resolution 1024x1280 procedural faceplate texture for the real
+ * MEAN WELL LRS-350-24 (24V DC / 14.6A) industrial switching power supply,
+ * faithfully matching Screenshot_20261203-025955_Gallery_593d59aa.jpg.
+ */
+function createLrs350FaceplateTexture(
+  comp: CabinetComponent,
+  faceW: number,
+  faceH: number,
+  maxAniso: number,
+): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 1280;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  const toU = (lx: number) => (lx / faceW + 0.5) * W;
+  const toV = (ly: number) => (0.5 - ly / faceH) * H;
+  const toW = (dx: number) => (dx / faceW) * W;
+  const toH = (dy: number) => (dy / faceH) * H;
+
+  // 1. Brushed Anodized Silver Aluminum Enclosure Base (calibrated for studio keylight contrast)
+  const metalGrad = ctx.createLinearGradient(0, 0, W, H);
+  metalGrad.addColorStop(0, '#9ba6b4');
+  metalGrad.addColorStop(0.5, '#8a96a6');
+  metalGrad.addColorStop(1, '#788494');
+  ctx.fillStyle = metalGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  for (let y = 0; y < H; y += 3) {
+    ctx.fillStyle =
+      y % 6 === 0 ? 'rgba(255,255,255,0.07)' : 'rgba(15,23,42,0.05)';
+    ctx.fillRect(0, y, W, 1.5);
   }
 
-  // 7. BOTTOM 380V POWER & MOTOR TERMINAL BAR SILKSCREEN (6 pins aligned 1:1)
-  const bBarY = toV(-2.22);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-  ctx.fillRect(toU(-1.12), bBarY, toW(2.26), toH(0.32));
-  ctx.strokeStyle = '#f43f5e';
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(toU(-1.12), bBarY, toW(2.26), toH(0.32));
+  // Outer stamped aluminum chassis rim
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(6, 6, W - 12, H - 12);
+
+  // 2. Top PORCHESON D2602C01233 White Barcode Sticker (matching photo)
+  const bcX = toU(-0.68);
+  const bcY = toV(1.19);
+  const bcW = toW(1.34);
+  const bcH = toH(0.18);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(bcX, bcY, bcW, bcH);
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(bcX, bcY, bcW, bcH);
+
+  ctx.fillStyle = '#1e293b';
+  ctx.font = 'bold 28px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('PORCHESON', bcX + 16, bcY + bcH * 0.34);
+  ctx.font = 'bold 25px "IBM Plex Mono", monospace';
+  ctx.fillText('D2602C01233', bcX + 16, bcY + bcH * 0.72);
+
+  // Crisp vertical barcode bars on right half of sticker
+  for (let i = 0; i < 42; i++) {
+    const bw = i % 4 === 0 ? 5 : i % 3 === 0 ? 3 : 2;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(bcX + 245 + i * 9.5, bcY + 12, bw, bcH - 24);
+  }
+
+  // 3. Top-Left Dark Recessed Fan Cavity behind the 3D Stamped Circular Fan Grille
+  const fanCx = toU(-0.32);
+  const fanCy = toV(0.64);
+  const fanR = toW(0.42);
+  ctx.fillStyle = '#1e242d';
+  ctx.beginPath();
+  ctx.arc(fanCx, fanCy, fanR, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+
+  // Two diagonal Phillips screws beside fan grille (matching photo)
+  for (const [sx, sy] of [
+    [fanCx + fanR * 0.88, fanCy - fanR * 0.86],
+    [fanCx - fanR * 0.88, fanCy + fanR * 0.86],
+  ]) {
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(sx - 8, sy);
+    ctx.lineTo(sx + 8, sy);
+    ctx.moveTo(sx, sy - 8);
+    ctx.lineTo(sx, sy + 8);
+    ctx.stroke();
+  }
+
+  // 4. Two Bright Yellow Industrial Warning Decals on Right Side (matching photo)
+  const y1X = toU(0.24);
+  const y1Y = toV(0.56);
+  const y1W = toW(0.66);
+  const y1H = toH(0.52);
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.roundRect(y1X, y1Y, y1W, y1H, 14);
+  ctx.fill();
+  ctx.strokeStyle = '#854d0e';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.save();
+  ctx.translate(y1X + y1W * 0.52, y1Y + y1H * 0.5);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = '#111827';
+  ctx.font = 'bold 18px "IBM Plex Mono", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('AC INPUT VOLTAGE CAN BE', 0, -56);
+  ctx.fillText('SELECTED BY SWITCH. CHECK', 0, -32);
+  ctx.fillText('INPUT VOLTAGE AVOIDING', 0, -8);
+  ctx.fillText('DAMAGE BEFORE POWER ON.', 0, 16);
+  ctx.font = 'bold 17px sans-serif';
+  ctx.fillText('115V / 230V SELECTOR ➔', 0, 48);
+  ctx.restore();
+
+  const y2X = toU(0.28);
+  const y2Y = toV(-0.06);
+  const y2W = toW(0.62);
+  const y2H = toH(0.48);
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.roundRect(y2X, y2Y, y2W, y2H, 14);
+  ctx.fill();
+  ctx.strokeStyle = '#854d0e';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.save();
+  ctx.translate(y2X + y2W * 0.5, y2Y + y2H * 0.5);
+  ctx.rotate(Math.PI / 2);
+  ctx.fillStyle = '#991b1b';
+  ctx.font = '900 22px "IBM Plex Mono", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('⚠ DANGEROUS ⚠', 0, -48);
+  ctx.fillStyle = '#111827';
+  ctx.font = 'bold 17px "IBM Plex Mono", sans-serif';
+  ctx.fillText('Make sure ground (PE)', 0, -16);
+  ctx.fillText('connection before power!', 0, 10);
+  ctx.font = 'bold 16px sans-serif';
+  ctx.fillText('请务必做好接地保护', 0, 42);
+  ctx.restore();
+
+  // 5. Lower Perforated Horizontal Cooling Louvers (matching photo)
+  const louverY0 = toV(-0.56);
+  for (let row = 0; row < 3; row++) {
+    const ly = louverY0 + row * 28;
+    for (const lx of [toU(-0.68), toU(0.08)]) {
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(lx, ly, toW(0.6), 17, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+
+  // 6. Authentic Bottom "MW MEAN WELL LRS-350-24" High-Contrast Silver Nameplate
+  const npX = toU(-0.92);
+  const npY = toV(-0.83);
+  const npW = toW(1.84);
+  const npH = toH(0.32);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(npX, npY, npW, npH);
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(npX, npY, npW, npH);
+
+  // Red MW Logo Box
+  ctx.fillStyle = '#b91c1c';
+  ctx.fillRect(npX + 18, npY + 14, 78, 40);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 30px "IBM Plex Mono", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('MW', npX + 57, npY + 35);
+
+  ctx.fillStyle = '#111827';
+  ctx.font = '900 28px "IBM Plex Mono", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('CE UK', npX + 18, npY + 86);
+  ctx.font = 'bold 20px "IBM Plex Mono", sans-serif';
+  ctx.fillText('CA', npX + 76, npY + 112);
+
+  // Model & Electrical Ratings
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '900 32px "IBM Plex Mono", monospace';
+  ctx.fillText('LRS-350-24', npX + 195, npY + 34);
+  ctx.font = 'bold 20px "IBM Plex Mono", monospace';
+  ctx.fillText('INPUT : 100-120V~ 6.8A / 200-240V~ 3.4A', npX + 195, npY + 68);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '900 23px "IBM Plex Mono", monospace';
+  ctx.fillText('OUTPUT: 24V ⎓ 14.6A (350.4W)', npX + 195, npY + 98);
+
+  // +V ADJ & DC OK legend
+  ctx.fillStyle = '#334155';
+  ctx.font = 'bold 17px "IBM Plex Mono", monospace';
+  ctx.fillText('+V ADJ   DC OK', npX + 18, npY + 138);
+
+  // 7. Bottom 9-Screw Terminal Legend Strip aligned 1:1 with comp.pins!
+  const termBarY = toV(-1.14);
+  const termBarH = toH(0.11);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(npX, termBarY, npW, termBarH);
 
   for (const pin of comp.pins) {
-    if (pin.side !== 'bottom') continue;
     const cx = toU(pin.offset[0]);
-    ctx.fillStyle =
-      pin.code === 'PE ⏚'
-        ? '#4ade80'
-        : pin.code === 'U/V/W' || pin.code === 'B1/B2'
-          ? '#fb7185'
-          : '#facc15';
-    ctx.font = 'bold 22px "IBM Plex Mono", monospace';
+    const color =
+      pin.type === 'DC_POS'
+        ? '#facc15'
+        : pin.code === 'PE ⏚'
+          ? '#4ade80'
+          : pin.code === 'AC L'
+            ? '#f87171'
+            : pin.code === 'AC N'
+              ? '#60a5fa'
+              : '#cbd5e1';
+    ctx.fillStyle = color;
+    ctx.font = 'bold 21px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(pin.code, cx, toV(-2.33));
+    const shortLbl = pin.code.startsWith('+V')
+      ? '+V'
+      : pin.code.startsWith('-V')
+        ? '-V'
+        : pin.code === 'PE ⏚'
+          ? '⏚'
+          : pin.code === 'AC N'
+            ? 'N'
+            : 'L';
+    ctx.fillText(shortLbl, cx, termBarY + termBarH * 0.52);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -1399,118 +1958,191 @@ function createDeltaVfdFaceplateTexture(
 }
 
 /**
- * Generates crisp silkscreen industrial faceplate textures for PW350 and Field I/O.
+ * High-resolution 1024x1024 faceplate texture for Dual Main Heater Contactors
+ * KM1 (Barrel Zones T0–T2) and KM2 (Mold Zones T3–T5).
  */
-function createUnitFaceplateTexture(
+function createContactorsFaceplateTexture(
   comp: CabinetComponent,
+  faceW: number,
+  faceH: number,
   maxAniso: number,
 ): THREE.CanvasTexture {
+  const S = 1024;
   const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 768;
+  canvas.width = S;
+  canvas.height = S;
   const ctx = canvas.getContext('2d')!;
 
-  if (comp.hardwareKind === 'PSU') {
-    ctx.fillStyle = '#1b2432';
-    ctx.fillRect(0, 0, 768, 768);
-    ctx.strokeStyle = '#eab308';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(18, 18, 732, 732);
+  const toU = (lx: number) => (lx / faceW + 0.5) * S;
+  const toV = (ly: number) => (0.5 - ly / faceH) * S;
+  const toW = (dx: number) => (dx / faceW) * S;
+  const toH = (dy: number) => (dy / faceH) * S;
 
-    // Top ventilated aluminum slots
-    ctx.fillStyle = '#0d131d';
-    for (let row = 0; row < 3; row++) {
-      for (let col = 0; col < 7; col++) {
-        ctx.fillRect(54 + col * 96, 46 + row * 28, 66, 14);
-      }
-    }
+  ctx.fillStyle = '#1e242d';
+  ctx.fillRect(0, 0, S, S);
 
+  const units = [
+    {
+      cx: -0.48,
+      code: 'KM1',
+      title: 'BARREL HEAT',
+      zones: 'T0–T2 · 380V',
+      coilFrom: 'EK112T R1',
+      accent: '#ef4444',
+    },
+    {
+      cx: 0.48,
+      code: 'KM2',
+      title: 'MOLD HEAT',
+      zones: 'T3–T5 · 380V',
+      coilFrom: 'EK112T R2',
+      accent: '#f97316',
+    },
+  ];
+
+  for (const u of units) {
+    const ux = toU(u.cx - 0.44);
+    const uy = toV(1.06);
+    const uw = toW(0.88);
+    const uh = toH(2.12);
+
+    // Molded Industrial Contactor Body
+    ctx.fillStyle = '#2d3542';
+    ctx.fillRect(ux, uy, uw, uh);
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(ux, uy, uw, uh);
+
+    // Top Coil Header Bar (A1 / A2)
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(ux + 10, uy + 10, uw - 20, 62);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 26px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#facc15';
-    ctx.font = 'bold 64px "IBM Plex Mono", monospace';
-    ctx.fillText('PW350', 384, 212);
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '600 28px "IBM Plex Mono", monospace';
-    ctx.fillText('350W · 24V DC PACK', 384, 254);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('A1', toU(u.cx - 0.18), uy + 40);
+    ctx.fillStyle = '#60a5fa';
+    ctx.fillText('A2', toU(u.cx + 0.18), uy + 40);
 
-    // Clean inner center spec area (leaves generous clearance for left/right silkscreen pin legends)
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(216, 290, 336, 286);
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '600 21px "IBM Plex Mono", monospace';
-    ctx.fillText('180–260V AC', 384, 344);
-    ctx.fillStyle = '#facc15';
-    ctx.fillText('24V DC · 14.6A', 384, 404);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('YE +24V / GY 0V', 384, 464);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillText('AUX: HMI OUT', 384, 524);
-
-    // Aligned left/right silkscreen pin codes (replaces overlapping floating tags)
-    const pwFaceH = comp.size[1] * 0.94;
-    for (const pin of comp.pins) {
-      const py = (0.5 - pin.offset[1] / pwFaceH) * 768;
-      if (pin.side === 'left') {
-        ctx.fillStyle = pin.code === 'FG ⏚' ? '#4ade80' : '#fca5a5';
-        ctx.font = 'bold 26px "IBM Plex Mono", monospace';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(pin.code, 108, py);
-      } else {
-        ctx.fillStyle =
-          pin.code === '+24V YE'
-            ? '#facc15'
-            : pin.code === '24VG GY'
-              ? '#cbd5e1'
-              : '#38bdf8';
-        ctx.font = 'bold 24px "IBM Plex Mono", monospace';
-        ctx.textAlign = 'right';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(pin.code, 660, py);
-      }
-    }
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#22c55e';
+    // 3-Pole Top Power Lug Labels (1/L1  3/L2  5/L3)
+    const lY = toV(0.72);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(ux + 12, lY - 34, uw - 24, 68);
+    ctx.fillStyle = '#fde047';
     ctx.font = 'bold 24px "IBM Plex Mono", monospace';
-    ctx.fillText('DC OK · V-ADJ', 384, 650);
-    ctx.textAlign = 'left';
-  } else {
-    ctx.fillStyle = '#222e3e';
-    ctx.fillRect(0, 0, 768, 768);
-    ctx.strokeStyle = '#f97316';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(20, 20, 728, 728);
+    ctx.fillText('1/L1   3/L2   5/L3', toU(u.cx), lY);
 
-    ctx.fillStyle = '#fb923c';
-    ctx.font = 'bold 42px "IBM Plex Mono", monospace';
-    ctx.fillText('FIELD I/O', 42, 78);
+    // Center Brand & Rating Badge
+    const midY = toV(0.24);
+    ctx.fillStyle = u.accent;
+    ctx.fillRect(ux + 16, midY - 12, uw - 32, 64);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 44px "IBM Plex Mono", monospace';
+    ctx.fillText(u.code, toU(u.cx), midY + 22);
+
+    ctx.fillStyle = '#f1f5f9';
+    ctx.font = 'bold 24px "IBM Plex Mono", monospace';
+    ctx.fillText(u.title, toU(u.cx), toV(-0.18));
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 21px "IBM Plex Mono", monospace';
+    ctx.fillText(u.zones, toU(u.cx), toV(-0.32));
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 19px "IBM Plex Mono", monospace';
+    ctx.fillText(`COIL 220V ← ${u.coilFrom}`, toU(u.cx), toV(-0.46));
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '600 22px "IBM Plex Mono", monospace';
-    ctx.fillText('LS1–LS4 · RPM · TC', 42, 114);
+    ctx.font = '600 18px "IBM Plex Mono", monospace';
+    ctx.fillText('3P · 40A AC-1 · 50Hz', toU(u.cx), toV(-0.62));
 
-    const stripes = [
-      { color: '#ef4444', y: 164 },
-      { color: '#94a3b8', y: 236 },
-      { color: '#eab308', y: 308 },
-      { color: '#fde047', y: 380 },
-      { color: '#ca8a04', y: 452 },
-      { color: '#f97316', y: 524 },
-      { color: '#06b6d4', y: 596 },
-      { color: '#fbbf24', y: 668 },
-    ];
-    for (const s of stripes) {
-      ctx.fillStyle = s.color;
-      ctx.fillRect(42, s.y - 14, 20, 32);
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(42, s.y + 26);
-      ctx.lineTo(720, s.y + 26);
-      ctx.stroke();
-    }
+    // Bottom 3-Pole Outgoing Power Lug Labels (2/T1  4/T2  6/T3)
+    const tY = toV(-0.9);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(ux + 12, tY - 34, uw - 24, 68);
+    ctx.fillStyle = '#fb7185';
+    ctx.font = 'bold 24px "IBM Plex Mono", monospace';
+    ctx.fillText('2/T1   4/T2   6/T3', toU(u.cx), tY);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/**
+ * High-resolution 2048x256 faceplate texture for the external bottom
+ * BILLION H 485/140 Direct Machine Field Harness Strip (Cable-Gland Manifold).
+ */
+function createMachineFieldTexture(
+  comp: CabinetComponent,
+  faceW: number,
+  faceH: number,
+  maxAniso: number,
+): THREE.CanvasTexture {
+  const W = 2048;
+  const H = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  const toU = (lx: number) => (lx / faceW + 0.5) * W;
+
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, W - 8, H - 8);
+
+  // 4 Color-Coded Direct Machine Field Bays
+  const bays = [
+    { x0: -5.3, x1: -2.3, title: 'LIMIT SWITCHES LS1–LS4 & B5 RPM', color: '#f59e0b' },
+    { x0: -2.2, x1: 0.5, title: 'LINEAR RULERS (动模 AD1 · 螺杆 AD2)', color: '#06b6d4' },
+    { x0: 0.6, x1: 1.95, title: 'THERMOCOUPLE K0±', color: '#fbbf24' },
+    { x0: 2.05, x1: 5.3, title: '24V DC HYDRAULIC SOLENOID COILS (YV)', color: '#38bdf8' },
+  ];
+
+  for (const bay of bays) {
+    const bx0 = toU(bay.x0);
+    const bx1 = toU(bay.x1);
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
+    ctx.fillRect(bx0, 14, bx1 - bx0, H - 28);
+    ctx.strokeStyle = bay.color;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(bx0, 14, bx1 - bx0, H - 28);
+
+    // Bay bottom title banner
+    ctx.fillStyle = bay.color;
+    ctx.fillRect(bx0, H - 56, bx1 - bx0, 42);
+    ctx.fillStyle = '#090d16';
+    ctx.font = '900 22px "IBM Plex Mono", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(bay.title, (bx0 + bx1) / 2, H - 34);
+  }
+
+  // Crisp 1:1 terminal code labels directly below each top cable gland
+  for (const pin of comp.pins) {
+    const cx = toU(pin.offset[0]);
+    const accent = `#${getPinAccentColor(pin).toString(16).padStart(6, '0')}`;
+    ctx.fillStyle = '#0b1220';
+    ctx.fillRect(cx - 56, 36, 112, 134);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(cx - 56, 36, 112, 134);
+
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 23px "IBM Plex Mono", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const shortTop = pin.code.split(' ')[0];
+    ctx.fillText(shortTop, cx, 84);
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 18px "IBM Plex Mono", sans-serif';
+    const secondLine = pin.code.includes(' ')
+      ? pin.code.split(' ').slice(1).join(' ')
+      : pin.voltage.split(' ')[0];
+    ctx.fillText(secondLine, cx, 132);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -1623,6 +2255,9 @@ export function buildCabinetHardware(
   const pinLabelsGroup = new THREE.Group();
   pinLabelsGroup.name = 'PinLabelsGroup';
 
+  const vfdCoverGroup = new THREE.Group();
+  vfdCoverGroup.name = 'DeltaVfdFrontCoverGroup';
+
   const componentHandles = new Map<string, ComponentVisualHandle>();
   const pinHandles = new Map<string, PinVisualHandle>();
   const interactables: THREE.Object3D[] = [];
@@ -1714,7 +2349,7 @@ export function buildCabinetHardware(
   // Top Frame Industrial Nameplate
   const nameplateTex = trackTex(
     createTagTexture(
-      'BILLION H 485/140 · MC600AM (89-PIN) + EK112T (28-PIN) + DELTA VFD-VJ · 18.5kW',
+      'BILLION H 485/140 · MC600AM (120-PIN) + LRS-350-24 + EK112T + KM1/KM2 + DELTA VFD-VJ',
       '#0f172a',
       '#f8fafc',
       '#facc15',
@@ -1870,7 +2505,7 @@ export function buildCabinetHardware(
 
   const weakBannerTex = trackTex(
     createTagTexture(
-      'EBB ELECTRICITY SECTION · 24V DC CONTROL (PW350 / MC600AM / EK112T)',
+      'EBB ELECTRICITY · 24V DC CONTROL (LRS-350-24 / MC600AM / EK112T / KM1-KM2)',
       '#0b2036',
       '#7dd3fc',
       '#0284c7',
@@ -1945,7 +2580,7 @@ export function buildCabinetHardware(
   const stdLedGeo = trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 10));
   const stdHousingGeo = trackGeo(new THREE.BoxGeometry(0.22, 0.18, 0.15));
 
-  // Precision compact geometries for the 89-terminal PORCHESON MC600AM
+  // Precision compact geometries for the 100-terminal PORCHESON MC600AM & square EK112T LEDs
   const plcBarrierScrewGeo = trackGeo(
     new THREE.CylinderGeometry(0.025, 0.025, 0.065, 10),
   );
@@ -1955,6 +2590,8 @@ export function buildCabinetHardware(
   const plcBarrierHitGeo = trackGeo(new THREE.SphereGeometry(0.036, 8, 6));
   const plcHeaderHitGeo = trackGeo(new THREE.SphereGeometry(0.052, 8, 6));
   const plcLedGeo = trackGeo(new THREE.CylinderGeometry(0.017, 0.017, 0.035, 10));
+  const ekLedGeo = trackGeo(new THREE.BoxGeometry(0.044, 0.046, 0.024));
+  const plcTcMiniGeo = trackGeo(new THREE.BoxGeometry(0.082, 0.14, 0.14));
   const plcGreenMiniGeo = trackGeo(new THREE.BoxGeometry(0.092, 0.14, 0.14));
   const plcGreenWideGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.14, 0.14));
   const plcBarrierDivGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.012, 0.11));
@@ -1969,16 +2606,19 @@ export function buildCabinetHardware(
     group.position.set(comp.position[0], comp.position[1], comp.position[2]);
 
     const [sx, sy, sz] = comp.size;
+    const isLrs = comp.hardwareKind === 'PSU';
     const isPlc = comp.hardwareKind === 'PLC';
     const isEk = comp.hardwareKind === 'EK112T';
     const isVfd = comp.hardwareKind === 'STRONG_POWER';
-    const isCustomFaceplate = isPlc || isEk || isVfd;
+    const isContactors = comp.hardwareKind === 'CONTACTORS';
+    const isMachine = comp.hardwareKind === 'MACHINE_FIELD';
+    const isCustomFaceplate = true;
 
     const bodyMaterial = trackMat(
       new THREE.MeshStandardMaterial({
         color: new THREE.Color(comp.color),
-        roughness: isPlc ? 0.34 : isVfd ? 0.46 : 0.54,
-        metalness: isPlc ? 0.66 : isVfd ? 0.48 : 0.36,
+        roughness: isLrs ? 0.28 : isPlc ? 0.34 : isVfd ? 0.46 : 0.52,
+        metalness: isLrs ? 0.78 : isPlc ? 0.66 : isVfd ? 0.48 : 0.38,
       }),
     );
     const accentMaterial = trackMat(
@@ -2008,34 +2648,28 @@ export function buildCabinetHardware(
     bezel.position.set(0, 0, -sz / 2 + 0.03);
     group.add(bezel);
 
-    // Part 3: Top Accent Strip (only on generic PSU/Field blocks so custom faceplates stay clean)
-    if (!isCustomFaceplate) {
-      const accentStrip = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(sx - 0.1, 0.06, 0.04)),
-        accentMaterial,
-      );
-      accentStrip.position.set(0, sy / 2 - 0.045, sz / 2 + 0.01);
-      group.add(accentStrip);
-    }
-
-    // Part 4: Procedural Silkscreen Front Faceplate
-    const faceW = isCustomFaceplate ? sx * 0.985 : sx * 0.9;
-    const faceH = isCustomFaceplate ? sy * 0.985 : sy * 0.92;
+    // Part 4: Procedural High-Resolution Silkscreen Front Faceplate (1:1 aligned to pins)
+    const faceW = sx * 0.985;
+    const faceH = sy * 0.985;
     const faceTex = trackTex(
       isPlc
         ? createMc600FaceplateTexture(comp, faceW, faceH, maxAniso)
         : isEk
           ? createEk112tFaceplateTexture(comp, faceW, faceH, maxAniso)
           : isVfd
-            ? createDeltaVfdFaceplateTexture(comp, faceW, faceH, maxAniso)
-            : createUnitFaceplateTexture(comp, maxAniso),
+            ? createDeltaVfdOpenPcbTexture(comp, faceW, faceH, maxAniso)
+            : isLrs
+              ? createLrs350FaceplateTexture(comp, faceW, faceH, maxAniso)
+              : isContactors
+                ? createContactorsFaceplateTexture(comp, faceW, faceH, maxAniso)
+                : createMachineFieldTexture(comp, faceW, faceH, maxAniso),
     );
     const faceMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         map: faceTex,
-        roughness: isPlc ? 0.38 : isVfd ? 0.42 : 0.48,
-        metalness: isPlc ? 0.28 : isVfd ? 0.22 : 0.1,
+        roughness: isLrs ? 0.56 : isPlc ? 0.42 : isVfd ? 0.62 : 0.48,
+        metalness: isLrs ? 0.2 : isPlc ? 0.24 : isVfd ? 0.14 : 0.14,
         polygonOffset: true,
         polygonOffsetFactor: -1,
       }),
@@ -2049,45 +2683,107 @@ export function buildCabinetHardware(
     group.add(faceplate);
     interactables.push(faceplate);
 
-    // Part 5: Rear DIN Rail Mounting Clips
-    for (const clipX of [-sx * 0.32, sx * 0.32]) {
-      const clip = new THREE.Mesh(dinClipGeo, dinRailMat);
-      clip.position.set(clipX, 0, -sz / 2 - 0.04);
-      group.add(clip);
+    // Part 5: Rear DIN Rail Mounting Clips (internal cabinet components only)
+    if (!isMachine) {
+      for (const clipX of [-sx * 0.32, sx * 0.32]) {
+        const clip = new THREE.Mesh(dinClipGeo, dinRailMat);
+        clip.position.set(clipX, 0, -sz / 2 - 0.04);
+        group.add(clip);
+      }
     }
 
     const ledMeshes = new Map<string, THREE.MeshStandardMaterial>();
     const relayCoilMaterials = new Map<string, THREE.MeshStandardMaterial>();
 
     // Hardware-Specific Architectural Sub-Assemblies
-    if (comp.hardwareKind === 'PSU') {
-      for (let f = -3; f <= 3; f++) {
-        const fin = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.05, 0.1, sz * 0.85)),
+    if (isLrs) {
+      // Authentic MEAN WELL LRS-350-24 Exterior Hardware (matching real photo)
+      // 1. Left & Right Stamped Aluminum Side Mounting Ears
+      const earGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.26, 0.06));
+      for (const ex of [-sx / 2 - 0.07, sx / 2 + 0.07]) {
+        for (const ey of [0.68, -0.58]) {
+          const ear = new THREE.Mesh(earGeo, dinRailMat);
+          ear.position.set(ex, ey, -sz / 2 + 0.06);
+          group.add(ear);
+        }
+      }
+
+      // 2. Top-Left 3D Stamped Circular Fan Grille (concentric rings + radial spokes + center hub)
+      const fanCx = -0.32;
+      const fanCy = 0.64;
+      const fanZ = sz / 2 + 0.024;
+      const fanRing1 = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(0.39, 0.022, 8, 24)),
+        dinRailMat,
+      );
+      fanRing1.position.set(fanCx, fanCy, fanZ);
+      group.add(fanRing1);
+
+      const fanRing2 = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(0.26, 0.018, 8, 22)),
+        dinRailMat,
+      );
+      fanRing2.position.set(fanCx, fanCy, fanZ);
+      group.add(fanRing2);
+
+      const fanHub = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.024, 16)),
+        dinRailMat,
+      );
+      fanHub.rotation.x = Math.PI / 2;
+      fanHub.position.set(fanCx, fanCy, fanZ);
+      group.add(fanHub);
+
+      for (let s = 0; s < 4; s++) {
+        const spoke = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.76, 0.028, 0.022)),
           dinRailMat,
         );
-        fin.position.set(f * 0.18, sy / 2 + 0.04, 0);
-        group.add(fin);
+        spoke.position.set(fanCx, fanCy, fanZ);
+        spoke.rotation.z = (s * Math.PI) / 4;
+        group.add(spoke);
       }
+
+      // 3. Bottom Recessed Black 9-Screw Terminal Barrier Strip
+      const lrsBotBarrier = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(1.74, 0.18, 0.18)),
+        blackBarrierMat,
+      );
+      lrsBotBarrier.position.set(0, -1.26, sz / 2 - 0.02);
+      group.add(lrsBotBarrier);
+
+      // 4. Brass +V ADJ Potentiometer & Dual-State Green DC OK / Red Fault Protection LED
       const vAdj = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 12)),
+        trackGeo(new THREE.CylinderGeometry(0.044, 0.044, 0.045, 12)),
         emcCopperMat,
       );
       vAdj.rotation.x = Math.PI / 2;
-      vAdj.position.set(-0.18, -0.72, sz / 2 + 0.03);
+      vAdj.position.set(-0.76, -1.03, sz / 2 + 0.026);
       group.add(vAdj);
+
+      // Dark bezel collar around LRS-350-24 DC OK / Overload Protection LED for crisp visibility
+      const dcOkBezel = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.072, 0.076, 0.022, 16)),
+        blackBarrierMat,
+      );
+      dcOkBezel.rotation.x = Math.PI / 2;
+      dcOkBezel.position.set(-0.56, -1.03, sz / 2 + 0.022);
+      group.add(dcOkBezel);
 
       const dcOkMat = trackMat(
         new THREE.MeshStandardMaterial({
-          color: 0x22c55e,
+          color: 0x4ade80,
           emissive: 0x22c55e,
-          emissiveIntensity: 0.4,
-          roughness: 0.2,
+          emissiveIntensity: 1.0,
+          roughness: 0.18,
         }),
       );
-      const dcOkLed = new THREE.Mesh(stdLedGeo, dcOkMat);
+      const dcOkLed = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.054, 0.054, 0.032, 16)),
+        dcOkMat,
+      );
       dcOkLed.rotation.x = Math.PI / 2;
-      dcOkLed.position.set(0.16, -0.72, sz / 2 + 0.03);
+      dcOkLed.position.set(-0.56, -1.03, sz / 2 + 0.032);
       group.add(dcOkLed);
       ledMeshes.set('dc_ok', dcOkMat);
     } else if (isPlc) {
@@ -2307,37 +3003,31 @@ export function buildCabinetHardware(
         group.add(guardInner);
       }
 
-      // 2. 3D Hollow Keypad Perimeter Bezel Frame (keeps faceplate's red 7-seg "0" & LEDs 100% visible!)
-      const frameZ = sz / 2 + 0.024;
+      // 2. Protruding 3D Keypad Module (sits flush in BOTH Open PCB and Closed Cover states!)
       const kpCenterX = 0.55;
       const kpCenterY = 1.76;
-      const kpFrameTop = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(1.08, 0.032, 0.03)),
-        darkMetalMat,
-      );
-      kpFrameTop.position.set(kpCenterX, kpCenterY + 0.38, frameZ);
-      group.add(kpFrameTop);
+      const kpFrontZ = sz / 2 + 0.368;
 
-      const kpFrameBot = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(1.08, 0.032, 0.03)),
+      const kpHousing = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(1.06, 0.76, 0.36)),
         darkMetalMat,
       );
-      kpFrameBot.position.set(kpCenterX, kpCenterY - 0.38, frameZ);
-      group.add(kpFrameBot);
+      kpHousing.position.set(kpCenterX, kpCenterY, sz / 2 + 0.184);
+      group.add(kpHousing);
 
-      const kpFrameLeft = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.032, 0.78, 0.03)),
-        darkMetalMat,
+      const kpScreenTex = trackTex(createDeltaVfdKeypadTexture(maxAniso));
+      const kpScreen = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(1.04, 0.74)),
+        trackMat(
+          new THREE.MeshBasicMaterial({
+            map: kpScreenTex,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+          }),
+        ),
       );
-      kpFrameLeft.position.set(kpCenterX - 0.53, kpCenterY, frameZ);
-      group.add(kpFrameLeft);
-
-      const kpFrameRight = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.032, 0.78, 0.03)),
-        darkMetalMat,
-      );
-      kpFrameRight.position.set(kpCenterX + 0.53, kpCenterY, frameZ);
-      group.add(kpFrameRight);
+      kpScreen.position.set(kpCenterX, kpCenterY, kpFrontZ + 0.004);
+      group.add(kpScreen);
 
       // 6 Raised 3D Tactile Colored Buttons with Crisp Printed Front Legends
       const tactileButtons = [
@@ -2348,7 +3038,7 @@ export function buildCabinetHardware(
         { x: 0.55, y: 1.49, label: '</▼', bg: '#cbd5e1', fg: '#0f172a', sideColor: 0x94a3b8, pinId: 'pv_p2' },
         { x: 0.86, y: 1.49, label: 'ENTER', bg: '#0284c7', fg: '#ffffff', sideColor: 0x0369a1, pinId: 'pv_can' },
       ];
-      const vfdBtnGeo = trackGeo(new THREE.BoxGeometry(0.25, 0.12, 0.034));
+      const vfdBtnGeo = trackGeo(new THREE.BoxGeometry(0.25, 0.12, 0.032));
       const vfdBtnCapGeo = trackGeo(new THREE.PlaneGeometry(0.245, 0.116));
       for (const b of tactileButtons) {
         const bMat = trackMat(
@@ -2359,7 +3049,7 @@ export function buildCabinetHardware(
           }),
         );
         const bMesh = new THREE.Mesh(vfdBtnGeo, bMat);
-        bMesh.position.set(b.x, b.y, sz / 2 + 0.028);
+        bMesh.position.set(b.x, b.y, kpFrontZ + 0.018);
         bMesh.userData = { pickKind: 'pin', componentId: comp.id, pinId: b.pinId };
         group.add(bMesh);
         interactables.push(bMesh);
@@ -2371,7 +3061,7 @@ export function buildCabinetHardware(
           vfdBtnCapGeo,
           trackMat(new THREE.MeshBasicMaterial({ map: capTex })),
         );
-        capMesh.position.set(b.x, b.y, sz / 2 + 0.047);
+        capMesh.position.set(b.x, b.y, kpFrontZ + 0.036);
         group.add(capMesh);
       }
 
@@ -2382,11 +3072,11 @@ export function buildCabinetHardware(
         y: number;
         color: number;
       }> = [
-        { pinId: 'pv_ac_drive', x: 0.21, y: 2.02, color: 0x22c55e }, // RUN LED
-        { pinId: 'pv_p1', x: 0.21, y: 1.96, color: 0xc084fc }, // FWD / P1 load
-        { pinId: 'pv_f1', x: 0.21, y: 1.9, color: 0x38bdf8 }, // REV / F1 speed
-        { pinId: 'pv_p2', x: 0.85, y: 1.96, color: 0xf472b6 }, // CAN/AUX P2
-        { pinId: 'pv_ol', x: 0.85, y: 1.88, color: 0xef4444 }, // ERR / X27
+        { pinId: 'pv_ac_drive', x: 0.21, y: 2.02, color: 0x22c55e },
+        { pinId: 'pv_p1', x: 0.21, y: 1.96, color: 0xc084fc },
+        { pinId: 'pv_f1', x: 0.21, y: 1.9, color: 0x38bdf8 },
+        { pinId: 'pv_p2', x: 0.85, y: 1.96, color: 0xf472b6 },
+        { pinId: 'pv_ol', x: 0.85, y: 1.88, color: 0xef4444 },
       ];
       for (const sp of segGlowSpecs) {
         const sMat = trackMat(
@@ -2399,27 +3089,186 @@ export function buildCabinetHardware(
         );
         const sLed = new THREE.Mesh(plcLedGeo, sMat);
         sLed.rotation.x = Math.PI / 2;
-        sLed.position.set(sp.x, sp.y, sz / 2 + 0.025);
+        sLed.position.set(sp.x, sp.y, kpFrontZ + 0.016);
         group.add(sLed);
         relayCoilMaterials.set(sp.pinId, sMat);
         ledMeshes.set(sp.pinId, sMat);
       }
 
-      // 3. Mid-Right Recessed Sliding Cover Grip Latch
-      const latchBox = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.32, 0.72, 0.05)),
-        darkMetalMat,
+      // 3. Authentic Open-Cover Green PCB 3D Internal Components (matching delta_vfd_vj_open_pcb.jpg)
+      // Dual-Row Lower-Center Green Phoenix Control Terminal Blocks
+      const vfdRow1Block = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(1.24, 0.16, 0.095)),
+        greenPhoenixMat,
       );
-      latchBox.position.set(0.72, 0.26, sz / 2 + 0.025);
-      group.add(latchBox);
-      for (let r = -2; r <= 2; r++) {
-        const rib = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.18, 0.022, 0.02)),
+      vfdRow1Block.position.set(0.0, -0.64, sz / 2 + 0.044);
+      group.add(vfdRow1Block);
+
+      const vfdRow2Block = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.92, 0.16, 0.095)),
+        greenPhoenixMat,
+      );
+      vfdRow2Block.position.set(-0.06, -1.04, sz / 2 + 0.044);
+      group.add(vfdRow2Block);
+
+      // Lower-Right 3-Pin Green Relay Terminal Block (RA/RB/RC)
+      const vfdRelayBlock = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.32, 0.16, 0.095)),
+        greenPhoenixMat,
+      );
+      vfdRelayBlock.position.set(0.8, -0.78, sz / 2 + 0.044);
+      group.add(vfdRelayBlock);
+
+      // Black OMRON Output Relay above RA/RB/RC
+      const vfdOmronRelay = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.22, 0.34, 0.095)),
+        blackBarrierMat,
+      );
+      vfdOmronRelay.position.set(0.8, -0.34, sz / 2 + 0.048);
+      group.add(vfdOmronRelay);
+
+      // Silver Metallic USB-B Programming Port above OMRON relay
+      const vfdUsbPort = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.18, 0.18, 0.09)),
+        dinRailMat,
+      );
+      vfdUsbPort.position.set(0.86, 0.14, sz / 2 + 0.045);
+      group.add(vfdUsbPort);
+
+      // White Rectangular Ceramic Cement Power Resistor (lower-right PCB)
+      const ceramicMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xf1f5f9,
+          roughness: 0.72,
+          metalness: 0.04,
+        }),
+      );
+      const vfdCeramicRes = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.54, 0.2, 0.1)),
+        ceramicMat,
+      );
+      vfdCeramicRes.position.set(0.62, -1.26, sz / 2 + 0.052);
+      group.add(vfdCeramicRes);
+
+      // Lower-Left Black DB15 Resolver Connector Hood (PG/RES) + Silver Thumbscrews
+      const pgHood = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.38, 0.24, 0.105)),
+        blackBarrierMat,
+      );
+      pgHood.position.set(-0.86, -1.24, sz / 2 + 0.052);
+      pgHood.userData = { pickKind: 'pin', componentId: comp.id, pinId: 'pv_pg' };
+      group.add(pgHood);
+      interactables.push(pgHood);
+
+      for (const sxThumb of [-1.02, -0.7]) {
+        const thumb = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 0.09, 10)),
           dinRailMat,
         );
-        rib.position.set(0.72, 0.26 + r * 0.055, sz / 2 + 0.055);
-        group.add(rib);
+        thumb.rotation.x = Math.PI / 2;
+        thumb.position.set(sxThumb, -1.24, sz / 2 + 0.068);
+        group.add(thumb);
       }
+
+      // Lower-Left Recessed RFI SWITCH Green/Black Rocker Assembly
+      const rfiFrame = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.22, 0.26, 0.05)),
+        darkMetalMat,
+      );
+      rfiFrame.position.set(-0.96, -0.68, sz / 2 + 0.025);
+      group.add(rfiFrame);
+
+      const rfiToggle = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.12, 0.16, 0.065)),
+        greenPhoenixMat,
+      );
+      rfiToggle.position.set(-0.96, -0.68, sz / 2 + 0.045);
+      group.add(rfiToggle);
+
+      // 3b. Toggleable CLOSED GRAY EXTERIOR FRONT COVER GROUP (vfdCoverGroup)
+      // Sits at world Z = 0.86 (local sz/2 + 0.36) so internal green PCB & all control wire leads tuck cleanly behind cover
+      const coverW = sx * 0.99;
+      const coverH = 4.02;
+      const coverCenterY = 0.51;
+      const coverFrontZ = sz / 2 + 0.36;
+
+      const coverTex = trackTex(
+        createDeltaVfdClosedCoverTexture(coverW, coverH, coverCenterY, maxAniso),
+      );
+      const coverFrontMesh = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(coverW, coverH)),
+        trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            map: coverTex,
+            transparent: true,
+            alphaTest: 0.5,
+            roughness: 0.48,
+            metalness: 0.2,
+            polygonOffset: true,
+            polygonOffsetFactor: -2,
+          }),
+        ),
+      );
+      coverFrontMesh.position.set(0, coverCenterY, coverFrontZ);
+      coverFrontMesh.userData = { pickKind: 'component', componentId: comp.id };
+      vfdCoverGroup.add(coverFrontMesh);
+
+      // Molded Cover Side Skirts so closed cover encloses PCB cleanly from angled 3D views
+      const coverSkirtMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x3b4048,
+          roughness: 0.48,
+          metalness: 0.28,
+        }),
+      );
+      const skirtDepth = 0.36;
+      const skirtZ = sz / 2 + skirtDepth / 2;
+      const leftSkirt = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.036, coverH, skirtDepth)),
+        coverSkirtMat,
+      );
+      leftSkirt.position.set(-coverW / 2 + 0.018, coverCenterY, skirtZ);
+      vfdCoverGroup.add(leftSkirt);
+
+      const rightSkirt = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.036, coverH, skirtDepth)),
+        coverSkirtMat,
+      );
+      rightSkirt.position.set(coverW / 2 - 0.018, coverCenterY, skirtZ);
+      vfdCoverGroup.add(rightSkirt);
+
+      const topSkirt = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(coverW, 0.036, skirtDepth)),
+        coverSkirtMat,
+      );
+      topSkirt.position.set(0, coverCenterY + coverH / 2 - 0.018, skirtZ);
+      vfdCoverGroup.add(topSkirt);
+
+      const botSkirt = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(coverW, 0.036, skirtDepth)),
+        coverSkirtMat,
+      );
+      botSkirt.position.set(0, coverCenterY - coverH / 2 + 0.018, skirtZ);
+      vfdCoverGroup.add(botSkirt);
+
+      // Mid-Right Recessed Sliding Cover Grip Latch (mounted on the exterior front cover)
+      const latchBox = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.32, 0.72, 0.035)),
+        darkMetalMat,
+      );
+      latchBox.position.set(0.72, 0.26, coverFrontZ + 0.018);
+      vfdCoverGroup.add(latchBox);
+      for (let r = -2; r <= 2; r++) {
+        const rib = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.18, 0.022, 0.018)),
+          dinRailMat,
+        );
+        rib.position.set(0.72, 0.26 + r * 0.055, coverFrontZ + 0.038);
+        vfdCoverGroup.add(rib);
+      }
+
+      group.add(vfdCoverGroup);
 
       // 4. Below-Chassis Green EMI Ferrite Rings (on 3Ph U/V/W motor output cables)
       const ferriteMat = trackMat(
@@ -2492,64 +3341,124 @@ export function buildCabinetHardware(
         group.add(rFin);
       }
 
-      // Bottom Heavy Power Barrier Strip Carrier
+      // Bottom Heavy Power Barrier Strip Carrier (aligned with y = -2.28 power pins)
       const vfdBotBarrier = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(2.16, 0.16, 0.16)),
+        trackGeo(new THREE.BoxGeometry(2.18, 0.2, 0.16)),
         blackBarrierMat,
       );
-      vfdBotBarrier.position.set(0.03, -2.54, sz / 2 - 0.02);
+      vfdBotBarrier.position.set(0.02, -2.28, sz / 2 - 0.01);
       group.add(vfdBotBarrier);
-    } else if (comp.hardwareKind === 'TERMINAL_BLOCK') {
-      for (const endY of [-sy / 2 + 0.08, sy / 2 - 0.08]) {
-        const clamp = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(sx * 0.92, 0.12, sz + 0.08)),
-          darkMetalMat,
+    } else if (isContactors) {
+      // Authentic Dual 3-Pole DIN Heater Contactors (KM1 Barrel & KM2 Mold)
+      const dividerBar = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.06, sy * 0.96, sz + 0.06)),
+        darkMetalMat,
+      );
+      dividerBar.position.set(0, 0, 0.02);
+      group.add(dividerBar);
+
+      const contactorSpecs = [
+        { cx: -0.48, pinId: 'km1_a1', color: 0xef4444 },
+        { cx: 0.48, pinId: 'km2_a1', color: 0xf97316 },
+      ];
+      for (const cs of contactorSpecs) {
+        // Raised molded arc-chute front housing
+        const arcChute = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.76, 0.44, 0.09)),
+          blackBarrierMat,
         );
-        clamp.position.set(0, endY, 0);
-        group.add(clamp);
+        arcChute.position.set(cs.cx, 0.04, sz / 2 + 0.035);
+        arcChute.userData = { pickKind: 'pin', componentId: comp.id, pinId: cs.pinId };
+        group.add(arcChute);
+        interactables.push(arcChute);
+
+        // Glowing 3D mechanical pull-in status flag
+        const flagMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: cs.color,
+            emissive: cs.color,
+            emissiveIntensity: 0.35,
+            roughness: 0.25,
+          }),
+        );
+        const flagMesh = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.32, 0.14, 0.04)),
+          flagMat,
+        );
+        flagMesh.position.set(cs.cx, 0.04, sz / 2 + 0.09);
+        flagMesh.userData = { pickKind: 'pin', componentId: comp.id, pinId: cs.pinId };
+        group.add(flagMesh);
+        interactables.push(flagMesh);
+        relayCoilMaterials.set(cs.pinId, flagMat);
+        ledMeshes.set(cs.pinId, flagMat);
+      }
+    } else if (isMachine) {
+      // Steel mounting brackets connecting external bottom harness strip cleanly to cabinet base
+      for (const bx of [-4.2, 0, 4.2]) {
+        const bracket = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.24, 0.34, 0.26)),
+          frameSteelMat,
+        );
+        bracket.position.set(bx, sy / 2 + 0.16, -0.04);
+        group.add(bracket);
       }
     }
 
-    // --- 6. Interactive 3D Terminal Pins, Screws, Status LEDs & Crisp Tags ---
+    // --- 6. Interactive 3D Terminal Pins, Screws & Precision Status LEDs ---
+    const glandCollarGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.074, 0.12, 12));
+    const lrsDividerGeo = trackGeo(new THREE.BoxGeometry(0.016, 0.18, 0.19));
+
     for (const pin of comp.pins) {
       const [ox, oy, oz] = pin.offset;
       const isPlcBarrier = isPlc && (pin.side === 'left' || pin.side === 'right');
       const isPlcHeader = isPlc && (pin.side === 'top' || pin.side === 'bottom');
-      const isCompactHeader = isPlcHeader || isEk || isVfd;
+      const isPlcTc = isPlc && pin.type === 'THERMOCOUPLE';
+      const isPlcBotRight = isPlc && pin.side === 'bottom' && ox > 0.4;
+      const isCompactHeader = isPlcHeader || isEk || isVfd || isLrs;
       const isPackWired = pin.wiringScope === 'CABINET_PACK';
 
       if (isPlcBarrier) {
-        // Fine divider fin between adjacent barrier terminals
         const div = new THREE.Mesh(plcBarrierDivGeo, blackBarrierMat);
         div.position.set(ox, oy + 0.036, oz + 0.025);
         group.add(div);
       } else if (isPlcHeader) {
         const miniGeo =
-          pin.type === 'COMM_BUS' || pin.type === 'HEATER_MOTOR'
-            ? plcGreenWideGeo
-            : plcGreenMiniGeo;
+          isPlcTc || isPlcBotRight ? plcTcMiniGeo : plcGreenMiniGeo;
         const hMesh = new THREE.Mesh(miniGeo, greenPhoenixMat);
         hMesh.position.set(ox, oy, oz - 0.04);
         group.add(hMesh);
+      } else if (isLrs) {
+        // Authentic black barrier cell divider between each of the 9 bottom LRS-350-24 screws
+        const div = new THREE.Mesh(lrsDividerGeo, darkMetalMat);
+        div.position.set(ox - 0.09, oy, oz - 0.02);
+        group.add(div);
       } else if (isEk) {
         const ekPlug = new THREE.Mesh(plcGreenMiniGeo, greenPhoenixMat);
         ekPlug.position.set(ox, oy, oz - 0.04);
         group.add(ekPlug);
       } else if (isVfd) {
-        const vfdTerm = new THREE.Mesh(
-          pin.side === 'bottom' ? plcGreenWideGeo : plcGreenMiniGeo,
-          pin.side === 'bottom' ? blackBarrierMat : greenPhoenixMat,
-        );
-        vfdTerm.position.set(ox, oy, oz - 0.05);
-        group.add(vfdTerm);
+        const isPowerBarPin = oy < -2.0;
+        const isDb15Pin = pin.id === 'pv_pg';
+        if (!isDb15Pin) {
+          const vfdTerm = new THREE.Mesh(
+            isPowerBarPin ? plcGreenWideGeo : plcGreenMiniGeo,
+            isPowerBarPin ? blackBarrierMat : greenPhoenixMat,
+          );
+          vfdTerm.position.set(ox, oy, oz - 0.02);
+          group.add(vfdTerm);
+        }
+      } else if (isMachine) {
+        // Metallic PG cable-gland collar along the top of the external BILLION harness strip
+        const gland = new THREE.Mesh(glandCollarGeo, dinRailMat);
+        gland.position.set(ox, oy + 0.03, oz - 0.06);
+        group.add(gland);
       } else {
-        const housing = new THREE.Mesh(stdHousingGeo, greenPhoenixMat);
+        const housing = new THREE.Mesh(stdHousingGeo, blackBarrierMat);
         housing.position.set(ox, oy, oz - 0.05);
         group.add(housing);
       }
 
       const accentHex = getPinAccentColor(pin);
-      // Pack-wired screws take vivid brass/signal color; Machine-field ready screws take bright machined steel
       const screwColor =
         isCustomFaceplate && !isPackWired ? 0xdbe4ef : accentHex;
 
@@ -2563,16 +3472,18 @@ export function buildCabinetHardware(
         }),
       );
 
-      const screwGeo = isPlcBarrier
-        ? plcBarrierScrewGeo
-        : isCompactHeader
-          ? plcHeaderScrewGeo
-          : stdScrewGeo;
-      const hitGeo = isPlcBarrier
-        ? plcBarrierHitGeo
-        : isCompactHeader
-          ? plcHeaderHitGeo
-          : stdPinHitGeo;
+      const screwGeo =
+        isPlcBarrier || isPlcTc || isPlcBotRight
+          ? plcBarrierScrewGeo
+          : isCompactHeader
+            ? plcHeaderScrewGeo
+            : stdScrewGeo;
+      const hitGeo =
+        isPlcBarrier || isPlcTc || isPlcBotRight
+          ? plcBarrierHitGeo
+          : isCompactHeader
+            ? plcHeaderHitGeo
+            : stdPinHitGeo;
 
       const pinMesh = new THREE.Mesh(screwGeo, pinMat);
       pinMesh.rotation.x = Math.PI / 2;
@@ -2594,55 +3505,54 @@ export function buildCabinetHardware(
       group.add(pinHit);
       interactables.push(pinHit);
 
-      // Adjacent Pin Status LED
+      // Adjacent Pin Status LED (strictly matching real hardware: ONLY X00–X37, Y00–Y32, +P1/+F1/+P2 on MC600AM; X10–X00 on EK112T)
       const pLedMat = trackMat(
         new THREE.MeshStandardMaterial({
           color: isEk && pin.code === 'X10' ? 0xef4444 : 0x334155,
           emissive: isEk && pin.code === 'X10' ? 0xef4444 : 0x000000,
           emissiveIntensity: isEk && pin.code === 'X10' ? 0.55 : 0,
-          roughness: 0.25,
+          roughness: 0.22,
         }),
       );
-      const pLed = new THREE.Mesh(
-        isCustomFaceplate ? plcLedGeo : stdLedGeo,
-        pLedMat,
-      );
-      pLed.rotation.x = Math.PI / 2;
 
-      if (isPlcBarrier) {
-        // Align 3D LED directly onto the silkscreen circle at lx = ±1.36!
-        pLed.position.set(pin.side === 'left' ? -1.36 : 1.36, oy, sz / 2 + 0.022);
-      } else if (isPlcHeader) {
-        pLed.position.set(
-          ox,
-          pin.side === 'top' ? oy - 0.11 : oy + 0.11,
-          sz / 2 + 0.022,
-        );
+      if (isPlc) {
+        const hasPhysicalLed =
+          isPlcBarrier &&
+          (pin.type === 'IN_NPN' ||
+            pin.type === 'OUT_24V' ||
+            (pin.type === 'PROP_DAC' && pin.code.startsWith('+')));
+        if (hasPhysicalLed) {
+          const pLed = new THREE.Mesh(plcLedGeo, pLedMat);
+          pLed.rotation.x = Math.PI / 2;
+          pLed.scale.set(1.55, 1.4, 1.55);
+          pLed.position.set(
+            pin.side === 'left' ? -1.36 : 1.36,
+            oy,
+            sz / 2 + 0.028,
+          );
+          group.add(pLed);
+        }
       } else if (isEk) {
         if (pin.side === 'bottom' && pin.code !== '+YCOM') {
-          // Align directly onto the bottom X10..X00 square LED lenses!
+          const pLed = new THREE.Mesh(ekLedGeo, pLedMat);
           pLed.position.set(ox, -0.42, sz / 2 + 0.022);
-        } else {
-          pLed.position.set(
-            ox,
-            pin.side === 'top' ? oy - 0.09 : oy + 0.09,
-            sz / 2 + 0.022,
-          );
+          group.add(pLed);
         }
       } else if (isVfd) {
+        const pLed = new THREE.Mesh(plcLedGeo, pLedMat);
+        pLed.rotation.x = Math.PI / 2;
         pLed.position.set(
-          pin.side === 'left' ? ox + 0.08 : ox,
-          pin.side === 'bottom' ? oy + 0.09 : oy,
-          sz / 2 + 0.024,
+          ox,
+          oy < -2.0 ? oy + 0.13 : oy + 0.105,
+          sz / 2 + 0.055,
         );
-      } else {
-        const ledOffsetX =
-          pin.side === 'left' ? 0.16 : pin.side === 'right' ? -0.16 : 0;
-        const ledOffsetY =
-          pin.side === 'bottom' ? 0.15 : pin.side === 'top' ? -0.15 : 0;
-        pLed.position.set(ox + ledOffsetX, oy + ledOffsetY, oz + 0.02);
+        group.add(pLed);
+      } else if (isMachine) {
+        const pLed = new THREE.Mesh(plcLedGeo, pLedMat);
+        pLed.rotation.x = Math.PI / 2;
+        pLed.position.set(ox, 0.16, sz / 2 + 0.024);
+        group.add(pLed);
       }
-      group.add(pLed);
 
       const worldTuple = getPinWorldPosition(comp, pin);
       const worldPos = new THREE.Vector3(
@@ -2650,45 +3560,6 @@ export function buildCabinetHardware(
         worldTuple[1],
         worldTuple[2],
       );
-
-      // Skip floating 3D pin labels on MC600AM, EK112T, DELTA VFD-VJ, and PW350 since every single
-      // terminal code is printed razor-sharp 1:1 directly on their high-res faceplates!
-      if (!isCustomFaceplate && comp.hardwareKind !== 'PSU') {
-        const isTopOrBottom = pin.side === 'top' || pin.side === 'bottom';
-        const tagW = isTopOrBottom ? 0.4 : 0.44;
-        const tagH = 0.125;
-        const tagTex = trackTex(
-          createTagTexture(
-            pin.code,
-            '#0d1420',
-            '#f8fafc',
-            `#${accentHex.toString(16).padStart(6, '0')}`,
-            maxAniso,
-            160,
-            48,
-          ),
-        );
-        const tagPlane = new THREE.Mesh(
-          trackGeo(new THREE.PlaneGeometry(tagW, tagH)),
-          trackMat(
-            new THREE.MeshBasicMaterial({
-              map: tagTex,
-              polygonOffset: true,
-              polygonOffsetFactor: -2,
-            }),
-          ),
-        );
-        const labelDx =
-          pin.side === 'right' ? -0.41 : pin.side === 'left' ? 0.41 : 0;
-        const labelDy =
-          pin.side === 'bottom' ? 0.24 : pin.side === 'top' ? -0.24 : 0;
-        tagPlane.position.set(
-          worldPos.x + labelDx,
-          worldPos.y + labelDy,
-          worldPos.z + 0.085,
-        );
-        pinLabelsGroup.add(tagPlane);
-      }
 
       pinHandles.set(makePinKey(comp.id, pin.id), {
         componentId: comp.id,
@@ -2727,6 +3598,7 @@ export function buildCabinetHardware(
     ductsGroup,
     emcZoneGroup,
     pinLabelsGroup,
+    vfdCoverGroup,
     componentHandles,
     pinHandles,
     interactables,

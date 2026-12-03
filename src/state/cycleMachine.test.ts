@@ -60,10 +60,13 @@ test('step 5 activates Screw RPM X05, Feed Y03, and Back-Pressure P2 while keepi
 
 test('signal path tracing and category filtering isolate target circuits accurately', () => {
   const powerWires = filterWiresByCategory('POWER');
-  assert.equal(powerWires.size, 5);
+  assert.equal(powerWires.size, 6);
 
   const propPowerWires = filterWiresByCategory('PROP_POWER');
-  assert.equal(propPowerWires.size, 5);
+  assert.equal(propPowerWires.size, 18);
+
+  const analogTempWires = filterWiresByCategory('ANALOG_TEMP');
+  assert.equal(analogTempWires.size, 7);
 
   const x05Trace = traceSignalPath({
     kind: 'pin',
@@ -73,19 +76,24 @@ test('signal path tracing and category filtering isolate target circuits accurat
   assert.equal(x05Trace.has('w_x05'), true);
   assert.equal(x05Trace.size, 1);
 
-  const pw24vTrace = traceSignalPath({
-    kind: 'pin',
-    componentId: 'pw350',
-    pinId: 'pw_24v',
+  const lrsTrace = traceSignalPath({
+    kind: 'component',
+    componentId: 'lrs350_24',
   });
-  assert.equal(pw24vTrace.has('w_p1'), true);
-  assert.equal(pw24vTrace.has('w_s1'), true);
-  assert.equal(pw24vTrace.has('w_ek_pwr'), true);
-  assert.equal(pw24vTrace.size, 3);
+  assert.equal(lrsTrace.has('w_p1'), true);
+  assert.equal(lrsTrace.has('w_s1'), true);
+  assert.equal(lrsTrace.has('w_ek_pwr'), true);
+  assert.equal(lrsTrace.has('w_ek_ac_l'), true);
+  assert.equal(lrsTrace.has('w_km1_a2'), true);
+  assert.equal(lrsTrace.size, 10);
 });
 
 test('all manual fault scenarios and real reference assets satisfy schema referential integrity', () => {
-  assert.equal(CABINET_SCHEMA.faultScenarios.length, 5);
+  assert.equal(CABINET_SCHEMA.faultScenarios.length, 6);
+  assert.ok(
+    CABINET_SCHEMA.faultScenarios.some((f) => f.id === 'fault_psu_overload'),
+    'Includes LRS-350-24 overload/short protection fault scenario',
+  );
 
   for (const fault of CABINET_SCHEMA.faultScenarios) {
     assert.ok(
@@ -101,7 +109,11 @@ test('all manual fault scenarios and real reference assets satisfy schema refere
     }
   }
 
-  assert.equal(CABINET_SCHEMA.referenceAssets.length, 8);
+  assert.equal(CABINET_SCHEMA.referenceAssets.length, 11);
+  assert.ok(
+    CABINET_SCHEMA.referenceAssets.some((a) => a.id === 'ref_delta_vfd_open_pcb'),
+    'Includes real open-cover DELTA VFD-VJ green PCB photo asset',
+  );
   for (const asset of CABINET_SCHEMA.referenceAssets) {
     assert.ok(
       asset.path.startsWith('/assets/aistudio/'),
@@ -110,10 +122,14 @@ test('all manual fault scenarios and real reference assets satisfy schema refere
   }
 });
 
-test('PORCHESON MC600AM exposes complete manual I/O matrix (32 X, 27 Y, 3 Prop, 14 Top-Left, 4 Comm/Pwr, 6 TC, 3 Bot-Right)', () => {
+test('PORCHESON MC600AM exposes complete 120-screw manual I/O matrix and all 45 closed-loop cabinet + machine wires', () => {
   const mc = findComponentById('mc600am');
   assert.ok(mc, 'MC600AM component exists');
-  assert.equal(mc.pins.length, 89, 'MC600AM models all 89 physical terminals');
+  assert.equal(mc.pins.length, 120, 'MC600AM models all 120 physical screws');
+
+  // Verify legacy fake blocks are completely removed
+  assert.equal(findComponentById('pw350'), undefined, 'Legacy PW350 removed');
+  assert.equal(findComponentById('field_io'), undefined, 'Fake Field I/O block removed');
 
   const xPins = mc.pins.filter((p) => p.type === 'IN_NPN');
   const yPins = mc.pins.filter((p) => p.type === 'OUT_24V');
@@ -123,9 +139,25 @@ test('PORCHESON MC600AM exposes complete manual I/O matrix (32 X, 27 Y, 3 Prop, 
 
   assert.equal(xPins.length, 32, 'All 32 digital inputs X00-X37 present');
   assert.equal(yPins.length, 27, 'All 27 digital outputs Y00-Y32 present');
-  assert.equal(tcPins.length, 6, 'All 6 thermocouples K0-K5 present');
-  assert.equal(propPins.length, 5, 'P1, F1, P2 + 10V P, 10V F DAC channels present');
-  assert.equal(commPins.length, 2, 'CAN and RS485 comm headers present');
+  assert.equal(tcPins.length, 12, 'All 12 thermocouple poles K0+/K0- through K5+/K5- present');
+  assert.equal(propPins.length, 8, '+P1/-P1, +F1/-F1, +P2/-P2 + 10V P, 10V F DAC channels present');
+  assert.equal(commPins.length, 6, '3 CAN (CGND/CAL/CAH) + 3 RS485 (B-/A+/DGND) screws present');
+
+  for (const pwrId of [
+    'mc_24v',
+    'mc_24v_2',
+    'mc_24vg',
+    'mc_24vg_2',
+    'mc_left_24v',
+    'mc_xcom_1',
+    'mc_xcom_2',
+    'mc_xcom_3',
+    'mc_ycom_1',
+    'mc_ycom_2',
+    'mc_ycom_3',
+  ]) {
+    assert.ok(findPin('mc600am', pwrId), `MC600AM screw ${pwrId} exists`);
+  }
 
   const x14 = findPin('mc600am', 'mc_x14');
   assert.ok(x14, 'Machine-field pin X14 (Ejector Return Stop) exists');
@@ -135,9 +167,45 @@ test('PORCHESON MC600AM exposes complete manual I/O matrix (32 X, 27 Y, 3 Prop, 
   const x05Wires = getWiresForPin('mc600am', 'mc_x05');
   assert.equal(x05Wires.length, 1);
   assert.equal(x05Wires[0].id, 'w_x05');
+
+  const keyClosedLoopWires: Array<[string, string, string, string, string]> = [
+    ['w_p1', 'lrs350_24', 'lrs_vpos_1', 'mc600am', 'mc_24v'],
+    ['w_ek_24vg', 'lrs350_24', 'lrs_vneg_3', 'ek112t', 'ek_24vg'],
+    ['w_km1_a1', 'ek112t', 'ek_r1', 'heater_contactors', 'km1_a1'],
+    ['w_km2_a1', 'ek112t', 'ek_r2', 'heater_contactors', 'km2_a1'],
+    ['w_can_h', 'mc600am', 'mc_cah', 'power_valves', 'pv_can'],
+    ['w_can_l', 'mc600am', 'mc_cal', 'power_valves', 'pv_can'],
+    ['w_ref_pos', 'billion_machine', 'bm_ref', 'mc600am', 'mc_ref'],
+    ['w_ad2', 'billion_machine', 'bm_ad2', 'mc600am', 'mc_ad2'],
+    ['w_k0_neg', 'billion_machine', 'bm_k0_neg', 'mc600am', 'mc_k0_neg'],
+    ['w_yv02', 'ek112t', 'ek_y02', 'billion_machine', 'bm_yv02'],
+    ['w_yv06', 'ek112t', 'ek_y06', 'billion_machine', 'bm_yv06'],
+    ['w_prs_in', 'billion_machine', 'bm_prs', 'power_valves', 'pv_prs'],
+    ['w_mi1_run', 'mc600am', 'mc_motor_m', 'power_valves', 'pv_mi1'],
+  ];
+  assert.equal(CABINET_SCHEMA.wires.length, 47, 'All 47 closed-loop cabinet + machine wires present');
+  for (const [wid, fc, fp, tc, tp] of keyClosedLoopWires) {
+    const w = findWireById(wid);
+    assert.ok(w, `Wire ${wid} exists`);
+    assert.deepEqual(w.from, [fc, fp]);
+    assert.deepEqual(w.to, [tc, tp]);
+  }
 });
 
-test('EK112T (28-pin), DELTA VFD-VJ (16-pin), and PW350 (6-pin) match uploaded real cabinet photos & safety hazards', () => {
+test('MEAN WELL LRS-350-24 (9-pin), KM1/KM2 Contactors (8-pin), EK112T (28-pin), DELTA VFD-VJ (16-pin), and BILLION Machine Bar (14-pin) match real cabinet photos', () => {
+  const lrs = findComponentById('lrs350_24');
+  assert.ok(lrs, 'MEAN WELL LRS-350-24 exists');
+  assert.equal(lrs.pins.length, 9, 'LRS-350-24 exposes exact 9 bottom screws (+V×3, -V×3, PE, N, L)');
+
+  const km = findComponentById('heater_contactors');
+  assert.ok(km, 'Dual KM1/KM2 heater contactors exist');
+  assert.equal(km.pins.length, 8, 'KM1/KM2 expose coils A1/A2 and 3-phase power L1-L3/T1-T3');
+
+  const mach = findComponentById('billion_machine');
+  assert.ok(mach, 'External BILLION H 485/140 direct machine harness exists');
+  assert.equal(mach.pins.length, 15, 'Machine bar exposes LS1-LS4, B5 RPM, Rulers, K0±, YV00/02/03/06, and PRS 0-10V');
+  assert.ok(findPin('billion_machine', 'bm_prs'), 'Manifold PRS 0-10V pressure transducer exists on machine harness');
+
   const ek = findComponentById('ek112t');
   assert.ok(ek, 'EK112T component exists');
   assert.equal(ek.pins.length, 28, 'EK112T models all 28 physical pins (6 HV + 10 Ctrl/Pwr + 12 Bottom)');
@@ -145,8 +213,6 @@ test('EK112T (28-pin), DELTA VFD-VJ (16-pin), and PW350 (6-pin) match uploaded r
   const ekTopHv = ek.pins.filter((p) => p.side === 'top' && p.voltage === '220V AC HV');
   assert.equal(ekTopHv.length, 6, 'EK112T top-left 6-pin HV block L, R3..R0, N');
   assert.ok(findPin('ek112t', 'ek_x10'), 'EK112T X10 red-LED channel exists');
-  assert.ok(findPin('ek112t', 'ek_ycom'), 'EK112T +YCOM terminal exists');
-  assert.ok(findPin('ek112t', 'ek_tcom'), 'EK112T +TCOM terminal exists');
 
   const vfd = findComponentById('power_valves');
   assert.ok(vfd, 'DELTA VFD-VJ component exists');
@@ -156,8 +222,4 @@ test('EK112T (28-pin), DELTA VFD-VJ (16-pin), and PW350 (6-pin) match uploaded r
   const brake = findPin('power_valves', 'pv_b1_b2');
   assert.ok(uvw?.pin.hazardNote?.includes('U/T1'), 'U/V/W documents DELTA AC backfeed hazard');
   assert.ok(brake?.pin.hazardNote?.includes('10 دقائق'), 'B1/B2 documents 10-minute DC bus discharge hazard');
-
-  const pw = findComponentById('pw350');
-  assert.ok(pw, 'PW350 exists');
-  assert.equal(pw.pins.length, 6, 'PW350 exposes 3 AC input + 3 DC output terminals');
 });

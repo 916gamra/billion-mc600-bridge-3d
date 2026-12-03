@@ -25,6 +25,7 @@ import {
 } from './three/cabinetScene';
 import { ControlBar } from './components/ControlBar';
 import { InspectorPanel, InspectorTab } from './components/InspectorPanel';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 
 interface SearchResultItem {
   key: string;
@@ -51,6 +52,7 @@ export default function App() {
   const [showDucts, setShowDucts] = useState(true);
   const [showEmcOverlay, setShowEmcOverlay] = useState(true);
   const [showPinLabels, setShowPinLabels] = useState(true);
+  const [vfdCoverOpen, setVfdCoverOpen] = useState(true);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -110,7 +112,9 @@ export default function App() {
       showDucts: true,
       showEmcOverlay: true,
       showPinLabels: true,
+      vfdCoverOpen: true,
       simulationRunning: false,
+      psuFaultActive: false,
     };
 
     try {
@@ -148,7 +152,9 @@ export default function App() {
       showDucts,
       showEmcOverlay,
       showPinLabels,
+      vfdCoverOpen,
       simulationRunning: cycleState.status === 'RUNNING',
+      psuFaultActive: activeFaultId === 'fault_psu_overload',
     });
   }, [
     selection,
@@ -160,7 +166,9 @@ export default function App() {
     showDucts,
     showEmcOverlay,
     showPinLabels,
+    vfdCoverOpen,
     cycleState.status,
+    activeFaultId,
   ]);
 
   // Auto-advance cycle timer when running
@@ -321,6 +329,7 @@ export default function App() {
       data-cycle-step={cycleState.step}
       data-cycle-status={cycleState.status}
       data-camera-mode={cameraMode}
+      data-vfd-cover-open={vfdCoverOpen ? 'true' : 'false'}
       data-traced-count={tracedWireIds.size}
       data-active-fault={activeFaultId ?? 'none'}
       data-selection={
@@ -359,7 +368,7 @@ export default function App() {
             className="text-sm md:text-base font-bold text-slate-100 whitespace-nowrap shrink-0 font-mono"
             dir="ltr"
           >
-            BILLION H 485/140 · MC600AM + EK112T + VFD-VJ
+            BILLION H 485/140 · MC600AM · LRS-350-24 · EK112T · VFD-VJ
           </h1>
           <div
             className="hidden xl:flex items-center gap-2 text-xs text-slate-400 whitespace-nowrap"
@@ -367,11 +376,11 @@ export default function App() {
           >
             <span>18.5 kW</span>
             <span aria-hidden="true">·</span>
-            <span>380V 50Hz</span>
+            <span>24V/14.6A</span>
             <span aria-hidden="true">·</span>
-            <span>160 Bar</span>
+            <span>KM1/KM2</span>
             <span aria-hidden="true">·</span>
-            <span>P1/F1/P2 800mA</span>
+            <span>120-Pin PLC</span>
           </div>
         </div>
 
@@ -391,7 +400,7 @@ export default function App() {
             onFocus={() => setSearchFocused(true)}
             onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ابحث عن X05، VFD-VJ، R0، X10، P2، U/V/W..."
+            placeholder="ابحث عن LRS-350، KM1، X05، YV02، P2، CAN..."
             className="w-full pr-9 pl-8 py-1.5 rounded-lg bg-[#141c28] border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70"
           />
           {searchQuery && (
@@ -457,6 +466,7 @@ export default function App() {
               </button>
             )
           )}
+          <PWAInstallButton />
           <button
             type="button"
             data-testid="toggle-inspector-btn"
@@ -469,6 +479,9 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {/* Non-intrusive Offline Mode Indicator */}
+      <OfflineIndicator />
 
       {/* Lightweight Floating Hover Readout */}
       {hoverInfo && hoverLabel && (
@@ -523,6 +536,7 @@ export default function App() {
         showDucts={showDucts}
         showEmcOverlay={showEmcOverlay}
         showPinLabels={showPinLabels}
+        vfdCoverOpen={vfdCoverOpen}
         categoryFilter={categoryFilter}
         onPlayPause={() =>
           dispatchCycle({
@@ -541,6 +555,7 @@ export default function App() {
         onToggleDucts={() => setShowDucts((v) => !v)}
         onToggleEmcOverlay={() => setShowEmcOverlay((v) => !v)}
         onTogglePinLabels={() => setShowPinLabels((v) => !v)}
+        onToggleVfdCover={() => setVfdCoverOpen((v) => !v)}
         onCategoryFilterChange={(c) => setCategoryFilter(c)}
         onFocusPreset={handleFocusPreset}
       />

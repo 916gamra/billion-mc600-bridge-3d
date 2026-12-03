@@ -29,7 +29,9 @@ export interface SceneVisualState {
   showDucts: boolean;
   showEmcOverlay: boolean;
   showPinLabels: boolean;
+  vfdCoverOpen: boolean;
   simulationRunning: boolean;
+  psuFaultActive: boolean;
 }
 
 export interface HoverInfo {
@@ -56,11 +58,11 @@ const PRESET_GOALS: Record<
   CameraPresetId,
   { pos: [number, number, number]; target: [number, number, number]; zoom: number }
 > = {
-  OVERVIEW: { pos: [0.05, -0.08, 15.8], target: [0.05, -0.2, 0.2], zoom: 0.96 },
+  OVERVIEW: { pos: [0.05, -0.78, 18.6], target: [0.05, -0.92, 0.2], zoom: 0.84 },
   CONTROL: { pos: [-0.35, 0.78, 7.15], target: [-0.35, 0.78, 0.2], zoom: 1.85 },
   RELAY: { pos: [-0.35, -2.42, 5.15], target: [-0.35, -2.42, 0.2], zoom: 2.1 },
-  FIELD: { pos: [-4.5, 0.05, 7.6], target: [-4.65, 0.05, 0.2], zoom: 1.5 },
-  STRONG: { pos: [4.45, 0.08, 10.6], target: [4.45, -0.58, 0.2], zoom: 1.24 },
+  FIELD: { pos: [-4.55, -0.35, 9.4], target: [-4.55, -0.35, 0.25], zoom: 1.24 },
+  STRONG: { pos: [4.55, -0.15, 8.8], target: [4.55, -0.25, 0.25], zoom: 1.45 },
 };
 
 function detectSoftwareWebGL(): boolean {
@@ -147,6 +149,7 @@ export class CabinetSceneController {
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
       alpha: false,
+      preserveDrawingBuffer: true,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -386,6 +389,7 @@ export class CabinetSceneController {
     this.hardware.ductsGroup.visible = next.showDucts;
     this.hardware.emcZoneGroup.visible = next.showEmcOverlay;
     this.hardware.pinLabelsGroup.visible = next.showPinLabels;
+    this.hardware.vfdCoverGroup.visible = !next.vfdCoverOpen;
 
     if (prevMode !== next.cameraMode) {
       this.switchCameraMode(next.cameraMode);
@@ -442,9 +446,10 @@ export class CabinetSceneController {
     const presetMap: Record<string, CameraPresetId> = {
       mc600am: 'CONTROL',
       ek112t: 'RELAY',
-      field_io: 'FIELD',
-      pw350: 'FIELD',
+      lrs350_24: 'FIELD',
+      heater_contactors: 'FIELD',
       power_valves: 'STRONG',
+      billion_machine: 'OVERVIEW',
     };
     this.focusPreset(presetMap[componentId] ?? 'OVERVIEW');
   }
@@ -510,10 +515,14 @@ export class CabinetSceneController {
       }
 
       const isStrongBay = handle.component.hardwareKind === 'STRONG_POWER';
+      const isContactorBay = handle.component.hardwareKind === 'CONTACTORS';
+      const isPsu = handle.component.hardwareKind === 'PSU';
+      const psuFault = this.visualState.psuFaultActive;
+
       for (const [pinId, relayMat] of handle.relayCoilMaterials) {
         const key = `${compId}::${pinId}`;
-        const isPrimary = primaryPinKeys.has(key);
-        const active = isPrimary || energizedPinKeys.has(key);
+        const isPrimary = !psuFault && primaryPinKeys.has(key);
+        const active = !psuFault && (isPrimary || energizedPinKeys.has(key));
 
         const glowHex = isStrongBay
           ? pinId === 'pv_ol'
@@ -521,31 +530,56 @@ export class CabinetSceneController {
             : pinId === 'pv_ac_drive'
               ? 0xf43f5e
               : 0xc084fc
-          : 0x22c55e;
+          : isContactorBay
+            ? pinId === 'km1_a1'
+              ? 0xf97316
+              : 0xf59e0b
+            : 0x22c55e;
 
         relayMat.emissive.setHex(active ? glowHex : 0x000000);
-        relayMat.emissiveIntensity = isPrimary ? 0.72 : active ? 0.34 : 0;
+        relayMat.emissiveIntensity = isPrimary
+          ? isContactorBay
+            ? 1.15
+            : 0.72
+          : active
+            ? isContactorBay
+              ? 0.78
+              : 0.34
+            : 0;
 
         const ledMat = handle.ledMeshes.get(pinId);
-        if (ledMat) {
+        if (ledMat && ledMat !== relayMat) {
           ledMat.emissive.setHex(active ? glowHex : 0x000000);
-          ledMat.emissiveIntensity = isPrimary ? 1.2 : active ? 0.7 : 0;
+          ledMat.emissiveIntensity = isPrimary ? 1.25 : active ? 0.75 : 0;
         }
       }
 
-      // Power & CPU status LEDs
-      const powered = activeStepWireIds.size > 0;
+      // Power & CPU status LEDs (LRS-350-24 switches green DC OK → red Overload Protection on fault_psu_overload)
+      const powered = !psuFault && activeStepWireIds.size > 0;
       const dcOk = handle.ledMeshes.get('dc_ok');
       if (dcOk) {
-        dcOk.emissiveIntensity = powered ? 1.1 : 0.4;
+        if (isPsu) {
+          if (psuFault) {
+            dcOk.color.setHex(0xf87171);
+            dcOk.emissive.setHex(0xef4444);
+            dcOk.emissiveIntensity = 1.65;
+          } else {
+            dcOk.color.setHex(0x4ade80);
+            dcOk.emissive.setHex(0x22c55e);
+            dcOk.emissiveIntensity = powered ? 1.35 : 0.95;
+          }
+        } else {
+          dcOk.emissiveIntensity = psuFault ? 0.03 : powered ? 1.3 : 0.55;
+        }
       }
       const cpuRun = handle.ledMeshes.get('cpu_run');
       if (cpuRun) {
-        cpuRun.emissiveIntensity = powered ? 1.2 : 0.4;
+        cpuRun.emissiveIntensity = psuFault ? 0.03 : powered ? 1.35 : 0.5;
       }
     }
 
     // Highlight pins & their status LEDs
+    const psuFault = this.visualState.psuFaultActive;
     for (const [key, pinHandle] of this.hardware.pinHandles) {
       const isSelected =
         selection?.kind === 'pin' &&
@@ -557,6 +591,7 @@ export class CabinetSceneController {
         this.hoveredTarget.pinId === pinHandle.pin.id;
       const isPrimary = primaryPinKeys.has(key);
       const isEnergized = energizedPinKeys.has(key);
+      const isMc = pinHandle.componentId === 'mc600am';
 
       if (isSelected) {
         pinHandle.material.emissive.setHex(0xffffff);
@@ -572,21 +607,25 @@ export class CabinetSceneController {
         pinHandle.mesh.scale.setScalar(1.0);
       }
 
-      if (isPrimary) {
-        pinHandle.ledMaterial.color.setHex(0x4ade80);
-        pinHandle.ledMaterial.emissive.setHex(0x22c55e);
-        pinHandle.ledMaterial.emissiveIntensity = 1.15;
+      if (psuFault && isMc) {
+        pinHandle.ledMaterial.color.setHex(0x1e293b);
+        pinHandle.ledMaterial.emissive.setHex(0x000000);
+        pinHandle.ledMaterial.emissiveIntensity = 0;
+      } else if (isPrimary) {
+        pinHandle.ledMaterial.color.setHex(isMc ? 0xf87171 : 0x4ade80);
+        pinHandle.ledMaterial.emissive.setHex(isMc ? 0xef4444 : 0x22c55e);
+        pinHandle.ledMaterial.emissiveIntensity = isMc ? 1.65 : 1.25;
       } else if (isEnergized) {
-        pinHandle.ledMaterial.color.setHex(0xfacc15);
-        pinHandle.ledMaterial.emissive.setHex(0xeab308);
-        pinHandle.ledMaterial.emissiveIntensity = 0.65;
+        pinHandle.ledMaterial.color.setHex(isMc ? 0xfb923c : 0xfacc15);
+        pinHandle.ledMaterial.emissive.setHex(isMc ? 0xf97316 : 0xeab308);
+        pinHandle.ledMaterial.emissiveIntensity = isMc ? 1.0 : 0.7;
       } else if (
         pinHandle.componentId === 'ek112t' &&
         pinHandle.pin.code === 'X10'
       ) {
         pinHandle.ledMaterial.color.setHex(0xef4444);
         pinHandle.ledMaterial.emissive.setHex(0xef4444);
-        pinHandle.ledMaterial.emissiveIntensity = 0.65;
+        pinHandle.ledMaterial.emissiveIntensity = psuFault ? 0.08 : 0.65;
       } else {
         pinHandle.ledMaterial.color.setHex(0x334155);
         pinHandle.ledMaterial.emissive.setHex(0x000000);

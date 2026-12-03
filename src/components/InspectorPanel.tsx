@@ -337,11 +337,12 @@ const FullIoMatrixView: React.FC<{
   });
 
   const unitShortNames: Record<string, string> = {
+    lrs350_24: 'LRS-350-24',
     mc600am: 'MC600AM',
     ek112t: 'EK112T',
-    field_io: 'Field I/O',
+    heater_contactors: 'KM1/KM2',
     power_valves: 'VFD-VJ',
-    pw350: 'PW350',
+    billion_machine: 'آلة BILLION',
   };
 
   return (
@@ -636,7 +637,7 @@ const ReferencePhotosGallery: React.FC<{
           <span>صور الخزانة الحقيقية المطابقة للنموذج</span>
         </div>
         <p className="text-xs text-slate-400 leading-relaxed">
-          اضغط على أي صورة للتكبير ومقارنة ترتيب المرابط الفعلي في PORCHESON MC600AM و EK112T مع النموذج ثلاثي الأبعاد.
+          اضغط على أي صورة للتكبير ومقارنة ترتيب المرابط الفعلي في MEAN WELL LRS-350-24 و PORCHESON MC600AM و EK112T مع النموذج ثلاثي الأبعاد.
         </p>
       </div>
 

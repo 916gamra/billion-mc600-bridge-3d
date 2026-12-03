@@ -14,6 +14,7 @@ import {
   SkipForward,
   SquareDashed,
   Tag,
+  Wrench,
 } from 'lucide-react';
 import { SignalCategory } from '../data/cabinetSchema';
 import {
@@ -32,6 +33,7 @@ interface ControlBarProps {
   showDucts: boolean;
   showEmcOverlay: boolean;
   showPinLabels: boolean;
+  vfdCoverOpen: boolean;
   categoryFilter: SignalCategory | 'ALL';
   onPlayPause: () => void;
   onStepPrev: () => void;
@@ -42,6 +44,7 @@ interface ControlBarProps {
   onToggleDucts: () => void;
   onToggleEmcOverlay: () => void;
   onTogglePinLabels: () => void;
+  onToggleVfdCover: () => void;
   onCategoryFilterChange: (cat: SignalCategory | 'ALL') => void;
   onFocusPreset: (preset: CameraPresetId) => void;
 }
@@ -64,6 +67,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   showDucts,
   showEmcOverlay,
   showPinLabels,
+  vfdCoverOpen,
   categoryFilter,
   onPlayPause,
   onStepPrev,
@@ -74,6 +78,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   onToggleDucts,
   onToggleEmcOverlay,
   onTogglePinLabels,
+  onToggleVfdCover,
   onCategoryFilterChange,
   onFocusPreset,
 }) => {
@@ -83,7 +88,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   return (
     <div
       data-testid="control-dock"
-      className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(1160px,96vw)] flex flex-col items-center pointer-events-none"
+      className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(1260px,97vw)] flex flex-col items-center pointer-events-none"
     >
       {/* Collapse / Expand Tab (Cinema / Zen Mode) */}
       <button
@@ -320,12 +325,37 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                 <span>الأطراف</span>
               </button>
 
+              {/* DELTA VFD-VJ Open PCB / Closed Cover Toggle */}
+              <button
+                type="button"
+                data-testid="toggle-vfd-cover-btn"
+                onClick={onToggleVfdCover}
+                aria-pressed={vfdCoverOpen}
+                title="فتح أو إغلاق الغطاء الأمامي لـ DELTA VFD-VJ لمعاينة اللوحة الخضراء 2945487804"
+                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  vfdCoverOpen
+                    ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200'
+                    : 'bg-[#0c1118] border-slate-800 text-slate-300 hover:text-slate-100'
+                }`}
+              >
+                <Wrench className="w-3.5 h-3.5" />
+                <span>{vfdCoverOpen ? 'لوحة VFD' : 'غطاء VFD'}</span>
+              </button>
+
               {/* Compact Segmented Unit Focus Controls (MC600AM · EK112T · VFD-VJ · All) */}
               <div
                 className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#0c1118] border border-slate-800"
                 role="group"
                 aria-label="التركيز على وحدات الخزانة"
               >
+                <button
+                  type="button"
+                  data-testid="focus-lrs-btn"
+                  onClick={() => onFocusPreset('FIELD')}
+                  className="px-2 py-1 rounded-md hover:bg-sky-500/20 text-[11px] font-mono font-semibold text-sky-300 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  LRS/KM
+                </button>
                 <button
                   type="button"
                   data-testid="focus-cpu-btn"
