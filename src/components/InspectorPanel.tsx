@@ -342,6 +342,8 @@ const FullIoMatrixView: React.FC<{
     ek112t: 'EK112T',
     heater_contactors: 'KM1/KM2',
     power_valves: 'VFD-VJ',
+    dpx3_160: 'DPX³ 160',
+    repartiteur_4p: 'Répartiteur',
     billion_machine: 'آلة BILLION',
   };
 

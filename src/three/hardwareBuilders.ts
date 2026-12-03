@@ -6,6 +6,13 @@ import {
   getPinWorldPosition,
 } from '../data/cabinetSchema';
 
+export interface ContactorPlungerHandle {
+  group: THREE.Group;
+  restZ: number;
+  pulledZ: number;
+  targetZ: number;
+}
+
 export interface ComponentVisualHandle {
   component: CabinetComponent;
   group: THREE.Group;
@@ -13,6 +20,7 @@ export interface ComponentVisualHandle {
   accentMaterial: THREE.MeshStandardMaterial;
   ledMeshes: Map<string, THREE.MeshStandardMaterial>;
   relayCoilMaterials: Map<string, THREE.MeshStandardMaterial>;
+  contactorPlungers: Map<string, ContactorPlungerHandle>;
 }
 
 export interface PinVisualHandle {
@@ -84,7 +92,7 @@ function createBackplateTexture(maxAniso: number): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(5, 3);
+  tex.repeat.set(6.5, 3);
   tex.anisotropy = maxAniso;
   return tex;
 }
@@ -1958,108 +1966,286 @@ function createLrs350FaceplateTexture(
 }
 
 /**
- * High-resolution 1024x1024 faceplate texture for Dual Main Heater Contactors
- * KM1 (Barrel Zones T0–T2) and KM2 (Mold Zones T3–T5).
+ * Procedural silkscreen texture for the central matte-black actuator housing
+ * of an authentic CJX2-3210 / LT4-D3210 contactor ("CJX2 3210" + "10" + window frame).
  */
-function createContactorsFaceplateTexture(
-  comp: CabinetComponent,
-  faceW: number,
-  faceH: number,
+function createCjx2CenterTexture(
+  modelTop: string,
+  modelSub: string,
   maxAniso: number,
 ): THREE.CanvasTexture {
-  const S = 1024;
+  const W = 512;
+  const H = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = S;
-  canvas.height = S;
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext('2d')!;
 
-  const toU = (lx: number) => (lx / faceW + 0.5) * S;
-  const toV = (ly: number) => (0.5 - ly / faceH) * S;
-  const toW = (dx: number) => (dx / faceW) * S;
-  const toH = (dy: number) => (dy / faceH) * S;
+  ctx.fillStyle = '#1b1f26';
+  ctx.fillRect(0, 0, W, H);
 
-  ctx.fillStyle = '#1e242d';
-  ctx.fillRect(0, 0, S, S);
+  // Subtle molded relief bevels
+  ctx.strokeStyle = '#333b48';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, 10, W - 20, H - 20);
 
-  const units = [
-    {
-      cx: -0.48,
-      code: 'KM1',
-      title: 'BARREL HEAT',
-      zones: 'T0–T2 · 380V',
-      coilFrom: 'EK112T R1',
-      accent: '#ef4444',
-    },
-    {
-      cx: 0.48,
-      code: 'KM2',
-      title: 'MOLD HEAT',
-      zones: 'T3–T5 · 380V',
-      coilFrom: 'EK112T R2',
-      accent: '#f97316',
-    },
+  // Recessed dark rectangular slot window behind the blue sliding plunger
+  ctx.fillStyle = '#090c11';
+  ctx.fillRect(36, 178, W - 72, 160);
+  ctx.strokeStyle = '#2d3542';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(36, 178, W - 72, 160);
+
+  // Left-side model silkscreen (CJX2 / 3210)
+  ctx.fillStyle = '#f1f5f9';
+  ctx.font = 'bold 46px "IBM Plex Mono", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(modelTop, 28, 86);
+  ctx.font = 'bold 40px "IBM Plex Mono", sans-serif';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText(modelSub, 28, 134);
+
+  // Right-side auxiliary contact rating "10"
+  ctx.fillStyle = '#f1f5f9';
+  ctx.font = 'bold 44px "IBM Plex Mono", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('10', W * 0.72, 118);
+
+  // Small molded vent squares on right & lower corners
+  ctx.fillStyle = '#0b0f16';
+  ctx.fillRect(W - 92, 92, 46, 46);
+  ctx.fillRect(W - 92, 368, 46, 46);
+  ctx.fillRect(44, 368, 46, 46);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/**
+ * Procedural silkscreen texture for the Legrand DPX³ 160 4-Pole MCCB
+ * (40A · 36kA · 400V~ · Ref 4 200 82) matching Screenshot_20261203-153104_Chrome_Dev_aeedf8f1.jpg.
+ */
+function createDpx3FaceplateTexture(maxAniso: number): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  // 1. Calibrated off-white / light-gray molded Legrand industrial casing (anti-washout under PBR key light)
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+  bgGrad.addColorStop(0, '#c7cfd8');
+  bgGrad.addColorStop(0.5, '#bcc5cf');
+  bgGrad.addColorStop(1, '#aeb8c4');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Crisp molded housing seams
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, W - 16, H - 16);
+  ctx.beginPath();
+  ctx.moveTo(0, 290);
+  ctx.lineTo(W, 290);
+  ctx.moveTo(0, 742);
+  ctx.lineTo(W, 742);
+  ctx.stroke();
+
+  // 2. Upper Cover Mounting Screws (2 metallic Phillips screws) + CE / ME 77 marks
+  for (const [sx, sy] of [
+    [295, 138],
+    [742, 138],
+  ]) {
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#aeb8c4';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(sx - 14, sy);
+    ctx.lineTo(sx + 14, sy);
+    ctx.moveTo(sx, sy - 14);
+    ctx.lineTo(sx, sy + 14);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 50px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('CE', 580, 222);
+  ctx.font = 'bold 28px "IBM Plex Mono", monospace';
+  ctx.fillText('ME 77', 658, 254);
+
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(688, 212, 17, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(746, 212, 17, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 3. Center Ice-Blue Polycarbonate Technical Data Band (y: 300..734)
+  const bandGrad = ctx.createLinearGradient(0, 300, 0, 734);
+  bandGrad.addColorStop(0, '#9db9d2');
+  bandGrad.addColorStop(0.5, '#b2cadf');
+  bandGrad.addColorStop(1, '#8eadc9');
+  ctx.fillStyle = bandGrad;
+  ctx.fillRect(18, 302, W - 36, 430);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(18, 302, W - 36, 430);
+
+  // Bottom-left boxed Neutral pole badge "N"
+  ctx.fillStyle = 'rgba(241, 245, 249, 0.55)';
+  ctx.fillRect(48, 588, 114, 114);
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(48, 588, 114, 114);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '900 76px "IBM Plex Mono", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('N', 105, 648);
+
+  // Technical Breaking Capacity Table (Cat. A · Ue [V] · Icu [kA])
+  const tx = 278;
+  const ty = 324;
+  const tw = 278;
+  const th = 232;
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+  ctx.fillRect(tx, ty, tw, th);
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(tx, ty, tw, th);
+
+  ctx.beginPath();
+  ctx.moveTo(tx, ty + 40);
+  ctx.lineTo(tx + tw, ty + 40);
+  ctx.moveTo(tx + 92, ty);
+  ctx.lineTo(tx + 92, ty + th - 48);
+  ctx.moveTo(tx + 194, ty);
+  ctx.lineTo(tx + 194, ty + th - 48);
+  ctx.moveTo(tx, ty + th - 48);
+  ctx.lineTo(tx + tw, ty + th - 48);
+  ctx.stroke();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 19px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('Cat. A', tx + 46, ty + 21);
+  ctx.fillText('Ue [V]', tx + 143, ty + 21);
+  ctx.fillText('Icu [kA]', tx + 236, ty + 21);
+
+  ctx.save();
+  ctx.translate(tx + 46, ty + 114);
+  ctx.rotate(-Math.PI / 2);
+  ctx.font = 'bold 15px "IBM Plex Mono", monospace';
+  ctx.fillText('IEC/EN 60947-2', 0, -14);
+  ctx.fillText('50-60 Hz', 0, 12);
+  ctx.restore();
+
+  const rows: Array<[string, string]> = [
+    ['220/240', '50'],
+    ['380/415', '36'],
+    ['440', '25'],
+    ['480/500', '12'],
+    ['690', '8'],
   ];
+  ctx.font = 'bold 20px "IBM Plex Mono", monospace';
+  rows.forEach(([ue, icu], i) => {
+    const ry = ty + 60 + i * 26;
+    ctx.fillText(ue, tx + 143, ry);
+    ctx.fillText(icu, tx + 236, ry);
+  });
+  ctx.font = 'bold 16px "IBM Plex Mono", monospace';
+  ctx.fillText('Ics=100%Icu · Uimp=8kV', tx + tw / 2, ty + th - 23);
 
-  for (const u of units) {
-    const ux = toU(u.cx - 0.44);
-    const uy = toV(1.06);
-    const uw = toW(0.88);
-    const uh = toH(2.12);
+  // Thermal Adjustment Dial Scale "Ir = x In (0.8 · 0.9 · 1)"
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 22px "IBM Plex Mono", monospace';
+  ctx.fillText('Ir = x In', 415, 588);
+  ctx.font = 'bold 19px "IBM Plex Mono", monospace';
+  ctx.fillText('0.8   0.9   1', 425, 616);
 
-    // Molded Industrial Contactor Body
-    ctx.fillStyle = '#2d3542';
-    ctx.fillRect(ux, uy, uw, uh);
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(ux, uy, uw, uh);
+  // Center Toggle Bay Background + Red ON "I" + Green OFF "O" + Legrand Logo
+  ctx.fillStyle = '#090d14';
+  ctx.fillRect(588, 388, 108, 218);
 
-    // Top Coil Header Bar (A1 / A2)
-    ctx.fillStyle = '#111827';
-    ctx.fillRect(ux + 10, uy + 10, uw - 20, 62);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 26px "IBM Plex Mono", monospace';
+  // Red "I" (ON) badge right of toggle
+  ctx.fillStyle = '#b91c1c';
+  ctx.fillRect(704, 392, 64, 72);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 46px sans-serif';
+  ctx.fillText('I', 736, 432);
+
+  // Green "O" (OFF) badge right of toggle
+  ctx.fillStyle = '#15803d';
+  ctx.fillRect(704, 512, 64, 94);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 44px sans-serif';
+  ctx.fillText('O', 736, 562);
+
+  // Red Legrand accent line & wordmark below toggle
+  ctx.strokeStyle = '#dc2626';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(596, 624);
+  ctx.lineTo(596, 690);
+  ctx.lineTo(976, 690);
+  ctx.stroke();
+
+  ctx.fillStyle = '#1e293b';
+  ctx.font = '900 36px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('legrand', 612, 674);
+
+  // Right Side Main Model Title: DPX³ 160 / 4 200 82 / In=40A + Breaker Schematic + Vertical Red Bar
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '900 50px sans-serif';
+  ctx.fillText('DPX³ 160', 778, 408);
+  ctx.fillStyle = '#1e293b';
+  ctx.font = 'bold 32px "IBM Plex Mono", monospace';
+  ctx.fillText('4 200 82', 784, 462);
+  ctx.font = '900 36px "IBM Plex Mono", monospace';
+  ctx.fillText('In=40A', 786, 516);
+
+  // Magneto-thermal breaker IEC symbol
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(786, 566);
+  ctx.lineTo(900, 566);
+  ctx.moveTo(824, 550);
+  ctx.lineTo(850, 580);
+  ctx.moveTo(850, 550);
+  ctx.lineTo(824, 580);
+  ctx.stroke();
+
+  // Vertical red status bar on far right
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(930, 510, 34, 126);
+
+  // Bottom 4 molded pole knock-out outlines + pole legend
+  const poleLabels = ['N', 'L1', 'L2', 'L3'];
+  for (let p = 0; p < 4; p++) {
+    const px = 48 + p * 238;
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(px, 788, 200, 134);
+    ctx.fillStyle = '#334155';
+    ctx.font = 'bold 34px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('A1', toU(u.cx - 0.18), uy + 40);
-    ctx.fillStyle = '#60a5fa';
-    ctx.fillText('A2', toU(u.cx + 0.18), uy + 40);
-
-    // 3-Pole Top Power Lug Labels (1/L1  3/L2  5/L3)
-    const lY = toV(0.72);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(ux + 12, lY - 34, uw - 24, 68);
-    ctx.fillStyle = '#fde047';
-    ctx.font = 'bold 24px "IBM Plex Mono", monospace';
-    ctx.fillText('1/L1   3/L2   5/L3', toU(u.cx), lY);
-
-    // Center Brand & Rating Badge
-    const midY = toV(0.24);
-    ctx.fillStyle = u.accent;
-    ctx.fillRect(ux + 16, midY - 12, uw - 32, 64);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 44px "IBM Plex Mono", monospace';
-    ctx.fillText(u.code, toU(u.cx), midY + 22);
-
-    ctx.fillStyle = '#f1f5f9';
-    ctx.font = 'bold 24px "IBM Plex Mono", monospace';
-    ctx.fillText(u.title, toU(u.cx), toV(-0.18));
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 21px "IBM Plex Mono", monospace';
-    ctx.fillText(u.zones, toU(u.cx), toV(-0.32));
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = 'bold 19px "IBM Plex Mono", monospace';
-    ctx.fillText(`COIL 220V ← ${u.coilFrom}`, toU(u.cx), toV(-0.46));
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '600 18px "IBM Plex Mono", monospace';
-    ctx.fillText('3P · 40A AC-1 · 50Hz', toU(u.cx), toV(-0.62));
-
-    // Bottom 3-Pole Outgoing Power Lug Labels (2/T1  4/T2  6/T3)
-    const tY = toV(-0.9);
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(ux + 12, tY - 34, uw - 24, 68);
-    ctx.fillStyle = '#fb7185';
-    ctx.font = 'bold 24px "IBM Plex Mono", monospace';
-    ctx.fillText('2/T1   4/T2   6/T3', toU(u.cx), tY);
+    ctx.fillText(poleLabels[p], px + 100, 856);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -2304,10 +2490,10 @@ export function buildCabinetHardware(
     }),
   );
 
-  const plateCx = 0.05;
+  const plateCx = 1.95;
   const plateCy = 0.08;
-  const plateW = 13.0;
-  const plateH = 8.3;
+  const plateW = 16.8;
+  const plateH = 8.4;
   const backplate = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(plateW, plateH, 0.14)),
     backplateMat,
@@ -2349,12 +2535,12 @@ export function buildCabinetHardware(
   // Top Frame Industrial Nameplate
   const nameplateTex = trackTex(
     createTagTexture(
-      'BILLION H 485/140 · MC600AM (120-PIN) + LRS-350-24 + EK112T + KM1/KM2 + DELTA VFD-VJ',
+      'BILLION H 485/140 · MC600AM + LRS-350-24 + EK112T + CJX2 KM1/KM2 + DELTA VFD-VJ + DPX³ 160 + RÉPARTITEUR 4P',
       '#0f172a',
       '#f8fafc',
       '#facc15',
       maxAniso,
-      1024,
+      1408,
       64,
     ),
   );
@@ -2366,16 +2552,16 @@ export function buildCabinetHardware(
     }),
   );
   const nameplateMesh = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(6.6, 0.36)),
+    trackGeo(new THREE.PlaneGeometry(9.2, 0.36)),
     nameplateMat,
   );
   nameplateMesh.position.set(plateCx, plateCy + plateH / 2 + wallThick / 2, 0.93);
   cabinetGroup.add(nameplateMesh);
 
-  // Horizontal DIN mounting rails
+  // Horizontal DIN mounting rails (spanning full enlarged cabinet width)
   const dinRailYPositions = [1.85, -1.35, -2.25];
-  const dinRailGeo = trackGeo(new THREE.BoxGeometry(12.0, 0.14, 0.06));
-  const dinFlangeGeo = trackGeo(new THREE.BoxGeometry(12.0, 0.24, 0.02));
+  const dinRailGeo = trackGeo(new THREE.BoxGeometry(15.8, 0.14, 0.06));
+  const dinFlangeGeo = trackGeo(new THREE.BoxGeometry(15.8, 0.24, 0.02));
   for (const ry of dinRailYPositions) {
     const rail = new THREE.Mesh(dinRailGeo, dinRailMat);
     rail.position.set(plateCx, ry, 0.01);
@@ -2388,7 +2574,7 @@ export function buildCabinetHardware(
   // Grounding studio floor contact shadow
   const contactShadowTex = trackTex(createContactShadowTexture());
   const shadowPlane = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(16.6, 5.8)),
+    trackGeo(new THREE.PlaneGeometry(20.6, 5.8)),
     trackMat(
       new THREE.MeshBasicMaterial({
         map: contactShadowTex,
@@ -2488,7 +2674,7 @@ export function buildCabinetHardware(
   emcZoneGroup.add(weakZonePlate);
 
   const strongZonePlate = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(3.55, 7.55)),
+    trackGeo(new THREE.PlaneGeometry(7.55, 7.6)),
     trackMat(
       new THREE.MeshBasicMaterial({
         color: 0xf43f5e,
@@ -2500,12 +2686,12 @@ export function buildCabinetHardware(
       }),
     ),
   );
-  strongZonePlate.position.set(4.48, 0.08, -0.01);
+  strongZonePlate.position.set(6.38, 0.08, -0.01);
   emcZoneGroup.add(strongZonePlate);
 
   const weakBannerTex = trackTex(
     createTagTexture(
-      'EBB ELECTRICITY · 24V DC CONTROL (LRS-350-24 / MC600AM / EK112T / KM1-KM2)',
+      'EBB ELECTRICITY · 24V DC CONTROL (LRS-350-24 / MC600AM / EK112T / CJX2 KM1-KM2)',
       '#0b2036',
       '#7dd3fc',
       '#0284c7',
@@ -2518,25 +2704,25 @@ export function buildCabinetHardware(
     trackGeo(new THREE.PlaneGeometry(6.5, 0.27)),
     trackMat(new THREE.MeshBasicMaterial({ map: weakBannerTex })),
   );
-  weakBanner.position.set(-1.85, 3.96, 0.06);
+  weakBanner.position.set(-1.85, 3.98, 0.06);
   emcZoneGroup.add(weakBanner);
 
   const strongBannerTex = trackTex(
     createTagTexture(
-      'STRONG ELECTRICITY · DELTA VFD-VJ 380V SERVO',
+      'STRONG ELECTRICITY · DELTA VFD-VJ · LEGRAND DPX³ 160 · RÉPARTITEUR 4P (L1/L2/L3/N)',
       '#31101c',
       '#fda4af',
       '#f43f5e',
       maxAniso,
-      640,
+      1024,
       48,
     ),
   );
   const strongBanner = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(3.35, 0.27)),
+    trackGeo(new THREE.PlaneGeometry(7.05, 0.27)),
     trackMat(new THREE.MeshBasicMaterial({ map: strongBannerTex })),
   );
-  strongBanner.position.set(4.5, 3.96, 0.06);
+  strongBanner.position.set(6.38, 3.98, 0.06);
   emcZoneGroup.add(strongBanner);
 
   cabinetGroup.add(emcZoneGroup);
@@ -2611,14 +2797,33 @@ export function buildCabinetHardware(
     const isEk = comp.hardwareKind === 'EK112T';
     const isVfd = comp.hardwareKind === 'STRONG_POWER';
     const isContactors = comp.hardwareKind === 'CONTACTORS';
+    const isBreakerDpx = comp.hardwareKind === 'BREAKER_DPX';
+    const isRepartiteur = comp.hardwareKind === 'REPARTITEUR';
     const isMachine = comp.hardwareKind === 'MACHINE_FIELD';
+    const isSculptedUnit = isContactors || isBreakerDpx || isRepartiteur;
     const isCustomFaceplate = true;
 
     const bodyMaterial = trackMat(
       new THREE.MeshStandardMaterial({
         color: new THREE.Color(comp.color),
-        roughness: isLrs ? 0.28 : isPlc ? 0.34 : isVfd ? 0.46 : 0.52,
-        metalness: isLrs ? 0.78 : isPlc ? 0.66 : isVfd ? 0.48 : 0.38,
+        roughness: isLrs
+          ? 0.28
+          : isPlc
+            ? 0.34
+            : isBreakerDpx
+              ? 0.42
+              : isVfd
+                ? 0.46
+                : 0.52,
+        metalness: isLrs
+          ? 0.78
+          : isPlc
+            ? 0.66
+            : isBreakerDpx
+              ? 0.08
+              : isVfd
+                ? 0.48
+                : 0.32,
       }),
     );
     const accentMaterial = trackMat(
@@ -2629,59 +2834,106 @@ export function buildCabinetHardware(
       }),
     );
 
-    // Part 1: Main Chassis Body
-    const chassis = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(sx, sy, sz)),
-      bodyMaterial,
-    );
-    chassis.castShadow = true;
-    chassis.receiveShadow = true;
-    chassis.userData = { pickKind: 'component', componentId: comp.id };
-    group.add(chassis);
-    interactables.push(chassis);
+    // Part 1: Main Chassis Body (sculpted 3D hardware uses custom rear baseplates / multi-tier shells)
+    if (isRepartiteur) {
+      // Invisible click-target bounding plane so the open 4-bar copper staircase floats cleanly over the perforated backplate
+      const repHit = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(sx * 0.92, sy * 0.92, 0.04)),
+        pinHitMat,
+      );
+      repHit.position.set(0, 0, -sz / 2 + 0.03);
+      repHit.userData = { pickKind: 'component', componentId: comp.id };
+      group.add(repHit);
+      interactables.push(repHit);
+    } else if (isContactors) {
+      // Rear DIN mounting baseplate for twin CJX2-3210 contactors
+      const kmBase = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(sx * 0.98, sy * 0.82, 0.14)),
+        bodyMaterial,
+      );
+      kmBase.position.set(0, 0, -sz / 2 + 0.07);
+      kmBase.castShadow = true;
+      kmBase.receiveShadow = true;
+      kmBase.userData = { pickKind: 'component', componentId: comp.id };
+      group.add(kmBase);
+      interactables.push(kmBase);
+    } else if (isBreakerDpx) {
+      // Molded central body of Legrand DPX³ 160 (leaves top & bottom sculpted 4-pole channels open!)
+      const dpxMidBody = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(sx, sy * 0.72, sz * 0.88)),
+        bodyMaterial,
+      );
+      dpxMidBody.position.set(0, 0, -0.02);
+      dpxMidBody.castShadow = true;
+      dpxMidBody.receiveShadow = true;
+      dpxMidBody.userData = { pickKind: 'component', componentId: comp.id };
+      group.add(dpxMidBody);
+      interactables.push(dpxMidBody);
 
-    // Part 2: Rear Chamfered Bezel Frame
-    const bezel = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(sx + 0.05, sy + 0.05, 0.05)),
-      darkMetalMat,
-    );
-    bezel.position.set(0, 0, -sz / 2 + 0.03);
-    group.add(bezel);
+      // Rear molded base spanning full height behind top & bottom terminal bays
+      const dpxRear = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(sx, sy, 0.24)),
+        bodyMaterial,
+      );
+      dpxRear.position.set(0, 0, -sz / 2 + 0.12);
+      dpxRear.castShadow = true;
+      dpxRear.userData = { pickKind: 'component', componentId: comp.id };
+      group.add(dpxRear);
+      interactables.push(dpxRear);
+    } else {
+      const chassis = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(sx, sy, sz)),
+        bodyMaterial,
+      );
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+      chassis.userData = { pickKind: 'component', componentId: comp.id };
+      group.add(chassis);
+      interactables.push(chassis);
+
+      // Part 2: Rear Chamfered Bezel Frame
+      const bezel = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(sx + 0.05, sy + 0.05, 0.05)),
+        darkMetalMat,
+      );
+      bezel.position.set(0, 0, -sz / 2 + 0.03);
+      group.add(bezel);
+    }
 
     // Part 4: Procedural High-Resolution Silkscreen Front Faceplate (1:1 aligned to pins)
-    const faceW = sx * 0.985;
-    const faceH = sy * 0.985;
-    const faceTex = trackTex(
-      isPlc
-        ? createMc600FaceplateTexture(comp, faceW, faceH, maxAniso)
-        : isEk
-          ? createEk112tFaceplateTexture(comp, faceW, faceH, maxAniso)
-          : isVfd
-            ? createDeltaVfdOpenPcbTexture(comp, faceW, faceH, maxAniso)
-            : isLrs
-              ? createLrs350FaceplateTexture(comp, faceW, faceH, maxAniso)
-              : isContactors
-                ? createContactorsFaceplateTexture(comp, faceW, faceH, maxAniso)
+    if (!isSculptedUnit) {
+      const faceW = sx * 0.985;
+      const faceH = sy * 0.985;
+      const faceTex = trackTex(
+        isPlc
+          ? createMc600FaceplateTexture(comp, faceW, faceH, maxAniso)
+          : isEk
+            ? createEk112tFaceplateTexture(comp, faceW, faceH, maxAniso)
+            : isVfd
+              ? createDeltaVfdOpenPcbTexture(comp, faceW, faceH, maxAniso)
+              : isLrs
+                ? createLrs350FaceplateTexture(comp, faceW, faceH, maxAniso)
                 : createMachineFieldTexture(comp, faceW, faceH, maxAniso),
-    );
-    const faceMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: faceTex,
-        roughness: isLrs ? 0.56 : isPlc ? 0.42 : isVfd ? 0.62 : 0.48,
-        metalness: isLrs ? 0.2 : isPlc ? 0.24 : isVfd ? 0.14 : 0.14,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-      }),
-    );
-    const faceplate = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(faceW, faceH)),
-      faceMat,
-    );
-    faceplate.position.set(0, 0, sz / 2 + 0.012);
-    faceplate.userData = { pickKind: 'component', componentId: comp.id };
-    group.add(faceplate);
-    interactables.push(faceplate);
+      );
+      const faceMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: faceTex,
+          roughness: isLrs ? 0.56 : isPlc ? 0.42 : isVfd ? 0.62 : 0.48,
+          metalness: isLrs ? 0.2 : isPlc ? 0.24 : isVfd ? 0.14 : 0.14,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+        }),
+      );
+      const faceplate = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(faceW, faceH)),
+        faceMat,
+      );
+      faceplate.position.set(0, 0, sz / 2 + 0.012);
+      faceplate.userData = { pickKind: 'component', componentId: comp.id };
+      group.add(faceplate);
+      interactables.push(faceplate);
+    }
 
     // Part 5: Rear DIN Rail Mounting Clips (internal cabinet components only)
     if (!isMachine) {
@@ -2694,6 +2946,7 @@ export function buildCabinetHardware(
 
     const ledMeshes = new Map<string, THREE.MeshStandardMaterial>();
     const relayCoilMaterials = new Map<string, THREE.MeshStandardMaterial>();
+    const contactorPlungers = new Map<string, ContactorPlungerHandle>();
 
     // Hardware-Specific Architectural Sub-Assemblies
     if (isLrs) {
@@ -3349,48 +3602,627 @@ export function buildCabinetHardware(
       vfdBotBarrier.position.set(0.02, -2.28, sz / 2 - 0.01);
       group.add(vfdBotBarrier);
     } else if (isContactors) {
-      // Authentic Dual 3-Pole DIN Heater Contactors (KM1 Barrel & KM2 Mold)
-      const dividerBar = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.06, sy * 0.96, sz + 0.06)),
-        darkMetalMat,
+      // =========================================================================
+      // Authentic Twin CJX2-3210 / LT4-D3210 Industrial Heater Contactors (KM1 & KM2)
+      // Matching photos 20261203_155332_197b211d.jpg & 20261203_155245_92e3c15c.jpg
+      // =========================================================================
+      const cjxLightGrayMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xdbe0e6,
+          roughness: 0.46,
+          metalness: 0.05,
+        }),
       );
-      dividerBar.position.set(0, 0, 0.02);
-      group.add(dividerBar);
+      const cjxBlackMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x191d24,
+          roughness: 0.54,
+          metalness: 0.12,
+        }),
+      );
+      const cjxBluePlateMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x1d4ed8,
+          roughness: 0.34,
+          metalness: 0.1,
+        }),
+      );
+      const cjxWhiteTagMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xf1f5f9,
+          roughness: 0.42,
+          metalness: 0.04,
+        }),
+      );
+
+      // Center mechanical interlocking bridge between KM1 & KM2
+      const interlockSpacer = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.1, 1.38, 0.56)),
+        cjxBlackMat,
+      );
+      interlockSpacer.position.set(0, -0.02, 0.02);
+      group.add(interlockSpacer);
+
+      const cjxCenterTex = trackTex(createCjx2CenterTexture('CJX2', '3210', maxAniso));
+      const cjxCenterFaceMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: cjxCenterTex,
+          roughness: 0.5,
+          metalness: 0.08,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+        }),
+      );
+      const coilPlateTex = trackTex(
+        createTagTexture(
+          '220V 50Hz  M5',
+          '#1d4ed8',
+          '#ffffff',
+          '#1e40af',
+          maxAniso,
+          384,
+          96,
+        ),
+      );
+      const coilPlateFaceMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          map: coilPlateTex,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+        }),
+      );
+      const topTermTex = trackTex(
+        createTagTexture(
+          '1/L1   3/L2   5/L3   13NO',
+          '#dce1e7',
+          '#111827',
+          '#cbd5e1',
+          maxAniso,
+          512,
+          80,
+        ),
+      );
+      const botTermTex = trackTex(
+        createTagTexture(
+          '2/T1   4/T2   6/T3   14NO',
+          '#dce1e7',
+          '#111827',
+          '#cbd5e1',
+          maxAniso,
+          512,
+          80,
+        ),
+      );
 
       const contactorSpecs = [
-        { cx: -0.48, pinId: 'km1_a1', color: 0xef4444 },
-        { cx: 0.48, pinId: 'km2_a1', color: 0xf97316 },
+        { cx: -0.54, pinId: 'km1_a1', tag: 'KM1 · BARREL' },
+        { cx: 0.54, pinId: 'km2_a1', tag: 'KM2 · MOLD' },
       ];
-      for (const cs of contactorSpecs) {
-        // Raised molded arc-chute front housing
-        const arcChute = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.76, 0.44, 0.09)),
-          blackBarrierMat,
-        );
-        arcChute.position.set(cs.cx, 0.04, sz / 2 + 0.035);
-        arcChute.userData = { pickKind: 'pin', componentId: comp.id, pinId: cs.pinId };
-        group.add(arcChute);
-        interactables.push(arcChute);
 
-        // Glowing 3D mechanical pull-in status flag
-        const flagMat = trackMat(
+      for (const cs of contactorSpecs) {
+        // 1. Main Rear Matte-Black Contactor Housing
+        const rearBody = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.98, 2.2, 0.48)),
+          cjxBlackMat,
+        );
+        rearBody.position.set(cs.cx, 0.02, -0.05);
+        rearBody.castShadow = true;
+        rearBody.receiveShadow = true;
+        rearBody.userData = { pickKind: 'component', componentId: comp.id };
+        group.add(rearBody);
+        interactables.push(rearBody);
+
+        // 2. Top Recessed Light-Gray Coil Terrace (A1 / A2 + Prominent Blue 220V 50Hz M5 Nameplate)
+        const coilTerrace = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.94, 0.28, 0.34)),
+          cjxLightGrayMat,
+        );
+        coilTerrace.position.set(cs.cx, 1.03, 0.09);
+        group.add(coilTerrace);
+
+        // Separate left A1 and right A2 badges so the center stays 100% open for the blue 220V 50Hz M5 nameplate!
+        const a1Tex = trackTex(
+          createTagTexture('A1', '#d8dde4', '#0f172a', '#cbd5e1', maxAniso, 128, 64),
+        );
+        const a2Tex = trackTex(
+          createTagTexture('A2', '#d8dde4', '#0f172a', '#cbd5e1', maxAniso, 128, 64),
+        );
+        const a1Strip = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(0.18, 0.1)),
+          trackMat(new THREE.MeshBasicMaterial({ map: a1Tex })),
+        );
+        a1Strip.position.set(cs.cx - 0.31, 1.15, 0.27);
+        group.add(a1Strip);
+        const a2Strip = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(0.18, 0.1)),
+          trackMat(new THREE.MeshBasicMaterial({ map: a2Tex })),
+        );
+        a2Strip.position.set(cs.cx + 0.31, 1.15, 0.27);
+        group.add(a2Strip);
+
+        // Prominent ROYAL BLUE 220V 50Hz / M5 Coil Voltage Nameplate (clearly readable from front & 3/4 view!)
+        const blueCoilBox = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.42, 0.18, 0.24)),
+          cjxBluePlateMat,
+        );
+        blueCoilBox.position.set(cs.cx, 1.14, 0.16);
+        blueCoilBox.userData = { pickKind: 'pin', componentId: comp.id, pinId: cs.pinId };
+        group.add(blueCoilBox);
+        interactables.push(blueCoilBox);
+
+        const blueCoilFront = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(0.41, 0.16)),
+          coilPlateFaceMat,
+        );
+        blueCoilFront.position.set(cs.cx, 1.14, 0.285);
+        group.add(blueCoilFront);
+        const blueCoilTop = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(0.41, 0.18)),
+          coilPlateFaceMat,
+        );
+        blueCoilTop.rotation.x = -Math.PI / 2;
+        blueCoilTop.position.set(cs.cx, 1.235, 0.16);
+        group.add(blueCoilTop);
+
+        // Dark coil barrier fins flanking A1 and A2
+        for (const fx of [-0.46, -0.22, 0.22, 0.46]) {
+          const cFin = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.032, 0.26, 0.26)),
+            cjxBlackMat,
+          );
+          cFin.position.set(cs.cx + fx, 1.03, 0.16);
+          group.add(cFin);
+        }
+
+        // 3. Upper Light-Gray Power Terminal Block (1/L1, 3/L2, 5/L3 + stepped-down 13NO)
+        const upperMainBlock = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.73, 0.44, 0.28)),
+          cjxLightGrayMat,
+        );
+        upperMainBlock.position.set(cs.cx - 0.11, 0.72, 0.22);
+        group.add(upperMainBlock);
+
+        // Stepped-down right 13NO shoulder
+        const upperAuxBlock = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.24, 0.34, 0.28)),
+          cjxLightGrayMat,
+        );
+        upperAuxBlock.position.set(cs.cx + 0.35, 0.62, 0.22);
+        group.add(upperAuxBlock);
+
+        // Crisp silkscreen strip for 1/L1 3/L2 5/L3 13NO
+        const topLabelStrip = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(0.94, 0.14)),
+          trackMat(new THREE.MeshBasicMaterial({ map: topTermTex })),
+        );
+        topLabelStrip.position.set(cs.cx, 0.88, 0.365);
+        group.add(topLabelStrip);
+
+        // Deep dark inter-phase separator fins on upper power block
+        for (const fx of [-0.46, -0.22, 0.0, 0.22, 0.46]) {
+          const pFin = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.03, 0.22, 0.14)),
+            cjxBlackMat,
+          );
+          pFin.position.set(cs.cx + fx, 0.96, 0.31);
+          group.add(pFin);
+        }
+
+        // 4. Center Matte-Black Actuator Housing (CJX2 3210 + "10" + central armature bay)
+        const centerActuator = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.98, 0.94, 0.24)),
+          cjxBlackMat,
+        );
+        centerActuator.position.set(cs.cx, -0.02, 0.29);
+        centerActuator.castShadow = true;
+        centerActuator.userData = { pickKind: 'pin', componentId: comp.id, pinId: cs.pinId };
+        group.add(centerActuator);
+        interactables.push(centerActuator);
+
+        const centerFace = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(0.96, 0.92)),
+          cjxCenterFaceMat,
+        );
+        centerFace.position.set(cs.cx, -0.02, 0.414);
+        centerFace.userData = { pickKind: 'pin', componentId: comp.id, pinId: cs.pinId };
+        group.add(centerFace);
+        interactables.push(centerFace);
+
+        // Top central molded guide hood above the blue plunger
+        const guideHood = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.32, 0.22, 0.09)),
+          cjxBlackMat,
+        );
+        guideHood.position.set(cs.cx - 0.04, 0.2, 0.44);
+        group.add(guideHood);
+
+        // 5. ANIMATED 3D BLUE MECHANICAL SLIDING PLUNGER ("لسان الكونتاكتور")
+        // Physically pulls deeply INWARD along -Z when coil A1/A2 is energized in simulation!
+        const plungerGroup = new THREE.Group();
+        const restZ = 0.485;
+        const pulledZ = 0.365;
+        plungerGroup.position.set(cs.cx, -0.04, restZ);
+
+        const plungerMat = trackMat(
           new THREE.MeshStandardMaterial({
-            color: cs.color,
-            emissive: cs.color,
-            emissiveIntensity: 0.35,
-            roughness: 0.25,
+            color: 0x1d4ed8,
+            emissive: 0x000000,
+            emissiveIntensity: 0,
+            roughness: 0.32,
+            metalness: 0.14,
           }),
         );
-        const flagMesh = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.32, 0.14, 0.04)),
-          flagMat,
+        const plungerClipMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x2563eb,
+            emissive: 0x000000,
+            emissiveIntensity: 0,
+            roughness: 0.28,
+            metalness: 0.18,
+          }),
         );
-        flagMesh.position.set(cs.cx, 0.04, sz / 2 + 0.09);
-        flagMesh.userData = { pickKind: 'pin', componentId: comp.id, pinId: cs.pinId };
-        group.add(flagMesh);
-        interactables.push(flagMesh);
-        relayCoilMaterials.set(cs.pinId, flagMat);
-        ledMeshes.set(cs.pinId, flagMat);
+
+        // Main horizontal blue armature bar
+        const plungerBar = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.78, 0.22, 0.12)),
+          plungerMat,
+        );
+        plungerBar.userData = { pickKind: 'pin', componentId: comp.id, pinId: cs.pinId };
+        plungerGroup.add(plungerBar);
+        interactables.push(plungerBar);
+
+        // Iconic central protruding U-shaped auxiliary contact coupler clip
+        const clipLeft = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.065, 0.21, 0.12)),
+          plungerClipMat,
+        );
+        clipLeft.position.set(-0.14, -0.02, 0.06);
+        plungerGroup.add(clipLeft);
+
+        const clipRight = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.065, 0.21, 0.12)),
+          plungerClipMat,
+        );
+        clipRight.position.set(0.04, -0.02, 0.06);
+        plungerGroup.add(clipRight);
+
+        const clipBottom = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.24, 0.055, 0.12)),
+          plungerClipMat,
+        );
+        clipBottom.position.set(-0.05, -0.1, 0.06);
+        plungerGroup.add(clipBottom);
+
+        // Right-side tactile test-press ear on blue plunger
+        const rightEar = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.085, 0.15, 0.08)),
+          plungerClipMat,
+        );
+        rightEar.position.set(0.26, -0.03, 0.05);
+        plungerGroup.add(rightEar);
+
+        group.add(plungerGroup);
+        contactorPlungers.set(cs.pinId, {
+          group: plungerGroup,
+          restZ,
+          pulledZ,
+          targetZ: restZ,
+        });
+        relayCoilMaterials.set(cs.pinId, plungerMat);
+        ledMeshes.set(cs.pinId, plungerClipMat);
+
+        // 6. Iconic White Snap-On Label Plate underneath Blue Plunger (KM1 / KM2)
+        const whiteTag = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.42, 0.15, 0.06)),
+          cjxWhiteTagMat,
+        );
+        whiteTag.position.set(cs.cx - 0.03, -0.34, 0.43);
+        group.add(whiteTag);
+
+        const tagTex = trackTex(
+          createTagTexture(cs.tag, '#f8fafc', '#0f172a', '#cbd5e1', maxAniso, 256, 72),
+        );
+        const tagFace = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(0.4, 0.13)),
+          trackMat(new THREE.MeshBasicMaterial({ map: tagTex })),
+        );
+        tagFace.position.set(cs.cx - 0.03, -0.34, 0.464);
+        group.add(tagFace);
+
+        // 7. Lower Light-Gray Power Terminal Block (2/T1, 4/T2, 6/T3 + stepped-up 14NO)
+        const lowerMainBlock = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.73, 0.44, 0.28)),
+          cjxLightGrayMat,
+        );
+        lowerMainBlock.position.set(cs.cx - 0.11, -0.82, 0.22);
+        group.add(lowerMainBlock);
+
+        const lowerAuxBlock = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.24, 0.34, 0.28)),
+          cjxLightGrayMat,
+        );
+        lowerAuxBlock.position.set(cs.cx + 0.35, -0.72, 0.22);
+        group.add(lowerAuxBlock);
+
+        // Crisp silkscreen strip for 2/T1 4/T2 6/T3 14NO
+        const botLabelStrip = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(0.94, 0.14)),
+          trackMat(new THREE.MeshBasicMaterial({ map: botTermTex })),
+        );
+        botLabelStrip.position.set(cs.cx, -0.98, 0.365);
+        group.add(botLabelStrip);
+
+        // Lower inter-phase separator tabs
+        for (const fx of [-0.46, -0.22, 0.0, 0.22, 0.46]) {
+          const pFin = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.03, 0.14, 0.16)),
+            cjxBlackMat,
+          );
+          pFin.position.set(cs.cx + fx, -1.07, 0.24);
+          group.add(pFin);
+        }
+      }
+    } else if (isBreakerDpx) {
+      // =========================================================================
+      // Authentic 3D Legrand DPX³ 160 4-Pole MCCB (40A · 36kA · 400V~)
+      // Matching Screenshot_20261203-153104_Chrome_Dev_aeedf8f1.jpg
+      // =========================================================================
+      const dpxFaceTex = trackTex(createDpx3FaceplateTexture(maxAniso));
+      const dpxFaceMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: dpxFaceTex,
+          roughness: 0.42,
+          metalness: 0.06,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+        }),
+      );
+      const dpxFaceplate = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(sx * 0.98, sy * 0.71)),
+        dpxFaceMat,
+      );
+      dpxFaceplate.position.set(0, 0, sz * 0.44 - 0.008);
+      dpxFaceplate.userData = { pickKind: 'component', componentId: comp.id };
+      group.add(dpxFaceplate);
+      interactables.push(dpxFaceplate);
+
+      // 4 Sculpted Top & 4 Sculpted Bottom Phase-Barrier Channels (5 insulating fins each)
+      const finXPositions = [-1.06, -0.52, 0.0, 0.52, 1.06];
+      const topBottomFinGeo = trackGeo(new THREE.BoxGeometry(0.085, 0.44, 0.62));
+      for (const fx of finXPositions) {
+        const topFin = new THREE.Mesh(topBottomFinGeo, bodyMaterial);
+        topFin.position.set(fx, 1.21, 0.03);
+        topFin.castShadow = true;
+        group.add(topFin);
+
+        const botFin = new THREE.Mesh(topBottomFinGeo, bodyMaterial);
+        botFin.position.set(fx, -1.21, 0.03);
+        botFin.castShadow = true;
+        group.add(botFin);
+      }
+
+      // Recessed dark terminal cavities + silver-plated busbar lug pads inside all 8 channels
+      const cavityGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.36, 0.12));
+      const lugPadGeo = trackGeo(new THREE.BoxGeometry(0.32, 0.24, 0.06));
+      for (const px of [-0.78, -0.26, 0.26, 0.78]) {
+        for (const py of [1.18, -1.18]) {
+          const cavity = new THREE.Mesh(cavityGeo, darkMetalMat);
+          cavity.position.set(px, py, 0.04);
+          group.add(cavity);
+          const pad = new THREE.Mesh(lugPadGeo, dinRailMat);
+          pad.position.set(px, py, 0.14);
+          group.add(pad);
+        }
+      }
+
+      // Subtle Translucent Light-Blue Polycarbonate Center Shield Strip (low opacity so text stays razor sharp!)
+      const blueShieldMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x60a5fa,
+          roughness: 0.14,
+          metalness: 0.06,
+          transparent: true,
+          opacity: 0.1,
+          depthWrite: false,
+        }),
+      );
+      const shieldLeft = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(1.16, 0.88, 0.05)),
+        blueShieldMat,
+      );
+      shieldLeft.position.set(-0.5, -0.02, sz * 0.44 + 0.03);
+      group.add(shieldLeft);
+
+      const shieldRight = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.66, 0.88, 0.05)),
+        blueShieldMat,
+      );
+      shieldRight.position.set(0.75, -0.02, sz * 0.44 + 0.03);
+      group.add(shieldRight);
+
+      // 3D Recessed Thermal Dial (Ir) + Red Push-to-Trip Button
+      const dialWheel = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.065, 0.065, 0.04, 14)),
+        trackMat(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.38 })),
+      );
+      dialWheel.rotation.x = Math.PI / 2;
+      dialWheel.position.set(-0.1, -0.28, sz * 0.44 + 0.02);
+      group.add(dialWheel);
+
+      const tripBtn = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.042, 0.042, 0.045, 12)),
+        trackMat(new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 })),
+      );
+      tripBtn.rotation.x = Math.PI / 2;
+      tripBtn.position.set(-0.26, -0.28, sz * 0.44 + 0.022);
+      group.add(tripBtn);
+
+      // Sculpted 3D Heavy Black Molded Toggle Rocker Handle (ON / "I" upward position)
+      const toggleMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x111827,
+          roughness: 0.36,
+          metalness: 0.14,
+        }),
+      );
+      const toggleBase = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.24, 0.44, 0.08)),
+        darkMetalMat,
+      );
+      toggleBase.position.set(0.3, -0.02, sz * 0.44 + 0.02);
+      group.add(toggleBase);
+
+      const toggleLever = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.2, 0.32, 0.24)),
+        toggleMat,
+      );
+      toggleLever.position.set(0.3, 0.06, sz * 0.44 + 0.14);
+      toggleLever.rotation.x = -0.34;
+      toggleLever.castShadow = true;
+      toggleLever.userData = { pickKind: 'component', componentId: comp.id };
+      group.add(toggleLever);
+      interactables.push(toggleLever);
+    } else if (isRepartiteur) {
+      // =========================================================================
+      // Authentic 3D 4-Pole Stepped Copper Répartiteur 250A/400A (L1, L2, L3, N)
+      // Matching 20261203_155306_159d6dea.jpg & Screenshot_20261203-153020_Chrome_Dev_18f0cea2.jpg
+      // =========================================================================
+      const insulatorMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xadb5c0,
+          roughness: 0.56,
+          metalness: 0.06,
+        }),
+      );
+      const copperMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xc97b4b,
+          roughness: 0.24,
+          metalness: 0.9,
+        }),
+      );
+      const boltSteelMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xdbe4ee,
+          roughness: 0.22,
+          metalness: 0.88,
+        }),
+      );
+      const washerMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x94a3b8,
+          roughness: 0.3,
+          metalness: 0.84,
+        }),
+      );
+
+      // 1. Dual Stepped Light-Gray Glass-Reinforced Insulating Support Towers (Left & Right)
+      const stepRows = [
+        { code: 'L1', y: 0.72, z: 0.04, mainLeft: true, tagBg: '#7f1d1d', tagFg: '#fecaca' },
+        { code: 'L2', y: 0.24, z: 0.14, mainLeft: false, tagBg: '#7c2d12', tagFg: '#fed7aa' },
+        { code: 'L3', y: -0.24, z: 0.24, mainLeft: true, tagBg: '#374151', tagFg: '#f1f5f9' },
+        { code: 'N', y: -0.72, z: 0.34, mainLeft: false, tagBg: '#1e3a8a', tagFg: '#bfdbfe' },
+      ];
+
+      for (const tx of [-0.84, 0.84]) {
+        // Wide rear mounting flange foot
+        const foot = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.42, 2.08, 0.07)),
+          insulatorMat,
+        );
+        foot.position.set(tx, 0, -sz / 2 + 0.07);
+        foot.userData = { pickKind: 'component', componentId: comp.id };
+        group.add(foot);
+        interactables.push(foot);
+
+        // 4 Stepped Staircase Insulator Piers holding each copper busbar
+        for (const r of stepRows) {
+          const pierDepth = r.z - (-sz / 2 + 0.07);
+          const pier = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.22, 0.28, Math.max(0.14, pierDepth))),
+            insulatorMat,
+          );
+          pier.position.set(tx, r.y, -sz / 2 + 0.07 + pierDepth / 2);
+          pier.castShadow = true;
+          group.add(pier);
+
+          // Side retaining cheeks cradling the copper bar
+          const cheekTop = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.24, 0.05, 0.11)),
+            insulatorMat,
+          );
+          cheekTop.position.set(tx, r.y + 0.1, r.z);
+          group.add(cheekTop);
+
+          const cheekBot = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.24, 0.05, 0.11)),
+            insulatorMat,
+          );
+          cheekBot.position.set(tx, r.y - 0.1, r.z);
+          group.add(cheekBot);
+        }
+      }
+
+      // 2. Four Solid Electrolytic Copper Busbars + 44 Galvanized Hex/Phillips Bolts & Washers
+      const copperBarGeo = trackGeo(new THREE.BoxGeometry(2.74, 0.145, 0.085));
+      const smallBoltGeo = trackGeo(new THREE.CylinderGeometry(0.034, 0.034, 0.075, 6));
+      const smallWasherGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.052, 0.018, 12));
+      const bigBoltGeo = trackGeo(new THREE.CylinderGeometry(0.062, 0.062, 0.11, 6));
+      const bigWasherGeo = trackGeo(new THREE.CylinderGeometry(0.088, 0.088, 0.024, 14));
+      const slotLineGeo = trackGeo(new THREE.BoxGeometry(0.045, 0.01, 0.01));
+
+      for (const r of stepRows) {
+        const bar = new THREE.Mesh(copperBarGeo, copperMat);
+        bar.position.set(0, r.y, r.z);
+        bar.castShadow = true;
+        bar.receiveShadow = true;
+        bar.userData = { pickKind: 'component', componentId: comp.id };
+        group.add(bar);
+        interactables.push(bar);
+
+        // Alternating oversized Main Incomer Hex Bolt (Left on L1/L3, Right on L2/N — exact match to real photo!)
+        const mainX = r.mainLeft ? -1.14 : 1.14;
+        const bigWasher = new THREE.Mesh(bigWasherGeo, washerMat);
+        bigWasher.rotation.x = Math.PI / 2;
+        bigWasher.position.set(mainX, r.y, r.z + 0.052);
+        group.add(bigWasher);
+
+        const bigBolt = new THREE.Mesh(bigBoltGeo, boltSteelMat);
+        bigBolt.rotation.x = Math.PI / 2;
+        bigBolt.position.set(mainX, r.y, r.z + 0.092);
+        group.add(bigBolt);
+
+        // 10 evenly spaced galvanized distribution screws + lock washers along each copper bar
+        const startX = r.mainLeft ? -0.9 : -1.14;
+        for (let b = 0; b < 10; b++) {
+          const bx = startX + b * 0.225;
+          const washer = new THREE.Mesh(smallWasherGeo, washerMat);
+          washer.rotation.x = Math.PI / 2;
+          washer.position.set(bx, r.y, r.z + 0.05);
+          group.add(washer);
+
+          const bolt = new THREE.Mesh(smallBoltGeo, boltSteelMat);
+          bolt.rotation.x = Math.PI / 2;
+          bolt.position.set(bx, r.y, r.z + 0.08);
+          group.add(bolt);
+
+          const cross1 = new THREE.Mesh(slotLineGeo, darkMetalMat);
+          cross1.position.set(bx, r.y, r.z + 0.118);
+          group.add(cross1);
+        }
+
+        // Crisp color-coded pole end badge (L1, L2, L3, N) right beside each stepped bar
+        const poleTagTex = trackTex(
+          createTagTexture(r.code, r.tagBg, r.tagFg, '#cbd5e1', maxAniso, 128, 64),
+        );
+        const poleTag = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(0.28, 0.15)),
+          trackMat(new THREE.MeshBasicMaterial({ map: poleTagTex })),
+        );
+        poleTag.position.set(r.mainLeft ? 1.44 : -1.44, r.y, r.z + 0.04);
+        group.add(poleTag);
       }
     } else if (isMachine) {
       // Steel mounting brackets connecting external bottom harness strip cleanly to cabinet base
@@ -3407,6 +4239,11 @@ export function buildCabinetHardware(
     // --- 6. Interactive 3D Terminal Pins, Screws & Precision Status LEDs ---
     const glandCollarGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.074, 0.12, 12));
     const lrsDividerGeo = trackGeo(new THREE.BoxGeometry(0.016, 0.18, 0.19));
+    const cjxWellGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.068, 0.04, 14));
+    const cjxScrewGeo = trackGeo(new THREE.CylinderGeometry(0.042, 0.042, 0.055, 12));
+    const dpxLugScrewGeo = trackGeo(new THREE.CylinderGeometry(0.058, 0.058, 0.09, 6));
+    const repInScrewGeo = trackGeo(new THREE.CylinderGeometry(0.064, 0.064, 0.06, 6));
+    const repOutScrewGeo = trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.055, 6));
 
     for (const pin of comp.pins) {
       const [ox, oy, oz] = pin.offset;
@@ -3447,6 +4284,14 @@ export function buildCabinetHardware(
           vfdTerm.position.set(ox, oy, oz - 0.02);
           group.add(vfdTerm);
         }
+      } else if (isContactors) {
+        // Deep dark recessed circular screw well matching real CJX2-3210 terminal ports
+        const well = new THREE.Mesh(cjxWellGeo, darkMetalMat);
+        well.rotation.x = Math.PI / 2;
+        well.position.set(ox, oy, oz + 0.005);
+        group.add(well);
+      } else if (isBreakerDpx || isRepartiteur) {
+        // Channels & copper busbar bolts already sculpted directly in Section 5 above
       } else if (isMachine) {
         // Metallic PG cable-gland collar along the top of the external BILLION harness strip
         const gland = new THREE.Mesh(glandCollarGeo, dinRailMat);
@@ -3460,34 +4305,59 @@ export function buildCabinetHardware(
 
       const accentHex = getPinAccentColor(pin);
       const screwColor =
-        isCustomFaceplate && !isPackWired ? 0xdbe4ef : accentHex;
+        isContactors || isBreakerDpx || isRepartiteur
+          ? isPackWired
+            ? accentHex
+            : 0xdbe4ef
+          : isCustomFaceplate && !isPackWired
+            ? 0xdbe4ef
+            : accentHex;
 
       const pinMat = trackMat(
         new THREE.MeshStandardMaterial({
           color: screwColor,
           roughness: isCustomFaceplate && !isPackWired ? 0.24 : 0.25,
-          metalness: isCustomFaceplate && !isPackWired ? 0.82 : 0.72,
+          metalness: isCustomFaceplate && !isPackWired ? 0.84 : 0.72,
           emissive: new THREE.Color(0x000000),
           emissiveIntensity: 0,
         }),
       );
 
-      const screwGeo =
-        isPlcBarrier || isPlcTc || isPlcBotRight
-          ? plcBarrierScrewGeo
-          : isCompactHeader
-            ? plcHeaderScrewGeo
-            : stdScrewGeo;
+      const screwGeo = isContactors
+        ? cjxScrewGeo
+        : isBreakerDpx
+          ? dpxLugScrewGeo
+          : isRepartiteur
+            ? pin.id.endsWith('_in')
+              ? repInScrewGeo
+              : repOutScrewGeo
+            : isPlcBarrier || isPlcTc || isPlcBotRight
+              ? plcBarrierScrewGeo
+              : isCompactHeader
+                ? plcHeaderScrewGeo
+                : stdScrewGeo;
       const hitGeo =
-        isPlcBarrier || isPlcTc || isPlcBotRight
-          ? plcBarrierHitGeo
-          : isCompactHeader
-            ? plcHeaderHitGeo
-            : stdPinHitGeo;
+        isContactors
+          ? plcHeaderHitGeo
+          : isPlcBarrier || isPlcTc || isPlcBotRight
+            ? plcBarrierHitGeo
+            : isCompactHeader
+              ? plcHeaderHitGeo
+              : stdPinHitGeo;
 
       const pinMesh = new THREE.Mesh(screwGeo, pinMat);
       pinMesh.rotation.x = Math.PI / 2;
-      pinMesh.position.set(ox, oy, isPlcBarrier ? oz + 0.052 : oz + 0.035);
+      pinMesh.position.set(
+        ox,
+        oy,
+        isPlcBarrier
+          ? oz + 0.052
+          : isContactors
+            ? oz + 0.018
+            : isRepartiteur
+              ? oz + 0.012
+              : oz + 0.035,
+      );
       pinMesh.userData = {
         pickKind: 'pin',
         componentId: comp.id,
@@ -3496,7 +4366,17 @@ export function buildCabinetHardware(
       group.add(pinMesh);
 
       const pinHit = new THREE.Mesh(hitGeo, pinHitMat);
-      pinHit.position.set(ox, oy, isPlcBarrier ? oz + 0.058 : oz + 0.042);
+      pinHit.position.set(
+        ox,
+        oy,
+        isPlcBarrier
+          ? oz + 0.058
+          : isContactors
+            ? oz + 0.025
+            : isRepartiteur
+              ? oz + 0.02
+              : oz + 0.042,
+      );
       pinHit.userData = {
         pickKind: 'pin',
         componentId: comp.id,
@@ -3579,6 +4459,7 @@ export function buildCabinetHardware(
       accentMaterial,
       ledMeshes,
       relayCoilMaterials,
+      contactorPlungers,
     });
   }
 

@@ -58,11 +58,11 @@ const PRESET_GOALS: Record<
   CameraPresetId,
   { pos: [number, number, number]; target: [number, number, number]; zoom: number }
 > = {
-  OVERVIEW: { pos: [0.05, -0.78, 18.6], target: [0.05, -0.92, 0.2], zoom: 0.84 },
+  OVERVIEW: { pos: [1.95, -0.42, 18.2], target: [1.95, -0.62, 0.2], zoom: 0.72 },
   CONTROL: { pos: [-0.35, 0.78, 7.15], target: [-0.35, 0.78, 0.2], zoom: 1.85 },
   RELAY: { pos: [-0.35, -2.42, 5.15], target: [-0.35, -2.42, 0.2], zoom: 2.1 },
-  FIELD: { pos: [-4.55, -0.35, 9.4], target: [-4.55, -0.35, 0.25], zoom: 1.24 },
-  STRONG: { pos: [4.55, -0.15, 8.8], target: [4.55, -0.25, 0.25], zoom: 1.45 },
+  FIELD: { pos: [-4.65, -0.82, 9.2], target: [-4.65, -0.82, 0.25], zoom: 1.24 },
+  STRONG: { pos: [6.22, -0.18, 10.8], target: [6.22, -0.22, 0.25], zoom: 1.1 },
 };
 
 function detectSoftwareWebGL(): boolean {
@@ -168,7 +168,7 @@ export class CabinetSceneController {
     // Scene & Studio Environment Map
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0d1219);
-    this.scene.fog = new THREE.FogExp2(0x0d1219, 0.018);
+    this.scene.fog = new THREE.FogExp2(0x0d1219, 0.011);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
@@ -260,7 +260,7 @@ export class CabinetSceneController {
     ctrl.enableDamping = !this.isSoftwareGl;
     ctrl.dampingFactor = 0.07;
     ctrl.minDistance = 3.5;
-    ctrl.maxDistance = 24;
+    ctrl.maxDistance = 34;
     ctrl.minZoom = 0.6;
     ctrl.maxZoom = 3.4;
     ctrl.enableRotate = camera === this.perspCamera;
@@ -449,6 +449,8 @@ export class CabinetSceneController {
       lrs350_24: 'FIELD',
       heater_contactors: 'FIELD',
       power_valves: 'STRONG',
+      dpx3_160: 'STRONG',
+      repartiteur_4p: 'STRONG',
       billion_machine: 'OVERVIEW',
     };
     this.focusPreset(presetMap[componentId] ?? 'OVERVIEW');
@@ -531,26 +533,43 @@ export class CabinetSceneController {
               ? 0xf43f5e
               : 0xc084fc
           : isContactorBay
-            ? pinId === 'km1_a1'
-              ? 0xf97316
-              : 0xf59e0b
+            ? 0x3b82f6
             : 0x22c55e;
 
         relayMat.emissive.setHex(active ? glowHex : 0x000000);
         relayMat.emissiveIntensity = isPrimary
           ? isContactorBay
-            ? 1.15
+            ? 0.38
             : 0.72
           : active
             ? isContactorBay
-              ? 0.78
+              ? 0.24
               : 0.34
             : 0;
 
         const ledMat = handle.ledMeshes.get(pinId);
         if (ledMat && ledMat !== relayMat) {
           ledMat.emissive.setHex(active ? glowHex : 0x000000);
-          ledMat.emissiveIntensity = isPrimary ? 1.25 : active ? 0.75 : 0;
+          ledMat.emissiveIntensity = isContactorBay
+            ? active
+              ? 0.32
+              : 0
+            : isPrimary
+              ? 1.25
+              : active
+                ? 0.75
+                : 0;
+        }
+
+        // Physical mechanical pull-in of the blue CJX2-3210 sliding plunger ("لسان الكونتاكتور")
+        const plunger = handle.contactorPlungers.get(pinId);
+        if (plunger) {
+          plunger.targetZ = active ? plunger.pulledZ : plunger.restZ;
+          if (pinId === 'km1_a1') {
+            this.container.dataset.km1Pulled = active ? 'true' : 'false';
+          } else if (pinId === 'km2_a1') {
+            this.container.dataset.km2Pulled = active ? 'true' : 'false';
+          }
         }
       }
 
@@ -661,6 +680,10 @@ export class CabinetSceneController {
     this.orthoCamera.updateProjectionMatrix();
 
     this.renderer.setSize(width, height, false);
+    if (!this.renderBusy) {
+      this.controls.update();
+      this.renderer.render(this.scene, this.activeCamera);
+    }
     this.requestRender();
   }
 
@@ -769,12 +792,37 @@ export class CabinetSceneController {
       }
     }
 
+    // Smooth mechanical pull-in / release animation for KM1/KM2 CJX2-3210 blue plungers
+    let plungerMoving = false;
+    for (const handle of this.hardware.componentHandles.values()) {
+      for (const plunger of handle.contactorPlungers.values()) {
+        const diff = plunger.targetZ - plunger.group.position.z;
+        if (Math.abs(diff) > 0.0015) {
+          plunger.group.position.z = THREE.MathUtils.damp(
+            plunger.group.position.z,
+            plunger.targetZ,
+            16,
+            dt,
+          );
+          if (Math.abs(plunger.targetZ - plunger.group.position.z) <= 0.0015) {
+            plunger.group.position.z = plunger.targetZ;
+          } else {
+            plungerMoving = true;
+          }
+        }
+      }
+    }
+
     this.controls.update();
     const pulsesActive = this.cabling.updatePulses(dt);
     this.renderer.render(this.scene, this.activeCamera);
 
     const needsNextFrame =
-      this.renderDirty || cameraMoving || pulsesActive || this.continuousActive;
+      this.renderDirty ||
+      cameraMoving ||
+      plungerMoving ||
+      pulsesActive ||
+      this.continuousActive;
 
     const done = () => {
       if (this.disposed) return;

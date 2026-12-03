@@ -109,10 +109,22 @@ test('all manual fault scenarios and real reference assets satisfy schema refere
     }
   }
 
-  assert.equal(CABINET_SCHEMA.referenceAssets.length, 11);
+  assert.equal(CABINET_SCHEMA.referenceAssets.length, 14);
   assert.ok(
     CABINET_SCHEMA.referenceAssets.some((a) => a.id === 'ref_delta_vfd_open_pcb'),
     'Includes real open-cover DELTA VFD-VJ green PCB photo asset',
+  );
+  assert.ok(
+    CABINET_SCHEMA.referenceAssets.some((a) => a.id === 'ref_cjx2_contactor'),
+    'Includes real CJX2-3210 contactor photo asset',
+  );
+  assert.ok(
+    CABINET_SCHEMA.referenceAssets.some((a) => a.id === 'ref_dpx3_160'),
+    'Includes real Legrand DPX3 160 photo asset',
+  );
+  assert.ok(
+    CABINET_SCHEMA.referenceAssets.some((a) => a.id === 'ref_repartiteur_4p'),
+    'Includes real 4P stepped copper Répartiteur photo asset',
   );
   for (const asset of CABINET_SCHEMA.referenceAssets) {
     assert.ok(
@@ -192,14 +204,45 @@ test('PORCHESON MC600AM exposes complete 120-screw manual I/O matrix and all 45 
   }
 });
 
-test('MEAN WELL LRS-350-24 (9-pin), KM1/KM2 Contactors (8-pin), EK112T (28-pin), DELTA VFD-VJ (16-pin), and BILLION Machine Bar (14-pin) match real cabinet photos', () => {
+test('LRS-350-24 (9-pin), CJX2-3210 KM1/KM2 (20-pin), EK112T (28-pin), DELTA VFD-VJ (16-pin), DPX3 160 (8-pin), Répartiteur 4P (12-pin), and BILLION Machine Bar (15-pin) match real hardware', () => {
   const lrs = findComponentById('lrs350_24');
   assert.ok(lrs, 'MEAN WELL LRS-350-24 exists');
   assert.equal(lrs.pins.length, 9, 'LRS-350-24 exposes exact 9 bottom screws (+V×3, -V×3, PE, N, L)');
 
   const km = findComponentById('heater_contactors');
-  assert.ok(km, 'Dual KM1/KM2 heater contactors exist');
-  assert.equal(km.pins.length, 8, 'KM1/KM2 expose coils A1/A2 and 3-phase power L1-L3/T1-T3');
+  assert.ok(km, 'Dual CJX2-3210 KM1/KM2 heater contactors exist');
+  assert.equal(km.pins.length, 20, 'KM1/KM2 expose all 20 physical screws (A1/A2, 1/L1-5/L3, 13NO, 2/T1-6/T3, 14NO × 2)');
+  for (const pid of [
+    'km1_a1',
+    'km1_a2',
+    'km1_l1',
+    'km1_l2',
+    'km1_l3',
+    'km1_13no',
+    'km1_t1',
+    'km1_t2',
+    'km1_t3',
+    'km1_14no',
+    'km2_a1',
+    'km2_a2',
+    'km2_13no',
+    'km2_14no',
+  ]) {
+    assert.ok(findPin('heater_contactors', pid), `CJX2-3210 screw ${pid} exists`);
+  }
+
+  const dpx = findComponentById('dpx3_160');
+  assert.ok(dpx, 'Legrand DPX3 160 4P breaker exists');
+  assert.equal(dpx.pins.length, 8, 'DPX3 160 exposes 8 power lugs (N, L1, L2, L3 top & bottom)');
+  assert.ok(findPin('dpx3_160', 'dpx_in_n'), 'DPX3 160 N input pole exists');
+  assert.ok(findPin('dpx3_160', 'dpx_out_l3'), 'DPX3 160 L3 output pole exists');
+
+  const rep = findComponentById('repartiteur_4p');
+  assert.ok(rep, '4-Pole Stepped Copper Répartiteur 400A exists');
+  assert.equal(rep.pins.length, 12, 'Répartiteur 4P exposes 12 clickable busbar terminals across L1, L2, L3, N');
+  for (const pid of ['rep_l1_in', 'rep_l2_in', 'rep_l3_in', 'rep_n_in']) {
+    assert.ok(findPin('repartiteur_4p', pid), `Répartiteur incomer ${pid} exists`);
+  }
 
   const mach = findComponentById('billion_machine');
   assert.ok(mach, 'External BILLION H 485/140 direct machine harness exists');
