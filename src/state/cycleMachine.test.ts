@@ -63,7 +63,7 @@ test('signal path tracing and category filtering isolate target circuits accurat
   assert.equal(powerWires.size, 6);
 
   const propPowerWires = filterWiresByCategory('PROP_POWER');
-  assert.equal(propPowerWires.size, 18);
+  assert.equal(propPowerWires.size, 33);
 
   const analogTempWires = filterWiresByCategory('ANALOG_TEMP');
   assert.equal(analogTempWires.size, 7);
@@ -85,7 +85,9 @@ test('signal path tracing and category filtering isolate target circuits accurat
   assert.equal(lrsTrace.has('w_ek_pwr'), true);
   assert.equal(lrsTrace.has('w_ek_ac_l'), true);
   assert.equal(lrsTrace.has('w_km1_a2'), true);
-  assert.equal(lrsTrace.size, 10);
+  assert.equal(lrsTrace.has('w_rep_lrs_ac_l'), true);
+  assert.equal(lrsTrace.has('w_rep_lrs_ac_n'), true);
+  assert.equal(lrsTrace.size, 12);
 });
 
 test('all manual fault scenarios and real reference assets satisfy schema referential integrity', () => {
@@ -176,6 +178,14 @@ test('PORCHESON MC600AM exposes complete 120-screw manual I/O matrix and all 45 
   assert.equal(x14.pin.wiringScope, 'MACHINE_FIELD');
   assert.ok(x14.pin.hazardNote, 'Critical safety pin X14 documents hazard');
 
+  // Verify Appendix 6 p.86 X34-X37 & Y23-Y32 exact alignment
+  assert.match(findPin('mc600am', 'mc_x34')!.pin.label, /Core C Advance/);
+  assert.match(findPin('mc600am', 'mc_x37')!.pin.label, /Core D Return/);
+  assert.match(findPin('mc600am', 'mc_y23')!.pin.label, /Nitrogen Recharge/);
+  assert.match(findPin('mc600am', 'mc_y25')!.pin.label, /Blow Male/);
+  assert.match(findPin('mc600am', 'mc_y27')!.pin.label, /Core A In/);
+  assert.match(findPin('mc600am', 'mc_y32')!.pin.label, /Core B Out/);
+
   const x05Wires = getWiresForPin('mc600am', 'mc_x05');
   assert.equal(x05Wires.length, 1);
   assert.equal(x05Wires[0].id, 'w_x05');
@@ -194,8 +204,16 @@ test('PORCHESON MC600AM exposes complete 120-screw manual I/O matrix and all 45 
     ['w_yv06', 'ek112t', 'ek_y06', 'billion_machine', 'bm_yv06'],
     ['w_prs_in', 'billion_machine', 'bm_prs', 'power_valves', 'pv_prs'],
     ['w_mi1_run', 'mc600am', 'mc_motor_m', 'power_valves', 'pv_mi1'],
+    ['w_dpx_rep_l1', 'dpx3_160', 'dpx_out_l1', 'repartiteur_4p', 'rep_l1_in'],
+    ['w_dpx_rep_n', 'dpx3_160', 'dpx_out_n', 'repartiteur_4p', 'rep_n_in'],
+    ['w_rep_vfd_l1', 'repartiteur_4p', 'rep_l1_out1', 'power_valves', 'pv_r_l1'],
+    ['w_rep_vfd_l3', 'repartiteur_4p', 'rep_l3_out1', 'power_valves', 'pv_t_l3'],
+    ['w_rep_km1_l1', 'repartiteur_4p', 'rep_l1_out2', 'heater_contactors', 'km1_l1'],
+    ['w_km1_km2_l3', 'heater_contactors', 'km1_l3', 'heater_contactors', 'km2_l3'],
+    ['w_rep_lrs_ac_l', 'repartiteur_4p', 'rep_l1_out2', 'lrs350_24', 'lrs_ac_l'],
+    ['w_rep_lrs_ac_n', 'repartiteur_4p', 'rep_n_out1', 'lrs350_24', 'lrs_ac_n'],
   ];
-  assert.equal(CABINET_SCHEMA.wires.length, 47, 'All 47 closed-loop cabinet + machine wires present');
+  assert.equal(CABINET_SCHEMA.wires.length, 62, 'All 62 closed-loop cabinet, power (380V/220V), and machine wires present');
   for (const [wid, fc, fp, tc, tp] of keyClosedLoopWires) {
     const w = findWireById(wid);
     assert.ok(w, `Wire ${wid} exists`);
@@ -233,6 +251,7 @@ test('LRS-350-24 (9-pin), CJX2-3210 KM1/KM2 (20-pin), EK112T (28-pin), DELTA VFD
 
   const dpx = findComponentById('dpx3_160');
   assert.ok(dpx, 'Legrand DPX3 160 4P breaker exists');
+  assert.ok(dpx.spec.includes('In = 63A'), 'DPX3 160 main breaker is rated In = 63A for full machine load');
   assert.equal(dpx.pins.length, 8, 'DPX3 160 exposes 8 power lugs (N, L1, L2, L3 top & bottom)');
   assert.ok(findPin('dpx3_160', 'dpx_in_n'), 'DPX3 160 N input pole exists');
   assert.ok(findPin('dpx3_160', 'dpx_out_l3'), 'DPX3 160 L3 output pole exists');

@@ -10,6 +10,14 @@ import {
   findMachinePartById,
 } from '../data/machineSchema';
 import { MachineBuildResult, buildBillionMachine } from './machineBuilder';
+import {
+  INITIAL_MACHINE_CONTROL_STATE,
+  INITIAL_MACHINE_SNAPSHOT,
+  MachineControlState,
+  MachineKinematicSnapshot,
+  solveVToggleGeometry,
+  stepMachineSimulation,
+} from './machineKinematics';
 
 export interface MachineSceneVisualState {
   selectedPartId: MachinePartId | null;
@@ -27,6 +35,10 @@ export interface MachineHoverInfo {
 export interface MachineSceneCallbacks {
   onSelectPart: (partId: MachinePartId | null) => void;
   onHoverPart: (info: MachineHoverInfo | null) => void;
+  onTelemetryUpdate?: (
+    control: MachineControlState,
+    snapshot: MachineKinematicSnapshot,
+  ) => void;
   onWebglError?: (message: string) => void;
 }
 
@@ -63,8 +75,8 @@ function detectSoftwareWebGL(): boolean {
 
 /**
  * Isolated Three.js scene controller for the BILLION H 485/140 3D Machine Digital Twin.
- * Supports 360° orbit inspection, damped engineering camera presets, safety door & barrel
- * cutaway controls, throttled raycasting, software-WebGL pacing, and full GPU disposal.
+ * Drives real-time Single V-Toggle + dual-cylinder kinematics, Bakelite Degassing,
+ * nozzle/screw/ejector actuation, live manifold YV coil LEDs, and sensor indicators.
  */
 export class MachineSceneController {
   private readonly container: HTMLElement;
@@ -81,11 +93,15 @@ export class MachineSceneController {
   private readonly pointerNdc = new THREE.Vector2();
 
   private visualState: MachineSceneVisualState;
+  private controlState: MachineControlState = { ...INITIAL_MACHINE_CONTROL_STATE };
+  private snapshot: MachineKinematicSnapshot = { ...INITIAL_MACHINE_SNAPSHOT };
+
   private hoveredPartId: MachinePartId | null = null;
   private cameraGoal: CameraGoal | null = null;
 
   private pointerDownPos = { x: 0, y: 0 };
   private lastHoverRaycastMs = 0;
+  private lastTelemetryEmitMs = 0;
 
   private rafId = 0;
   private timeoutId = 0;
@@ -102,9 +118,13 @@ export class MachineSceneController {
     container: HTMLElement,
     initialState: MachineSceneVisualState,
     callbacks: MachineSceneCallbacks,
+    initialControl?: MachineControlState,
   ) {
     this.container = container;
     this.visualState = initialState;
+    if (initialControl) {
+      this.controlState = { ...initialControl };
+    }
     this.callbacks = callbacks;
     this.isSoftwareGl = detectSoftwareWebGL();
 
@@ -156,7 +176,7 @@ export class MachineSceneController {
     this.controls.dampingFactor = 0.07;
     this.controls.minDistance = 4.2;
     this.controls.maxDistance = 28;
-    this.controls.maxPolarAngle = Math.PI * 0.495; // Prevent camera dipping below floor y = 0
+    this.controls.maxPolarAngle = Math.PI * 0.495;
     this.controls.minPolarAngle = 0.14;
     this.controls.screenSpacePanning = true;
     this.controls.addEventListener('start', () => {
@@ -201,6 +221,7 @@ export class MachineSceneController {
     }
 
     this.applyState(initialState);
+    this.applyControlState(this.controlState);
     this.bindEvents();
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
@@ -209,7 +230,6 @@ export class MachineSceneController {
     this.requestRender();
   }
 
-  /** Expose the 3 top-level kinematic groups for Phase 2 animation integration. */
   public getKinematicGroups() {
     return {
       baseGroup: this.machine.baseGroup,
@@ -316,22 +336,27 @@ export class MachineSceneController {
 
   public applyState(next: MachineSceneVisualState): void {
     this.visualState = next;
+    this.controlState = { ...this.controlState, doorsMode: next.doorsMode };
 
-    // 1. Safety doors mode (Closed / Slid Open / Hidden)
-    if (next.doorsMode === 'HIDDEN') {
-      this.machine.safetyDoorsGroup.visible = false;
-    } else {
-      this.machine.safetyDoorsGroup.visible = true;
-      const targetDoorX =
-        next.doorsMode === 'OPEN' ? -1.35 + D.safetyDoorOpenShiftX : -1.35;
-      this.machine.frontSafetyDoor.position.x = targetDoorX;
-      this.machine.rearSafetyDoor.position.x = targetDoorX;
-    }
+    // Safety doors visibility (CLOSED & OPEN visible, HIDDEN hidden)
+    this.machine.safetyDoorsGroup.visible = next.doorsMode !== 'HIDDEN';
 
-    // 2. Barrel cutaway mode (reveals 3D helical Bakelite screw inside water-cooled barrel)
+    // Barrel cutaway mode (reveals 3D helical Bakelite screw inside water-cooled barrel)
     this.machine.barrelFrontCutawayGroup.visible = !next.barrelCutaway;
 
     this.syncVisualHighlights();
+    this.requestRender();
+  }
+
+  /**
+   * Updates the target machine PLC & mechanical actuator state and kicks the
+   * kinematic simulation loop until all physical motions settle.
+   */
+  public applyControlState(nextControl: MachineControlState): void {
+    this.controlState = { ...nextControl };
+    this.machine.safetyDoorsGroup.visible = nextControl.doorsMode !== 'HIDDEN';
+    this.syncKinematicsToScene(0);
+    this.callbacks.onTelemetryUpdate?.(this.controlState, this.snapshot);
     this.requestRender();
   }
 
@@ -342,6 +367,125 @@ export class MachineSceneController {
       target: new THREE.Vector3(p.target[0], p.target[1], p.target[2]),
     };
     this.requestRender();
+  }
+
+  private syncKinematicsToScene(dt: number): boolean {
+    const prevPhase = this.controlState.degassingPhase;
+    const prevAuto = this.controlState.autoCyclePhase;
+
+    const { control, snapshot, moving } = stepMachineSimulation(
+      this.controlState,
+      this.snapshot,
+      dt,
+    );
+    this.controlState = control;
+    this.snapshot = snapshot;
+
+    // 1. Safety doors X slide
+    if (control.doorsMode !== 'HIDDEN') {
+      const doorX = -1.35 + snapshot.doorProgress * D.safetyDoorOpenShiftX;
+      this.machine.frontSafetyDoor.position.x = doorX;
+      this.machine.rearSafetyDoor.position.x = doorX;
+    }
+
+    // 2. Single V-Toggle, Moving Platen, AD1 Wiper, Center Pivot, Main & Secondary Cylinders
+    const sol = solveVToggleGeometry(
+      snapshot.clampProgress,
+      snapshot.mainCylRetract,
+    );
+    this.machine.movingPlatenGroup.position.x = sol.movingPlatenX;
+    this.machine.ad1WiperGroup.position.x = sol.movingPlatenX;
+
+    const tg = this.machine.toggleSubGroups;
+    tg.rearVLink.position.set(sol.rearLug.x, sol.rearLug.y, 0);
+    tg.rearVLink.rotation.z = sol.rearLinkAngle;
+    tg.frontVLink.position.set(sol.knuckle.x, sol.knuckle.y, 0);
+    tg.frontVLink.rotation.z = sol.frontLinkAngle;
+    tg.knucklePinGroup.position.set(sol.knuckle.x, sol.knuckle.y, 0);
+    tg.crossheadGroup.position.x = sol.crossheadX;
+    tg.mainCylinderRodGroup.position.x = sol.mainCylRodTipX;
+    tg.driveLink.position.set(sol.crossheadX, sol.crossheadPinY, 0);
+    tg.driveLink.rotation.z = sol.driveLinkAngle;
+    tg.secondaryCylGroup.rotation.z = sol.secCylAngle;
+    tg.secondaryRodGroup.position.x = sol.secCylLength;
+
+    // 3. Bakelite Degassing Vent Plumes at Mold Parting Line
+    this.machine.degasVentGroup.visible = snapshot.degassingVentActive;
+    if (snapshot.degassingVentActive) {
+      const pulse = 0.85 + 0.25 * Math.sin(performance.now() * 0.01);
+      this.machine.degasVentGroup.scale.set(1, pulse, pulse);
+    }
+
+    // 4. Hydraulic Ejector linear stroke inside Moving Platen
+    this.machine.ejectorGroup.position.x = -0.22 + snapshot.ejectorProgress * 0.26;
+
+    // 5. Injection Carriage (Nozzle Advance/Return) & Screw Axial + Rotation + AD2 Wiper
+    this.machine.injectionGroup.position.x = -snapshot.nozzleProgress * 0.36;
+    this.machine.screwGroup.position.x = -snapshot.injectProgress * 0.32;
+    this.machine.screwGroup.rotation.x = snapshot.screwSpinRad;
+    this.machine.ad2WiperGroup.position.x =
+      D.carriageRearX +
+      this.machine.injectionGroup.position.x +
+      this.machine.screwGroup.position.x;
+
+    // 6. Pump Motor Impeller rotation when motor ON
+    if (control.motorOn && (moving || !this.isSoftwareGl)) {
+      this.machine.pumpShaftGroup.rotation.x += dt * 14;
+    }
+
+    // 7. Live Manifold YV Solenoid DIN LEDs
+    const activeYvSet = new Set(snapshot.activeSolenoids);
+    for (const [code, mat] of this.machine.solenoidLedMats) {
+      const active = activeYvSet.has(code);
+      if (active) {
+        const isHighPress = code === 'YV17' || code === 'YV02';
+        mat.color.setHex(isHighPress ? 0xf59e0b : 0x22c55e);
+        mat.emissive.setHex(isHighPress ? 0xf59e0b : 0x22c55e);
+        mat.emissiveIntensity = 1.25;
+      } else {
+        mat.color.setHex(0x334155);
+        mat.emissive.setHex(0x000000);
+        mat.emissiveIntensity = 0;
+      }
+    }
+
+    // 8. Live Field Sensor LEDs (LS1/LS3/LS2/LS4 + B5 RPM)
+    const activeXSet = new Set(snapshot.activeInputs);
+    for (const [code, mat] of this.machine.sensorLedMats) {
+      const active = activeXSet.has(code);
+      if (code === 'X05') {
+        mat.color.setHex(active ? 0x38bdf8 : 0x334155);
+        mat.emissive.setHex(active ? 0x38bdf8 : 0x000000);
+        mat.emissiveIntensity = active ? 1.2 : 0;
+      } else {
+        mat.color.setHex(active ? 0x22c55e : 0xef4444);
+        mat.emissive.setHex(active ? 0x22c55e : 0xef4444);
+        mat.emissiveIntensity = active ? 0.85 : 0.7;
+      }
+    }
+
+    // 9. Heater Band & Mold Thermal Glow when Heater ON
+    const heatNorm = control.heaterOn
+      ? Math.max(0, Math.min(1, (snapshot.barrelTempC - 35) / 140))
+      : 0;
+    for (const mat of this.machine.heaterGlowMats) {
+      if (this.visualState.selectedPartId !== 'bakelite_mold' &&
+          this.visualState.selectedPartId !== 'barrel_hopper') {
+        mat.emissive.setHex(heatNorm > 0.05 ? 0xea580c : 0x000000);
+        mat.emissiveIntensity = heatNorm * 0.42;
+      }
+    }
+
+    // Emit throttled React telemetry update (<= 6Hz + instant on phase change or completion)
+    const now = performance.now();
+    const phaseChanged =
+      control.degassingPhase !== prevPhase || control.autoCyclePhase !== prevAuto;
+    if (phaseChanged || !moving || now - this.lastTelemetryEmitMs >= 165) {
+      this.lastTelemetryEmitMs = now;
+      this.callbacks.onTelemetryUpdate?.(control, snapshot);
+    }
+
+    return moving;
   }
 
   private syncVisualHighlights(): void {
@@ -428,13 +572,15 @@ export class MachineSceneController {
     this.renderDirty = false;
 
     const now = performance.now();
-    const dt = Math.min((now - this.lastFrameTimeMs) / 1000, 0.1);
+    const rawDt = Math.min((now - this.lastFrameTimeMs) / 1000, 0.1);
     this.lastFrameTimeMs = now;
+    const simDt = this.isSoftwareGl ? 0.14 : rawDt;
+
+    const kinematicsMoving = this.syncKinematicsToScene(simDt);
 
     let cameraMoving = false;
     if (this.cameraGoal) {
       if (this.isSoftwareGl) {
-        // Snap smoothly on software GL so camera presets arrive crisply without long SwiftShader loops
         this.camera.position.copy(this.cameraGoal.position);
         this.controls.target.copy(this.cameraGoal.target);
         this.cameraGoal = null;
@@ -444,37 +590,37 @@ export class MachineSceneController {
           this.camera.position.x,
           this.cameraGoal.position.x,
           lambda,
-          dt,
+          rawDt,
         );
         this.camera.position.y = THREE.MathUtils.damp(
           this.camera.position.y,
           this.cameraGoal.position.y,
           lambda,
-          dt,
+          rawDt,
         );
         this.camera.position.z = THREE.MathUtils.damp(
           this.camera.position.z,
           this.cameraGoal.position.z,
           lambda,
-          dt,
+          rawDt,
         );
         this.controls.target.x = THREE.MathUtils.damp(
           this.controls.target.x,
           this.cameraGoal.target.x,
           lambda,
-          dt,
+          rawDt,
         );
         this.controls.target.y = THREE.MathUtils.damp(
           this.controls.target.y,
           this.cameraGoal.target.y,
           lambda,
-          dt,
+          rawDt,
         );
         this.controls.target.z = THREE.MathUtils.damp(
           this.controls.target.z,
           this.cameraGoal.target.z,
           lambda,
-          dt,
+          rawDt,
         );
 
         const posDist = this.camera.position.distanceTo(this.cameraGoal.position);
@@ -492,7 +638,12 @@ export class MachineSceneController {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
 
-    const needsNextFrame = this.renderDirty || cameraMoving;
+    const needsNextFrame =
+      this.renderDirty ||
+      cameraMoving ||
+      kinematicsMoving ||
+      (!this.isSoftwareGl && this.controlState.motorOn);
+
     const done = () => {
       if (this.disposed) return;
       this.renderBusy = false;

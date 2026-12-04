@@ -19,7 +19,9 @@ export type MachinePartId =
   | 'ejector_unit'
   | 'injection_carriage'
   | 'barrel_hopper'
-  | 'screw_hyd_motor';
+  | 'screw_hyd_motor'
+  | 'field_sensors'
+  | 'manifold_solenoids';
 
 export type MachineCameraPresetId =
   | 'ISOMETRIC'
@@ -120,7 +122,7 @@ export const MACHINE_GROUPS: readonly MachineGroupMeta[] = [
     frenchTitle: 'Unité de Fermeture, Genouillère & Moule Bakélite',
     accent: '#f59e0b',
     summary:
-      'تتولى حركة الصفيحة المتحركة عبر آلية الركبة الخماسية (Double-Toggle) لتوليد قوة غلق 140 طن، وإطباق نصفي قالب الباكيليت، وتشغيل الطاردة الهيدروليكية بعد التصلب الحراري.',
+      'تتولى حركة الصفيحة المتحركة عبر آلية الركبة المفصلية الواحدة (Single V-Toggle) المثبّتة بنقطة ارتكاز وسطية (Pivot Central) وأسطوانتين هيدروليكيتين لتوليد قوة غلق 140 طن وتنفيذ التنفيس (Degassing).',
   },
   {
     id: 'injectionGroup',
@@ -291,7 +293,7 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     kinematicRole: 'كتلة ثابتة مثبتة على الجنب الأمامي للشاسيه لسهولة الصيانة.',
     cameraPreset: 'HYDRAULIC',
     phase2ReadyNote:
-      'المرحلة الثالثة: سيتم تركيب بوبينات الصمامات الكهربائية (YV00–YV07) وربطها مباشرة ببطاقة الريليهات EK112T.',
+      'تم تثبيت قواعد CETOP الخمس مع بوبينات الصمامات التوجيهية (YV00–YV17) وحساس الضغط PRS 0-10V والمرتبطة بمحاكاة الآلة المباشرة.',
     maintenancePoints: [
       {
         code: '29',
@@ -427,18 +429,18 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
   {
     id: 'toggle_mechanism',
     groupId: 'clampingGroup',
-    arabicTitle: 'آلية الركبة المفصلية وأسطوانة الغلق (5-Point Toggle)',
-    frenchName: 'Genouillère Double (Embiellage) & Vérin de Fermeture',
-    englishName: '5-Point Double-Toggle Linkage, Crosshead & Rear Clamping Cylinder',
+    arabicTitle: 'آلية الركبة المفردة V وأسطوانتا الغلق (Single V-Toggle)',
+    frenchName: 'Genouillère Simple en V, Ancrage Central & 2 Vérins Hydrauliques',
+    englishName: 'Single V-Toggle Linkage, Center Pivot & Dual Clamping Cylinders',
     accent: '#fb923c',
-    spec: 'آلية ركبة مزدوجة علوية وسفلية · رأس صليبي (Crosshead) · مسامير مفصلية مقواة · أسطوانة غلق هيدروليكية خلفية',
+    spec: 'ركبة مفصلية واحدة على شكل V · نقطة تثبيت وسطية (Pivot Central) · الأسطوانة الكبيرة (Vérin Principal) · الأسطوانة الصغيرة المساعدة (Vérin Secondaire)',
     bakeliteRole:
-      'تضاعف قوة أسطوانة الغلق الهيدروليكية هندسياً عند استقامة الأذرع لتثبيت القالب بقوة 140 طن ضد ضغط حقن الباكيليت.',
+      'تنثني على شكل حرف V عند فتح القالب وتستقيم عند الغلق لتثبيت 140 طن؛ وأثناء التنفيس (Degassing) تتراجع الأسطوانة الكبيرة أولاً ثم تنثني الركبة بعكس اتجاه الإغلاق لتفريغ الغازات.',
     kinematicRole:
-      'تتكون من مجموعات فرعية مفصلية مستقلة (crossheadGroup + upper/lower links) جاهزة لحساب الزوايا الكينماتيكية.',
+      'ميكانيزم كينماتيكي كامل: تراجع Vérin Principal يسبق انثناء ركبة V وحركة Vérin Secondaire.',
     cameraPreset: 'CLAMPING',
     phase2ReadyNote:
-      'كل ذراع ومفصل معرّف بمحور دوران (Pivot) مستقل لتنفيذ استقامة الركبة الحقيقية وتمدّد القالب في المرحلة الثانية.',
+      'مرتبطة لحظياً بمحاكاة الغلق، الفتح، والتنفيس الفعلي للباكيليت عبر معادلات مثلثات صلبة دقيقة.',
     maintenancePoints: [
       {
         code: '6, 8–10',
@@ -569,6 +571,52 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
         code: '32',
         interval: 'صيانة نوعية ★',
         taskArabic: 'فحص سلامة عمل المحرك الهيدروليكي الخلفي (Moteur hydraulique) وخط التصريف (Drain) ومستوى الضوضاء.',
+      },
+    ],
+  },
+  {
+    id: 'field_sensors',
+    groupId: 'baseGroup',
+    arabicTitle: 'الحساسات الميدانية والمساطر الخطية (LS · B5 · AD1/AD2 · K0–K5)',
+    frenchName: 'Capteurs de Sécurité, Règles Linéaires & Thermocouples',
+    englishName: 'Mounted Safety Switches (LS1–LS4), AD1/AD2 Rulers, B5 RPM, K0–K5 & PRS',
+    accent: '#22c55e',
+    spec: 'قواطع الأبواب LS1/LS3 (X00/X01) و LS2/LS4 (X15/X16) · مسطرة الغلق AD1 · مسطرة الحقن AD2 · حساس البريمة الحثي B5 (X05) · ثيرموكبلات K0–K5 · حساس الضغط PRS',
+    bakeliteRole:
+      'تراقب سلامة الأبواب، شوط ركبة V بدقة، سرعة تلدين البريمة لمنع احتراق الباكيليت، ودرجات حرارة الفوهة والأسطوانة والقالب.',
+    kinematicRole:
+      'تتحرك منزلقات المسطرتين AD1 و AD2 لحظياً مع الصفيحة المتحركة والبريمة، وتضيء مؤشرات X00–X14 تزامنياً.',
+    cameraPreset: 'ISOMETRIC',
+    phase2ReadyNote:
+      'مثبتة ميكانيكياً على مواضعها الفعلية بالآلة ومرتبطة بأسلاك المداخل في بطاقة MC600AM.',
+    maintenancePoints: [
+      {
+        code: 'B5 / LS',
+        interval: 'كل 300 ساعة',
+        taskArabic: 'فحص الخلوص الهوائي لحساس البريمة B5 (1.5–2.5mm) ونظافة عجلات قواطع LS1–LS4.',
+      },
+    ],
+  },
+  {
+    id: 'manifold_solenoids',
+    groupId: 'baseGroup',
+    arabicTitle: 'بوبينات الصمامات الهيدروليكية (YV00–YV17 CETOP Coils)',
+    frenchName: 'Électrovannes Directionnelles CETOP & Bobines 24V DC (YV)',
+    englishName: '5 CETOP Directional Valves & 24V DC Solenoid Coils (YV00–YV17)',
+    accent: '#f43f5e',
+    spec: '5 صمامات CETOP على المجمع الهيدروليكي: YV00/16/17 (غلق) · YV06 (فتح) · YV01/05 (فوهة) · YV02/03/04 (حقن/تعبئة) · YV07/10 (قاذف) مع مقابس DIN 43650 ومؤشرات LED',
+    bakeliteRole:
+      'تحوّل أوامر 24V DC الخارجة من وحدة العزل EK112T إلى توجيه فوري لتدفق الزيت الهيدروليكي لكل حركة ميكانيكية.',
+    kinematicRole:
+      'مربوطة مباشرة بحركات المحاكاة: تضيء بوبينة كل صمام لحظة تفعيل حركته الميكانيكية.',
+    cameraPreset: 'HYDRAULIC',
+    phase2ReadyNote:
+      'متصلة بمخارج EK112T (Y00–Y10) مع توضيح حالة التفعيل اللحظية لكل ملف.',
+    maintenancePoints: [
+      {
+        code: 'YV',
+        interval: 'شهرياً',
+        taskArabic: 'فحص إحكام مقابس DIN 43650 وقياس مقاومة ملفات 24V DC والتأكد من خلو أزرار الفحص اليدوي.',
       },
     ],
   },

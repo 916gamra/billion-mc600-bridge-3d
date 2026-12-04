@@ -500,7 +500,7 @@ export default function App() {
           >
             <span>140 T</span>
             <span aria-hidden="true">·</span>
-            <span>Genouillère 5-Pt</span>
+            <span>Genouillère en V · 2 Vérins</span>
             <span aria-hidden="true">·</span>
             <span>Fourreau Bakélite</span>
             <span aria-hidden="true">·</span>

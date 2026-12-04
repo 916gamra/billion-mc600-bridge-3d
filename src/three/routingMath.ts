@@ -426,6 +426,81 @@ export function computeOrthogonalRoute(
       pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
       break;
     }
+
+    case 'DPX_TO_REPARTITEUR': {
+      // Routes 4 main 63A feeders (N, L1, L2, L3) cleanly from DPX3 160 bottom poles into Répartiteur 4P incomer bolts without crossing bars
+      const gapY = -0.22 + wire.laneOffset * 0.42;
+      pushOrthogonal(pts, { x: exitXFrom, y: gapY, z: zPlane });
+      if (wire.to[1] === 'rep_l3_in') {
+        // Skirt left outside Répartiteur bars into left-side L3 incomer bolt
+        const sideX = 6.26;
+        pushOrthogonal(pts, { x: sideX, y: gapY, z: zPlane });
+        pushOrthogonal(pts, { x: sideX, y: entryYTo, z: zPlane });
+        pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      } else if (wire.to[1] === 'rep_n_in') {
+        // Skirt right outside Répartiteur bars down to bottom N incomer bolt
+        const sideX = 9.5;
+        pushOrthogonal(pts, { x: sideX, y: gapY, z: zPlane });
+        pushOrthogonal(pts, { x: sideX, y: entryYTo - 0.1, z: zPlane });
+        pushOrthogonal(pts, { x: entryXTo, y: entryYTo - 0.1, z: zPlane });
+        pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      } else {
+        // L1 and L2 enter top-side incomer bolts cleanly from the DPX–Répartiteur gap
+        pushOrthogonal(pts, { x: entryXTo, y: gapY, z: zPlane });
+        pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      }
+      break;
+    }
+
+    case 'REP_TO_VFD_380V': {
+      // Routes 380V 3Ph (L1, L2, L3) from Répartiteur 4P through the VFD–Répartiteur vertical channel cleanly beneath VFD into R/L1, S/L2, T/L3
+      const midX = 6.06 + wire.laneOffset * 0.55;
+      const underVfdY = -2.82 - wire.laneOffset * 0.55;
+      pushOrthogonal(pts, { x: midX, y: exitYFrom, z: zPlane });
+      pushOrthogonal(pts, { x: midX, y: underVfdY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: underVfdY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      break;
+    }
+
+    case 'REP_TO_KM_380V': {
+      // Routes 380V 3Ph heater power around the clean outer perimeter power duct (right wall -> top perimeter -> left wall -> KM1 1/L1, 3/L2, 5/L3)
+      const rightOuterX = 9.76 + wire.laneOffset * 0.5;
+      const topPerimeterY = 3.75 + wire.laneOffset * 0.28;
+      const leftOuterX = -6.04 - wire.laneOffset * 0.45;
+      const kmDropY = -0.82 - wire.laneOffset * 0.35;
+      pushOrthogonal(pts, { x: rightOuterX, y: exitYFrom, z: zPlane });
+      pushOrthogonal(pts, { x: rightOuterX, y: topPerimeterY, z: zPlane });
+      pushOrthogonal(pts, { x: leftOuterX, y: topPerimeterY, z: zPlane });
+      pushOrthogonal(pts, { x: leftOuterX, y: kmDropY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: kmDropY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      break;
+    }
+
+    case 'KM1_TO_KM2_JUMPER': {
+      // Factory-style phase bridge (Pontage) between KM1 and KM2 power inputs, kept strictly below A1/A2 blue coil plates
+      const bridgeY = -1.04 - wire.laneOffset * 0.32;
+      pushOrthogonal(pts, { x: exitXFrom, y: bridgeY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: bridgeY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      break;
+    }
+
+    case 'REP_TO_LRS_220V': {
+      // Routes 220V AC Live (L1) & Neutral (N) from Répartiteur 4P up right outer duct, across top perimeter, and down beside LRS-350-24 into AC L / AC N
+      const rightOuterX = 10.06 + wire.laneOffset * 0.45;
+      const topPerimeterY = 3.88 + wire.laneOffset * 0.24;
+      const lrsRightX = -3.48 + wire.laneOffset * 0.35;
+      const lrsGapY = 0.46 + wire.laneOffset * 0.35;
+      pushOrthogonal(pts, { x: rightOuterX, y: exitYFrom, z: zPlane });
+      pushOrthogonal(pts, { x: rightOuterX, y: topPerimeterY, z: zPlane });
+      pushOrthogonal(pts, { x: lrsRightX, y: topPerimeterY, z: zPlane });
+      pushOrthogonal(pts, { x: lrsRightX, y: lrsGapY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: lrsGapY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      break;
+    }
   }
 
   pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });

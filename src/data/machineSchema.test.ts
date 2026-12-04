@@ -8,20 +8,31 @@ import {
   findMachineGroupById,
   findMachinePartById,
 } from './machineSchema';
+import {
+  INITIAL_MACHINE_CONTROL_STATE,
+  INITIAL_MACHINE_SNAPSHOT,
+  VTOGGLE_CONSTANTS,
+  isHydraulicInterlockSafe,
+  solveVToggleGeometry,
+  stepMachineSimulation,
+  type MachineControlState,
+  type MachineKinematicSnapshot,
+} from '../three/machineKinematics';
 
-test('defines all 3 independent kinematic groups for Phase 2 readiness', () => {
+test('defines all 3 independent kinematic groups with 18 sub-assemblies including field sensors and YV coils', () => {
   const ids = MACHINE_GROUPS.map((g) => g.id);
   assert.deepEqual(ids, ['baseGroup', 'clampingGroup', 'injectionGroup']);
   for (const id of ids) {
     const parts = MACHINE_PARTS.filter((p) => p.groupId === id);
     assert.ok(parts.length >= 3, `Expected >= 3 assemblies in ${id}`);
   }
-});
 
-test('all 16 machine sub-assemblies have unique IDs, complete metadata, and valid lookups', () => {
-  assert.equal(MACHINE_PARTS.length, 16);
+  assert.equal(MACHINE_PARTS.length, 18);
   const uniqueIds = new Set(MACHINE_PARTS.map((p) => p.id));
   assert.equal(uniqueIds.size, MACHINE_PARTS.length);
+
+  assert.ok(findMachinePartById('field_sensors'));
+  assert.ok(findMachinePartById('manifold_solenoids'));
 
   for (const part of MACHINE_PARTS) {
     assert.ok(findMachinePartById(part.id)?.id === part.id);
@@ -33,17 +44,126 @@ test('all 16 machine sub-assemblies have unique IDs, complete metadata, and vali
   }
 });
 
+test('Single V-Toggle kinematics preserve rigid arm lengths and move crosshead/cylinders without detachment', () => {
+  const openSol = solveVToggleGeometry(0, 1);
+  const midSol = solveVToggleGeometry(0.5, 1);
+  const closedSol = solveVToggleGeometry(1, 0);
+
+  // Constant rigid V-arm lengths across entire stroke
+  for (const sol of [openSol, midSol, closedSol]) {
+    assert.ok(
+      Math.abs(sol.rearLinkLength - VTOGGLE_CONSTANTS.armLength) < 1e-6,
+      'Rear V-arm length stays strictly constant',
+    );
+    assert.ok(
+      Math.abs(sol.frontLinkLength - VTOGGLE_CONSTANTS.armLength) < 1e-6,
+      'Front V-arm length stays strictly constant',
+    );
+    assert.ok(
+      Math.abs(sol.driveLinkLength - VTOGGLE_CONSTANTS.driveLinkLength) < 1e-6,
+      'Crosshead drive link length stays strictly constant',
+    );
+    assert.ok(
+      sol.knuckle.y > D.baseTopY + 0.15,
+      'V-knuckle clears base deck at all angles',
+    );
+  }
+
+  // Open = deep V shape; Closed = nearly straight horizontal lock
+  assert.ok(openSol.knuckle.y < closedSol.knuckle.y - 0.5);
+  assert.ok(closedSol.crossheadX > openSol.crossheadX + 0.5);
+  assert.ok(closedSol.mainCylRodTipX === closedSol.crossheadX);
+
+  // Pre-retraction pulls main cylinder rod back while keeping crosshead locked
+  const preRetractSol = solveVToggleGeometry(1, 1);
+  assert.equal(preRetractSol.movingPlatenX, closedSol.movingPlatenX);
+  assert.ok(
+    Math.abs(
+      closedSol.mainCylRodTipX -
+        preRetractSol.mainCylRodTipX -
+        VTOGGLE_CONSTANTS.mainCylPreRetractStroke,
+    ) < 1e-6,
+  );
+});
+
+test('Degassing sequence retracts Main Cylinder FIRST before folding V-Toggle in reverse, gated by PLC safety interlocks', () => {
+  // Verify interlock blocks hydraulic actuation when Motor OFF or Door OPEN
+  assert.equal(
+    isHydraulicInterlockSafe({ ...INITIAL_MACHINE_CONTROL_STATE, motorOn: false })
+      .ok,
+    false,
+  );
+  assert.equal(
+    isHydraulicInterlockSafe({
+      ...INITIAL_MACHINE_CONTROL_STATE,
+      doorsMode: 'OPEN',
+    }).ok,
+    false,
+  );
+
+  // Start closed & locked (clampProgress = 1, mainCylRetract = 0)
+  let ctrl: MachineControlState = {
+    ...INITIAL_MACHINE_CONTROL_STATE,
+    clampTarget: 'CLOSED',
+    degassingPhase: 'RETRACT_MAIN_CYL',
+    degassingTimerSec: 0,
+  };
+  let snap: MachineKinematicSnapshot = {
+    ...INITIAL_MACHINE_SNAPSHOT,
+    clampProgress: 1,
+    mainCylRetract: 0,
+  };
+
+  // Step 1: Main Cylinder must retract BEFORE clampProgress drops
+  let sawMainCylRetractBeforeFold = false;
+  for (let i = 0; i < 15; i++) {
+    const res = stepMachineSimulation(ctrl, snap, 0.08);
+    ctrl = res.control;
+    snap = res.snapshot;
+    if (snap.mainCylRetract > 0.3 && snap.clampProgress === 1) {
+      sawMainCylRetractBeforeFold = true;
+    }
+    if (ctrl.degassingPhase === 'OPEN_V_TOGGLE') break;
+  }
+  assert.equal(
+    sawMainCylRetractBeforeFold,
+    true,
+    'Vérin Principal must retract before V-toggle begins folding',
+  );
+  assert.equal(ctrl.degassingPhase, 'OPEN_V_TOGGLE');
+
+  // Step 2: V-toggle folds in reverse to open Bakelite vent crack
+  let sawVentActive = false;
+  let sawDegassingStatusText = false;
+  for (let i = 0; i < 40; i++) {
+    const res = stepMachineSimulation(ctrl, snap, 0.08);
+    ctrl = res.control;
+    snap = res.snapshot;
+    if (snap.statusArabic.includes('التنفيس')) {
+      sawDegassingStatusText = true;
+    }
+    if (snap.degassingVentActive && snap.clampProgress < 0.9) {
+      sawVentActive = true;
+    }
+    if (ctrl.degassingPhase === 'IDLE') break;
+  }
+  assert.equal(sawDegassingStatusText, true, 'Degassing updates live Arabic status');
+  assert.equal(sawVentActive, true, 'Degassing opens mold parting line to vent gas');
+  assert.equal(ctrl.degassingPhase, 'IDLE', 'Degassing finishes and re-locks mold');
+  assert.ok(snap.clampProgress >= 0.99);
+  assert.ok(snap.statusArabic.includes('اكتمال التنفيس'));
+  const settled = stepMachineSimulation(ctrl, snap, 0.08);
+  assert.ok(settled.snapshot.statusArabic.includes('مغلق ومقفل'));
+});
+
 test('BILLION H 485/140 longitudinal X stations and vertical clearances are physically consistent', () => {
-  // Floor grounding & vertical clearance
   assert.equal(D.floorY, 0);
   assert.ok(D.footHeight > 0 && D.baseTopY > D.footHeight);
-  // Lower tie-bars must clear the top of the base deck
   assert.ok(
     D.axisY - D.tieBarHalfY - D.tieBarRadius > D.baseTopY,
     'Lower tie-bars must sit cleanly above the base deck',
   );
 
-  // Strict left-to-right mechanical layout matching BILLION sheet 5-18
   const stations = [
     D.clampingCylinderRearX,
     D.rearPlatenX,

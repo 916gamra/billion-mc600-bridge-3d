@@ -481,6 +481,71 @@ function createMc600FaceplateTexture(
   drawLeftGroupBar(-0.135, 'XCOM');
   drawLeftGroupBar(-0.825, 'XCOM');
 
+  const xAppendixLabels: Record<string, string> = {
+    X00: 'front door 1',
+    X01: 'front door 2',
+    X02: 'inj. protect cover',
+    X03: 'mold close stop',
+    X04: 'electric eye',
+    X05: 'feed rpm speed',
+    X06: 'before nozzle stop',
+    X07: 'after nozzle stop',
+    X10: 'lub. oil low',
+    X11: 'lub. press low',
+    X12: 'safe valve det.',
+    X13: 'eject before stop',
+    X14: 'eject return stop',
+    X15: 'back door 1',
+    X16: 'back door 2',
+    X17: 'safe door relay',
+    X20: 'adjust teeth cnt',
+    X21: 'front mold adj.',
+    X22: 'back mold adj.',
+    X23: 'robot mold close',
+    X24: 'robot ejector',
+    X25: 'mold area',
+    X26: 'door open stop',
+    X27: 'motor fault',
+    X30: 'core A adv/Cnt',
+    X31: 'core A return',
+    X32: 'core B adv/Cnt',
+    X33: 'core B return',
+    X34: 'core C adv/Cnt',
+    X35: 'core C return',
+    X36: 'core D adv/Cnt',
+    X37: 'core D return',
+  };
+
+  const yAppendixLabels: Record<string, string> = {
+    Y00: 'mold close',
+    Y01: 'nozzle advance',
+    Y02: 'injector',
+    Y03: 'feed',
+    Y04: 'suck back',
+    Y05: 'nozzle return',
+    Y06: 'mold open',
+    Y07: 'ejector advance',
+    Y10: 'ejector return',
+    Y11: 'mold thin',
+    Y12: 'diff. mold lock',
+    Y13: 'mold thick',
+    Y14: 'mold open buffer',
+    Y15: 'fault alarm',
+    Y16: 'low press close',
+    Y17: 'high press close',
+    Y20: 'mold open finish',
+    Y21: 'ejector finish',
+    Y22: 'fully auto',
+    Y23: 'nitrogen rechg.',
+    Y24: 'nitrogen release',
+    Y25: 'blow male',
+    Y26: 'blow female',
+    Y27: 'core A in',
+    Y30: 'core A out',
+    Y31: 'core B in',
+    Y32: 'core B out',
+  };
+
   // Render every X00..X37 row aligned 1:1 with its 3D pin offset (skip +24V / XCOM group bars already drawn above)
   for (const pin of comp.pins) {
     if (pin.side !== 'left') continue;
@@ -518,6 +583,23 @@ function createMc600FaceplateTexture(
       ctx.beginPath();
       ctx.arc(toU(-0.99), cy, 6, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Appendix 6 pin function name printed neatly immediately right of left barrier frame
+    const fnLabel = xAppendixLabels[pin.code];
+    if (fnLabel) {
+      ctx.strokeStyle = 'rgba(24, 20, 17, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(toU(-0.94), cy);
+      ctx.lineTo(toU(-0.915), cy);
+      ctx.stroke();
+
+      ctx.fillStyle = '#0f1218';
+      ctx.font = '700 18px "IBM Plex Mono", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(fnLabel, toU(-0.905), cy + 1, toW(0.405));
     }
   }
 
@@ -592,6 +674,18 @@ function createMc600FaceplateTexture(
         ctx.font = 'bold 20px "IBM Plex Mono", monospace';
         ctx.textAlign = 'center';
         ctx.fillText('+', toU(1.47) + 15, cy + 1);
+
+        const propLabel =
+          pin.code === '+P1'
+            ? 'P1 Pressure'
+            : pin.code === '+F1'
+              ? 'F1 Speed'
+              : 'P2 Back Press.';
+        ctx.fillStyle = '#0f1218';
+        ctx.font = '700 18px "IBM Plex Mono", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(propLabel, toU(0.905), cy + 1, toW(0.405));
       } else {
         // Negative proportional return terminal (-P1, -F1, -P2): [-] block aligned 1:1 with screw
         ctx.fillStyle = ink;
@@ -634,6 +728,23 @@ function createMc600FaceplateTexture(
       ctx.beginPath();
       ctx.arc(toU(0.99), cy, 6, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Appendix 6 pin function name printed neatly immediately left of right barrier frame
+    const fnLabel = yAppendixLabels[pin.code];
+    if (fnLabel) {
+      ctx.strokeStyle = 'rgba(24, 20, 17, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(toU(0.94), cy);
+      ctx.lineTo(toU(0.915), cy);
+      ctx.stroke();
+
+      ctx.fillStyle = '#0f1218';
+      ctx.font = '700 18px "IBM Plex Mono", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(fnLabel, toU(0.905), cy + 1, toW(0.405));
     }
   }
 
@@ -2209,15 +2320,15 @@ function createDpx3FaceplateTexture(maxAniso: number): THREE.CanvasTexture {
   ctx.textAlign = 'left';
   ctx.fillText('legrand', 612, 674);
 
-  // Right Side Main Model Title: DPX³ 160 / 4 200 82 / In=40A + Breaker Schematic + Vertical Red Bar
+  // Right Side Main Model Title: DPX³ 160 / 4 200 83 / In=63A + Breaker Schematic + Vertical Red Bar
   ctx.fillStyle = '#0f172a';
   ctx.font = '900 50px sans-serif';
   ctx.fillText('DPX³ 160', 778, 408);
   ctx.fillStyle = '#1e293b';
   ctx.font = 'bold 32px "IBM Plex Mono", monospace';
-  ctx.fillText('4 200 82', 784, 462);
+  ctx.fillText('4 200 83', 784, 462);
   ctx.font = '900 36px "IBM Plex Mono", monospace';
-  ctx.fillText('In=40A', 786, 516);
+  ctx.fillText('In=63A', 786, 516);
 
   // Magneto-thermal breaker IEC symbol
   ctx.strokeStyle = '#0f172a';
@@ -2261,11 +2372,11 @@ function createDpx3FaceplateTexture(maxAniso: number): THREE.CanvasTexture {
 function createMachineFieldTexture(
   comp: CabinetComponent,
   faceW: number,
-  faceH: number,
+  _faceH: number,
   maxAniso: number,
 ): THREE.CanvasTexture {
   const W = 2048;
-  const H = 256;
+  const H = 288;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -2273,62 +2384,94 @@ function createMachineFieldTexture(
 
   const toU = (lx: number) => (lx / faceW + 0.5) * W;
 
-  ctx.fillStyle = '#111827';
+  ctx.fillStyle = '#0c1322';
   ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = '#334155';
   ctx.lineWidth = 4;
   ctx.strokeRect(4, 4, W - 8, H - 8);
 
-  // 4 Color-Coded Direct Machine Field Bays
+  // 5 Color-Coded Direct Machine Field Bays matching the widened 13.2-unit strip
   const bays = [
-    { x0: -5.3, x1: -2.3, title: 'LIMIT SWITCHES LS1–LS4 & B5 RPM', color: '#f59e0b' },
-    { x0: -2.2, x1: 0.5, title: 'LINEAR RULERS (动模 AD1 · 螺杆 AD2)', color: '#06b6d4' },
-    { x0: 0.6, x1: 1.95, title: 'THERMOCOUPLE K0±', color: '#fbbf24' },
-    { x0: 2.05, x1: 5.3, title: '24V DC HYDRAULIC SOLENOID COILS (YV)', color: '#38bdf8' },
+    { x0: -6.44, x1: -3.02, title: 'LIMIT SWITCHES & RPM (X)', color: '#f59e0b' },
+    { x0: -2.96, x1: 0.22, title: 'LINEAR RULERS (AD1 · AD2)', color: '#06b6d4' },
+    { x0: 0.28, x1: 1.98, title: 'TC K0±', color: '#fbbf24' },
+    { x0: 2.04, x1: 5.48, title: '24V DC SOLENOID COILS (Y / YV)', color: '#38bdf8' },
+    { x0: 5.54, x1: 6.48, title: 'PID PRS', color: '#22d3ee' },
   ];
 
   for (const bay of bays) {
     const bx0 = toU(bay.x0);
     const bx1 = toU(bay.x1);
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.72)';
-    ctx.fillRect(bx0, 14, bx1 - bx0, H - 28);
+    const bw = bx1 - bx0;
+    ctx.fillStyle = 'rgba(20, 30, 48, 0.85)';
+    ctx.fillRect(bx0, 12, bw, H - 24);
     ctx.strokeStyle = bay.color;
     ctx.lineWidth = 3;
-    ctx.strokeRect(bx0, 14, bx1 - bx0, H - 28);
+    ctx.strokeRect(bx0, 12, bw, H - 24);
 
     // Bay bottom title banner
     ctx.fillStyle = bay.color;
-    ctx.fillRect(bx0, H - 56, bx1 - bx0, 42);
+    ctx.fillRect(bx0, H - 56, bw, 44);
     ctx.fillStyle = '#090d16';
-    ctx.font = '900 22px "IBM Plex Mono", sans-serif';
+    let titlePx = 22;
+    ctx.font = `900 ${titlePx}px "IBM Plex Mono", sans-serif`;
+    const maxTitleW = bw - 14;
+    const measuredTitle = ctx.measureText(bay.title).width;
+    if (measuredTitle > maxTitleW) {
+      titlePx = Math.max(13, Math.floor(titlePx * (maxTitleW / measuredTitle)));
+      ctx.font = `900 ${titlePx}px "IBM Plex Mono", sans-serif`;
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(bay.title, (bx0 + bx1) / 2, H - 34);
+    ctx.fillText(bay.title, (bx0 + bx1) / 2, H - 33);
   }
 
-  // Crisp 1:1 terminal code labels directly below each top cable gland
+  // Crisp 2-line terminal cards (Line 1: bold PLC address, Line 2: field device name) with guaranteed zero overlap
+  const cardW = 104;
+  const cardH = 178;
+  const cardTop = 30;
   for (const pin of comp.pins) {
     const cx = toU(pin.offset[0]);
     const accent = `#${getPinAccentColor(pin).toString(16).padStart(6, '0')}`;
-    ctx.fillStyle = '#0b1220';
-    ctx.fillRect(cx - 56, 36, 112, 134);
+
+    ctx.fillStyle = '#09101d';
+    ctx.fillRect(cx - cardW / 2, cardTop, cardW, cardH);
     ctx.strokeStyle = accent;
     ctx.lineWidth = 2.5;
-    ctx.strokeRect(cx - 56, 36, 112, 134);
+    ctx.strokeRect(cx - cardW / 2, cardTop, cardW, cardH);
 
+    // Subtle divider between Row 1 (PLC address) and Row 2 (Field element)
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.fillRect(cx - cardW / 2 + 8, cardTop + 98, cardW - 16, 2);
+
+    const tokens = pin.code.trim().split(/\s+/);
+    const plcLine = tokens[0] ?? pin.code;
+    const fieldLine = tokens.slice(1).join(' ') || pin.voltage.split(' ')[0];
+
+    // Row 1: Prominent bold PLC I/O address
     ctx.fillStyle = accent;
-    ctx.font = 'bold 23px "IBM Plex Mono", sans-serif';
+    let topPx = 28;
+    ctx.font = `900 ${topPx}px "IBM Plex Mono", monospace`;
+    const maxLineW = cardW - 12;
+    const mTop = ctx.measureText(plcLine).width;
+    if (mTop > maxLineW) {
+      topPx = Math.max(14, Math.floor(topPx * (maxLineW / mTop)));
+      ctx.font = `900 ${topPx}px "IBM Plex Mono", monospace`;
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const shortTop = pin.code.split(' ')[0];
-    ctx.fillText(shortTop, cx, 84);
+    ctx.fillText(plcLine, cx, cardTop + 50);
 
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '600 18px "IBM Plex Mono", sans-serif';
-    const secondLine = pin.code.includes(' ')
-      ? pin.code.split(' ').slice(1).join(' ')
-      : pin.voltage.split(' ')[0];
-    ctx.fillText(secondLine, cx, 132);
+    // Row 2: Crisp machine field device name
+    ctx.fillStyle = '#f1f5f9';
+    let botPx = 22;
+    ctx.font = `700 ${botPx}px "IBM Plex Mono", sans-serif`;
+    const mBot = ctx.measureText(fieldLine).width;
+    if (mBot > maxLineW) {
+      botPx = Math.max(13, Math.floor(botPx * (maxLineW / mBot)));
+      ctx.font = `700 ${botPx}px "IBM Plex Mono", sans-serif`;
+    }
+    ctx.fillText(fieldLine, cx, cardTop + 138);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -2701,15 +2844,15 @@ export function buildCabinetHardware(
     ),
   );
   const weakBanner = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(6.5, 0.27)),
+    trackGeo(new THREE.PlaneGeometry(6.5, 0.24)),
     trackMat(new THREE.MeshBasicMaterial({ map: weakBannerTex })),
   );
-  weakBanner.position.set(-1.85, 3.98, 0.06);
+  weakBanner.position.set(-1.85, 4.11, 0.08);
   emcZoneGroup.add(weakBanner);
 
   const strongBannerTex = trackTex(
     createTagTexture(
-      'STRONG ELECTRICITY · DELTA VFD-VJ · LEGRAND DPX³ 160 · RÉPARTITEUR 4P (L1/L2/L3/N)',
+      'STRONG ELECTRICITY · DELTA VFD-VJ · LEGRAND DPX³ 160 (63A) · RÉPARTITEUR 4P (L1/L2/L3/N)',
       '#31101c',
       '#fda4af',
       '#f43f5e',
@@ -2719,10 +2862,10 @@ export function buildCabinetHardware(
     ),
   );
   const strongBanner = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(7.05, 0.27)),
+    trackGeo(new THREE.PlaneGeometry(7.05, 0.24)),
     trackMat(new THREE.MeshBasicMaterial({ map: strongBannerTex })),
   );
-  strongBanner.position.set(6.38, 3.98, 0.06);
+  strongBanner.position.set(6.38, 4.11, 0.08);
   emcZoneGroup.add(strongBanner);
 
   cabinetGroup.add(emcZoneGroup);
