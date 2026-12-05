@@ -440,6 +440,11 @@ export class MachineSceneController {
       snapshot.activeSolenoids.includes('YV11'),
       this.visualState.barrelCutaway,
     );
+    this.machine.machinePipingAssembly.update({
+      carriageShiftX: injSol.carriageShiftX,
+      approachCylPivot: sol.approachCylPivot,
+      approachCylAngle: sol.approachCylAngle,
+    });
 
     // 6. Pump Motor Impeller & Modular Centralized Lubrication Pump live animation
     if (control.motorOn && (moving || !this.isSoftwareGl)) {

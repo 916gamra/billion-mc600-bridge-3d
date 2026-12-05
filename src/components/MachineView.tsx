@@ -59,6 +59,7 @@ interface MachineViewProps {
   onInspectorOpenChange: (open: boolean) => void;
   onOpenLubePumpView?: () => void;
   onOpenRadialMotorView?: () => void;
+  onOpenBakeliteScrewView?: () => void;
 }
 
 const CAMERA_PRESET_BUTTONS: { id: MachineCameraPresetId; label: string }[] = [
@@ -75,6 +76,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
   onInspectorOpenChange,
   onOpenLubePumpView,
   onOpenRadialMotorView,
+  onOpenBakeliteScrewView,
 }) => {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<MachineSceneController | null>(null);
@@ -1004,6 +1006,17 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     className="w-full py-2 px-3 rounded-lg bg-sky-600/25 hover:bg-sky-600/35 border border-sky-400/65 text-xs font-bold text-sky-100 transition-colors cursor-pointer"
                   >
                     فحص محرك الفيس النجمي 3D مستقلاً (المقطع والعزم واختبار Drain)
+                  </button>
+                )}
+
+                {selectedPart.id === 'barrel_hopper' && onOpenBakeliteScrewView && (
+                  <button
+                    type="button"
+                    data-testid="machine-jump-bakelite-screw"
+                    onClick={onOpenBakeliteScrewView}
+                    className="w-full py-2 px-3 rounded-lg bg-orange-600/25 hover:bg-orange-600/35 border border-orange-400/65 text-xs font-bold text-orange-100 transition-colors cursor-pointer"
+                  >
+                    فحص لولب الباكيليت والكلابيط 3D مستقلاً (المناطق الثلاث واختبار التآكل)
                   </button>
                 )}
 

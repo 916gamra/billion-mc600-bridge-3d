@@ -34,6 +34,10 @@ import {
   RadialPistonMotorHandle,
   buildRadialPistonMotorAssembly,
 } from './assemblies/radialPistonMotorAssembly';
+import {
+  MachinePipingHandle,
+  buildMachinePipingAssembly,
+} from './assemblies/machinePipingAssembly';
 
 export interface MachinePartHandle {
   partId: MachinePartId;
@@ -80,6 +84,7 @@ export interface MachineBuildResult {
   injectionValvesAssembly: InjectionValvesHandle;
   injectionReglettesAssembly: InjectionReglettesHandle;
   radialPistonMotorAssembly: RadialPistonMotorHandle;
+  machinePipingAssembly: MachinePipingHandle;
 
   partHandles: Map<MachinePartId, MachinePartHandle>;
   interactables: THREE.Object3D[];
@@ -630,25 +635,7 @@ export function buildBillionMachine(
     }
   }
 
-  // Curved Ø6mm copper distribution line from pump brass outlet to V-Toggle progressive block
-  const lubCopperMat = createPartMat('lubrication_unit', {
-    color: 0xd97706,
-    roughness: 0.26,
-    metalness: 0.88,
-  });
-  const lubeCopperCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-3.45 + 0.356, 0.42 + 0.66, 0.56 + 0.075),
-    new THREE.Vector3(-3.45 + 0.356, 0.42 + 0.92, 0.56 + 0.075),
-    new THREE.Vector3(-3.08, 1.38, 0.36),
-    new THREE.Vector3(-2.95, 1.52, -0.02),
-  ]);
-  const lubPipe = makeMesh(
-    'lubrication_unit',
-    trackGeo(tracker, new THREE.TubeGeometry(lubeCopperCurve, 22, 0.014, 10, false)),
-    lubCopperMat,
-    false,
-  );
-  baseGroup.add(lubPipe);
+  // (Strict 90°-bent Ø6mm copper lubrication line is routed cleanly inside machinePipingAssembly)
 
   // --- 1C. Hydraulic Power Pack (18.5 kW Motor + Pump + Accumulator + Filter, points 21–25) ---
   const motorBlueMat = createPartMat('hydraulic_power_pack', {
@@ -2153,11 +2140,6 @@ export function buildBillionMachine(
     roughness: 0.24,
     metalness: 0.9,
   });
-  const boilerHoseMat = createPartMat('oil_thermoregulator', {
-    color: 0x92400e,
-    roughness: 0.42,
-    metalness: 0.55,
-  });
   const boilerFaceMat = createPartMat('oil_thermoregulator', {
     map: createOilBoilerFaceTexture(tracker, maxAniso),
     roughness: 0.36,
@@ -2275,29 +2257,7 @@ export function buildBillionMachine(
     boilerGroup.add(port);
   }
 
-  // Twin flexible thermal-oil supply & return hoses routed cleanly along rear of carriage from Chaudière -> Barrel Copper Headers!
-  const supplyCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(7.39, 1.44, -0.27),
-    new THREE.Vector3(7.1, 2.38, -0.82),
-    new THREE.Vector3(5.45, D.axisY + 0.38, -0.96),
-    new THREE.Vector3(3.45, D.axisY + 0.36, -0.82),
-    new THREE.Vector3(3.04, D.axisY + 0.34, -0.14),
-  ]);
-  const returnCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(7.55, 1.44, -0.27),
-    new THREE.Vector3(7.24, 2.22, -0.88),
-    new THREE.Vector3(5.45, D.axisY + 0.24, -1.04),
-    new THREE.Vector3(3.45, D.axisY + 0.22, -0.88),
-    new THREE.Vector3(3.04, D.axisY + 0.22, -0.26),
-  ]);
-  for (const curve of [supplyCurve, returnCurve]) {
-    const hose = makeMesh(
-      'oil_thermoregulator',
-      trackGeo(tracker, new THREE.TubeGeometry(curve, 28, 0.032, 10, false)),
-      boilerHoseMat,
-    );
-    baseGroup.add(hose);
-  }
+  // (Twin 90° parallel copper thermal-oil pipes + live-flexing braided thermal flexibles are routed inside machinePipingAssembly)
 
   // Conical Bakelite Feed Hopper (Trémie, mounted above feed throat at x = 3.42)
   const hopperGroup = new THREE.Group();
@@ -2397,12 +2357,29 @@ export function buildBillionMachine(
   screwCore.position.set((0.95 + D.carriageRearX) * 0.5, 0, 0);
   screwGroup.add(screwCore);
 
-  // Conical screw check tip
+  // Conical Bakelite screw check tip (Pointe) + Sliding Gold Check-Ring (Bague) & Seat (Siège)
   const screwTipGeo = trackGeo(tracker, new THREE.ConeGeometry(0.115, 0.2, 20));
   screwTipGeo.rotateZ(Math.PI / 2);
   const screwTip = makeMesh('screw_hyd_motor', screwTipGeo, screwChromeMat);
-  screwTip.position.set(0.88, 0, 0);
+  screwTip.position.set(0.84, 0, 0);
   screwGroup.add(screwTip);
+
+  const clapetRingMat = createPartMat('screw_hyd_motor', {
+    color: 0xf59e0b,
+    roughness: 0.2,
+    metalness: 0.88,
+  });
+  const clapetRingGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.136, 0.136, 0.11, 20));
+  clapetRingGeo.rotateZ(Math.PI / 2);
+  const clapetRing = makeMesh('screw_hyd_motor', clapetRingGeo, clapetRingMat, false);
+  clapetRing.position.set(0.99, 0, 0);
+  screwGroup.add(clapetRing);
+
+  const clapetSeatGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.128, 0.128, 0.04, 20));
+  clapetSeatGeo.rotateZ(Math.PI / 2);
+  const clapetSeat = makeMesh('screw_hyd_motor', clapetSeatGeo, screwChromeMat, false);
+  clapetSeat.position.set(1.07, 0, 0);
+  screwGroup.add(clapetSeat);
 
   // Real 3D helical Bakelite screw flights (11 turns inside barrel)
   const helixCurve = new ScrewHelixCurve(1.06, 2.58, 0.142, 11);
@@ -2457,6 +2434,14 @@ export function buildBillionMachine(
     injectionReglettesAssembly.partMaterials,
   );
 
+  // --- 3E. Organized Parallel 90° Rigid Steel/Copper Piping + Live-Flexing Braided Hoses ---
+  const machinePipingAssembly = buildMachinePipingAssembly(enableShadows);
+  baseGroup.add(machinePipingAssembly.rootGroup);
+  mergeAssemblyParts(
+    machinePipingAssembly.interactables,
+    machinePipingAssembly.partMaterials,
+  );
+
   const dispose = () => {
     plungerLockAssembly.dispose();
     vToggleApproachAssembly.dispose();
@@ -2464,6 +2449,7 @@ export function buildBillionMachine(
     radialPistonMotorAssembly.dispose();
     injectionValvesAssembly.dispose();
     injectionReglettesAssembly.dispose();
+    machinePipingAssembly.dispose();
     for (const g of tracker.geometries) g.dispose();
     for (const m of tracker.materials) m.dispose();
     for (const t of tracker.textures) t.dispose();
@@ -2504,6 +2490,7 @@ export function buildBillionMachine(
     injectionValvesAssembly,
     injectionReglettesAssembly,
     radialPistonMotorAssembly,
+    machinePipingAssembly,
     partHandles,
     interactables,
     dispose,

@@ -1,0 +1,927 @@
+import * as THREE from 'three';
+import { MACHINE_DIMENSIONS as D, MachinePartId } from '../../data/machineSchema';
+import { HYDRO_CLAMP_CONSTANTS as C } from './hydroMechanicalKinematics';
+import {
+  PipePoint3,
+  buildFilleted90PipePolyline,
+  buildFlexibleHosePoints,
+  transformLocalDirXY,
+  transformLocalPointXY,
+} from './pipeRoutingMath';
+
+export interface MachinePipingKinematics {
+  /** Linear X shift of the whole Injection Carriage (`0` = retracted, `-0.36` = nozzle seated) */
+  carriageShiftX: number;
+  /** Live world pivot of the small pivoting V-Toggle Approach Cylinder */
+  approachCylPivot: { x: number; y: number };
+  /** Live Z-angle (radians) of the pivoting V-Toggle Approach Cylinder */
+  approachCylAngle: number;
+}
+
+export interface MachinePipingHandle {
+  rootGroup: THREE.Group;
+  interactables: THREE.Object3D[];
+  partMaterials: Map<MachinePartId, THREE.MeshStandardMaterial[]>;
+  /** Synchronizes all moving braided flexible hoses & crimped steel ferrules with carriage & V-Toggle motion */
+  update: (kinematics: MachinePipingKinematics) => void;
+  dispose: () => void;
+}
+
+/**
+ * Generates a procedural diagonal steel-wire braid texture for realistic flexible hydraulic hoses
+ * (`Flexibles hydrauliques tressés haute pression`).
+ */
+function createBraidedHoseTexture(
+  baseHex: string,
+  weaveHex: string,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 128, 128);
+
+  ctx.strokeStyle = weaveHex;
+  ctx.lineWidth = 4;
+  for (let i = -128; i <= 256; i += 14) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 128, 128);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(i + 128, 0);
+    ctx.lineTo(i, 128);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(18, 2);
+  return tex;
+}
+
+/**
+ * Zero-allocation dynamic braided hose tube updater using parallel-transport (Bishop) frames.
+ * Allows hydraulic & thermal-oil flexibles to flex smoothly at 60 FPS with zero BufferGeometry churn.
+ */
+interface DynamicHoseInstance {
+  updateEndpoints: (
+    start: PipePoint3,
+    end: PipePoint3,
+    startDir: PipePoint3,
+    endDir: PipePoint3,
+  ) => void;
+}
+
+/**
+ * Modular Industrial Piping & Flexible Hose Harness for BILLION H 485/140.
+ *
+ * Follows authentic hydraulic & thermal-oil workshop standards:
+ *  1. Strictly orthogonal 90°-bent parallel rigid steel pipes (`Tuyauterie rigide 90°`)
+ *     anchored to the frame with green Stauff pipe clamps & brass hex compression unions.
+ *  2. Strictly orthogonal 90°-bent parallel copper pipes for the Hot-Oil Boiler & 3L Lube Pump.
+ *  3. Live-flexing braided flexible hydraulic & thermal hoses (`Flexibles`) with crimped steel hex
+ *     ferrules wherever vibration isolation OR real kinematic travel occurs:
+ *       - Servo Pump ↔ Oil Tank & Inline Filter (vibration isolation)
+ *       - Bed Bulkhead ↔ Moving Injection Valve Block (carriage travel)
+ *       - Moving Injection Valve Block ↔ Moving 5-Star Radial Motor
+ *       - Rear Copper Bulkhead ↔ Moving Hot-Oil Barrel Headers (carriage travel)
+ *       - Clamping Bulkhead ↔ Pivoting & Translating V-Toggle Approach Cylinder (YV3/YV10!)
+ */
+export function buildMachinePipingAssembly(
+  enableShadows = true,
+): MachinePipingHandle {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  const interactables: THREE.Object3D[] = [];
+  const partMaterials = new Map<MachinePartId, THREE.MeshStandardMaterial[]>();
+
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geometries.add(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    materials.add(m);
+    return m;
+  };
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    textures.add(t);
+    return t;
+  };
+
+  const registerMat = (
+    partId: MachinePartId,
+    params: THREE.MeshStandardMaterialParameters,
+  ): THREE.MeshStandardMaterial => {
+    const mat = trackMat(new THREE.MeshStandardMaterial(params));
+    const list = partMaterials.get(partId) ?? [];
+    list.push(mat);
+    partMaterials.set(partId, list);
+    return mat;
+  };
+
+  const rootGroup = new THREE.Group();
+  rootGroup.name = 'OrganizedIndustrialPipingAndFlexibles';
+
+  const addMesh = (
+    partId: MachinePartId,
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    cast = false,
+  ): THREE.Mesh => {
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = cast && enableShadows;
+    m.receiveShadow = enableShadows;
+    m.userData.machinePartId = partId;
+    interactables.push(m);
+    rootGroup.add(m);
+    return m;
+  };
+
+  // --- Shared Industrial Pipe, Clamp, Ferrule & Braided Hose Materials ---
+  const rigidSteelPipeMat = registerMat('hydraulic_manifold', {
+    color: 0xcbd5e1,
+    roughness: 0.24,
+    metalness: 0.88,
+  });
+  const returnSteelPipeMat = registerMat('hydraulic_manifold', {
+    color: 0x64748b,
+    roughness: 0.34,
+    metalness: 0.82,
+  });
+  const stauffClampGreenMat = registerMat('hydraulic_manifold', {
+    color: 0x15803d,
+    roughness: 0.56,
+    metalness: 0.08,
+  });
+  const stauffPlateMat = registerMat('hydraulic_manifold', {
+    color: 0x94a3b8,
+    roughness: 0.3,
+    metalness: 0.84,
+  });
+  const brassUnionMat = registerMat('hydraulic_manifold', {
+    color: 0xd97706,
+    roughness: 0.25,
+    metalness: 0.88,
+  });
+  const crimpedFerruleMat = registerMat('hydraulic_power_pack', {
+    color: 0xe2e8f0,
+    roughness: 0.2,
+    metalness: 0.92,
+  });
+
+  const blackBraidTex = trackTex(createBraidedHoseTexture('#111827', '#293548'));
+  const braidedHydHoseMat = registerMat('hydraulic_power_pack', {
+    color: 0x1e293b,
+    map: blackBraidTex,
+    roughness: 0.58,
+    metalness: 0.22,
+  });
+
+  const copperThermalMat = registerMat('oil_thermoregulator', {
+    color: 0xd97706,
+    roughness: 0.24,
+    metalness: 0.88,
+  });
+  const copperReturnMat = registerMat('oil_thermoregulator', {
+    color: 0xb45309,
+    roughness: 0.3,
+    metalness: 0.84,
+  });
+  const thermalBraidTex = trackTex(createBraidedHoseTexture('#475569', '#94a3b8'));
+  const thermalFlexHoseMat = registerMat('oil_thermoregulator', {
+    color: 0x94a3b8,
+    map: thermalBraidTex,
+    roughness: 0.42,
+    metalness: 0.64,
+  });
+  const lubeCopperMat = registerMat('lubrication_unit', {
+    color: 0xe0821d,
+    roughness: 0.24,
+    metalness: 0.9,
+  });
+
+  // Reusable small hardware geometries
+  const unionHexGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.055, 6));
+  const smallUnionGeo = trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.04, 6));
+  const ferruleHexGeo = trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.075, 6));
+  const smallFerruleHexGeo = trackGeo(
+    new THREE.CylinderGeometry(0.032, 0.032, 0.06, 6),
+  );
+  const clampPlateGeo = trackGeo(new THREE.BoxGeometry(0.06, 0.018, 0.06));
+
+  const orientMeshAlong = (
+    m: THREE.Mesh,
+    pos: PipePoint3,
+    dir: PipePoint3,
+  ) => {
+    m.position.set(pos.x, pos.y, pos.z);
+    const v = new THREE.Vector3(dir.x, dir.y, dir.z);
+    if (v.lengthSq() > 1e-6) {
+      v.normalize();
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v);
+    }
+  };
+
+  const placeFittingAlong = (
+    partId: MachinePartId,
+    pos: PipePoint3,
+    dir: PipePoint3,
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+  ): THREE.Mesh => {
+    const m = addMesh(partId, geo, mat, false);
+    orientMeshAlong(m, pos, dir);
+    return m;
+  };
+
+  /**
+   * Extrudes a strictly orthogonal 90°-bent rigid industrial pipe with smooth filleted elbows
+   * and machined brass hex compression unions at both ends.
+   */
+  const addRigid90Pipe = (
+    partId: MachinePartId,
+    waypoints: readonly PipePoint3[],
+    radius: number,
+    mat: THREE.Material,
+    bendRadius = 0.06,
+    addEndUnions = true,
+  ) => {
+    const poly = buildFilleted90PipePolyline(waypoints, bendRadius, 5);
+    const vecs = poly.map((p) => new THREE.Vector3(p.x, p.y, p.z));
+    const curvePath = new THREE.CurvePath<THREE.Vector3>();
+    for (let i = 0; i < vecs.length - 1; i++) {
+      if (vecs[i].distanceTo(vecs[i + 1]) > 1e-4) {
+        curvePath.add(new THREE.LineCurve3(vecs[i], vecs[i + 1]));
+      }
+    }
+    const tubularSegments = Math.max(24, vecs.length * 4);
+    const tubeGeo = trackGeo(
+      new THREE.TubeGeometry(curvePath, tubularSegments, radius, 10, false),
+    );
+    addMesh(partId, tubeGeo, mat, true);
+
+    if (addEndUnions && poly.length >= 2) {
+      const start = poly[0];
+      const sNext = poly[1];
+      const end = poly[poly.length - 1];
+      const ePrev = poly[poly.length - 2];
+      const uGeo = radius <= 0.017 ? smallUnionGeo : unionHexGeo;
+      placeFittingAlong(
+        partId,
+        start,
+        { x: sNext.x - start.x, y: sNext.y - start.y, z: sNext.z - start.z },
+        uGeo,
+        brassUnionMat,
+      );
+      placeFittingAlong(
+        partId,
+        end,
+        { x: end.x - ePrev.x, y: end.y - ePrev.y, z: end.z - ePrev.z },
+        uGeo,
+        brassUnionMat,
+      );
+    }
+  };
+
+  /**
+   * Builds a static braided flexible hydraulic hose (used for stationary vibration isolation).
+   */
+  const addStaticBraidedFlexible = (
+    partId: MachinePartId,
+    start: PipePoint3,
+    end: PipePoint3,
+    startDir: PipePoint3,
+    endDir: PipePoint3,
+    radius: number,
+    mat: THREE.Material,
+    sagY = 0.2,
+    bulgeZ = 0,
+  ) => {
+    const pts = buildFlexibleHosePoints(start, end, startDir, endDir, sagY, bulgeZ, 18);
+    const curve = new THREE.CatmullRomCurve3(
+      pts.map((p) => new THREE.Vector3(p.x, p.y, p.z)),
+    );
+    const tubeGeo = trackGeo(new THREE.TubeGeometry(curve, 24, radius, 10, false));
+    addMesh(partId, tubeGeo, mat, true);
+
+    placeFittingAlong(partId, start, startDir, ferruleHexGeo, crimpedFerruleMat);
+    placeFittingAlong(partId, end, endDir, ferruleHexGeo, crimpedFerruleMat);
+  };
+
+  /**
+   * Builds a live-updating braided flexible hose whose BufferGeometry & crimped steel hex ferrules
+   * deform smoothly in-place (zero GPU/GC allocations) whenever either attached machine port moves!
+   */
+  const addDynamicBraidedFlexible = (
+    partId: MachinePartId,
+    radius: number,
+    mat: THREE.Material,
+    sagY: number,
+    bulgeZ: number,
+    initialStart: PipePoint3,
+    initialEnd: PipePoint3,
+    initialStartDir: PipePoint3,
+    initialEndDir: PipePoint3,
+  ): DynamicHoseInstance => {
+    const samples = 20;
+    const radialSegs = 8;
+    const vertCount = (samples + 1) * (radialSegs + 1);
+    const positions = new Float32Array(vertCount * 3);
+    const normals = new Float32Array(vertCount * 3);
+    const uvs = new Float32Array(vertCount * 2);
+    const indices: number[] = [];
+
+    for (let i = 0; i <= samples; i++) {
+      const u = i / samples;
+      for (let j = 0; j <= radialSegs; j++) {
+        const v = j / radialSegs;
+        const idx = i * (radialSegs + 1) + j;
+        uvs[idx * 2] = u;
+        uvs[idx * 2 + 1] = v;
+      }
+    }
+    for (let i = 0; i < samples; i++) {
+      for (let j = 0; j < radialSegs; j++) {
+        const a = i * (radialSegs + 1) + j;
+        const b = (i + 1) * (radialSegs + 1) + j;
+        const c = (i + 1) * (radialSegs + 1) + (j + 1);
+        const d = i * (radialSegs + 1) + (j + 1);
+        indices.push(a, b, d, b, c, d);
+      }
+    }
+
+    const dynGeo = trackGeo(new THREE.BufferGeometry());
+    const posAttr = new THREE.BufferAttribute(positions, 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    const normAttr = new THREE.BufferAttribute(normals, 3);
+    normAttr.setUsage(THREE.DynamicDrawUsage);
+    dynGeo.setAttribute('position', posAttr);
+    dynGeo.setAttribute('normal', normAttr);
+    dynGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    dynGeo.setIndex(indices);
+
+    const mesh = addMesh(partId, dynGeo, mat, true);
+    mesh.frustumCulled = false;
+
+    const fGeo = radius <= 0.02 ? smallFerruleHexGeo : ferruleHexGeo;
+    const startFerrule = placeFittingAlong(
+      partId,
+      initialStart,
+      initialStartDir,
+      fGeo,
+      crimpedFerruleMat,
+    );
+    const endFerrule = placeFittingAlong(
+      partId,
+      initialEnd,
+      initialEndDir,
+      fGeo,
+      crimpedFerruleMat,
+    );
+
+    let lastKey = '';
+    const tVec = new THREE.Vector3();
+    const prevT = new THREE.Vector3();
+    const normal = new THREE.Vector3();
+    const binormal = new THREE.Vector3();
+    const rotAxis = new THREE.Vector3();
+
+    const updateEndpoints = (
+      start: PipePoint3,
+      end: PipePoint3,
+      startDir: PipePoint3,
+      endDir: PipePoint3,
+    ) => {
+      const key = `${start.x.toFixed(4)},${start.y.toFixed(4)},${start.z.toFixed(4)}|${end.x.toFixed(4)},${end.y.toFixed(4)},${end.z.toFixed(4)}|${endDir.x.toFixed(3)},${endDir.y.toFixed(3)}`;
+      if (key === lastKey) return;
+      lastKey = key;
+
+      const pts = buildFlexibleHosePoints(
+        start,
+        end,
+        startDir,
+        endDir,
+        sagY,
+        bulgeZ,
+        samples,
+      );
+
+      // Parallel-transport (Bishop) frame along curve prevents twisting
+      tVec
+        .set(pts[1].x - pts[0].x, pts[1].y - pts[0].y, pts[1].z - pts[0].z)
+        .normalize();
+      const refUp = Math.abs(tVec.y) > 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
+      normal.crossVectors(refUp, tVec).normalize();
+      binormal.crossVectors(tVec, normal).normalize();
+
+      for (let i = 0; i <= samples; i++) {
+        const p = pts[i];
+        const pPrev = pts[Math.max(0, i - 1)];
+        const pNext = pts[Math.min(samples, i + 1)];
+        prevT.copy(tVec);
+        tVec
+          .set(pNext.x - pPrev.x, pNext.y - pPrev.y, pNext.z - pPrev.z)
+          .normalize();
+
+        if (i > 0) {
+          rotAxis.crossVectors(prevT, tVec);
+          const sinA = rotAxis.length();
+          if (sinA > 1e-5) {
+            rotAxis.divideScalar(sinA);
+            const angle = Math.atan2(sinA, THREE.MathUtils.clamp(prevT.dot(tVec), -1, 1));
+            normal.applyAxisAngle(rotAxis, angle).normalize();
+          }
+          binormal.crossVectors(tVec, normal).normalize();
+        }
+
+        for (let j = 0; j <= radialSegs; j++) {
+          const theta = (j / radialSegs) * Math.PI * 2;
+          const cos = Math.cos(theta);
+          const sin = Math.sin(theta);
+          const nx = cos * normal.x + sin * binormal.x;
+          const ny = cos * normal.y + sin * binormal.y;
+          const nz = cos * normal.z + sin * binormal.z;
+          const vIdx = (i * (radialSegs + 1) + j) * 3;
+          positions[vIdx] = p.x + radius * nx;
+          positions[vIdx + 1] = p.y + radius * ny;
+          positions[vIdx + 2] = p.z + radius * nz;
+          normals[vIdx] = nx;
+          normals[vIdx + 1] = ny;
+          normals[vIdx + 2] = nz;
+        }
+      }
+
+      posAttr.needsUpdate = true;
+      normAttr.needsUpdate = true;
+      dynGeo.computeBoundingSphere();
+
+      orientMeshAlong(startFerrule, start, startDir);
+      orientMeshAlong(endFerrule, end, endDir);
+    };
+
+    updateEndpoints(initialStart, initialEnd, initialStartDir, initialEndDir);
+    return { updateEndpoints };
+  };
+
+  /**
+   * Adds a green industrial Stauff multi-pipe clamp block anchoring parallel pipes to the machine frame.
+   */
+  const addStauffClamp = (
+    partId: MachinePartId,
+    x: number,
+    y: number,
+    z: number,
+    sizeX: number,
+    sizeY: number,
+    sizeZ: number,
+  ) => {
+    const body = addMesh(
+      partId,
+      trackGeo(new THREE.BoxGeometry(sizeX, sizeY, sizeZ)),
+      stauffClampGreenMat,
+      false,
+    );
+    body.position.set(x, y, z);
+
+    const cover = addMesh(partId, clampPlateGeo, stauffPlateMat, false);
+    cover.scale.set(sizeX / 0.06, 1, sizeZ / 0.06);
+    cover.position.set(x, y + sizeY * 0.5 + 0.009, z);
+  };
+
+  // =========================================================================
+  // 1. STRICT 90° PARALLEL STEEL CLAMPING PIPES
+  //    - YV4 & YV18 -> Stationary 140T Rear Plunger Cylinder Housing
+  //    - YV3 & YV10 -> Fixed Clamping Bulkhead -> LIVE Dynamic Braided Flexibles to Moving V-Toggle Cylinder!
+  // =========================================================================
+  const frontBusZ = 0.96;
+
+  // Line 1 (YV4): Side Manifold -> 140T Plunger Lock Rear Cap (-6.18, 2.98, 0.28)
+  addRigid90Pipe(
+    'hydraulic_manifold',
+    [
+      { x: -2.62, y: 1.19, z: frontBusZ },
+      { x: -2.62, y: 1.56, z: frontBusZ },
+      { x: -6.18, y: 1.56, z: frontBusZ },
+      { x: -6.18, y: 2.98, z: frontBusZ },
+      { x: -6.18, y: 2.98, z: 0.28 },
+    ],
+    0.02,
+    rigidSteelPipeMat,
+    0.055,
+  );
+
+  // Line 2 (YV18): Side Manifold -> 140T Plunger Unlock Front Gland (-5.34, 2.98, 0.28)
+  addRigid90Pipe(
+    'hydraulic_manifold',
+    [
+      { x: -2.44, y: 1.19, z: frontBusZ },
+      { x: -2.44, y: 1.48, z: frontBusZ },
+      { x: -5.34, y: 1.48, z: frontBusZ },
+      { x: -5.34, y: 2.98, z: frontBusZ },
+      { x: -5.34, y: 2.98, z: 0.28 },
+    ],
+    0.02,
+    rigidSteelPipeMat,
+    0.055,
+  );
+
+  // Line 3 (YV3) & Line 4 (YV10): Rigid 90° Steel pipes -> Fixed V-Toggle Clamping Bulkhead (-3.96/-3.74, 1.66, 0.62)
+  addRigid90Pipe(
+    'hydraulic_manifold',
+    [
+      { x: -2.14, y: 1.19, z: frontBusZ },
+      { x: -2.14, y: 1.4, z: frontBusZ },
+      { x: -3.96, y: 1.4, z: frontBusZ },
+      { x: -3.96, y: 1.66, z: frontBusZ },
+      { x: -3.96, y: 1.66, z: 0.62 },
+    ],
+    0.018,
+    rigidSteelPipeMat,
+    0.05,
+  );
+  addRigid90Pipe(
+    'hydraulic_manifold',
+    [
+      { x: -1.96, y: 1.19, z: frontBusZ },
+      { x: -1.96, y: 1.32, z: frontBusZ },
+      { x: -3.74, y: 1.32, z: frontBusZ },
+      { x: -3.74, y: 1.66, z: frontBusZ },
+      { x: -3.74, y: 1.66, z: 0.62 },
+    ],
+    0.018,
+    rigidSteelPipeMat,
+    0.05,
+  );
+
+  // Clamping Bulkhead Block anchoring rigid 90° pipes before flexible transition to V-Toggle cylinder
+  const clampBulkhead = addMesh(
+    'toggle_mechanism',
+    trackGeo(new THREE.BoxGeometry(0.42, 0.11, 0.16)),
+    stauffPlateMat,
+    true,
+  );
+  clampBulkhead.position.set(-3.85, 1.66, 0.56);
+
+  // Green Stauff 4-pipe clamps holding the parallel clamping bus tightly along the frame
+  for (const cx of [-2.85, -3.45, -4.65]) {
+    addStauffClamp('hydraulic_manifold', cx, 1.44, frontBusZ, 0.075, 0.34, 0.085);
+  }
+
+  // =========================================================================
+  // 2. STRICT 90° PARALLEL MAIN HYDRAULIC BUS (Power Pack Filter & Accumulator <-> Manifold <-> Tank)
+  //    + Fixed Bed Bulkhead Manifold for Moving Injection Carriage Flexibles
+  // =========================================================================
+  addRigid90Pipe(
+    'hydraulic_manifold',
+    [
+      { x: 2.43, y: 1.11, z: 0.6 },
+      { x: 2.43, y: 1.24, z: 0.6 },
+      { x: 2.43, y: 1.24, z: 0.96 },
+      { x: -0.78, y: 1.24, z: 0.96 },
+      { x: -0.78, y: 1.02, z: 0.96 },
+      { x: -1.03, y: 1.02, z: 0.96 },
+    ],
+    0.026,
+    rigidSteelPipeMat,
+    0.065,
+  );
+
+  addRigid90Pipe(
+    'hydraulic_power_pack',
+    [
+      { x: 0.97, y: 1.14, z: 0.58 },
+      { x: 0.97, y: 1.24, z: 0.58 },
+      { x: 0.97, y: 1.24, z: 0.96 },
+    ],
+    0.023,
+    rigidSteelPipeMat,
+    0.05,
+  );
+
+  addRigid90Pipe(
+    'hydraulic_oil_tank',
+    [
+      { x: -1.03, y: 0.84, z: 0.96 },
+      { x: -0.68, y: 0.84, z: 0.96 },
+      { x: -0.68, y: 1.14, z: 0.96 },
+      { x: 5.52, y: 1.14, z: 0.96 },
+      { x: 5.52, y: 1.38, z: 0.96 },
+      { x: 5.52, y: 1.38, z: 0.68 },
+      { x: 5.52, y: 1.28, z: 0.68 },
+    ],
+    0.028,
+    returnSteelPipeMat,
+    0.065,
+  );
+
+  addRigid90Pipe(
+    'injection_valves',
+    [
+      { x: -1.42, y: 1.19, z: 0.96 },
+      { x: -1.42, y: 1.34, z: 0.96 },
+      { x: 3.62, y: 1.34, z: 0.96 },
+      { x: 3.62, y: 1.44, z: 0.96 },
+    ],
+    0.024,
+    rigidSteelPipeMat,
+    0.06,
+  );
+
+  for (const cx of [-0.15, 1.45, 2.95]) {
+    addStauffClamp('hydraulic_manifold', cx, 1.24, 0.96, 0.08, 0.28, 0.085);
+  }
+
+  const bulkheadBlock = addMesh(
+    'injection_valves',
+    trackGeo(new THREE.BoxGeometry(0.46, 0.14, 0.18)),
+    stauffPlateMat,
+    true,
+  );
+  bulkheadBlock.position.set(3.68, 1.44, 0.92);
+
+  // =========================================================================
+  // 3. STATIONARY ANTI-VIBRATION FLEXIBLES (Pump <-> Tank <-> Filter)
+  // =========================================================================
+  addStaticBraidedFlexible(
+    'hydraulic_power_pack',
+    { x: 2.84, y: 0.84, z: 0.14 },
+    { x: 2.54, y: 0.86, z: 0.14 },
+    { x: -1, y: 0, z: 0 },
+    { x: 1, y: 0, z: 0 },
+    0.036,
+    braidedHydHoseMat,
+    0.1,
+    0.1,
+  );
+
+  addStaticBraidedFlexible(
+    'hydraulic_power_pack',
+    { x: 2.41, y: 0.88, z: 0.28 },
+    { x: 2.43, y: 0.88, z: 0.52 },
+    { x: 0, y: 0.2, z: 1 },
+    { x: 0, y: 0.2, z: -1 },
+    0.03,
+    braidedHydHoseMat,
+    0.08,
+    0.06,
+  );
+
+  // =========================================================================
+  // 4. ORGANIZED 90° PARALLEL COPPER THERMAL-OIL PIPES (Boiler -> Rear Bulkhead)
+  // =========================================================================
+  addRigid90Pipe(
+    'oil_thermoregulator',
+    [
+      { x: 7.39, y: 1.44, z: -0.27 },
+      { x: 7.39, y: 1.76, z: -0.27 },
+      { x: 7.39, y: 1.76, z: -1.1 },
+      { x: 3.68, y: 1.76, z: -1.1 },
+      { x: 3.68, y: 2.12, z: -1.1 },
+    ],
+    0.026,
+    copperThermalMat,
+    0.065,
+  );
+
+  addRigid90Pipe(
+    'oil_thermoregulator',
+    [
+      { x: 7.55, y: 1.44, z: -0.27 },
+      { x: 7.55, y: 1.66, z: -0.27 },
+      { x: 7.55, y: 1.66, z: -1.22 },
+      { x: 3.54, y: 1.66, z: -1.22 },
+      { x: 3.54, y: 2.12, z: -1.22 },
+    ],
+    0.026,
+    copperReturnMat,
+    0.065,
+  );
+
+  for (const cx of [4.45, 5.75, 6.85]) {
+    addStauffClamp('oil_thermoregulator', cx, 1.71, -1.16, 0.08, 0.18, 0.22);
+  }
+
+  // =========================================================================
+  // 5. STRICT 90° BENT Ø6mm COPPER CENTRALIZED LUBRICATION PIPE
+  // =========================================================================
+  addRigid90Pipe(
+    'lubrication_unit',
+    [
+      { x: -3.094, y: 1.08, z: 0.635 },
+      { x: -3.094, y: 1.52, z: 0.635 },
+      { x: -2.95, y: 1.52, z: 0.635 },
+      { x: -2.95, y: 1.52, z: -0.02 },
+    ],
+    0.014,
+    lubeCopperMat,
+    0.04,
+  );
+  addStauffClamp('lubrication_unit', -2.95, 1.52, 0.36, 0.055, 0.055, 0.055);
+
+  // =========================================================================
+  // 6. DYNAMIC LIVE-FLEXING BRAIDED HYDRAULIC & THERMAL HOSES
+  //    Every single flexible attached to a moving or pivoting component tracks
+  //    its true world port coordinates and orientation every animation frame!
+  // =========================================================================
+  const initPivot = { x: C.rearLugBaseX + C.approachPivotOffsetX, y: C.lugY + C.approachPivotOffsetY };
+  const initAngle = -0.35;
+
+  // D1 & D2: V-Toggle Approach Cylinder (YV3/YV10) — tracks translating & pivoting cylinder ports!
+  const toggleFlexYv3 = addDynamicBraidedFlexible(
+    'toggle_mechanism',
+    0.018,
+    braidedHydHoseMat,
+    0.16,
+    0.22,
+    { x: -3.96, y: 1.7, z: 0.56 },
+    transformLocalPointXY(initPivot.x, initPivot.y, initAngle, 0.14, 0.18, 0),
+    { x: 0, y: 1, z: 0 },
+    transformLocalDirXY(initAngle, 0, 1, 0),
+  );
+  const toggleFlexYv10 = addDynamicBraidedFlexible(
+    'toggle_mechanism',
+    0.018,
+    braidedHydHoseMat,
+    0.14,
+    0.18,
+    { x: -3.74, y: 1.7, z: 0.56 },
+    transformLocalPointXY(
+      initPivot.x,
+      initPivot.y,
+      initAngle,
+      C.approachBarrelLen - 0.12,
+      0.18,
+      0,
+    ),
+    { x: 0, y: 1, z: 0 },
+    transformLocalDirXY(initAngle, 0, 1, 0),
+  );
+
+  // D3–D5: Fixed Bed Bulkhead -> Moving Injection Valve Block (tracks carriageShiftX!)
+  const carriageValveHoseSpecs = [
+    { start: { x: 3.54, y: 1.5, z: 0.94 }, endBase: { x: 4.38, y: 2.02, z: 0.86 }, sag: 0.28, bulgeZ: 0.16 },
+    { start: { x: 3.68, y: 1.5, z: 0.94 }, endBase: { x: 4.58, y: 2.02, z: 0.86 }, sag: 0.26, bulgeZ: 0.12 },
+    { start: { x: 3.82, y: 1.5, z: 0.94 }, endBase: { x: 4.78, y: 2.02, z: 0.86 }, sag: 0.24, bulgeZ: 0.08 },
+  ];
+  const carriageValveHoses = carriageValveHoseSpecs.map((spec) => ({
+    spec,
+    inst: addDynamicBraidedFlexible(
+      'injection_valves',
+      0.025,
+      braidedHydHoseMat,
+      spec.sag,
+      spec.bulgeZ,
+      spec.start,
+      spec.endBase,
+      { x: 0.25, y: 0.95, z: 0.1 },
+      { x: -0.2, y: -0.95, z: 0.08 },
+    ),
+  }));
+
+  // D6 & D7: Moving Injection Valve Block -> Moving 5-Star Radial Motor (both translate by carriageShiftX!)
+  const motorHoseA = addDynamicBraidedFlexible(
+    'screw_hyd_motor',
+    0.024,
+    braidedHydHoseMat,
+    0.14,
+    0.16,
+    { x: 4.98, y: 2.26, z: 0.78 },
+    { x: 5.98, y: D.axisY - 0.1, z: 0.34 },
+    { x: 0.85, y: 0.2, z: -0.15 },
+    { x: -0.7, y: -0.1, z: 0.45 },
+  );
+  const motorHoseB = addDynamicBraidedFlexible(
+    'screw_hyd_motor',
+    0.024,
+    braidedHydHoseMat,
+    0.18,
+    0.2,
+    { x: 4.98, y: 2.14, z: 0.78 },
+    { x: 6.08, y: D.axisY - 0.22, z: 0.32 },
+    { x: 0.85, y: 0.12, z: -0.15 },
+    { x: -0.7, y: -0.15, z: 0.45 },
+  );
+
+  // D8 & D9: Fixed Rear Copper Bulkhead -> Moving Hot-Oil Barrel Headers (tracks carriageShiftX!)
+  const thermalFlexSupply = addDynamicBraidedFlexible(
+    'oil_thermoregulator',
+    0.027,
+    thermalFlexHoseMat,
+    0.16,
+    -0.14,
+    { x: 3.68, y: 2.12, z: -1.1 },
+    { x: 3.06, y: D.axisY + 0.34, z: -0.14 },
+    { x: 0, y: 1, z: 0 },
+    { x: 0.45, y: 0, z: -0.85 },
+  );
+  const thermalFlexReturn = addDynamicBraidedFlexible(
+    'oil_thermoregulator',
+    0.027,
+    thermalFlexHoseMat,
+    0.18,
+    -0.18,
+    { x: 3.54, y: 2.12, z: -1.22 },
+    { x: 3.06, y: D.axisY + 0.22, z: -0.26 },
+    { x: 0, y: 1, z: 0 },
+    { x: 0.45, y: 0, z: -0.85 },
+  );
+
+  const update = (kinematics: MachinePipingKinematics) => {
+    const { carriageShiftX, approachCylPivot, approachCylAngle } = kinematics;
+
+    // 1. Update pivoting + translating V-Toggle Approach Cylinder braided hoses (YV3 / YV10)
+    const portDir = transformLocalDirXY(approachCylAngle, 0, 1, 0);
+    toggleFlexYv3.updateEndpoints(
+      { x: -3.96, y: 1.7, z: 0.56 },
+      transformLocalPointXY(
+        approachCylPivot.x,
+        approachCylPivot.y,
+        approachCylAngle,
+        0.14,
+        0.18,
+        0,
+      ),
+      { x: 0, y: 1, z: 0 },
+      portDir,
+    );
+    toggleFlexYv10.updateEndpoints(
+      { x: -3.74, y: 1.7, z: 0.56 },
+      transformLocalPointXY(
+        approachCylPivot.x,
+        approachCylPivot.y,
+        approachCylAngle,
+        C.approachBarrelLen - 0.12,
+        0.18,
+        0,
+      ),
+      { x: 0, y: 1, z: 0 },
+      portDir,
+    );
+
+    // 2. Update fixed Bed Bulkhead -> Moving Injection Valve Block flexibles
+    for (const { spec, inst } of carriageValveHoses) {
+      inst.updateEndpoints(
+        spec.start,
+        {
+          x: spec.endBase.x + carriageShiftX,
+          y: spec.endBase.y,
+          z: spec.endBase.z,
+        },
+        { x: 0.25, y: 0.95, z: 0.1 },
+        { x: -0.2, y: -0.95, z: 0.08 },
+      );
+    }
+
+    // 3. Update Moving Injection Valve Block -> Moving 5-Star Radial Motor flexibles
+    motorHoseA.updateEndpoints(
+      { x: 4.98 + carriageShiftX, y: 2.26, z: 0.78 },
+      { x: 5.98 + carriageShiftX, y: D.axisY - 0.1, z: 0.34 },
+      { x: 0.85, y: 0.2, z: -0.15 },
+      { x: -0.7, y: -0.1, z: 0.45 },
+    );
+    motorHoseB.updateEndpoints(
+      { x: 4.98 + carriageShiftX, y: 2.14, z: 0.78 },
+      { x: 6.08 + carriageShiftX, y: D.axisY - 0.22, z: 0.32 },
+      { x: 0.85, y: 0.12, z: -0.15 },
+      { x: -0.7, y: -0.15, z: 0.45 },
+    );
+
+    // 4. Update Fixed Rear Copper Bulkhead -> Moving Hot-Oil Barrel Header flexibles
+    thermalFlexSupply.updateEndpoints(
+      { x: 3.68, y: 2.12, z: -1.1 },
+      { x: 3.06 + carriageShiftX, y: D.axisY + 0.34, z: -0.14 },
+      { x: 0, y: 1, z: 0 },
+      { x: 0.45, y: 0, z: -0.85 },
+    );
+    thermalFlexReturn.updateEndpoints(
+      { x: 3.54, y: 2.12, z: -1.22 },
+      { x: 3.06 + carriageShiftX, y: D.axisY + 0.22, z: -0.26 },
+      { x: 0, y: 1, z: 0 },
+      { x: 0.45, y: 0, z: -0.85 },
+    );
+  };
+
+  const dispose = () => {
+    for (const g of geometries) g.dispose();
+    for (const m of materials) m.dispose();
+    for (const t of textures) t.dispose();
+    geometries.clear();
+    materials.clear();
+    textures.clear();
+  };
+
+  return {
+    rootGroup,
+    interactables,
+    partMaterials,
+    update,
+    dispose,
+  };
+}
