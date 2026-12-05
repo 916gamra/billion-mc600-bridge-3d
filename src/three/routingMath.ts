@@ -247,9 +247,9 @@ export function computeOrthogonalRoute(
     }
 
     case 'STRONG_POWER_BRIDGE': {
-      // Routes EK112T R0 across lower EMC bridge into VFD-VJ lower-center green PCB row
-      const busY = -1.58;
-      const busXBridge = trunkX.emcBridgeChannel + 0.16;
+      // Routes EK112T R0 (220V AC) & T06 (24V MI1/RUN) across lower EMC bridge into VFD-VJ lower-center green PCB row
+      const busY = -1.58 + wire.laneOffset * 0.45;
+      const busXBridge = trunkX.emcBridgeChannel + 0.16 + wire.laneOffset * 0.4;
       pushOrthogonal(pts, { x: exitXFrom, y: busY, z: zPlane });
       pushOrthogonal(pts, { x: busXBridge, y: busY, z: zPlane });
       pushOrthogonal(pts, { x: entryXTo, y: busY, z: zPlane });
@@ -415,7 +415,7 @@ export function computeOrthogonalRoute(
     }
 
     case 'MC_MOTOR_TO_VFD_MI1': {
-      // Routes MC600AM bottom-right M (Main Motor Run) cleanly across EMC bridge into VFD-VJ lower-center MI1/RUN terminal
+      // Legacy fallback corridor kept orthogonal
       const dropY = trunkY.lowerActuator + 0.06;
       const busXBridge = trunkX.emcBridgeChannel + 0.06;
       const trayY = -1.62;
@@ -423,6 +423,43 @@ export function computeOrthogonalRoute(
       pushOrthogonal(pts, { x: busXBridge, y: dropY, z: zPlane });
       pushOrthogonal(pts, { x: busXBridge, y: trayY, z: zPlane });
       pushOrthogonal(pts, { x: entryXTo, y: trayY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      break;
+    }
+
+    case 'MC_BOTTOM_TO_EK_X': {
+      // Exact workshop routing: MC600AM bottom-right (T0..T5, M, OIL, Δ, Y, NC) down the right vertical duct and cleanly under EK112T into X00..X10
+      const dropY = trunkY.lowerActuator + 0.14 + wire.laneOffset * 0.28;
+      const busXRight = trunkX.rightOutputChannel - 0.14 + wire.laneOffset * 0.44;
+      const busYUnderEk = -3.38 + wire.laneOffset * 0.26;
+      pushOrthogonal(pts, { x: exitXFrom, y: dropY, z: zPlane });
+      pushOrthogonal(pts, { x: busXRight, y: dropY, z: zPlane });
+      pushOrthogonal(pts, { x: busXRight, y: busYUnderEk, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: busYUnderEk, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      break;
+    }
+
+    case 'MC_Y_TO_MACHINE_YV': {
+      // Direct MC600AM right barrier outputs (Y00..Y17) down outer right output duct to BILLION hydraulic solenoids (YV3..YV18)
+      const busXRight = trunkX.rightOutputChannel + 0.28 + wire.laneOffset * 0.45;
+      const busYOut = -3.86 + wire.laneOffset * 0.36;
+      pushOrthogonal(pts, { x: busXRight, y: exitYFrom, z: zPlane });
+      pushOrthogonal(pts, { x: busXRight, y: busYOut, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: busYOut, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      break;
+    }
+
+    case 'EK_R3_TO_LUBE_220V': {
+      // Isolated 220V AC lubrication pump command from EK112T R3 (driven by OIL → X07) left around EK112T and along bottom channel to Pompe de Graissage
+      const busYClear = trunkY.lowerActuator - 0.18;
+      const busXLeft = trunkX.midSplitChannel - 0.24;
+      const busYLow = -4.08;
+      pushOrthogonal(pts, { x: exitXFrom, y: busYClear, z: zPlane });
+      pushOrthogonal(pts, { x: busXLeft, y: busYClear, z: zPlane });
+      pushOrthogonal(pts, { x: busXLeft, y: busYLow, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: busYLow, z: zPlane });
       pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
       break;
     }

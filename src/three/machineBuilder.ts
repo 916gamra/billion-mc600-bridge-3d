@@ -5,6 +5,11 @@ import {
 } from '../data/machineSchema';
 
 import { solveVToggleGeometry } from './machineKinematics';
+import {
+  LubricationPumpHandle,
+  buildLubricationPumpAssembly,
+} from './assemblies/lubricationPumpAssembly';
+import { INITIAL_LUBE_PUMP_STATE } from './assemblies/lubricationPumpState';
 
 export interface MachinePartHandle {
   partId: MachinePartId;
@@ -60,6 +65,7 @@ export interface MachineBuildResult {
   solenoidLedMats: Map<string, THREE.MeshStandardMaterial>;
   sensorLedMats: Map<string, THREE.MeshStandardMaterial>;
   heaterGlowMats: THREE.MeshStandardMaterial[];
+  lubricationPump: LubricationPumpHandle;
 
   partHandles: Map<MachinePartId, MachinePartHandle>;
   interactables: THREE.Object3D[];
@@ -610,76 +616,51 @@ export function buildBillionMachine(
     baseGroup.add(rod);
   }
 
-  // --- 1B. Centralized Lubrication Unit (Mobil Vactra 3, points 1–3, 15) ---
-  const lubSteelMat = createPartMat('lubrication_unit', {
-    color: 0x334155,
-    roughness: 0.42,
-    metalness: 0.65,
+  // --- 1B. Modular Centralized Lubrication Pump (3L 220V AC MIRAN/IGLAN + Workshop Junction Box) ---
+  const lubricationPump = buildLubricationPumpAssembly({
+    maxAnisotropy: maxAniso,
+    embeddedPartId: 'lubrication_unit',
+    isSoftwareGl: !enableShadows,
   });
-  const lubBowlMat = createPartMat('lubrication_unit', {
-    color: 0xd9f99d,
-    roughness: 0.16,
-    metalness: 0.06,
-    transparent: true,
-    opacity: 0.68,
-  });
+  lubricationPump.rootGroup.position.set(-3.45, 0.42, 0.56);
+  lubricationPump.update(INITIAL_LUBE_PUMP_STATE, 0);
+  baseGroup.add(lubricationPump.rootGroup);
+
+  for (const obj of lubricationPump.interactables) {
+    interactables.push(obj);
+  }
+  const lubePartHandle = partHandles.get('lubrication_unit') ?? {
+    partId: 'lubrication_unit' as MachinePartId,
+    materials: [],
+    baseEmissiveHex: [],
+  };
+  partHandles.set('lubrication_unit', lubePartHandle);
+  for (const mats of lubricationPump.partMaterials.values()) {
+    for (const m of mats) {
+      lubePartHandle.materials.push(m);
+      lubePartHandle.baseEmissiveHex.push(m.emissive.getHex());
+    }
+  }
+
+  // Curved Ø6mm copper distribution line from pump brass outlet to V-Toggle progressive block
   const lubCopperMat = createPartMat('lubrication_unit', {
     color: 0xd97706,
-    roughness: 0.28,
-    metalness: 0.86,
+    roughness: 0.26,
+    metalness: 0.88,
   });
-
-  const lubGroup = new THREE.Group();
-  lubGroup.name = 'CentralLubricationUnit';
-  lubGroup.position.set(-3.42, 0.42, 0.38);
-  baseGroup.add(lubGroup);
-
-  const lubTank = makeMesh(
-    'lubrication_unit',
-    trackGeo(tracker, new THREE.BoxGeometry(0.68, 0.56, 0.52)),
-    lubBowlMat,
-  );
-  lubTank.position.set(0, 0.28, 0);
-  lubGroup.add(lubTank);
-
-  const lubCap = makeMesh(
-    'lubrication_unit',
-    trackGeo(tracker, new THREE.BoxGeometry(0.74, 0.16, 0.58)),
-    lubSteelMat,
-  );
-  lubCap.position.set(0, 0.64, 0);
-  lubGroup.add(lubCap);
-
-  const lubMotor = makeMesh(
-    'lubrication_unit',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.14, 0.14, 0.26, 18)),
-    lubSteelMat,
-  );
-  lubMotor.position.set(-0.14, 0.85, 0);
-  lubGroup.add(lubMotor);
-
-  // Pressure gauge (point 15)
-  const lubGaugeDial = makeMesh(
-    'lubrication_unit',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.11, 0.11, 0.05, 20)),
-    createPartMat('lubrication_unit', {
-      map: createGaugeDialTexture(tracker, 'GRAISS.', '25 BAR'),
-      roughness: 0.3,
-      metalness: 0.2,
-    }),
-  );
-  lubGaugeDial.rotation.x = Math.PI / 2;
-  lubGaugeDial.position.set(0.18, 0.8, 0.22);
-  lubGroup.add(lubGaugeDial);
-
-  // Copper distribution header
+  const lubeCopperCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-3.45 + 0.356, 0.42 + 0.66, 0.56 + 0.075),
+    new THREE.Vector3(-3.45 + 0.356, 0.42 + 0.92, 0.56 + 0.075),
+    new THREE.Vector3(-3.08, 1.38, 0.36),
+    new THREE.Vector3(-2.95, 1.52, -0.02),
+  ]);
   const lubPipe = makeMesh(
     'lubrication_unit',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.025, 0.025, 0.65, 10)),
+    trackGeo(tracker, new THREE.TubeGeometry(lubeCopperCurve, 22, 0.014, 10, false)),
     lubCopperMat,
+    false,
   );
-  lubPipe.position.set(0.38, 0.65, -0.1);
-  lubGroup.add(lubPipe);
+  baseGroup.add(lubPipe);
 
   // --- 1C. Hydraulic Power Pack (18.5 kW Motor + Pump + Accumulator + Filter, points 21–25) ---
   const motorBlueMat = createPartMat('hydraulic_power_pack', {
@@ -2865,6 +2846,7 @@ export function buildBillionMachine(
   hydMotorGroup.add(b5LedCap);
 
   const dispose = () => {
+    lubricationPump.dispose();
     for (const g of tracker.geometries) g.dispose();
     for (const m of tracker.materials) m.dispose();
     for (const t of tracker.textures) t.dispose();
@@ -2900,6 +2882,7 @@ export function buildBillionMachine(
     solenoidLedMats,
     sensorLedMats,
     heaterGlowMats,
+    lubricationPump,
     partHandles,
     interactables,
     dispose,

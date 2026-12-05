@@ -245,17 +245,17 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
   {
     id: 'lubrication_unit',
     groupId: 'baseGroup',
-    arabicTitle: 'وحدة التزييت المركزي الأوتوماتيكي',
-    frenchName: 'Centrale de Graissage Centralisé',
-    englishName: 'Centralized Lubrication Pump (Mobil Vactra 3)',
+    arabicTitle: 'مضخة التشحيم المركزي الأوتوماتيكي (3L · 220V AC)',
+    frenchName: 'Centrale de Graissage Centralisé 3L 220V (MIRAN / IGLAN)',
+    englishName: 'Centralized Lubrication Pump (Mobil Vactra 3 · EK112T R3)',
     accent: '#10b981',
-    spec: 'زيت منزلقات Mobil Vactra 3 (ISO L G 150) · مضخة تزييت بمانومتر ضغط · خزان شفاف مع عوامة مستوى',
+    spec: 'خزان شفاف مدرّج 3L (HIGH/LOW) بزيت Mobil Vactra 3 · غطاء أصفر بسلسلة ومصفاة شبكية · محرك 220V AC مزعنف · مانومتر 0–50 kg/cm² · علبة توصيل داخلية (Domino 5P + ريليه ملف نحاسي + ميكروسويتش Crouzet 83106)',
     bakeliteRole:
-      'تضمن تزييت مفاصل الركبة (Genouillère) وجلب الصفيحة المتحركة بشكل دوري منتظم لمنع التآكل والانحشار تحت حمل 140 طن.',
-    kinematicRole: 'مجموعة ثابتة في الجانب الأيسر السفلي من الشاسيه.',
+      'تضمن تزييت مفاصل الركبة (Genouillère) وجلب الصفيحة المتحركة بنبضات مضغوطة (~24.5 kg/cm²) لمنع التآكل والانحشار تحت حمل 140 طن.',
+    kinematicRole: 'مجموعة معيارية مستقلة مثبتة أسفل الشاسيه الأيسر وموصولة بأنبوب نحاسي نحو الركبة.',
     cameraPreset: 'HYDRAULIC',
     phase2ReadyNote:
-      'سترتبط بنقاط الدخل X10 (مستوى التزييت) و X11 (ضغط التزييت) ومخرج المضخة على بطاقة MC600AM في المرحلة الثالثة.',
+      'التغذية الكهربائية الفعلية بالورشة: MC600AM OIL → EK112T X07 → ريليه EK112T R3 (220V AC) → علبة Domino 5P داخل المضخة، مع إرجاع إنذار نقص الزيت X10 ومفتاح الضغط X11.',
     maintenancePoints: [
       {
         code: '2',

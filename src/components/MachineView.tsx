@@ -49,6 +49,7 @@ import {
 interface MachineViewProps {
   inspectorOpen: boolean;
   onInspectorOpenChange: (open: boolean) => void;
+  onOpenLubePumpView?: () => void;
 }
 
 const CAMERA_PRESET_BUTTONS: { id: MachineCameraPresetId; label: string }[] = [
@@ -62,6 +63,7 @@ const CAMERA_PRESET_BUTTONS: { id: MachineCameraPresetId; label: string }[] = [
 export const MachineView: React.FC<MachineViewProps> = ({
   inspectorOpen,
   onInspectorOpenChange,
+  onOpenLubePumpView,
 }) => {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<MachineSceneController | null>(null);
@@ -574,6 +576,17 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     {selectedPart.phase2ReadyNote}
                   </p>
                 </div>
+
+                {selectedPart.id === 'lubrication_unit' && onOpenLubePumpView && (
+                  <button
+                    type="button"
+                    data-testid="machine-jump-lube-pump"
+                    onClick={onOpenLubePumpView}
+                    className="w-full py-2 px-3 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/35 border border-emerald-400/65 text-xs font-bold text-emerald-100 transition-colors cursor-pointer"
+                  >
+                    فحص مجسم مضخة التشحيم 3D مستقلاً (مع العلبة الداخلية 83106)
+                  </button>
+                )}
 
                 {selectedPart.maintenancePoints.length > 0 && (
                   <div className="space-y-2 pt-1 border-t border-slate-800">

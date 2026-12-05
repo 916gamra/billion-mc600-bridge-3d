@@ -63,7 +63,7 @@ test('signal path tracing and category filtering isolate target circuits accurat
   assert.equal(powerWires.size, 6);
 
   const propPowerWires = filterWiresByCategory('PROP_POWER');
-  assert.equal(propPowerWires.size, 39);
+  assert.equal(propPowerWires.size, 49);
 
   const analogTempWires = filterWiresByCategory('ANALOG_TEMP');
   assert.equal(analogTempWires.size, 7);
@@ -111,7 +111,11 @@ test('all manual fault scenarios and real reference assets satisfy schema refere
     }
   }
 
-  assert.equal(CABINET_SCHEMA.referenceAssets.length, 15);
+  assert.equal(CABINET_SCHEMA.referenceAssets.length, 19);
+  assert.ok(
+    CABINET_SCHEMA.referenceAssets.some((a) => a.id === 'ref_lube_pump_junction_box'),
+    'Includes real workshop lubrication pump internal junction box photo asset',
+  );
   assert.ok(
     CABINET_SCHEMA.referenceAssets.some((a) => a.id === 'ref_billion_outputs_table'),
     'Includes real BILLION workshop outputs sheet photo asset',
@@ -204,10 +208,20 @@ test('PORCHESON MC600AM exposes complete 120-screw manual I/O matrix and all 45 
     ['w_ref_pos', 'billion_machine', 'bm_ref', 'mc600am', 'mc_ref'],
     ['w_ad2', 'billion_machine', 'bm_ad2', 'mc600am', 'mc_ad2'],
     ['w_k0_neg', 'billion_machine', 'bm_k0_neg', 'mc600am', 'mc_k0_neg'],
-    ['w_yv02', 'ek112t', 'ek_y02', 'billion_machine', 'bm_yv02'],
-    ['w_yv06', 'ek112t', 'ek_y06', 'billion_machine', 'bm_yv06'],
+    ['w_t0_cmd', 'mc600am', 'mc_t0', 'ek112t', 'ek_y00'],
+    ['w_t5_cmd', 'mc600am', 'mc_t5', 'ek112t', 'ek_y17'],
+    ['w_m_to_ek', 'mc600am', 'mc_motor_m', 'ek112t', 'ek_y06'],
+    ['w_oil_to_ek', 'mc600am', 'mc_oil', 'ek112t', 'ek_x07'],
+    ['w_lube_pump_220v', 'ek112t', 'ek_r3', 'billion_machine', 'bm_lube_pump'],
+    ['w_y00', 'mc600am', 'mc_y00', 'billion_machine', 'bm_yv00'],
+    ['w_y17', 'mc600am', 'mc_y17', 'billion_machine', 'bm_yv17'],
+    ['w_y01', 'mc600am', 'mc_y01', 'billion_machine', 'bm_yv01'],
+    ['w_y02', 'mc600am', 'mc_y02', 'billion_machine', 'bm_yv02'],
+    ['w_y03', 'mc600am', 'mc_y03', 'billion_machine', 'bm_yv03'],
+    ['w_y06', 'mc600am', 'mc_y06', 'billion_machine', 'bm_yv06'],
+    ['w_y14', 'mc600am', 'mc_y14', 'billion_machine', 'bm_yv18'],
     ['w_prs_in', 'billion_machine', 'bm_prs', 'power_valves', 'pv_prs'],
-    ['w_mi1_run', 'mc600am', 'mc_motor_m', 'power_valves', 'pv_mi1'],
+    ['w_mi1_run', 'ek112t', 'ek_t06', 'power_valves', 'pv_mi1'],
     ['w_dpx_rep_l1', 'dpx3_160', 'dpx_out_l1', 'repartiteur_4p', 'rep_l1_in'],
     ['w_dpx_rep_n', 'dpx3_160', 'dpx_out_n', 'repartiteur_4p', 'rep_n_in'],
     ['w_rep_vfd_l1', 'repartiteur_4p', 'rep_l1_out1', 'power_valves', 'pv_r_l1'],
@@ -216,10 +230,6 @@ test('PORCHESON MC600AM exposes complete 120-screw manual I/O matrix and all 45 
     ['w_km1_km2_l3', 'heater_contactors', 'km1_l3', 'heater_contactors', 'km2_l3'],
     ['w_rep_lrs_ac_l', 'repartiteur_4p', 'rep_l1_out2', 'lrs350_24', 'lrs_ac_l'],
     ['w_rep_lrs_ac_n', 'repartiteur_4p', 'rep_n_out1', 'lrs350_24', 'lrs_ac_n'],
-    ['w_y14', 'mc600am', 'mc_y14', 'ek112t', 'ek_x07'],
-    ['w_yv17', 'ek112t', 'ek_y17', 'billion_machine', 'bm_yv17'],
-    ['w_yv01', 'ek112t', 'ek_y01', 'billion_machine', 'bm_yv01'],
-    ['w_yv18', 'ek112t', 'ek_x07', 'billion_machine', 'bm_yv18'],
     ['w_km1_m1_t1', 'heater_contactors', 'km1_t1', 'mold_star_heaters', 'm1_u'],
     ['w_km1_m1_t2', 'heater_contactors', 'km1_t2', 'mold_star_heaters', 'm1_v'],
     ['w_km1_m1_t3', 'heater_contactors', 'km1_t3', 'mold_star_heaters', 'm1_w'],
@@ -227,13 +237,25 @@ test('PORCHESON MC600AM exposes complete 120-screw manual I/O matrix and all 45 
     ['w_km2_m2_t2', 'heater_contactors', 'km2_t2', 'mold_star_heaters', 'm2_v'],
     ['w_km2_m2_t3', 'heater_contactors', 'km2_t3', 'mold_star_heaters', 'm2_w'],
   ];
-  assert.equal(CABINET_SCHEMA.wires.length, 72, 'All 72 closed-loop cabinet, Star mold 380V, and BILLION workshop machine wires present');
+  assert.equal(CABINET_SCHEMA.wires.length, 74, 'All 74 closed-loop cabinet, EK112T, Lube 220V, Star mold 380V, and BILLION workshop machine wires present');
   for (const [wid, fc, fp, tc, tp] of keyClosedLoopWires) {
     const w = findWireById(wid);
     assert.ok(w, `Wire ${wid} exists`);
     assert.deepEqual(w.from, [fc, fp]);
     assert.deepEqual(w.to, [tc, tp]);
   }
+  const directMcToVfdRun = CABINET_SCHEMA.wires.some(
+    (w) => w.from[0] === 'mc600am' && w.to[0] === 'power_valves' && w.to[1] === 'pv_mi1',
+  );
+  assert.equal(
+    directMcToVfdRun,
+    false,
+    'MC600AM M must NOT connect directly to VFD-VJ MI1/RUN (must isolate through EK112T)',
+  );
+  assert.equal(findPin('ek112t', 'ek_y00')?.pin.code, 'X00');
+  assert.equal(findPin('ek112t', 'ek_y17')?.pin.code, 'X05');
+  assert.equal(findPin('ek112t', 'ek_y06')?.pin.code, 'X06');
+  assert.equal(findPin('ek112t', 'ek_x07')?.pin.code, 'X07');
 });
 
 test('LRS-350-24 (9-pin), CJX2-3210 KM1/KM2 (20-pin), EK112T (28-pin), DELTA VFD-VJ (16-pin), DPX3 160 (8-pin), Répartiteur 4P (12-pin), and BILLION Machine Bar (15-pin) match real hardware', () => {
@@ -283,9 +305,10 @@ test('LRS-350-24 (9-pin), CJX2-3210 KM1/KM2 (20-pin), EK112T (28-pin), DELTA VFD
 
   const mach = findComponentById('billion_machine');
   assert.ok(mach, 'External BILLION H 485/140 direct machine harness exists');
-  assert.equal(mach.pins.length, 18, 'Machine bar exposes LS1-LS4, B5 RPM, Rulers, K0±, YV3/4/5/8/10/11/18, and PRS 0-10V');
+  assert.equal(mach.pins.length, 19, 'Machine bar exposes LS1-LS4, B5 RPM, Rulers, K0±, YV3/4/5/8/10/11/18, PRS 0-10V, and 220V Lube Pump');
   assert.ok(findPin('billion_machine', 'bm_prs'), 'Manifold PRS 0-10V pressure transducer exists on machine harness');
   assert.ok(findPin('billion_machine', 'bm_yv18'), 'Déverrouillage YV18 solenoid exists on machine harness');
+  assert.ok(findPin('billion_machine', 'bm_lube_pump'), '220V AC Lubrication Pump terminal exists on machine harness');
 
   const ek = findComponentById('ek112t');
   assert.ok(ek, 'EK112T component exists');

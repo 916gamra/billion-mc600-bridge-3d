@@ -2390,13 +2390,14 @@ function createMachineFieldTexture(
   ctx.lineWidth = 4;
   ctx.strokeRect(4, 4, W - 8, H - 8);
 
-  // 5 Color-Coded Direct Machine Field Bays matching the 18-pin BILLION workshop output strip
+  // 6 Color-Coded Direct Machine Field Bays matching the 19-pin BILLION workshop output strip
   const bays = [
-    { x0: -6.48, x1: -3.58, title: 'LIMIT SWITCHES & RPM (X)', color: '#f59e0b' },
-    { x0: -3.52, x1: -0.68, title: 'LINEAR RULERS (AD1 · AD2)', color: '#06b6d4' },
-    { x0: -0.62, x1: 0.82, title: 'TC K0±', color: '#fbbf24' },
-    { x0: 0.88, x1: 5.82, title: 'BILLION SOLENOIDS (YV3–YV18)', color: '#38bdf8' },
-    { x0: 5.88, x1: 6.52, title: 'PID PRS', color: '#22d3ee' },
+    { x0: -6.75, x1: -3.9, title: 'LIMIT SWITCHES & RPM (X)', color: '#f59e0b' },
+    { x0: -3.84, x1: -1.04, title: 'LINEAR RULERS (AD1 · AD2)', color: '#06b6d4' },
+    { x0: -0.98, x1: 0.44, title: 'TC K0±', color: '#fbbf24' },
+    { x0: 0.5, x1: 5.06, title: 'BILLION SOLENOIDS (YV3–YV18)', color: '#38bdf8' },
+    { x0: 5.12, x1: 5.9, title: 'LUBE 220V', color: '#10b981' },
+    { x0: 5.96, x1: 6.76, title: 'PID PRS', color: '#22d3ee' },
   ];
 
   for (const bay of bays) {
@@ -2427,7 +2428,7 @@ function createMachineFieldTexture(
   }
 
   // Crisp 2-line terminal cards (Line 1: bold PLC address, Line 2: field device name) with guaranteed zero overlap
-  const cardW = 92;
+  const cardW = 84;
   const cardH = 178;
   const cardTop = 30;
   for (const pin of comp.pins) {

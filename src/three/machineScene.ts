@@ -18,6 +18,11 @@ import {
   solveVToggleGeometry,
   stepMachineSimulation,
 } from './machineKinematics';
+import {
+  INITIAL_LUBE_PUMP_STATE,
+  LubePumpState,
+  stepLubricationPump,
+} from './assemblies/lubricationPumpState';
 
 export interface MachineSceneVisualState {
   selectedPartId: MachinePartId | null;
@@ -55,7 +60,7 @@ const MACHINE_CAMERA_PRESETS: Record<
   SIDE_MANUAL: { pos: [0.6, 2.25, 17.8], target: [0.6, 2.1, 0.0] },
   CLAMPING: { pos: [-2.65, 3.65, 7.6], target: [-2.85, 2.55, 0.0] },
   INJECTION: { pos: [5.2, 3.65, 9.2], target: [4.35, 2.35, -0.15] },
-  HYDRAULIC: { pos: [0.4, 1.95, 8.8], target: [0.25, 1.05, 0.25] },
+  HYDRAULIC: { pos: [-1.15, 2.05, 8.2], target: [-0.95, 1.02, 0.35] },
 };
 
 function detectSoftwareWebGL(): boolean {
@@ -95,6 +100,7 @@ export class MachineSceneController {
   private visualState: MachineSceneVisualState;
   private controlState: MachineControlState = { ...INITIAL_MACHINE_CONTROL_STATE };
   private snapshot: MachineKinematicSnapshot = { ...INITIAL_MACHINE_SNAPSHOT };
+  private lubeState: LubePumpState = { ...INITIAL_LUBE_PUMP_STATE };
 
   private hoveredPartId: MachinePartId | null = null;
   private cameraGoal: CameraGoal | null = null;
@@ -428,10 +434,15 @@ export class MachineSceneController {
       this.machine.injectionGroup.position.x +
       this.machine.screwGroup.position.x;
 
-    // 6. Pump Motor Impeller rotation when motor ON
+    // 6. Pump Motor Impeller & Modular Centralized Lubrication Pump live animation
     if (control.motorOn && (moving || !this.isSoftwareGl)) {
       this.machine.pumpShaftGroup.rotation.x += dt * 14;
     }
+    this.lubeState = stepLubricationPump(
+      { ...this.lubeState, pumpRunning: control.motorOn },
+      dt,
+    );
+    this.machine.lubricationPump.update(this.lubeState, dt);
 
     // 7. Live Manifold YV Solenoid DIN LEDs
     const activeYvSet = new Set(snapshot.activeSolenoids);
