@@ -58,10 +58,10 @@ const PRESET_GOALS: Record<
   CameraPresetId,
   { pos: [number, number, number]; target: [number, number, number]; zoom: number }
 > = {
-  OVERVIEW: { pos: [1.95, -0.42, 18.2], target: [1.95, -0.62, 0.2], zoom: 0.72 },
+  OVERVIEW: { pos: [1.95, -0.82, 20.8], target: [1.95, -1.32, 0.2], zoom: 0.64 },
   CONTROL: { pos: [-0.35, 0.78, 7.15], target: [-0.35, 0.78, 0.2], zoom: 1.85 },
   RELAY: { pos: [-0.35, -2.42, 5.15], target: [-0.35, -2.42, 0.2], zoom: 2.1 },
-  FIELD: { pos: [-4.65, -0.82, 9.2], target: [-4.65, -0.82, 0.25], zoom: 1.24 },
+  FIELD: { pos: [-4.65, -1.85, 11.4], target: [-4.65, -2.08, 0.25], zoom: 1.0 },
   STRONG: { pos: [6.22, -0.18, 10.8], target: [6.22, -0.22, 0.25], zoom: 1.1 },
 };
 

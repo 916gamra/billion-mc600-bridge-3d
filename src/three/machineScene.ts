@@ -51,10 +51,10 @@ const MACHINE_CAMERA_PRESETS: Record<
   MachineCameraPresetId,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  ISOMETRIC: { pos: [-2.8, 5.1, 13.8], target: [0.0, 2.05, 0.0] },
-  SIDE_MANUAL: { pos: [0.0, 2.25, 16.4], target: [0.0, 2.1, 0.0] },
+  ISOMETRIC: { pos: [-1.8, 5.1, 15.6], target: [0.65, 2.05, -0.1] },
+  SIDE_MANUAL: { pos: [0.6, 2.25, 17.8], target: [0.6, 2.1, 0.0] },
   CLAMPING: { pos: [-2.65, 3.65, 7.6], target: [-2.85, 2.55, 0.0] },
-  INJECTION: { pos: [4.25, 3.75, 7.2], target: [3.35, 2.75, 0.0] },
+  INJECTION: { pos: [5.2, 3.65, 9.2], target: [4.35, 2.35, -0.15] },
   HYDRAULIC: { pos: [0.4, 1.95, 8.8], target: [0.25, 1.05, 0.25] },
 };
 
@@ -438,7 +438,7 @@ export class MachineSceneController {
     for (const [code, mat] of this.machine.solenoidLedMats) {
       const active = activeYvSet.has(code);
       if (active) {
-        const isHighPress = code === 'YV17' || code === 'YV02';
+        const isHighPress = code === 'YV4' || code === 'YV5' || code === 'YV18';
         mat.color.setHex(isHighPress ? 0xf59e0b : 0x22c55e);
         mat.emissive.setHex(isHighPress ? 0xf59e0b : 0x22c55e);
         mat.emissiveIntensity = 1.25;

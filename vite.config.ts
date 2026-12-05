@@ -57,9 +57,26 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: [
-            '**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,woff,woff2}',
+            '**/*.{js,css,html,ico,png,svg,webp,woff,woff2}',
+            'assets/aistudio/Screenshot_20261203-025955_Gallery_593d59aa.jpg',
+            'assets/aistudio/Screenshot_20261203-025939_Gallery_dbac58fc.jpg',
+            'assets/aistudio/Screenshot_20261202-205640_Gallery_d38b2624.jpg',
+            'assets/aistudio/ek112t_real_front.jpg',
+            'assets/aistudio/delta_vfd_vj_real.jpg',
+            'assets/aistudio/delta_vfd_vj_open_pcb.jpg',
+            'assets/aistudio/Screenshot_20261202-201942_Gallery_cfb1d266.jpg',
+            'assets/aistudio/Screenshot_20261202-201934_Gallery_24e915a1.jpg',
+            'assets/aistudio/Screenshot_20261202-201924_Gallery_0b140030.jpg',
+            'assets/aistudio/Screenshot_20261202-201918_Gallery_a9085060.jpg',
+            'assets/aistudio/Screenshot_20261202-202212_Google_719228ef.jpg',
+            'assets/aistudio/20261203_155332_197b211d.jpg',
+            'assets/aistudio/Screenshot_20261203-153104_Chrome_Dev_aeedf8f1.jpg',
+            'assets/aistudio/20261203_155306_159d6dea.jpg',
+            'assets/aistudio/Screenshot_20261203-145438_Gallery_f2935830.jpg',
+            'assets/aistudio/billion_outputs_table.jpg',
           ],
           globIgnores: ['**/*.heic', '**/*.pdf'],
+          navigateFallback: '/index.html',
           runtimeCaching: [
             {
               urlPattern: ({url}) => url.pathname.startsWith('/assets/aistudio/'),
@@ -70,23 +87,6 @@ export default defineConfig(() => {
                   maxEntries: 30,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
-                cacheableResponse: {statuses: [0, 200]},
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'StaleWhileRevalidate',
-              options: {
-                cacheName: 'google-fonts-stylesheets',
-                expiration: {maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365},
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-webfonts',
-                expiration: {maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365},
                 cacheableResponse: {statuses: [0, 200]},
               },
             },

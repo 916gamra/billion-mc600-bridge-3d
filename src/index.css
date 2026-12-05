@@ -1,8 +1,10 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "IBM Plex Sans Arabic", "Segoe UI", "Tahoma", "Noto Sans Arabic",
+    "Geeza Pro", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", "Cascadia Mono", "Consolas",
+    ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {

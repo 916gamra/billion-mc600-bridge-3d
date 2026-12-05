@@ -21,7 +21,8 @@ export type MachinePartId =
   | 'barrel_hopper'
   | 'screw_hyd_motor'
   | 'field_sensors'
-  | 'manifold_solenoids';
+  | 'manifold_solenoids'
+  | 'oil_thermoregulator';
 
 export type MachineCameraPresetId =
   | 'ISOMETRIC'
@@ -128,10 +129,10 @@ export const MACHINE_GROUPS: readonly MachineGroupMeta[] = [
     id: 'injectionGroup',
     threeGroupName: 'InjectionCarriageGroup',
     arabicTitle: '3. وحدة الحقن والعربة المتحركة',
-    frenchTitle: 'Unité d’Injection, Fourreau Refroidi & Vis Bakélite',
+    frenchTitle: 'Unité d’Injection, Fourreau Huile Chaude & Vis Bakélite',
     accent: '#38bdf8',
     summary:
-      'عربة الحقن المنزلقة على الزلاجات الأفقية، تضم أسطوانة التلدين المزودة بدوائر التبريد المائي الخاصة بالباكيليت، القادوس المخروطي، البريمة الحلزونية، أسطوانتي الحقن، والمحرك الهيدروليكي الخلفي.',
+      'عربة الحقن المنزلقة على الزلاجات الأفقية، تضم أسطوانة التلدين والفوهة الملتفة بأنابيب نحاسية لتدوير الزيت الحراري الساخن القادم من Chaudière d’huile المستقلة، القادوس المخروطي، البريمة الحلزونية، والمحرك الهيدروليكي الخلفي.',
   },
 ] as const;
 
@@ -293,7 +294,7 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     kinematicRole: 'كتلة ثابتة مثبتة على الجنب الأمامي للشاسيه لسهولة الصيانة.',
     cameraPreset: 'HYDRAULIC',
     phase2ReadyNote:
-      'تم تثبيت قواعد CETOP الخمس مع بوبينات الصمامات التوجيهية (YV00–YV17) وحساس الضغط PRS 0-10V والمرتبطة بمحاكاة الآلة المباشرة.',
+      'مجهّز بـ 6 محطات CETOP مطابقة لجدول الورشة (YV3/YV10 · YV4/YV18 · YV8/YV9 · YV5/YV27 · YV11/YV16 · YV14/YV15) مع صمامي الضغط YP1/YV17 ومانوستات BP01–BP03 وحساس PRS 0-10V.',
     maintenancePoints: [
       {
         code: '29',
@@ -453,23 +454,23 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
   {
     id: 'bakelite_mold',
     groupId: 'clampingGroup',
-    arabicTitle: 'قالب الباكيليت (النصف الثابت والمتحرك)',
-    frenchName: 'Moule Bakélite Thermodurcissable (Fixe & Mobile)',
-    englishName: 'Thermoset Bakelite Split Steel Mold with Heater Ports',
+    arabicTitle: 'قالب الباكيليت الساخن (مجموعتا مقاومات نجمة ★ 380V)',
+    frenchName: 'Moule Bakélite Chaud (2×3 Résistances en Étoile ★ 380V)',
+    englishName: 'Heated Thermoset Bakelite Split Mold (Dual 3-Resistor Star Banks)',
     accent: '#f97316',
-    spec: 'فولاذ قوالب مقوّى · تسخين كهربائي داخلي (160–185°C عبر K0–K5) · أعمدة توجيه وممرات تغذية',
+    spec: 'فولاذ قوالب مقوّى · مجموعتا تسخين منفصلتان (KM1 للنصف الثابت + KM2 للنصف المتحرك) · كل مجموعة تضم 3 مقاومات مربوطة على شكل نجمة (Étoile ★ / Y) بجهد 380V ثلاثي الطور (165–185°C)',
     bakeliteRole:
-      'بعكس البلاستيك الحراري، يتم تسخين قالب الباكيليت لدرجة عالية لإتمام التفاعل الكيميائي (التشابك الحراري / Curing) وتصلب القطعة.',
+      'الفرق الجوهري بين الباكيليت (Thermodur) والبلاستيك: في البلاستيك يكون القالب بارداً لتجميد المادة، أما في الباكيليت فيكون القالب ساخناً جداً لأن الحرارة العالية هي التي تُصلّب المادة وتفصلها كيميائياً (Curing). كل فاز 380V يغذي طرف مقاومة بينما تُربط الأطراف المقابلة للمقاومات الثلاث معاً في نقطة النجمة المشتركة ★.',
     kinematicRole:
-      'مقسّم إلى fixedMoldGroup (ثابت على Plateau Fixe) و movingMoldGroup (يتحرك مع Plateau Mobile).',
+      'مقسّم إلى fixedMoldGroup (ثابت على Plateau Fixe — يغذّى من KM1) و movingMoldGroup (يتحرك مع Plateau Mobile — يغذّى من KM2).',
     cameraPreset: 'CLAMPING',
     phase2ReadyNote:
-      'جاهز لفتح وإطباق خط الافتراق (Parting Line) بالتزامن مع حركة الصفيحة المتحركة في المرحلة الثانية.',
+      'تتغذى مجموعتا المقاومات مباشرة من مخارج 2/T1 و 4/T2 و 6/T3 للكونتاكتورين CJX2-3210 (KM1 و KM2) مع مراقبة الحرارة بثيرموكبلات K4/K5.',
     maintenancePoints: [
       {
-        code: 'MOLD',
+        code: 'MOLD ★',
         interval: 'عند كل تغيير إنتاج',
-        taskArabic: 'تنظيف خط الافتراق وقنوات التهوية من بقايا الباكيليت المتصلبة وفحص مقاومات التسخين.',
+        taskArabic: 'تنظيف خط الافتراق وقنوات التهوية من بقايا الباكيليت المتصلبة وفحص سلامة جسر النجمة ★ ومقاومة العزل للمقاومات الست.',
       },
     ],
   },
@@ -531,23 +532,23 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
   {
     id: 'barrel_hopper',
     groupId: 'injectionGroup',
-    arabicTitle: 'أسطوانة الحقن (التبريد المائي) والفوهة والقادوس',
-    frenchName: 'Fourreau Refroidi Eau, Buse & Trémie Bakélite',
-    englishName: 'Water-Jacketed Bakelite Barrel, Tapered Nozzle & Conical Hopper',
-    accent: '#0ea5e9',
-    spec: 'أسطوانة تلدين بثلاث مناطق تكييف/تبريد مائي (65–95°C) · فوهة مخروطية · قادوس مخروطي لتغذية مسحوق الباكيليت',
+    arabicTitle: 'أسطوانة الحقن والفوهة (أنابيب نحاسية للزيت الساخن) والقادوس',
+    frenchName: 'Fourreau & Buse à Serpentin Cuivre (Huile Chaude) + Trémie',
+    englishName: 'Copper Hot-Oil Jacketed Bakelite Barrel, Nozzle & Conical Hopper',
+    accent: '#d97736',
+    spec: 'أنابيب نحاسية ملتفة حول الأسطوانة (Fourreau) والفوهة (Buse) لتدوير الزيت الحراري الساخن (75–95°C) من Chaudière d’huile المستقلة · قادوس مخروطي لتغذية مسحوق الباكيليت',
     bakeliteRole:
-      'في الباكيليت يجب ضبط حرارة الأسطوانة بدقة عبر قمصان التبريد المائي لمنع تصلب المادة داخل الأسطوانة مع إبقائها لدنة قابلة للحقن.',
+      'في آلة حقن الباكيليت يتم تسخين الحاقن واللولب عبر تدوير زيت حراري ساخن في أنابيب نحاسية تلتف حول الأسطوانة والفوهة بدقة حرارية ناعمة تُبقي العجينة لدنة قابلة للحقن دون أن تتصلّب مبكراً قبل دخولها القالب الساخن.',
     kinematicRole:
-      'مثبتة على مقدمة عربة الحقن؛ تدعم وضع المقطع العرضي (Barrel Cutaway) لكشف البريمة الحلزونية بوضوح.',
+      'مثبتة على مقدمة عربة الحقن ومربوطة بخراطيم مرنة حرارية إلى Chaudière d’huile الخارجية؛ تدعم وضع المقطع العرضي (Barrel Cutaway) لكشف البريمة الحلزونية.',
     cameraPreset: 'INJECTION',
     phase2ReadyNote:
-      'المرحلة الثالثة: سيتم ربط ثيرموكبلات الأسطوانة والزيت وحساس اقتراب العربة (X06/X07).',
+      'دائرة التسخين بالزيت للأسطوانة مستقلة كهربائياً عن الخزانة (تُضبط من لوحة Chaudière d’huile)، بينما تُراقب ثيرموكبلات K0–K3 حرارة الفوهة والأسطوانة.',
     maintenancePoints: [
       {
-        code: 'COOL',
+        code: 'CU-OIL',
         interval: 'أسبوعياً',
-        taskArabic: 'فحص تدفق مياه التبريد في قمصان الأسطوانة وخلوها من الترسبات الكلسية لتفادي تصلّب الباكيليت داخل Fourreau.',
+        taskArabic: 'فحص إحكام وصلات الأنابيب النحاسية والخراطيم الحرارية وتدفق الزيت الساخن القادم من Chaudière d’huile لتفادي تصلّب الباكيليت داخل Fourreau.',
       },
     ],
   },
@@ -600,23 +601,46 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
   {
     id: 'manifold_solenoids',
     groupId: 'baseGroup',
-    arabicTitle: 'بوبينات الصمامات الهيدروليكية (YV00–YV17 CETOP Coils)',
-    frenchName: 'Électrovannes Directionnelles CETOP & Bobines 24V DC (YV)',
-    englishName: '5 CETOP Directional Valves & 24V DC Solenoid Coils (YV00–YV17)',
+    arabicTitle: 'بوبينات الصمامات الهيدروليكية BILLION (YV3–YV27 & BP01–BP03)',
+    frenchName: 'Électrovannes BILLION (YV3–YV27), Soupapes YP1/YV17 & Manostats BP',
+    englishName: '6 CETOP BILLION Solenoid Stations (YV3–YV27), YP1/YV17 Relief & BP01–BP03',
     accent: '#f43f5e',
-    spec: '5 صمامات CETOP على المجمع الهيدروليكي: YV00/16/17 (غلق) · YV06 (فتح) · YV01/05 (فوهة) · YV02/03/04 (حقن/تعبئة) · YV07/10 (قاذف) مع مقابس DIN 43650 ومؤشرات LED',
+    spec: 'جدول الورشة المعتمد: Y00→YV3 (غلق) · Y17→YV4 (قفل 140T) · Y02→YV5/YV5-1 (حقن) · Y06-Y14→YV10 (فتح) · Y03→YV11 (دوران البريمة) · Y01→YV8 (تقدم الفوهة) · Y05→YV9 (تراجع الفوهة) · Y14→YV18 (فك القفل Déverrouillage) · Y07→YV14 (خروج الطاردة) · Y10→YV15 (تراجع الطاردة) · Y04→YV27 (سحب البريمة) + YP1 · YV16 · YV17 · BP01/BP02/BP03',
     bakeliteRole:
-      'تحوّل أوامر 24V DC الخارجة من وحدة العزل EK112T إلى توجيه فوري لتدفق الزيت الهيدروليكي لكل حركة ميكانيكية.',
+      'تحوّل أوامر 24V DC الخارجة من وحدة العزل EK112T إلى توجيه فوري لتدفق الزيت الهيدروليكي وفق جدول مخارج BILLION الحقيقي، بما في ذلك فك القفل YV18 قبل فتح الركبة YV10 أثناء التنفيس.',
     kinematicRole:
-      'مربوطة مباشرة بحركات المحاكاة: تضيء بوبينة كل صمام لحظة تفعيل حركته الميكانيكية.',
+      'مربوطة مباشرة بحركات المحاكاة: تضيء بوبينة كل صمام BILLION (YV3, YV4, YV18, YV10, YV8, YV9, YV5, YV11, YV27, YV14, YV15) لحظة تفعيل حركتها الميكانيكية.',
     cameraPreset: 'HYDRAULIC',
     phase2ReadyNote:
-      'متصلة بمخارج EK112T (Y00–Y10) مع توضيح حالة التفعيل اللحظية لكل ملف.',
+      'متطابقة 100% مع جدول مخارج API Presse (Porcheson MC600AM ↔ BILLION) المرفق في مرجع الصور.',
     maintenancePoints: [
       {
-        code: 'YV',
+        code: 'YV / BP',
         interval: 'شهرياً',
-        taskArabic: 'فحص إحكام مقابس DIN 43650 وقياس مقاومة ملفات 24V DC والتأكد من خلو أزرار الفحص اليدوي.',
+        taskArabic: 'فحص إحكام مقابس DIN 43650 لبوبينات YV3–YV27 واختبار استجابة مانوستات الضغط BP01 (عام) و BP02 (Gava) و BP03 (قفل 140T).',
+      },
+    ],
+  },
+  {
+    id: 'oil_thermoregulator',
+    groupId: 'baseGroup',
+    arabicTitle: 'وحدة تسخين وضخ الزيت المستقلة (Chaudière d’huile autonome)',
+    frenchName: 'Chaudière d’Huile Thermique Autonome & Pompe de Circulation',
+    englishName: 'Standalone External Thermal Oil Boiler & Circulator (Off-Cabinet)',
+    accent: '#ea580c',
+    spec: 'وحدة تسخين زيت حراري خارجية مستقلة بمضخة تدوير ولوحة تحكم ومنظم حرارة خاص بها (غير مربوطة بخزانة الكهرباء الرئيسية) · تغذي الأنابيب النحاسية حول الأسطوانة والفوهة',
+    bakeliteRole:
+      'تسخّن الزيت الحراري وتضخّه باستمرار عبر الأنابيب النحاسية الملتفة حول الفوهة وأسطوانة التلدين (Fourreau) للحفاظ على استقرار حرارة عجينة الباكيليت دون تدخّل بطاقة MC600AM.',
+    kinematicRole:
+      'وحدة أرضية مستقلة متمركزة بجانب/خلف وحدة الحقن ومربوطة بخرطومي ذهاب وعودة حراريين إلى مجمع الأنابيب النحاسية.',
+    cameraPreset: 'INJECTION',
+    phase2ReadyNote:
+      'وحدة مستقلة تماماً (Standalone / Autonome): لها قاطعها وإعداداتها ومنظّمها الحراري الخاص خارج خزانة BILLION الكهربائية.',
+    maintenancePoints: [
+      {
+        code: 'CHAUD.',
+        interval: 'كل 50 ساعة',
+        taskArabic: 'فحص مستوى الزيت الحراري في خزان Chaudière d’huile وسلامة مضخة التدوير وضبط حرارة الذهاب (75–95°C) حسب نوع مسحوق الباكيليت.',
       },
     ],
   },

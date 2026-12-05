@@ -306,6 +306,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
   };
 
   const handleEjectToggle = () => {
+    if (
+      controlState.ejectorTarget === 'RETRACTED' &&
+      telemetry.clampProgress > 0.15
+    ) {
+      setSafetyAlert(
+        'إنترلوك ميكانيكي: افتح القالب أولاً قبل دفع مسامير الطاردة (Ejector)',
+      );
+      return;
+    }
     updateControl(
       (prev) => ({
         ...prev,
@@ -829,7 +838,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   }`}
                 >
                   <Flame className="w-3 h-3" />
-                  <span>تسخين {Math.round(telemetry.barrelTempC)}°C</span>
+                  <span>سخانات القالب ★ {Math.round(telemetry.barrelTempC)}°C</span>
                 </button>
               </div>
 

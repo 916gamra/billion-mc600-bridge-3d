@@ -517,22 +517,22 @@ function createMc600FaceplateTexture(
   };
 
   const yAppendixLabels: Record<string, string> = {
-    Y00: 'mold close',
-    Y01: 'nozzle advance',
-    Y02: 'injector',
-    Y03: 'feed',
-    Y04: 'suck back',
-    Y05: 'nozzle return',
-    Y06: 'mold open',
-    Y07: 'ejector advance',
-    Y10: 'ejector return',
+    Y00: 'close (YV3)',
+    Y01: 'nozzle adv (YV8)',
+    Y02: 'inject (YV5)',
+    Y03: 'rot. vis (YV11)',
+    Y04: 'ret. vis (YV27)',
+    Y05: 'nozzle ret (YV9)',
+    Y06: 'open (YV10)',
+    Y07: 'eject out (YV14)',
+    Y10: 'eject in (YV15)',
     Y11: 'mold thin',
     Y12: 'diff. mold lock',
     Y13: 'mold thick',
-    Y14: 'mold open buffer',
+    Y14: 'déverr. (YV18)',
     Y15: 'fault alarm',
     Y16: 'low press close',
-    Y17: 'high press close',
+    Y17: 'verrouill. (YV4)',
     Y20: 'mold open finish',
     Y21: 'ejector finish',
     Y22: 'fully auto',
@@ -2390,13 +2390,13 @@ function createMachineFieldTexture(
   ctx.lineWidth = 4;
   ctx.strokeRect(4, 4, W - 8, H - 8);
 
-  // 5 Color-Coded Direct Machine Field Bays matching the widened 13.2-unit strip
+  // 5 Color-Coded Direct Machine Field Bays matching the 18-pin BILLION workshop output strip
   const bays = [
-    { x0: -6.44, x1: -3.02, title: 'LIMIT SWITCHES & RPM (X)', color: '#f59e0b' },
-    { x0: -2.96, x1: 0.22, title: 'LINEAR RULERS (AD1 · AD2)', color: '#06b6d4' },
-    { x0: 0.28, x1: 1.98, title: 'TC K0±', color: '#fbbf24' },
-    { x0: 2.04, x1: 5.48, title: '24V DC SOLENOID COILS (Y / YV)', color: '#38bdf8' },
-    { x0: 5.54, x1: 6.48, title: 'PID PRS', color: '#22d3ee' },
+    { x0: -6.48, x1: -3.58, title: 'LIMIT SWITCHES & RPM (X)', color: '#f59e0b' },
+    { x0: -3.52, x1: -0.68, title: 'LINEAR RULERS (AD1 · AD2)', color: '#06b6d4' },
+    { x0: -0.62, x1: 0.82, title: 'TC K0±', color: '#fbbf24' },
+    { x0: 0.88, x1: 5.82, title: 'BILLION SOLENOIDS (YV3–YV18)', color: '#38bdf8' },
+    { x0: 5.88, x1: 6.52, title: 'PID PRS', color: '#22d3ee' },
   ];
 
   for (const bay of bays) {
@@ -2427,7 +2427,7 @@ function createMachineFieldTexture(
   }
 
   // Crisp 2-line terminal cards (Line 1: bold PLC address, Line 2: field device name) with guaranteed zero overlap
-  const cardW = 104;
+  const cardW = 92;
   const cardH = 178;
   const cardTop = 30;
   for (const pin of comp.pins) {
@@ -2473,6 +2473,103 @@ function createMachineFieldTexture(
     }
     ctx.fillText(fieldLine, cx, cardTop + 138);
   }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+/**
+ * Generates the high-contrast silkscreen faceplate for the Bakelite Mold
+ * Dual 3-Resistor Star (Étoile ★ / Y · 380V 3Ph) Heating Junction Panel.
+ */
+function createMoldStarHeatersTexture(
+  comp: CabinetComponent,
+  faceW: number,
+  faceH: number,
+  maxAniso: number,
+): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 560;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  const toU = (lx: number) => (lx / faceW + 0.5) * W;
+
+  // Dark industrial thermal enclosure backdrop
+  ctx.fillStyle = '#130e0b';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#f97316';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(5, 5, W - 10, H - 10);
+
+  // Two Mold-Half Bays (Left: KM1 Moule Fixe ★, Right: KM2 Moule Mobile ★)
+  const banks = [
+    {
+      x0: -1.28,
+      x1: -0.06,
+      title: 'KM1 · MOULE FIXE ★',
+      sub: '3× RÉSISTANCES ÉTOILE 380V',
+      pins: comp.pins.filter((p) => p.id.startsWith('m1_')),
+      accent: '#f97316',
+    },
+    {
+      x0: 0.06,
+      x1: 1.28,
+      title: 'KM2 · MOULE MOBILE ★',
+      sub: '3× RÉSISTANCES ÉTOILE 380V',
+      pins: comp.pins.filter((p) => p.id.startsWith('m2_')),
+      accent: '#fb923c',
+    },
+  ];
+
+  for (const bank of banks) {
+    const bx0 = toU(bank.x0);
+    const bx1 = toU(bank.x1);
+    const bw = bx1 - bx0;
+
+    ctx.fillStyle = 'rgba(38, 22, 14, 0.92)';
+    ctx.fillRect(bx0, 18, bw, H - 36);
+    ctx.strokeStyle = bank.accent;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(bx0, 18, bw, H - 36);
+
+    // Top phase terminal badges aligned 1:1 with KM1/KM2 drop wires
+    for (const pin of bank.pins) {
+      const cx = toU(pin.offset[0]);
+      ctx.fillStyle = '#0c0a09';
+      ctx.fillRect(cx - 48, 30, 96, 56);
+      ctx.strokeStyle = '#fdba74';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx - 48, 30, 96, 56);
+
+      ctx.fillStyle = '#fde68a';
+      ctx.font = '900 24px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pin.code, cx, 58);
+    }
+
+    // Bottom bank banner + Star (★ / Y) label
+    ctx.fillStyle = bank.accent;
+    ctx.fillRect(bx0, H - 108, bw, 90);
+    ctx.fillStyle = '#0c0a09';
+    ctx.font = '900 28px "IBM Plex Mono", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(bank.title, (bx0 + bx1) / 2, H - 78);
+    ctx.font = '800 20px "IBM Plex Mono", monospace';
+    ctx.fillText(bank.sub, (bx0 + bx1) / 2, H - 42);
+  }
+
+  // Subtle center Star (Y) emblem between the two copper neutral bridges
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = '900 20px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('POINT ÉTOILE (★ / Y) · 380V 3Ph BAKÉLITE (175°C)', W / 2, H - 126);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -2943,6 +3040,7 @@ export function buildCabinetHardware(
     const isBreakerDpx = comp.hardwareKind === 'BREAKER_DPX';
     const isRepartiteur = comp.hardwareKind === 'REPARTITEUR';
     const isMachine = comp.hardwareKind === 'MACHINE_FIELD';
+    const isMoldStar = comp.hardwareKind === 'MOLD_STAR_HEATERS';
     const isSculptedUnit = isContactors || isBreakerDpx || isRepartiteur;
     const isCustomFaceplate = true;
 
@@ -3056,7 +3154,9 @@ export function buildCabinetHardware(
               ? createDeltaVfdOpenPcbTexture(comp, faceW, faceH, maxAniso)
               : isLrs
                 ? createLrs350FaceplateTexture(comp, faceW, faceH, maxAniso)
-                : createMachineFieldTexture(comp, faceW, faceH, maxAniso),
+                : isMoldStar
+                  ? createMoldStarHeatersTexture(comp, faceW, faceH, maxAniso)
+                  : createMachineFieldTexture(comp, faceW, faceH, maxAniso),
       );
       const faceMat = trackMat(
         new THREE.MeshStandardMaterial({
@@ -3079,7 +3179,7 @@ export function buildCabinetHardware(
     }
 
     // Part 5: Rear DIN Rail Mounting Clips (internal cabinet components only)
-    if (!isMachine) {
+    if (!isMachine && !isMoldStar) {
       for (const clipX of [-sx * 0.32, sx * 0.32]) {
         const clip = new THREE.Mesh(dinClipGeo, dinRailMat);
         clip.position.set(clipX, 0, -sz / 2 - 0.04);
@@ -3839,8 +3939,8 @@ export function buildCabinetHardware(
       );
 
       const contactorSpecs = [
-        { cx: -0.54, pinId: 'km1_a1', tag: 'KM1 · BARREL' },
-        { cx: 0.54, pinId: 'km2_a1', tag: 'KM2 · MOLD' },
+        { cx: -0.54, pinId: 'km1_a1', tag: 'KM1 · MOULE FIXE ★' },
+        { cx: 0.54, pinId: 'km2_a1', tag: 'KM2 · MOULE MOB. ★' },
       ];
 
       for (const cs of contactorSpecs) {
@@ -4377,6 +4477,95 @@ export function buildCabinetHardware(
         bracket.position.set(bx, sy / 2 + 0.16, -0.04);
         group.add(bracket);
       }
+    } else if (isMoldStar) {
+      // =========================================================================
+      // Sculpted 3D Dual 3-Resistor Star (Étoile ★ / Y) Mold Heating Junction Box
+      // Left Bank: KM1 -> Moule Fixe (R1a, R1b, R1c) | Right Bank: KM2 -> Moule Mobile (R2a, R2b, R2c)
+      // Each bank wires 380V T1/T2/T3 down through 3 cylindrical cartridge resistors into a
+      // solid electrolytic copper horizontal Star Neutral Bridge Bar (★ Point Étoile)!
+      // =========================================================================
+      for (const bx of [-0.95, 0.95]) {
+        const bracket = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.2, 0.34, 0.24)),
+          frameSteelMat,
+        );
+        bracket.position.set(bx, sy / 2 + 0.16, -0.04);
+        group.add(bracket);
+      }
+
+      const starCopperMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xd97736,
+          roughness: 0.24,
+          metalness: 0.9,
+        }),
+      );
+      const resistorTubeMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xea580c,
+          emissive: 0xc2410c,
+          emissiveIntensity: 0.42,
+          roughness: 0.3,
+          metalness: 0.58,
+        }),
+      );
+      const ceramicInsulMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0xe2e8f0,
+          roughness: 0.52,
+          metalness: 0.06,
+        }),
+      );
+      const resistorCylGeo = trackGeo(new THREE.CylinderGeometry(0.058, 0.058, 0.46, 16));
+      const ceramicCapGeo = trackGeo(new THREE.CylinderGeometry(0.072, 0.072, 0.065, 16));
+      const starBoltGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.075, 6));
+
+      const starBanks = [
+        { xs: [-0.87, -0.65, -0.43], centerX: -0.65 },
+        { xs: [0.21, 0.43, 0.65], centerX: 0.43 },
+      ];
+
+      for (const bank of starBanks) {
+        // 3 vertical 3D cylindrical heating resistors connected to T1, T2, T3
+        for (const rx of bank.xs) {
+          const tube = new THREE.Mesh(resistorCylGeo, resistorTubeMat);
+          tube.position.set(rx, 0.06, sz / 2 + 0.085);
+          tube.userData = { pickKind: 'component', componentId: comp.id };
+          group.add(tube);
+          interactables.push(tube);
+
+          // Upper & lower white steatite ceramic thermal insulators
+          for (const cy of [0.3, -0.18]) {
+            const cap = new THREE.Mesh(ceramicCapGeo, ceramicInsulMat);
+            cap.position.set(rx, cy, sz / 2 + 0.085);
+            group.add(cap);
+          }
+
+          // Vertical copper phase feeder bar from top terminal down to resistor
+          const topLead = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.042, 0.36, 0.03)),
+            starCopperMat,
+          );
+          topLead.position.set(rx, 0.5, sz / 2 + 0.055);
+          group.add(topLead);
+
+          // Hex nut fastening resistor bottom leg to the common Star neutral busbar
+          const nut = new THREE.Mesh(starBoltGeo, dinRailMat);
+          nut.rotation.x = Math.PI / 2;
+          nut.position.set(rx, -0.27, sz / 2 + 0.115);
+          group.add(nut);
+        }
+
+        // Solid horizontal copper Star (★ Étoile) neutral tie-bar shorting all 3 resistor far ends together!
+        const starBridge = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.62, 0.09, 0.055)),
+          starCopperMat,
+        );
+        starBridge.position.set(bank.centerX, -0.27, sz / 2 + 0.078);
+        starBridge.userData = { pickKind: 'component', componentId: comp.id };
+        group.add(starBridge);
+        interactables.push(starBridge);
+      }
     }
 
     // --- 6. Interactive 3D Terminal Pins, Screws & Precision Status LEDs ---
@@ -4435,8 +4624,8 @@ export function buildCabinetHardware(
         group.add(well);
       } else if (isBreakerDpx || isRepartiteur) {
         // Channels & copper busbar bolts already sculpted directly in Section 5 above
-      } else if (isMachine) {
-        // Metallic PG cable-gland collar along the top of the external BILLION harness strip
+      } else if (isMachine || isMoldStar) {
+        // Metallic PG cable-gland collar along the top of the external BILLION harness & Mold Star box
         const gland = new THREE.Mesh(glandCollarGeo, dinRailMat);
         gland.position.set(ox, oy + 0.03, oz - 0.06);
         group.add(gland);

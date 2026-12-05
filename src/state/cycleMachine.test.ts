@@ -63,7 +63,7 @@ test('signal path tracing and category filtering isolate target circuits accurat
   assert.equal(powerWires.size, 6);
 
   const propPowerWires = filterWiresByCategory('PROP_POWER');
-  assert.equal(propPowerWires.size, 33);
+  assert.equal(propPowerWires.size, 39);
 
   const analogTempWires = filterWiresByCategory('ANALOG_TEMP');
   assert.equal(analogTempWires.size, 7);
@@ -111,7 +111,11 @@ test('all manual fault scenarios and real reference assets satisfy schema refere
     }
   }
 
-  assert.equal(CABINET_SCHEMA.referenceAssets.length, 14);
+  assert.equal(CABINET_SCHEMA.referenceAssets.length, 15);
+  assert.ok(
+    CABINET_SCHEMA.referenceAssets.some((a) => a.id === 'ref_billion_outputs_table'),
+    'Includes real BILLION workshop outputs sheet photo asset',
+  );
   assert.ok(
     CABINET_SCHEMA.referenceAssets.some((a) => a.id === 'ref_delta_vfd_open_pcb'),
     'Includes real open-cover DELTA VFD-VJ green PCB photo asset',
@@ -212,8 +216,18 @@ test('PORCHESON MC600AM exposes complete 120-screw manual I/O matrix and all 45 
     ['w_km1_km2_l3', 'heater_contactors', 'km1_l3', 'heater_contactors', 'km2_l3'],
     ['w_rep_lrs_ac_l', 'repartiteur_4p', 'rep_l1_out2', 'lrs350_24', 'lrs_ac_l'],
     ['w_rep_lrs_ac_n', 'repartiteur_4p', 'rep_n_out1', 'lrs350_24', 'lrs_ac_n'],
+    ['w_y14', 'mc600am', 'mc_y14', 'ek112t', 'ek_x07'],
+    ['w_yv17', 'ek112t', 'ek_y17', 'billion_machine', 'bm_yv17'],
+    ['w_yv01', 'ek112t', 'ek_y01', 'billion_machine', 'bm_yv01'],
+    ['w_yv18', 'ek112t', 'ek_x07', 'billion_machine', 'bm_yv18'],
+    ['w_km1_m1_t1', 'heater_contactors', 'km1_t1', 'mold_star_heaters', 'm1_u'],
+    ['w_km1_m1_t2', 'heater_contactors', 'km1_t2', 'mold_star_heaters', 'm1_v'],
+    ['w_km1_m1_t3', 'heater_contactors', 'km1_t3', 'mold_star_heaters', 'm1_w'],
+    ['w_km2_m2_t1', 'heater_contactors', 'km2_t1', 'mold_star_heaters', 'm2_u'],
+    ['w_km2_m2_t2', 'heater_contactors', 'km2_t2', 'mold_star_heaters', 'm2_v'],
+    ['w_km2_m2_t3', 'heater_contactors', 'km2_t3', 'mold_star_heaters', 'm2_w'],
   ];
-  assert.equal(CABINET_SCHEMA.wires.length, 62, 'All 62 closed-loop cabinet, power (380V/220V), and machine wires present');
+  assert.equal(CABINET_SCHEMA.wires.length, 72, 'All 72 closed-loop cabinet, Star mold 380V, and BILLION workshop machine wires present');
   for (const [wid, fc, fp, tc, tp] of keyClosedLoopWires) {
     const w = findWireById(wid);
     assert.ok(w, `Wire ${wid} exists`);
@@ -263,10 +277,15 @@ test('LRS-350-24 (9-pin), CJX2-3210 KM1/KM2 (20-pin), EK112T (28-pin), DELTA VFD
     assert.ok(findPin('repartiteur_4p', pid), `Répartiteur incomer ${pid} exists`);
   }
 
+  const moldStar = findComponentById('mold_star_heaters');
+  assert.ok(moldStar, 'Dual 3-Resistor Star (Étoile ★) Bakelite Mold Heater Box exists');
+  assert.equal(moldStar.pins.length, 6, 'Mold Star box exposes 6 380V 3-phase terminals (KM1 U/V/W + KM2 U/V/W)');
+
   const mach = findComponentById('billion_machine');
   assert.ok(mach, 'External BILLION H 485/140 direct machine harness exists');
-  assert.equal(mach.pins.length, 15, 'Machine bar exposes LS1-LS4, B5 RPM, Rulers, K0±, YV00/02/03/06, and PRS 0-10V');
+  assert.equal(mach.pins.length, 18, 'Machine bar exposes LS1-LS4, B5 RPM, Rulers, K0±, YV3/4/5/8/10/11/18, and PRS 0-10V');
   assert.ok(findPin('billion_machine', 'bm_prs'), 'Manifold PRS 0-10V pressure transducer exists on machine harness');
+  assert.ok(findPin('billion_machine', 'bm_yv18'), 'Déverrouillage YV18 solenoid exists on machine harness');
 
   const ek = findComponentById('ek112t');
   assert.ok(ek, 'EK112T component exists');

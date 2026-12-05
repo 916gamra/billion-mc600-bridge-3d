@@ -9,59 +9,89 @@ import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
  */
 export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
-  const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
 
-  if (isInstalled || (!isInstallable && !isIOS)) return null;
+  if (isInstalled) return null;
 
   return (
     <>
       <button
         type="button"
         data-testid="pwa-install-btn"
-        onClick={isInstallable ? () => void install() : () => setShowIOSGuide(true)}
+        onClick={isInstallable ? () => void install() : () => setShowGuide(true)}
         className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/50 text-xs font-semibold text-emerald-200 transition-colors cursor-pointer whitespace-nowrap"
       >
         <Download className="w-3.5 h-3.5" />
         <span>تثبيت التطبيق</span>
       </button>
 
-      {showIOSGuide && (
+      {showGuide && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-labelledby="ios-pwa-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          aria-labelledby="pwa-install-guide-title"
+          data-testid="pwa-install-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          onClick={() => setShowGuide(false)}
         >
-          <div className="w-full max-w-sm rounded-xl bg-[#111822] border border-slate-700 p-5 shadow-2xl space-y-4">
+          <div
+            className="w-full max-w-md rounded-xl bg-[#111822] border border-slate-700 p-5 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between gap-2">
-              <h2 id="ios-pwa-title" className="text-sm font-bold text-slate-100">
-                تثبيت التطبيق على iOS (العمل دون إنترنت)
+              <h2
+                id="pwa-install-guide-title"
+                className="text-sm font-bold text-slate-100"
+              >
+                {isIOS
+                  ? 'تثبيت التطبيق على iOS (العمل دون إنترنت)'
+                  : 'تثبيت التوأم الرقمي للعمل دون إنترنت (Offline PWA)'}
               </h2>
               <button
                 type="button"
-                onClick={() => setShowIOSGuide(false)}
+                onClick={() => setShowGuide(false)}
                 aria-label="إغلاق"
                 className="p-1 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <ol className="text-xs text-slate-300 space-y-2.5 list-decimal list-inside leading-relaxed">
-              <li className="flex items-center gap-1.5">
-                <span>اضغط على زر المشاركة</span>
-                <Share className="w-3.5 h-3.5 text-sky-400 inline shrink-0" />
-                <span>في شريط متصفح Safari.</span>
-              </li>
-              <li>
-                مرّر للأسفل واختر <strong>إضافة إلى الشاشة الرئيسية (Add to Home Screen)</strong>.
-              </li>
-              <li>
-                اضغط <strong>إضافة</strong> لتشغيل التوأم الرقمي للخزانة بوضع مستقل دون إنترنت.
-              </li>
-            </ol>
+
+            {isIOS ? (
+              <ol className="text-xs text-slate-300 space-y-2.5 list-decimal list-inside leading-relaxed">
+                <li className="flex items-center gap-1.5">
+                  <span>اضغط على زر المشاركة</span>
+                  <Share className="w-3.5 h-3.5 text-sky-400 inline shrink-0" />
+                  <span>في شريط متصفح Safari.</span>
+                </li>
+                <li>
+                  مرّر للأسفل واختر{' '}
+                  <strong>إضافة إلى الشاشة الرئيسية (Add to Home Screen)</strong>.
+                </li>
+                <li>
+                  اضغط <strong>إضافة</strong> لتشغيل التوأم الرقمي للخزانة والآلة بوضع مستقل دون إنترنت.
+                </li>
+              </ol>
+            ) : (
+              <div className="space-y-3 text-xs text-slate-300 leading-relaxed">
+                <div className="p-3 rounded-lg bg-emerald-950/35 border border-emerald-500/40 text-emerald-200">
+                  تم تخزين جميع النماذج ثلاثية الأبعاد والأسلاك والصور المرجعية في ذاكرة المتصفح المحلية (Service Worker)، ويعمل التطبيق بالكامل حتى عند انقطاع الإنترنت.
+                </div>
+                <ol className="space-y-2 list-decimal list-inside">
+                  <li>
+                    في متصفح <strong>Chrome / Edge</strong>: اضغط على أيقونة التثبيت في شريط العنوان أو افتح قائمة المتصفح (⋮) واختر{' '}
+                    <strong>تثبيت التطبيق (Install App)</strong>.
+                  </li>
+                  <li>
+                    إذا كنت تفتح المعاينة داخل نافذة مضمّنة، افتح الرابط المباشر للتطبيق في تبويب مستقل لتفعيل التثبيت الفوري على سطح المكتب أو الهاتف.
+                  </li>
+                </ol>
+              </div>
+            )}
+
             <button
               type="button"
-              onClick={() => setShowIOSGuide(false)}
+              onClick={() => setShowGuide(false)}
               className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer transition-colors"
             >
               حسناً

@@ -501,6 +501,15 @@ export function computeOrthogonalRoute(
       pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
       break;
     }
+
+    case 'KM_TO_MOLD_STAR': {
+      // Direct 380V 3-phase vertical drop from KM1/KM2 bottom outputs (2/T1, 4/T2, 6/T3) straight down into the two 3-resistor Star (Étoile) Mold Heating Banks
+      const midY = -3.72 + wire.laneOffset * 0.35;
+      pushOrthogonal(pts, { x: exitXFrom, y: midY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: midY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      break;
+    }
   }
 
   pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });

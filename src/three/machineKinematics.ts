@@ -62,7 +62,7 @@ export interface MachineKinematicSnapshot {
   systemPressureBar: number;
   /** True while mold parting line is venting gas during Degassing */
   degassingVentActive: boolean;
-  /** Active manifold solenoid coil IDs (e.g. 'YV00', 'YV02', 'YV06') */
+  /** Active BILLION manifold solenoid coil IDs (e.g. 'YV3', 'YV4', 'YV18', 'YV10', 'YV5', 'YV11') */
   activeSolenoids: string[];
   /** Active MC600AM field input codes (e.g. 'X00', 'X01', 'X03', 'X05', 'X14') */
   activeInputs: string[];
@@ -287,7 +287,7 @@ export function stepMachineSimulation(
   const targetDoor = ctrl.doorsMode === 'OPEN' ? 1 : 0;
   snap.doorProgress = moveToward(snap.doorProgress, targetDoor, dt * 2.4);
 
-  // 2. Temperature ramp (KM1/KM2 barrel & mold heating)
+  // 2. Bakelite Mold temperature ramp (KM1 Fixed + KM2 Moving 3-phase Star ★ 380V resistor banks)
   const targetTemp = ctrl.heaterOn ? 175 : 32;
   snap.barrelTempC = moveToward(
     snap.barrelTempC,
@@ -340,14 +340,16 @@ export function stepMachineSimulation(
         ctrl.screwTarget = 'CHARGING';
         if (snap.injectProgress <= 0.01 && ctrl.autoPhaseTimerSec >= 0.9) {
           ctrl.screwTarget = 'RETRACTED';
+          ctrl.nozzleTarget = 'RETRACTED';
           ctrl.autoCyclePhase = 'OPENING';
           ctrl.clampTarget = 'OPEN';
           ctrl.autoPhaseTimerSec = 0;
         }
         break;
       case 'OPENING':
+        ctrl.nozzleTarget = 'RETRACTED';
         ctrl.clampTarget = 'OPEN';
-        if (snap.clampProgress <= 0.01) {
+        if (snap.clampProgress <= 0.01 && snap.nozzleProgress <= 0.02) {
           ctrl.autoCyclePhase = 'EJECT_ADV';
           ctrl.ejectorTarget = 'ADVANCED';
           ctrl.autoPhaseTimerSec = 0;
@@ -397,12 +399,12 @@ export function stepMachineSimulation(
           snap.clampProgress = moveToward(snap.clampProgress, 1, dt * 1.4);
           if (snap.clampProgress >= 0.995) {
             snap.mainCylRetract = moveToward(snap.mainCylRetract, 0, dt * 2.2);
-            solenoids.push('YV00', 'YV17');
+            solenoids.push('YV3', 'YV4');
           } else {
-            solenoids.push('YV00', 'YV16');
+            solenoids.push('YV3', 'YP1');
           }
           pressureBar = 145;
-          statusArabic = 'التنفيس: إغلاق تحضيري لقالب الباكيليت';
+          statusArabic = 'التنفيس: إغلاق تحضيري لقالب الباكيليت (YV3/YV4)';
           if (snap.clampProgress >= 0.995 && snap.mainCylRetract <= 0.01) {
             ctrl.degassingPhase = 'RETRACT_MAIN_CYL';
             ctrl.degassingTimerSec = 0;
@@ -410,11 +412,11 @@ export function stepMachineSimulation(
           break;
         }
         case 'RETRACT_MAIN_CYL': {
-          // Step 1: Retract Main Hydraulic Cylinder FIRST before V-Toggle starts folding!
+          // Step 1: Déverrouillage (Y14 -> YV18) — Retract Main Hydraulic Cylinder FIRST before V-Toggle folds!
           snap.mainCylRetract = moveToward(snap.mainCylRetract, 1, dt * 2.1);
-          solenoids.push('YV06');
+          solenoids.push('YV18');
           pressureBar = 88;
-          statusArabic = 'التنفيس (1/4): تراجع الأسطوانة الكبيرة (Vérin Principal) أولاً';
+          statusArabic = 'التنفيس (1/4): فك القفل YV18 وتراجع الأسطوانة الكبيرة أولاً';
           if (snap.mainCylRetract >= 0.99) {
             ctrl.degassingPhase = 'OPEN_V_TOGGLE';
             ctrl.degassingTimerSec = 0;
@@ -422,7 +424,7 @@ export function stepMachineSimulation(
           break;
         }
         case 'OPEN_V_TOGGLE': {
-          // Step 2: Fold Single V-Toggle in reverse direction to crack mold parting line
+          // Step 2: Ouverture moule (Y06-Y14 -> YV10) — Fold Single V-Toggle in reverse to crack mold parting line
           snap.mainCylRetract = 1;
           snap.clampProgress = moveToward(
             snap.clampProgress,
@@ -430,9 +432,9 @@ export function stepMachineSimulation(
             dt * 1.15,
           );
           snap.degassingVentActive = snap.clampProgress < 0.95;
-          solenoids.push('YV06');
+          solenoids.push('YV10');
           pressureBar = 64;
-          statusArabic = 'التنفيس (2/4): انثناء ركبة V بعكس اتجاه الغلق لتفريغ الغازات';
+          statusArabic = 'التنفيس (2/4): فتح YV10 وانثناء ركبة V لتفريغ الغازات';
           if (
             Math.abs(
               snap.clampProgress - VTOGGLE_CONSTANTS.degassingOpenClampProgress,
@@ -456,9 +458,9 @@ export function stepMachineSimulation(
         }
         case 'RELOCK_TOGGLE': {
           snap.clampProgress = moveToward(snap.clampProgress, 1, dt * 1.25);
-          solenoids.push('YV00', 'YV16');
+          solenoids.push('YV3', 'YP1');
           pressureBar = 115;
-          statusArabic = 'التنفيس (4/4): إعادة استقامة ركبة V لإحكام القالب';
+          statusArabic = 'التنفيس (4/4): إعادة استقامة ركبة V لإحكام القالب (YV3)';
           if (snap.clampProgress >= 0.995) {
             ctrl.degassingPhase = 'EXTEND_MAIN_CYL';
             ctrl.degassingTimerSec = 0;
@@ -467,9 +469,9 @@ export function stepMachineSimulation(
         }
         case 'EXTEND_MAIN_CYL': {
           snap.mainCylRetract = moveToward(snap.mainCylRetract, 0, dt * 2.2);
-          solenoids.push('YV00', 'YV17');
+          solenoids.push('YV3', 'YV4');
           pressureBar = 160;
-          statusArabic = 'اكتمال التنفيس · قفل الضغط العالي 140 T';
+          statusArabic = 'اكتمال التنفيس · قفل الضغط العالي 140 T (YV4)';
           if (snap.mainCylRetract <= 0.01) {
             ctrl.degassingPhase = 'IDLE';
             ctrl.clampTarget = 'CLOSED';
@@ -482,65 +484,67 @@ export function stepMachineSimulation(
       if (snap.clampProgress < 0.995 || snap.mainCylRetract > 0.01) {
         if (snap.clampProgress < 0.995) {
           snap.clampProgress = moveToward(snap.clampProgress, 1, dt * 1.35);
-          solenoids.push('YV00', snap.clampProgress > 0.78 ? 'YV16' : 'YV00');
+          solenoids.push('YV3', snap.clampProgress > 0.78 ? 'YP1' : 'YV3');
           pressureBar = 95;
-          statusArabic = 'إغلاق القالب واستقامة ركبة V';
+          statusArabic = 'إغلاق القالب (Y00→YV3) واستقامة ركبة V';
         } else {
           snap.mainCylRetract = moveToward(snap.mainCylRetract, 0, dt * 2.4);
-          solenoids.push('YV00', 'YV17');
+          solenoids.push('YV3', 'YV4');
           pressureBar = 160;
-          statusArabic = 'قفل الضغط العالي 140 طن';
+          statusArabic = 'قفل الضغط العالي 140 طن (Y17→YV4)';
         }
       }
     } else {
-      // Mold Opening: ALSO follows real order — Retract Main Cylinder FIRST, then unfold V-Toggle!
+      // Mold Opening: authentic BILLION order — Déverrouillage (Y14→YV18) FIRST, then Ouverture (Y06-Y14→YV10)!
       if (snap.mainCylRetract < 0.99 && snap.clampProgress > 0.94) {
         snap.mainCylRetract = moveToward(snap.mainCylRetract, 1, dt * 2.5);
-        solenoids.push('YV06');
+        solenoids.push('YV18');
         pressureBar = 82;
-        statusArabic = 'فتح القالب: تراجع الأسطوانة الكبيرة أولاً لفك القفل';
+        statusArabic = 'فتح القالب: فك القفل YV18 وتراجع الأسطوانة الكبيرة أولاً';
       } else if (snap.clampProgress > 0.005) {
         snap.mainCylRetract = 1;
         snap.clampProgress = moveToward(snap.clampProgress, 0, dt * 1.35);
-        solenoids.push('YV06');
+        solenoids.push('YV10');
         pressureBar = 72;
-        statusArabic = 'فتح القالب · انثناء الركبة إلى شكل V';
+        statusArabic = 'فتح القالب (Y06→YV10) · انثناء الركبة إلى شكل V';
       }
     }
 
-    // 4B. Nozzle Carriage Advance / Return (YV01 / YV05)
+    // 4B. Nozzle Carriage Advance / Return (Y01→YV8 / Y05→YV9)
     const nozzleGoal = ctrl.nozzleTarget === 'ADVANCED' ? 1 : 0;
     if (Math.abs(snap.nozzleProgress - nozzleGoal) > 0.005) {
       snap.nozzleProgress = moveToward(snap.nozzleProgress, nozzleGoal, dt * 1.6);
-      solenoids.push(nozzleGoal === 1 ? 'YV01' : 'YV05');
+      solenoids.push(nozzleGoal === 1 ? 'YV8' : 'YV9');
       pressureBar = Math.max(pressureBar, 76);
       statusArabic =
-        nozzleGoal === 1 ? 'تقدم عربة الفوهة (Nozzle Adv)' : 'تراجع الفوهة (Nozzle Ret)';
+        nozzleGoal === 1
+          ? 'تقدم عربة الفوهة (Y01→YV8)'
+          : 'تراجع عربة الفوهة (Y05→YV9)';
     }
 
-    // 4C. Screw Injection & Charge / Feed (YV02 / YV03)
+    // 4C. Screw Injection (Y02→YV5), Rotation/Charge (Y03→YV11), & Return/Suck-Back (Y04→YV27)
     if (ctrl.screwTarget === 'INJECTED') {
       if (snap.injectProgress < 0.995) {
         snap.injectProgress = moveToward(snap.injectProgress, 1, dt * 1.55);
-        solenoids.push('YV02');
+        solenoids.push('YV5');
         pressureBar = Math.max(pressureBar, 148);
-        statusArabic = 'حقن الباكيليت في القالب الساخن (Inject)';
+        statusArabic = 'حقن الباكيليت في القالب الساخن (Y02→YV5)';
       }
     } else if (ctrl.screwTarget === 'CHARGING') {
       snap.screwSpinRad = (snap.screwSpinRad + dt * 11.5) % (Math.PI * 200);
       snap.injectProgress = moveToward(snap.injectProgress, 0, dt * 0.9);
-      solenoids.push('YV03');
+      solenoids.push('YV11');
       pressureBar = Math.max(pressureBar, 92);
-      statusArabic = 'تعبئة وتلدين الباكيليت (دوران البريمة + B5 RPM)';
+      statusArabic = 'دوران البريمة والتعبئة (Y03→YV11 + B5 RPM)';
     } else {
       if (snap.injectProgress > 0.005) {
         snap.injectProgress = moveToward(snap.injectProgress, 0, dt * 1.1);
-        solenoids.push('YV04');
+        solenoids.push('YV27');
         pressureBar = Math.max(pressureBar, 54);
       }
     }
 
-    // 4D. Hydraulic Ejector (YV07 / YV10 — permitted cleanly when mold is open)
+    // 4D. Hydraulic Ejector (Y07→YV14 Sortie / Y10→YV15 Rentrée)
     const ejectorGoal = ctrl.ejectorTarget === 'ADVANCED' ? 1 : 0;
     if (Math.abs(snap.ejectorProgress - ejectorGoal) > 0.005) {
       snap.ejectorProgress = moveToward(
@@ -548,10 +552,12 @@ export function stepMachineSimulation(
         ejectorGoal,
         dt * 2.1,
       );
-      solenoids.push(ejectorGoal === 1 ? 'YV07' : 'YV10');
+      solenoids.push(ejectorGoal === 1 ? 'YV14' : 'YV15');
       pressureBar = Math.max(pressureBar, 68);
       statusArabic =
-        ejectorGoal === 1 ? 'تقدم الطاردة لإخراج القطعة' : 'تراجع الطاردة (X14)';
+        ejectorGoal === 1
+          ? 'خروج الطاردة الهيدروليكية (Y07→YV14)'
+          : 'تراجع الطاردة الهيدروليكية (Y10→YV15)';
     }
   } else if (interlock.reasonArabic) {
     statusArabic = interlock.reasonArabic;

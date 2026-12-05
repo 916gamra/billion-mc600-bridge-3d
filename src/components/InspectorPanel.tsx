@@ -344,6 +344,7 @@ const FullIoMatrixView: React.FC<{
     power_valves: 'VFD-VJ',
     dpx3_160: 'DPX³ 160',
     repartiteur_4p: 'Répartiteur',
+    mold_star_heaters: 'القالب ★ 380V',
     billion_machine: 'آلة BILLION',
   };
 

@@ -19,7 +19,7 @@ import {
   type MachineKinematicSnapshot,
 } from '../three/machineKinematics';
 
-test('defines all 3 independent kinematic groups with 18 sub-assemblies including field sensors and YV coils', () => {
+test('defines all 3 independent kinematic groups with 19 sub-assemblies including field sensors, YV coils, and standalone oil boiler', () => {
   const ids = MACHINE_GROUPS.map((g) => g.id);
   assert.deepEqual(ids, ['baseGroup', 'clampingGroup', 'injectionGroup']);
   for (const id of ids) {
@@ -27,12 +27,13 @@ test('defines all 3 independent kinematic groups with 18 sub-assemblies includin
     assert.ok(parts.length >= 3, `Expected >= 3 assemblies in ${id}`);
   }
 
-  assert.equal(MACHINE_PARTS.length, 18);
+  assert.equal(MACHINE_PARTS.length, 19);
   const uniqueIds = new Set(MACHINE_PARTS.map((p) => p.id));
   assert.equal(uniqueIds.size, MACHINE_PARTS.length);
 
   assert.ok(findMachinePartById('field_sensors'));
   assert.ok(findMachinePartById('manifold_solenoids'));
+  assert.ok(findMachinePartById('oil_thermoregulator'));
 
   for (const part of MACHINE_PARTS) {
     assert.ok(findMachinePartById(part.id)?.id === part.id);
@@ -114,12 +115,16 @@ test('Degassing sequence retracts Main Cylinder FIRST before folding V-Toggle in
     mainCylRetract: 0,
   };
 
-  // Step 1: Main Cylinder must retract BEFORE clampProgress drops
+  // Step 1: Main Cylinder must retract FIRST via Déverrouillage (YV18) BEFORE clampProgress drops
   let sawMainCylRetractBeforeFold = false;
+  let sawYv18Unlock = false;
   for (let i = 0; i < 15; i++) {
     const res = stepMachineSimulation(ctrl, snap, 0.08);
     ctrl = res.control;
     snap = res.snapshot;
+    if (snap.activeSolenoids.includes('YV18')) {
+      sawYv18Unlock = true;
+    }
     if (snap.mainCylRetract > 0.3 && snap.clampProgress === 1) {
       sawMainCylRetractBeforeFold = true;
     }
@@ -130,11 +135,14 @@ test('Degassing sequence retracts Main Cylinder FIRST before folding V-Toggle in
     true,
     'Vérin Principal must retract before V-toggle begins folding',
   );
+  assert.equal(sawYv18Unlock, true, 'Déverrouillage activates authentic BILLION valve YV18');
   assert.equal(ctrl.degassingPhase, 'OPEN_V_TOGGLE');
 
-  // Step 2: V-toggle folds in reverse to open Bakelite vent crack
+  // Step 2: V-toggle folds in reverse via YV10 to open Bakelite vent crack, then re-locks via YV3/YV4
   let sawVentActive = false;
   let sawDegassingStatusText = false;
+  let sawYv10Open = false;
+  let sawYv4Relock = false;
   for (let i = 0; i < 40; i++) {
     const res = stepMachineSimulation(ctrl, snap, 0.08);
     ctrl = res.control;
@@ -142,12 +150,20 @@ test('Degassing sequence retracts Main Cylinder FIRST before folding V-Toggle in
     if (snap.statusArabic.includes('التنفيس')) {
       sawDegassingStatusText = true;
     }
+    if (snap.activeSolenoids.includes('YV10')) {
+      sawYv10Open = true;
+    }
+    if (snap.activeSolenoids.includes('YV4')) {
+      sawYv4Relock = true;
+    }
     if (snap.degassingVentActive && snap.clampProgress < 0.9) {
       sawVentActive = true;
     }
     if (ctrl.degassingPhase === 'IDLE') break;
   }
   assert.equal(sawDegassingStatusText, true, 'Degassing updates live Arabic status');
+  assert.equal(sawYv10Open, true, 'Mold opening during degassing activates BILLION valve YV10');
+  assert.equal(sawYv4Relock, true, 'Re-locking activates BILLION high-pressure valve YV4');
   assert.equal(sawVentActive, true, 'Degassing opens mold parting line to vent gas');
   assert.equal(ctrl.degassingPhase, 'IDLE', 'Degassing finishes and re-locks mold');
   assert.ok(snap.clampProgress >= 0.99);
