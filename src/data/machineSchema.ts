@@ -20,6 +20,8 @@ export type MachinePartId =
   | 'injection_carriage'
   | 'barrel_hopper'
   | 'screw_hyd_motor'
+  | 'injection_valves'
+  | 'injection_reglettes'
   | 'field_sensors'
   | 'manifold_solenoids'
   | 'oil_thermoregulator';
@@ -29,6 +31,7 @@ export type MachineCameraPresetId =
   | 'SIDE_MANUAL'
   | 'CLAMPING'
   | 'INJECTION'
+  | 'RADIAL_MOTOR'
   | 'HYDRAULIC';
 
 export type SafetyDoorsMode = 'CLOSED' | 'OPEN' | 'HIDDEN';
@@ -70,6 +73,27 @@ export interface MachineGroupMeta {
  */
 export const MACHINE_MANUAL_DIAGRAM_PATH =
   '/assets/aistudio/Screenshot_20261203-145438_Gallery_f2935830.jpg';
+
+/**
+ * Local offline workshop reference photos of the two authentic Telemecanique limit switches:
+ *  - ZCP21 / XCKP (Poussoir à roulette): axial roller plunger for direct compression (FC1).
+ *  - ZCY45 / XCKJ (Levier à roulette réglable): slotted roller lever for sliding cams (FC2, Réglettes).
+ */
+export const TELEMECANIQUE_ZCP21_PHOTO_PATH =
+  '/assets/aistudio/Screenshot_20261205-132227_Chrome_Dev_50cdaf17.jpg';
+export const TELEMECANIQUE_ZCY45_PHOTO_PATH =
+  '/assets/aistudio/Screenshot_20261205-132200_Chrome_Dev_e5702a35.jpg';
+
+/**
+ * Local offline reference photos of the authentic 5-Cylinder Star Radial-Piston Hydraulic Screw Motor
+ * (INTERMOT / Staffa type) used on BILLION injection molding presses.
+ */
+export const RADIAL_MOTOR_EXTERIOR_PHOTO_PATH =
+  '/assets/aistudio/Screenshot_20261205-134254_Chrome_Dev_21a94556.jpg';
+export const RADIAL_MOTOR_CUTAWAY_PHOTO_PATH =
+  '/assets/aistudio/Screenshot_20261205-134247_Chrome_Dev_004ef125.jpg';
+export const RADIAL_MOTOR_DIAGRAM_PHOTO_PATH =
+  '/assets/aistudio/Screenshot_20261205-134222_Chrome_Dev_07122667.jpg';
 
 /**
  * Single source of truth for BILLION H 485/140 world coordinates (1 unit ≈ 0.5 m).
@@ -119,11 +143,11 @@ export const MACHINE_GROUPS: readonly MachineGroupMeta[] = [
   {
     id: 'clampingGroup',
     threeGroupName: 'ClampingGroup',
-    arabicTitle: '2. وحدة الغلق والركبة المفصلية',
-    frenchTitle: 'Unité de Fermeture, Genouillère & Moule Bakélite',
+    arabicTitle: '2. وحدة الغلق الهيدرو-ميكانيكي (Plongeur + Genouillère)',
+    frenchTitle: 'Fermeture Hydro-Mécanique (Vérin Plongeur 140T & Genouillère V)',
     accent: '#f59e0b',
     summary:
-      'تتولى حركة الصفيحة المتحركة عبر آلية الركبة المفصلية الواحدة (Single V-Toggle) المثبّتة بنقطة ارتكاز وسطية (Pivot Central) وأسطوانتين هيدروليكيتين لتوليد قوة غلق 140 طن وتنفيذ التنفيس (Degassing).',
+      'نظام الإغلاق الهيدرو-ميكانيكي الأصيل لآلات BILLION: أسطوانة صغيرة (Vérin d’approche) تفرد ركبة V حتى لمس FC1، ثم يدفع الفيران العملاق (Vérin plongeur 140T) كامل الركبة والبلاتو حتى BP03 (160 Bar) مع إحكام تام بصمام Clapet لمنع تنفس القالب أثناء الحقن.',
   },
   {
     id: 'injectionGroup',
@@ -310,13 +334,13 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     frenchName: 'Plateau Arrière / Sommier',
     englishName: 'Stationary Rear Platen & Tie-Bar Locknuts',
     accent: '#94a3b8',
-    spec: 'صفيحة زهر/فولاذ مصبوب عالية السماكة · 4 صواميل ضبط وتثبيت للأعمدة · حوامل مفاصل الركبة الخلفية',
+    spec: 'صفيحة زهر/فولاذ مصبوب عالية السماكة · 4 صواميل ضبط وتثبيت للأعمدة · حاضنة الفيران Plongeur العملاق وطوق الجوانات البرونزي (Joints Plongeur) وحامل قاطع الأمان FC2',
     bakeliteRole:
-      'تمثل نقطة الارتكاز الخلفية لأسطوانة الغلق وأذرع الركبة المفصلية، وتتحمل كامل رد فعل شد الأعمدة الأربعة أثناء الإغلاق.',
-    kinematicRole: 'ثابتة هيكلياً على الطرف الأيسر للشاسيه (مع إمكانية ضبط سمك القالب ميكانيكياً).',
+      'تمثل نقطة الارتكاز الخلفية لأسطوانة الفيران Plongeur العملاق (140 طن)، وتتحمل كامل رد فعل شد الأعمدة الأربعة أثناء ضغط الإحكام (160 Bar) لمنع أي فتح أو رايش في قالب الباكيليت.',
+    kinematicRole: 'ثابتة هيكلياً على الطرف الأيسر للشاسيه وتمر عبر مركزها ساق الفيران Plongeur الصلبة المطلية بالكروم.',
     cameraPreset: 'CLAMPING',
     phase2ReadyNote:
-      'تمثل نقطة التثبيت الثابتة لقاعدة أذرع الركبة الخلفية (upperRearLink / lowerRearLink) وأسطوانة الغلق.',
+      'تحمل على وجهها الأمامي طوق الجوانات البرونزي (Presse-étoupe / Joints) وحساس الأمان الثابت FC2 لإيقاف الفيران قبل خروجه.',
     maintenancePoints: [
       {
         code: '4–5',
@@ -413,11 +437,11 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     accent: '#f59e0b',
     spec: 'صفيحة فولاذية مصبوبة مع 4 جلب برونزية للتوجيه على الأعمدة · زلاجات سفلية برونزية · ثقوب تثبيت القالب',
     bakeliteRole:
-      'تحمل النصف المتحرك من قالب الباكيليت وتنقله بسلاسة على الأعمدة الأربعة للفتح والإغلاق وتوليد ضغط الإطباق النهائي.',
-    kinematicRole: 'مجموعة حركة خطية (movingPlatenGroup) تتحرك على المحور X داخل clampingGroup.',
+      'تحمل النصف المتحرك من قالب الباكيليت؛ تقترب بسرعة عبر ركبة V ثم تُضغط بقوة 140 طن عبر الفيران Plongeur ليظل القالب محكماً بالكامل دون تنفس (0 رايش) طوال الحقن.',
+    kinematicRole: 'مجموعة حركة خطية (movingPlatenGroup) على الأعمدة الأربعة تتحرك بمرحلتين متسلسلتين (شوط الركبة + شوط Plongeur).',
     cameraPreset: 'CLAMPING',
     phase2ReadyNote:
-      'جاهزة للتحريك المباشر عبر إحداثي X المرتبط بدالة زاوية الركبة (Toggle Kinematics) في المرحلة الثانية.',
+      'تُدفع خطياً على المحور X عبر محرك الكينماتيك الهيدرو-ميكانيكي solveHydroMechanicalClamping.',
     maintenancePoints: [
       {
         code: '13–14, 17–18',
@@ -430,24 +454,24 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
   {
     id: 'toggle_mechanism',
     groupId: 'clampingGroup',
-    arabicTitle: 'آلية الركبة المفردة V وأسطوانتا الغلق (Single V-Toggle)',
-    frenchName: 'Genouillère Simple en V, Ancrage Central & 2 Vérins Hydrauliques',
-    englishName: 'Single V-Toggle Linkage, Center Pivot & Dual Clamping Cylinders',
+    arabicTitle: 'نظام الغلق الهيدرو-ميكانيكي (Plongeur 140T + ركبة V + Clapet)',
+    frenchName: 'Fermeture Hydro-Mécanique: Vérin Plongeur 140T, Genouillère V & Clapet Piloté',
+    englishName: 'BILLION Hydro-Mechanical Clamping (Approach Cylinder + 140T Plunger Ram + Pilot Check Valve)',
     accent: '#fb923c',
-    spec: 'ركبة مفصلية واحدة على شكل V · نقطة تثبيت وسطية (Pivot Central) · الأسطوانة الكبيرة (Vérin Principal) · الأسطوانة الصغيرة المساعدة (Vérin Secondaire)',
+    spec: 'أسطوانة صغيرة سريعة (Vérin d’approche · YV3/YV10) لفرد ركبة V حتى FC1 · فيران خلفي عملاق (Vérin plongeur 140T · ساق كروم مصمتة كـ Cric بدون مصد داخلي + جوانات برونزية) · صمام إحكام هيدروليكي (Clapet anti-retour piloté) · حساس ضغط BP03 (160 Bar) · قاطع أمان FC2',
     bakeliteRole:
-      'تنثني على شكل حرف V عند فتح القالب وتستقيم عند الغلق لتثبيت 140 طن؛ وأثناء التنفيس (Degassing) تتراجع الأسطوانة الكبيرة أولاً ثم تنثني الركبة بعكس اتجاه الإغلاق لتفريغ الغازات.',
+      'بعد استقامة ركبة V بالكامل وتحوّلها لكتلة فولاذية صلبة (Calage mécanique) وتفعيل FC1، يدفع الفيران Plongeur كامل الركبة والبلاتو للأمام حتى يبلغ الضغط 160 Bar (140 طن) على BP03 فيُغلق صمام Clapet بإحكام تام يمنع القالب من التنفس أو تسريب الرايش (Bavures) أثناء حقن الباكيليت.',
     kinematicRole:
-      'ميكانيزم كينماتيكي كامل: تراجع Vérin Principal يسبق انثناء ركبة V وحركة Vérin Secondaire.',
+      'مبني كوحدتين معياريتين مستقلتين (plungerLockCylinderAssembly + vToggleApproachAssembly): تسلسل صارم YV3→FC1→YV4→BP03/Clapet عند الغلق، و YV18→YV10 عند الفتح، مع حماية FC2 ضد خروج الفيران بدون قالب.',
     cameraPreset: 'CLAMPING',
     phase2ReadyNote:
-      'مرتبطة لحظياً بمحاكاة الغلق، الفتح، والتنفيس الفعلي للباكيليت عبر معادلات مثلثات صلبة دقيقة.',
+      'يدعم اختبار أمان FC2 (بدون قالب) لإظهار توقف الفيران Plongeur فور ملامسة الحد الأقصى قبل خروج الجوانات.',
     maintenancePoints: [
       {
         code: '6, 8–10',
         interval: 'كل 300 ساعة',
         lubricant: 'MOBILUX EP1',
-        taskArabic: 'تشحيم مشاحم صفيحة ومفاصل الركبة (Plateau d’embiellage: 4 أمامية و4 خلفية).',
+        taskArabic: 'تشحيم مشاحم مفاصل الركبة ومراقبة إحكام الجوانات البرونزية للفيران Plongeur وعدم تسرّب صمام Clapet.',
       },
     ],
   },
@@ -502,18 +526,18 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
   {
     id: 'injection_carriage',
     groupId: 'injectionGroup',
-    arabicTitle: 'عربة الحقن وأسطوانتا الدفع الهيدروليكي',
-    frenchName: 'Chariot d’Injection & Vérins d’Injection',
-    englishName: 'Sliding Injection Carriage, Twin Injection Cylinders & Shift Cylinders',
+    arabicTitle: 'عربة الحقن وأسطوانتا الدفع وتراجع الفوهة (Ponton / Buse)',
+    frenchName: 'Chariot d’Injection, Vérins d’Injection & Vérin de Ponton (YV8/YV9)',
+    englishName: 'Sliding Injection Carriage, Twin Injection Cylinders & Nozzle Pullback Cylinders',
     accent: '#38bdf8',
-    spec: 'عربة منزلقة على زلاجات أفقية · أسطوانتا حقن هيدروليكيتان متناظرتان · أسطوانتا تقريب العربة · محمل دفعي',
+    spec: 'عربة منزلقة على زلاجات أفقية · أسطوانتا حقن هيدروليكيتان متناظرتان (YV5/YV27) · أسطوانتا تحريك الفوهة والعربة (Vérins de ponton · YV8 Avance / YV9 Recul) · محمل دفعي خلفي',
     bakeliteRole:
-      'تقرّب الفوهة نحو القالب وتدفع البريمة للأمام بضغط وتدفق مضبوطين لحقن عجينة الباكيليت داخل تجويف القالب الساخن.',
+      'تقرّب الفوهة نحو القالب عند الحقن (YV8) ثم تسحب العربة للخلف فوراً (Recul buse · YV9) لعزل الفوهة الدافئة بالزيت عن القالب الساخن جداً (175°C) ومنع تصلّب الباكيليت داخل رأس الفوهة وانسدادها.',
     kinematicRole:
-      'مجموعة الحركة الرئيسية (injectionGroup) القابلة للتقدم والتراجع على المحور X نحو الصفيحة الثابتة.',
+      'مجموعة الحركة الرئيسية (injectionGroup) تنزلق على المحور X بين قاطع التقدم FC_BUSE_AV (X06) وقاطع العزل الحراري FC_BUSE_AR (X07).',
     cameraPreset: 'INJECTION',
     phase2ReadyNote:
-      'تضم مجموعة فرعية لعربة الدفع الخلفية لتحريك البريمة خطياً أثناء شوط الحقن والتلقيم في المرحلة الثانية.',
+      'تحمل على جانبها الأمامي كتلة صمامات الحقن الهيدروليكية والمسطرة العليا لضبط شوط البريمة.',
     maintenancePoints: [
       {
         code: '27, 31',
@@ -536,7 +560,7 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     frenchName: 'Fourreau & Buse à Serpentin Cuivre (Huile Chaude) + Trémie',
     englishName: 'Copper Hot-Oil Jacketed Bakelite Barrel, Nozzle & Conical Hopper',
     accent: '#d97736',
-    spec: 'أنابيب نحاسية ملتفة حول الأسطوانة (Fourreau) والفوهة (Buse) لتدوير الزيت الحراري الساخن (75–95°C) من Chaudière d’huile المستقلة · قادوس مخروطي لتغذية مسحوق الباكيليت',
+    spec: 'أنابيب نحاسية ملتفة حول الأسطوانة (Fourreau) والفوهة (Buse) لتدوير الزيت الحراري الساخن (75–95°C) من Chaudière d’huile المستقلة · قادوس مخروطي (Trémie) لتغذية مسحوق الباكيليت',
     bakeliteRole:
       'في آلة حقن الباكيليت يتم تسخين الحاقن واللولب عبر تدوير زيت حراري ساخن في أنابيب نحاسية تلتف حول الأسطوانة والفوهة بدقة حرارية ناعمة تُبقي العجينة لدنة قابلة للحقن دون أن تتصلّب مبكراً قبل دخولها القالب الساخن.',
     kinematicRole:
@@ -555,46 +579,92 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
   {
     id: 'screw_hyd_motor',
     groupId: 'injectionGroup',
-    arabicTitle: 'البريمة الحلزونية والمحرك الهيدروليكي الخلفي',
-    frenchName: 'Vis de Plastification & Moteur Hydraulique',
-    englishName: 'Helical Bakelite Screw & Coaxial Rear Hydraulic Drive Motor',
+    arabicTitle: 'البريمة الحلزونية ومحرك الفيس الهيدروليكي النجمي (5 أسطوانات شعاعية)',
+    frenchName: 'Vis Bakélite & Moteur Hydraulique à Pistons Radiaux en Étoile (5 Cylindres)',
+    englishName: 'Helical Bakelite Screw & 5-Cylinder Star Radial-Piston Hydraulic Motor (INTERMOT Style)',
     accent: '#22d3ee',
-    spec: 'بريمة باكيليت ذات نسبة انضغاط منخفضة ومطلية بالكروم · محرك هيدروليكي عالي العزم مركب محورياً بالخلف',
+    spec: 'محرك هيدروليكي بطيء عالي العزم ذو 5 مكابس شعاعية على شكل نجمة (كل 72° · طراز INTERMOT / Staffa) · رؤوس أسطوانات بـ 4 براغي Allen · كامة لامركزية دوّارة (Came excentrique) · 5 مكابس وبييلات هيدروستاتيكية (Bielles / Patins) · موزع أسطواني خلفي (Boisseau cylindrique) بمنفذي ضغط A/B وخط تصريف Drain · حساس سرعة حثي B5 (X05)',
     bakeliteRole:
-      'تدوّر البريمة لسحب مسحوق الباكيليت من القادوس وتلدينه بالقصّ المحسوب تحت ضغط خلفي (P2) دون رفع حرارته لحد التصلب المبكر.',
+      'يدخل الزيت المضغوط (الأحمر · Admission) عبر الموزع الخلفي ليدفع المكابس في شوط القدرة نحو الكامة اللامركزية فيولّد عزماً ضخماً بسرعة بطيئة ومستقرة (Couple élevé) تدير البريمة بشكل عكسي (Dévissage) لسحب وعجن مسحوق الباكيليت دون رفع حرارة القصّ؛ بينما تدفع المكابس المقابلة زيت الرجوع منخفض الضغط (الأزرق · Refoulement) نحو الخزان مع تزييت وتصريف داخلي للعلبة (Carter أصفر).',
     kinematicRole:
-      'مجموعة فرعية (screwGroup) قابلة للدوران حول المحور X وللتراجع/التقدم الخطي أثناء التلقيم والحقن.',
-    cameraPreset: 'INJECTION',
+      'تُكشف الحركة الداخلية الحيّة للكامة اللامركزية والمكابس الخمسة وتغيّر ضغط الزيت الأحمر/الأزرق فور تفعيل زر «مقطع البريمة» أثناء التعبئة (Charge · YV11).',
+    cameraPreset: 'RADIAL_MOTOR',
     phase2ReadyNote:
-      'المرحلة الثانية: دوران البريمة في طور التلقيم؛ المرحلة الثالثة: تركيب حساس سرعة البريمة الحثي X05 على المحور الخلفي.',
+      'تُضبط سرعته مباشرة عبر صمام تدفق المحرك (Vitesse Vis) ويقرأ حساس B5 (X05) دورانه نحو بطاقة MC600AM.',
     maintenancePoints: [
       {
         code: '32',
         interval: 'صيانة نوعية ★',
-        taskArabic: 'فحص سلامة عمل المحرك الهيدروليكي الخلفي (Moteur hydraulique) وخط التصريف (Drain) ومستوى الضوضاء.',
+        taskArabic: 'فحص سلامة عمل المحرك الهيدروليكي النجمي ذي الـ 5 مكابس (Moteur à pistons radiaux)، التأكد من عدم انسداد خط التصريف (Drain) ومراقبة شد براغي رؤوس الأسطوانات.',
+      },
+    ],
+  },
+  {
+    id: 'injection_valves',
+    groupId: 'injectionGroup',
+    arabicTitle: 'كتلة صمامات ضبط الحقن والباكيليت (الضغط المعاكس والتدفق والسرعة)',
+    frenchName: 'Bloc de Régulation Injection: Contre-Pression, Débit Injection & Vitesse Vis',
+    englishName: 'Bakelite Hydraulic Control Valves (Back-Pressure + Gauge, Injection Flow, Screw RPM)',
+    accent: '#f59e0b',
+    spec: '3 صمامات هيدروليكية يدوية مركبة على الجنب الأمامي لعربة الحقن: صمام الضغط المعاكس (Soupape de Contre-Pression 0–35 Bar) بمقبض نحاسي Molette ومانومتر دائري حي 0–40 Bar · صمام سرعة وتدفق الحقن (Régulateur de Débit d’Injection 15–100%) بعجلة زرقاء مدرّجة · صمام سرعة محرك البريمة (Régulateur Vitesse Vis 20–100%)',
+    bakeliteRole:
+      '1) صمام الضغط المعاكس (Contre-pression) يخنق رجوع الزيت من أسطوانة الحقن أثناء تراجع اللولب فيمنع تراجعه بسرعة، يدمج الباكيليت ويطرد الهواء من القادوس ويثبّت وزن الجرعة (تحذير فوق 22 Bar: حرارة القصّ قد تُصلّب الباكيليت داخل الأنبوب!). 2) صمام التدفق (Débit d’injection) يضبط سرعة دفع اللولب للأمام: البطيء جداً (<30%) يُصلّب المادة في القنوات، والسريع جداً (>85%) يسبب احتراقاً بالاحتكاك (Brûlures).',
+    kinematicRole:
+      'تتحرك الكتلة مع عربة الحقن؛ تدور مقابضها الثلاثة وتتحرك إبرة مانومتر الضغط المعاكس لحظياً مع سلايدرات الضبط وحالة التعبئة.',
+    cameraPreset: 'INJECTION',
+    phase2ReadyNote:
+      'موصولة بأنابيب هيدروليكية صلبة مباشرة مع خط عودة أسطوانة الحقن (Contre-pression) وخط دفع الحقن (Débit) وخط المحرك الهيدروليكي الخلفي (Vitesse Vis).',
+    maintenancePoints: [
+      {
+        code: 'VALV-INJ',
+        interval: 'شهرياً',
+        taskArabic: 'تصفير ومعايرة مانومتر الضغط المعاكس (0–40 Bar) والتأكد من سلاسة دوران عجلات الضبط اليدوية دون تسرّب عند الجوانات.',
+      },
+    ],
+  },
+  {
+    id: 'injection_reglettes',
+    groupId: 'injectionGroup',
+    arabicTitle: 'مساطر الضبط الميكانيكية وقواطع Telemecanique ZCY45 (البريمة والفوهة)',
+    frenchName: 'Réglettes Graduées, Cales Réglables & 4 Fins de Course Telemecanique ZCY45',
+    englishName: 'Screw & Carriage Graduated Mechanical Rails (Réglettes) with 4 Telemecanique ZCY45 Switches',
+    accent: '#06b6d4',
+    spec: 'مسطرة علوية لشوط البريمة (Réglette Vis 0–180mm) تحمل قاطع نهاية الحقن الثابت FC_INJ وقاطع الجرعة المنزلق FC_DOS المثبّت على كامة قابلة للضبط اليدوي (Cale réglable بمسمار نحاسي) + مسطرة سفلية ثابتة على الشاسيه لعربة الفوهة تحمل X06 (FC_BUSE_AV) و X07 (FC_BUSE_AR)',
+    bakeliteRole:
+      'في آلات BILLION الكلاسيكية يتم تحديد حجم جرعة الباكيليت (Dosage) ميكانيكياً عبر تحريك وتثبيت كامة FC_DOS على المسطرة المدرّجة، بينما يضمن قاطعا X06 و X07 تلامس الفوهة عند الحقن وتراجعها للعزل الحراري عن القالب الساخن. جميع القواطع من طراز Telemecanique ZCY45 (Levier à roulette réglable) المخصّص للانزلاق المماسي وتضيء فقط عند التلامس الفيزيائي الفعلي للكامة مع العجلة المطاطية.',
+    kinematicRole:
+      'المسطرة العليا تتحرك مع عربة الحقن وتنزلق كامة FC_DOS حياً مع سلايدر الضبط، بينما المسطرة السفلية ثابتة على الشاسيه وتصطدم عجلتاها بكامة مقدمة العربة (0 فراغ هوائي).',
+    cameraPreset: 'INJECTION',
+    phase2ReadyNote:
+      'ترسل إشارات تلامس فورية (FC_INJ · FC_DOS · X06 · X07) إلى مدخلات بطاقة MC600AM لإيقاف التعبئة وتأكيد وضعية الفوهة.',
+    maintenancePoints: [
+      {
+        code: 'REG-ZCY45',
+        interval: 'كل 300 ساعة',
+        taskArabic: 'تنظيف مجرى المساطر المدرّجة من غبار الباكيليت، التأكد من شد مسمار كامة FC_DOS، وفحص نعومة دوران عجلات Telemecanique ZCY45.',
       },
     ],
   },
   {
     id: 'field_sensors',
     groupId: 'baseGroup',
-    arabicTitle: 'الحساسات الميدانية والمساطر الخطية (LS · B5 · AD1/AD2 · K0–K5)',
-    frenchName: 'Capteurs de Sécurité, Règles Linéaires & Thermocouples',
-    englishName: 'Mounted Safety Switches (LS1–LS4), AD1/AD2 Rulers, B5 RPM, K0–K5 & PRS',
+    arabicTitle: 'الحساسات الميدانية وقواطع Telemecanique (ZCP21 & ZCY45 · BP03 · AD1/AD2)',
+    frenchName: 'Fins de Course Telemecanique (ZCP21/ZCY45), Pressostat BP03 & Règles AD1/AD2',
+    englishName: 'Authentic Telemecanique ZCP21 (Compression) & ZCY45 (Sliding) Switches, BP03, LS1–LS4, AD1/AD2 & K0–K5',
     accent: '#22c55e',
-    spec: 'قواطع الأبواب LS1/LS3 (X00/X01) و LS2/LS4 (X15/X16) · مسطرة الغلق AD1 · مسطرة الحقن AD2 · حساس البريمة الحثي B5 (X05) · ثيرموكبلات K0–K5 · حساس الضغط PRS',
+    spec: 'قاطع ضغط مباشر Telemecanique ZCP21 (Poussoir à roulette) لـ FC1 فوق مفصل ركبة V · قواطع ذراع بعجلة قابلة للضبط Telemecanique ZCY45 (Levier à roulette réglable) للانزلاق المماسي في FC2 و FC_INJ و FC_DOS و X06 و X07 · حساس ضغط القفل BP03 (160 Bar) · قواطع الأبواب LS1–LS4 · مسطرتا AD1/AD2 · حساس B5 · ثيرموكبلات K0–K5',
     bakeliteRole:
-      'تراقب سلامة الأبواب، شوط ركبة V بدقة، سرعة تلدين البريمة لمنع احتراق الباكيليت، ودرجات حرارة الفوهة والأسطوانة والقالب.',
+      'قاعدة هندسية صارمة بالورشة: يُستخدم قاطع الدفع المباشر (ZCP21) في مناطق الانضغاط العمودي مثل استقامة الركبة FC1، بينما يُستخدم قاطع الذراع المنزلق (ZCY45) في مناطق الانزلاق الجانبي مثل الفيران FC2 ومساطر البريمة والفوهة؛ ولا يُضيء أي مؤشر إلا عند التلامس الميكانيكي الحقيقي.',
     kinematicRole:
-      'تتحرك منزلقات المسطرتين AD1 و AD2 لحظياً مع الصفيحة المتحركة والبريمة، وتضيء مؤشرات X00–X14 تزامنياً.',
-    cameraPreset: 'ISOMETRIC',
+      'تنضغط أسطوانة FC1 وتنحرف أذرع ZCY45 لحظياً عند اصطدام الكامات الفعلي بدون أي تفعيل وهمي عن بُعد.',
+    cameraPreset: 'CLAMPING',
     phase2ReadyNote:
-      'مثبتة ميكانيكياً على مواضعها الفعلية بالآلة ومرتبطة بأسلاك المداخل في بطاقة MC600AM.',
+      'تغطي كافة نقاط الأمان والتزامن في الآلة: الغلق (FC1/FC2/BP03)، الحقن (FC_INJ/FC_DOS/X06/X07)، الأبواب (LS1–LS4)، والدوران (B5).',
     maintenancePoints: [
       {
-        code: 'B5 / LS',
+        code: 'FC1 / FC2 / BP03',
         interval: 'كل 300 ساعة',
-        taskArabic: 'فحص الخلوص الهوائي لحساس البريمة B5 (1.5–2.5mm) ونظافة عجلات قواطع LS1–LS4.',
+        taskArabic: 'اختبار استجابة قاطع أمان الفيران FC2 (بدون ضغط)، معايرة نقطة فصل BP03 عند 160 Bar، وتنظيف عجلات ZCP21/ZCY45 وحساس B5.',
       },
     ],
   },

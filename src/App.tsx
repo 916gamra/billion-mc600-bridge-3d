@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Cog,
   Cpu,
+  Disc3,
   Droplets,
   GitBranch,
   PanelLeftOpen,
@@ -36,9 +37,10 @@ import { ControlBar } from './components/ControlBar';
 import { InspectorPanel, InspectorTab } from './components/InspectorPanel';
 import { MachineView } from './components/MachineView';
 import { LubricationPumpView } from './components/LubricationPumpView';
+import { RadialMotorView } from './components/RadialMotorView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 
-type WorkspaceMode = 'ARMOIRE' | 'MACHINE' | 'LUBE_PUMP';
+type WorkspaceMode = 'ARMOIRE' | 'MACHINE' | 'LUBE_PUMP' | 'RADIAL_MOTOR';
 
 interface SearchResultItem {
   key: string;
@@ -54,6 +56,7 @@ export default function App() {
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceMode>('ARMOIRE');
   const [machineInspectorOpen, setMachineInspectorOpen] = useState(false);
   const [lubeInspectorOpen, setLubeInspectorOpen] = useState(false);
+  const [radialMotorInspectorOpen, setRadialMotorInspectorOpen] = useState(false);
 
   const [cycleState, dispatchCycle] = useReducer(
     cycleReducer,
@@ -385,13 +388,21 @@ export default function App() {
             inspectorOpen={machineInspectorOpen}
             onInspectorOpenChange={setMachineInspectorOpen}
             onOpenLubePumpView={() => setActiveWorkspace('LUBE_PUMP')}
+            onOpenRadialMotorView={() => setActiveWorkspace('RADIAL_MOTOR')}
           />
         </div>
-      ) : (
+      ) : activeWorkspace === 'LUBE_PUMP' ? (
         <div className="absolute inset-0 w-full h-full">
           <LubricationPumpView
             inspectorOpen={lubeInspectorOpen}
             onInspectorOpenChange={setLubeInspectorOpen}
+          />
+        </div>
+      ) : (
+        <div className="absolute inset-0 w-full h-full">
+          <RadialMotorView
+            inspectorOpen={radialMotorInspectorOpen}
+            onInspectorOpenChange={setRadialMotorInspectorOpen}
           />
         </div>
       )}
@@ -452,6 +463,20 @@ export default function App() {
             >
               <Droplets className="w-3.5 h-3.5" />
               <span>مضخة التشحيم 3D</span>
+            </button>
+            <button
+              type="button"
+              data-testid="workspace-tab-radial-motor"
+              aria-pressed={activeWorkspace === 'RADIAL_MOTOR'}
+              onClick={() => setActiveWorkspace('RADIAL_MOTOR')}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                activeWorkspace === 'RADIAL_MOTOR'
+                  ? 'bg-sky-600/25 text-sky-200 border border-sky-400/60'
+                  : 'text-slate-300 hover:text-slate-100 border border-transparent'
+              }`}
+            >
+              <Disc3 className="w-3.5 h-3.5" />
+              <span>محرك الفيس 3D</span>
             </button>
           </nav>
         </div>
@@ -525,12 +550,19 @@ export default function App() {
           >
             <span>140T · V-Toggle · Bakélite · 18.5 kW</span>
           </div>
-        ) : (
+        ) : activeWorkspace === 'LUBE_PUMP' ? (
           <div
             className="hidden xl:flex items-center gap-1.5 text-[11px] text-emerald-300/90 whitespace-nowrap font-mono min-w-0 truncate"
             dir="ltr"
           >
             <span>Pompe 3L · 220V (EK112T R3) · Domino · 83106</span>
+          </div>
+        ) : (
+          <div
+            className="hidden xl:flex items-center gap-1.5 text-[11px] text-sky-300/90 whitespace-nowrap font-mono min-w-0 truncate"
+            dir="ltr"
+          >
+            <span>INTERMOT 5×72° · 485 cc/tr · YV11 (Y03) · B5 (X05)</span>
           </div>
         )}
 
@@ -587,7 +619,7 @@ export default function App() {
                 {machineInspectorOpen ? 'إخفاء المفتش' : 'أجزاء الآلة · دليل 5–18'}
               </span>
             </button>
-          ) : (
+          ) : activeWorkspace === 'LUBE_PUMP' ? (
             <button
               type="button"
               data-testid="toggle-lube-inspector-btn"
@@ -598,6 +630,19 @@ export default function App() {
               <PanelLeftOpen className="w-3.5 h-3.5 text-emerald-400" />
               <span>
                 {lubeInspectorOpen ? 'إخفاء المفتش' : 'أجزاء المضخة · الصور'}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="toggle-radial-motor-inspector-btn"
+              onClick={() => setRadialMotorInspectorOpen((v) => !v)}
+              aria-expanded={radialMotorInspectorOpen}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#192434] hover:bg-[#223147] border border-slate-700 text-xs font-semibold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <PanelLeftOpen className="w-3.5 h-3.5 text-sky-400" />
+              <span>
+                {radialMotorInspectorOpen ? 'إخفاء المفتش' : 'أجزاء المحرك · القياسات'}
               </span>
             </button>
           )}

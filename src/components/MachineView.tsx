@@ -16,6 +16,8 @@ import {
   Power,
   RotateCw,
   Scissors,
+  ShieldAlert,
+  SlidersHorizontal,
   Square,
   Wind,
   Wrench,
@@ -28,7 +30,12 @@ import {
   MachineAssemblyGroupId,
   MachineCameraPresetId,
   MachinePartId,
+  RADIAL_MOTOR_CUTAWAY_PHOTO_PATH,
+  RADIAL_MOTOR_DIAGRAM_PHOTO_PATH,
+  RADIAL_MOTOR_EXTERIOR_PHOTO_PATH,
   SafetyDoorsMode,
+  TELEMECANIQUE_ZCP21_PHOTO_PATH,
+  TELEMECANIQUE_ZCY45_PHOTO_PATH,
   findMachineGroupById,
   findMachinePartById,
 } from '../data/machineSchema';
@@ -40,6 +47,7 @@ import {
   PlcMode,
   isHydraulicInterlockSafe,
 } from '../three/machineKinematics';
+import { InjectionTuningState } from '../three/assemblies/injectionUnitKinematics';
 import {
   MachineHoverInfo,
   MachineSceneController,
@@ -50,13 +58,15 @@ interface MachineViewProps {
   inspectorOpen: boolean;
   onInspectorOpenChange: (open: boolean) => void;
   onOpenLubePumpView?: () => void;
+  onOpenRadialMotorView?: () => void;
 }
 
 const CAMERA_PRESET_BUTTONS: { id: MachineCameraPresetId; label: string }[] = [
   { id: 'ISOMETRIC', label: 'منظور 3D' },
   { id: 'SIDE_MANUAL', label: 'مقطع الدليل' },
-  { id: 'CLAMPING', label: 'ركبة V والأسطوانتان' },
+  { id: 'CLAMPING', label: 'نظام الغلق الهيدرو-ميكانيكي' },
   { id: 'INJECTION', label: 'وحدة الحقن' },
+  { id: 'RADIAL_MOTOR', label: 'محرك الفيس 5 نجوم' },
   { id: 'HYDRAULIC', label: 'المجمع والـ YV' },
 ];
 
@@ -64,6 +74,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
   inspectorOpen,
   onInspectorOpenChange,
   onOpenLubePumpView,
+  onOpenRadialMotorView,
 }) => {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<MachineSceneController | null>(null);
@@ -248,7 +259,25 @@ export const MachineView: React.FC<MachineViewProps> = ({
         plcMode: 'MANUAL',
         autoCycleActive: false,
         degassingPhase: 'IDLE',
+        overtravelTestActive: false,
         clampTarget: cmd === 'CLOSE' ? 'CLOSED' : 'OPEN',
+      }),
+      true,
+    );
+  };
+
+  const handleTriggerFc2SafetyTest = () => {
+    setActivePreset('CLAMPING');
+    controllerRef.current?.focusPreset('CLAMPING');
+    updateControl(
+      (prev) => ({
+        ...prev,
+        plcMode: 'MANUAL',
+        autoCycleActive: false,
+        degassingPhase: 'IDLE',
+        doorsMode: prev.doorsMode === 'OPEN' ? 'HIDDEN' : prev.doorsMode,
+        clampTarget: 'CLOSED',
+        overtravelTestActive: true,
       }),
       true,
     );
@@ -260,9 +289,12 @@ export const MachineView: React.FC<MachineViewProps> = ({
         ...prev,
         plcMode: 'MANUAL',
         autoCycleActive: false,
+        overtravelTestActive: false,
         clampTarget: 'CLOSED',
         degassingPhase:
-          telemetry.clampProgress >= 0.96 ? 'RETRACT_MAIN_CYL' : 'PRE_CLOSE',
+          telemetry.fc1ToggleStraight && telemetry.plungerProgress >= 0.7
+            ? 'RETRACT_PLUNGER'
+            : 'PRE_CLOSE',
         degassingTimerSec: 0,
       }),
       true,
@@ -345,6 +377,16 @@ export const MachineView: React.FC<MachineViewProps> = ({
     }, true);
   };
 
+  const handleUpdateInjectionTuning = (patch: Partial<InjectionTuningState>) => {
+    updateControl((prev) => ({
+      ...prev,
+      injectionTuning: {
+        ...prev.injectionTuning,
+        ...patch,
+      },
+    }));
+  };
+
   const selectedPart = useMemo(
     () => findMachinePartById(selectedPartId),
     [selectedPartId],
@@ -395,11 +437,28 @@ export const MachineView: React.FC<MachineViewProps> = ({
       data-motor-on={controlState.motorOn ? 'true' : 'false'}
       data-heater-on={controlState.heaterOn ? 'true' : 'false'}
       data-clamp-progress={telemetry.clampProgress.toFixed(2)}
+      data-toggle-progress={telemetry.toggleProgress.toFixed(2)}
+      data-plunger-progress={telemetry.plungerProgress.toFixed(2)}
+      data-fc1={telemetry.fc1ToggleStraight ? 'true' : 'false'}
+      data-fc2={telemetry.fc2PlungerMaxLimit ? 'true' : 'false'}
+      data-bp03={telemetry.bp03PressureReached ? 'true' : 'false'}
+      data-clapet-locked={telemetry.pilotCheckValveLocked ? 'true' : 'false'}
+      data-mold-seal-status={telemetry.moldSealStatus}
+      data-tonnage={String(telemetry.clampingTonnageT)}
+      data-plunger-bar={String(telemetry.plungerPressureBar)}
       data-main-cyl-retract={telemetry.mainCylRetract.toFixed(2)}
       data-degassing-phase={controlState.degassingPhase}
       data-nozzle-progress={telemetry.nozzleProgress.toFixed(2)}
       data-inject-progress={telemetry.injectProgress.toFixed(2)}
       data-ejector-progress={telemetry.ejectorProgress.toFixed(2)}
+      data-fc-inj={telemetry.fcInjContact ? 'true' : 'false'}
+      data-fc-dos={telemetry.fcDosContact ? 'true' : 'false'}
+      data-fc-buse-av={telemetry.fcBuseAvContact ? 'true' : 'false'}
+      data-fc-buse-ar={telemetry.fcBuseArContact ? 'true' : 'false'}
+      data-back-pressure={String(controlState.injectionTuning.backPressureBar)}
+      data-injection-flow={String(controlState.injectionTuning.injectionFlowPct)}
+      data-dosage-stop={String(controlState.injectionTuning.dosageStopPct)}
+      data-bakelite-warning={telemetry.bakeliteWarningCode}
       data-active-solenoids={telemetry.activeSolenoids.join(',') || 'none'}
       className="relative w-full h-full overflow-hidden bg-[#0d1219]"
     >
@@ -460,7 +519,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 هندسة وحركة BILLION H 485/140
               </h2>
               <p className="text-[11px] text-slate-400 font-mono" dir="ltr">
-                Single V-Toggle · 2 Cylinders · {MACHINE_PARTS.length} Assemblies
+                Hydro-Mechanical · Plongeur 140T · {MACHINE_PARTS.length} Assemblies
               </p>
             </div>
             <button
@@ -490,9 +549,67 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 {telemetry.statusArabic}
               </div>
 
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                <div
+                  className={`rounded-lg px-2 py-1.5 border flex items-center justify-between ${
+                    telemetry.fc1ToggleStraight
+                      ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-200'
+                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                  }`}
+                >
+                  <span>FC1 الركبة</span>
+                  <span className="font-mono font-bold" dir="ltr">
+                    {telemetry.fc1ToggleStraight ? '180° ON' : 'V-FOLD'}
+                  </span>
+                </div>
+                <div
+                  className={`rounded-lg px-2 py-1.5 border flex items-center justify-between ${
+                    telemetry.bp03PressureReached
+                      ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-200'
+                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                  }`}
+                >
+                  <span>BP03 الضغط</span>
+                  <span className="font-mono font-bold" dir="ltr">
+                    {telemetry.plungerPressureBar} Bar
+                  </span>
+                </div>
+                <div
+                  className={`rounded-lg px-2 py-1.5 border flex items-center justify-between ${
+                    telemetry.pilotCheckValveLocked
+                      ? 'bg-cyan-950/55 border-cyan-400/65 text-cyan-200'
+                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                  }`}
+                >
+                  <span>Clapet الإحكام</span>
+                  <span className="font-bold">
+                    {telemetry.pilotCheckValveLocked ? 'محكم (0 رايش)' : 'مفتوح'}
+                  </span>
+                </div>
+                <div
+                  className={`rounded-lg px-2 py-1.5 border flex items-center justify-between ${
+                    telemetry.fc2PlungerMaxLimit
+                      ? 'bg-rose-950/80 border-rose-500 text-rose-200'
+                      : 'bg-[#0d1420] border-slate-800 text-emerald-300'
+                  }`}
+                >
+                  <span>FC2 أمان</span>
+                  <span className="font-mono font-bold" dir="ltr">
+                    {telemetry.fc2PlungerMaxLimit ? 'ALM-PLONG' : 'SAFE'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-[#0d1420] border border-slate-800 px-2.5 py-1.5 flex items-center justify-between text-[11px]">
+                <span className="text-slate-400">قوة الغلق الفعلية (Plongeur):</span>
+                <span className="font-mono font-bold text-amber-300" dir="ltr">
+                  {telemetry.clampingTonnageT} T / 140 T
+                </span>
+              </div>
+
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div className="bg-[#0d1420] border border-slate-800 rounded-lg p-2">
-                  <div className="text-slate-400 mb-1">مداخل PLC (X):</div>
+                  <div className="text-slate-400 mb-1">مداخل PLC (X / FC / BP):</div>
                   <div className="font-mono text-emerald-300 break-words" dir="ltr">
                     {telemetry.activeInputs.length > 0
                       ? telemetry.activeInputs.join(' · ')
@@ -508,6 +625,207 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   </div>
                 </div>
               </div>
+            </div>
+
+            {/* Interactive Bakelite Injection Valves & Mechanical Réglettes Tuning Card */}
+            <div
+              data-testid="bakelite-injection-tuning-card"
+              className="rounded-xl bg-[#141d2c] border border-slate-700/80 p-3 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>ضبط صمامات الحقن والمساطر (Bakelite)</span>
+                </span>
+                <span className="text-[10px] font-mono text-amber-300" dir="ltr">
+                  {Math.round((controlState.injectionTuning.dosageStopPct / 100) * 485)} cm³
+                </span>
+              </div>
+
+              {/* 4 Live Physical Contact Badges (Telemecanique ZCY45 on Screw & Carriage Réglettes) */}
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                <div
+                  className={`rounded-lg px-2 py-1 border flex items-center justify-between ${
+                    telemetry.fcInjContact
+                      ? 'bg-emerald-950/55 border-emerald-500/65 text-emerald-200'
+                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                  }`}
+                >
+                  <span className="font-mono" dir="ltr">FC_INJ</span>
+                  <span className="font-mono font-bold" dir="ltr">
+                    {telemetry.fcInjContact ? 'CONTACT' : 'OFF'}
+                  </span>
+                </div>
+                <div
+                  className={`rounded-lg px-2 py-1 border flex items-center justify-between ${
+                    telemetry.fcDosContact
+                      ? 'bg-amber-950/55 border-amber-500/65 text-amber-200'
+                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                  }`}
+                >
+                  <span className="font-mono" dir="ltr">FC_DOS</span>
+                  <span className="font-mono font-bold" dir="ltr">
+                    {telemetry.fcDosContact ? 'CONTACT' : 'OFF'}
+                  </span>
+                </div>
+                <div
+                  className={`rounded-lg px-2 py-1 border flex items-center justify-between ${
+                    telemetry.fcBuseAvContact
+                      ? 'bg-sky-950/55 border-sky-400/65 text-sky-200'
+                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                  }`}
+                >
+                  <span className="font-mono" dir="ltr">X06 BUSE AV</span>
+                  <span className="font-mono font-bold" dir="ltr">
+                    {telemetry.fcBuseAvContact ? 'SEATED' : 'OFF'}
+                  </span>
+                </div>
+                <div
+                  className={`rounded-lg px-2 py-1 border flex items-center justify-between ${
+                    telemetry.fcBuseArContact
+                      ? 'bg-emerald-950/55 border-emerald-500/65 text-emerald-200'
+                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                  }`}
+                >
+                  <span className="font-mono" dir="ltr">X07 BUSE AR</span>
+                  <span className="font-mono font-bold" dir="ltr">
+                    {telemetry.fcBuseArContact ? 'ISOLATED' : 'OFF'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Live Bakelite Hydraulic Valves & Adjustable FC_DOS Cam Sliders */}
+              <div className="space-y-2 text-[11px]">
+                <label className="block space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-300">
+                      الضغط المعاكس (Contre-pression)
+                    </span>
+                    <span
+                      className={`font-mono font-bold ${
+                        controlState.injectionTuning.backPressureBar > 22
+                          ? 'text-rose-400'
+                          : 'text-amber-300'
+                      }`}
+                      dir="ltr"
+                    >
+                      {controlState.injectionTuning.backPressureBar} Bar
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={35}
+                    step={1}
+                    data-testid="slider-back-pressure"
+                    aria-label="الضغط المعاكس Contre-pression"
+                    value={controlState.injectionTuning.backPressureBar}
+                    onChange={(e) =>
+                      handleUpdateInjectionTuning({
+                        backPressureBar: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-amber-500 cursor-pointer"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-300">
+                      سرعة وتدفق الحقن (Débit d’injection)
+                    </span>
+                    <span
+                      className={`font-mono font-bold ${
+                        controlState.injectionTuning.injectionFlowPct < 30 ||
+                        controlState.injectionTuning.injectionFlowPct > 85
+                          ? 'text-rose-400'
+                          : 'text-sky-300'
+                      }`}
+                      dir="ltr"
+                    >
+                      {controlState.injectionTuning.injectionFlowPct}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={15}
+                    max={100}
+                    step={1}
+                    data-testid="slider-injection-flow"
+                    aria-label="سرعة وتدفق الحقن Débit d'injection"
+                    value={controlState.injectionTuning.injectionFlowPct}
+                    onChange={(e) =>
+                      handleUpdateInjectionTuning({
+                        injectionFlowPct: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-sky-500 cursor-pointer"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-300">
+                      سرعة دوران اللولب (Vitesse Vis)
+                    </span>
+                    <span className="font-mono font-bold text-emerald-300" dir="ltr">
+                      {controlState.injectionTuning.screwRpmPct}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={20}
+                    max={100}
+                    step={1}
+                    data-testid="slider-screw-rpm"
+                    aria-label="سرعة دوران اللولب Vitesse Vis"
+                    value={controlState.injectionTuning.screwRpmPct}
+                    onChange={(e) =>
+                      handleUpdateInjectionTuning({
+                        screwRpmPct: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-emerald-500 cursor-pointer"
+                  />
+                </label>
+
+                <label className="block space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-300">
+                      كامة التعبئة على المسطرة (Cale FC_DOS)
+                    </span>
+                    <span className="font-mono font-bold text-cyan-300" dir="ltr">
+                      {controlState.injectionTuning.dosageStopPct}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={35}
+                    max={100}
+                    step={1}
+                    data-testid="slider-dosage-stop"
+                    aria-label="كامة التعبئة Cale FC_DOS"
+                    value={controlState.injectionTuning.dosageStopPct}
+                    onChange={(e) =>
+                      handleUpdateInjectionTuning({
+                        dosageStopPct: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-cyan-400 cursor-pointer"
+                  />
+                </label>
+              </div>
+
+              {telemetry.bakeliteWarningArabic && (
+                <div
+                  role="status"
+                  data-testid="bakelite-process-warning"
+                  className="rounded-lg bg-amber-950/70 border border-amber-500/70 px-2.5 py-2 text-[11px] text-amber-200 leading-relaxed flex items-start gap-2"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                  <span>{telemetry.bakeliteWarningArabic}</span>
+                </div>
+              )}
             </div>
 
             {/* Selected Part Engineering Card */}
@@ -576,6 +894,118 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     {selectedPart.phase2ReadyNote}
                   </p>
                 </div>
+
+                {(selectedPart.id === 'field_sensors' ||
+                  selectedPart.id === 'toggle_mechanism' ||
+                  selectedPart.id === 'injection_reglettes') && (
+                  <div
+                    data-testid="telemecanique-reference-photos"
+                    className="rounded-lg bg-[#0d1420] border border-slate-700/80 p-2.5 space-y-2"
+                  >
+                    <div className="text-[11px] font-bold text-cyan-300">
+                      مرجع قواطع Telemecanique الفعلية بالورشة
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <figure className="rounded-md bg-[#131d2d] border border-slate-800 overflow-hidden">
+                        <img
+                          src={TELEMECANIQUE_ZCP21_PHOTO_PATH}
+                          alt="Telemecanique ZCP21 Poussoir à roulette"
+                          className="w-full h-24 object-cover object-top bg-white"
+                        />
+                        <figcaption className="p-1.5 text-[10px] leading-snug">
+                          <div className="font-mono font-bold text-emerald-300" dir="ltr">
+                            ZCP21 (Poussoir)
+                          </div>
+                          <div className="text-slate-300">
+                            للضغط المباشر (FC1 الركبة)
+                          </div>
+                        </figcaption>
+                      </figure>
+                      <figure className="rounded-md bg-[#131d2d] border border-slate-800 overflow-hidden">
+                        <img
+                          src={TELEMECANIQUE_ZCY45_PHOTO_PATH}
+                          alt="Telemecanique ZCY45 Levier à roulette réglable"
+                          className="w-full h-24 object-cover object-top bg-white"
+                        />
+                        <figcaption className="p-1.5 text-[10px] leading-snug">
+                          <div className="font-mono font-bold text-sky-300" dir="ltr">
+                            ZCY45 (Levier)
+                          </div>
+                          <div className="text-slate-300">
+                            للانزلاق (FC2 والمساطر)
+                          </div>
+                        </figcaption>
+                      </figure>
+                    </div>
+                  </div>
+                )}
+
+                {selectedPart.id === 'screw_hyd_motor' && (
+                  <div
+                    data-testid="radial-motor-reference-photos"
+                    className="rounded-lg bg-[#0d1420] border border-slate-700/80 p-2.5 space-y-2"
+                  >
+                    <div className="text-[11px] font-bold text-cyan-300">
+                      مرجع محرك الفيس النجمي ذي الـ 5 مكابس (Moteur à pistons radiaux)
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <figure className="rounded-md bg-[#131d2d] border border-slate-800 overflow-hidden">
+                        <img
+                          src={RADIAL_MOTOR_EXTERIOR_PHOTO_PATH}
+                          alt="Moteur hydraulique à pistons radiaux INTERMOT 5 cylindres"
+                          className="w-full h-24 object-cover object-[50%_26%] bg-white"
+                        />
+                        <figcaption className="p-1.5 text-[10px] leading-snug">
+                          <div className="font-mono font-bold text-amber-300" dir="ltr">
+                            INTERMOT 5-Star
+                          </div>
+                          <div className="text-slate-300">
+                            5 أسطوانات شعاعية + موزع خلفي
+                          </div>
+                        </figcaption>
+                      </figure>
+                      <figure className="rounded-md bg-[#131d2d] border border-slate-800 overflow-hidden">
+                        <img
+                          src={RADIAL_MOTOR_CUTAWAY_PHOTO_PATH}
+                          alt="Coupe moteur à pistons radiaux: Admission rouge et Refoulement bleu"
+                          className="w-full h-24 object-cover object-[50%_22%] bg-white"
+                        />
+                        <figcaption className="p-1.5 text-[10px] leading-snug">
+                          <div className="font-mono font-bold text-sky-300" dir="ltr">
+                            Coupe Hydraulique
+                          </div>
+                          <div className="text-slate-300">
+                            ضغط أحمر · رجوع أزرق · Carter أصفر
+                          </div>
+                        </figcaption>
+                      </figure>
+                    </div>
+                    <figure className="rounded-md bg-[#131d2d] border border-slate-800 overflow-hidden">
+                      <img
+                        src={RADIAL_MOTOR_DIAGRAM_PHOTO_PATH}
+                        alt="Schéma Came excentrique, Bielle et Boisseau cylindrique"
+                        className="w-full h-32 object-cover object-[50%_30%] bg-white"
+                      />
+                      <figcaption className="px-2 py-1 text-[10px] text-slate-300 flex items-center justify-between">
+                        <span>مقطع الكامة اللامركزية والبييلات والموزع</span>
+                        <span className="font-mono text-cyan-300" dir="ltr">
+                          Came · Bielle · Boisseau
+                        </span>
+                      </figcaption>
+                    </figure>
+                  </div>
+                )}
+
+                {selectedPart.id === 'screw_hyd_motor' && onOpenRadialMotorView && (
+                  <button
+                    type="button"
+                    data-testid="machine-jump-radial-motor"
+                    onClick={onOpenRadialMotorView}
+                    className="w-full py-2 px-3 rounded-lg bg-sky-600/25 hover:bg-sky-600/35 border border-sky-400/65 text-xs font-bold text-sky-100 transition-colors cursor-pointer"
+                  >
+                    فحص محرك الفيس النجمي 3D مستقلاً (المقطع والعزم واختبار Drain)
+                  </button>
+                )}
 
                 {selectedPart.id === 'lubrication_unit' && onOpenLubePumpView && (
                   <button
@@ -889,6 +1319,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     onClick={() => handleMoldCommand('CLOSE')}
                     className={`px-2 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors ${
                       controlState.clampTarget === 'CLOSED' &&
+                      !controlState.overtravelTestActive &&
                       controlState.degassingPhase === 'IDLE'
                         ? 'bg-amber-500/25 text-amber-200'
                         : 'text-slate-300 hover:bg-slate-800'
@@ -910,19 +1341,34 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   </button>
                 </div>
 
-                {/* Bakelite DEGASSING (Breathing) */}
+                {/* FC2 Over-Travel Safety Test (No Mold Mounted) */}
+                <button
+                  type="button"
+                  data-testid="machine-fc2-test-btn"
+                  onClick={handleTriggerFc2SafetyTest}
+                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                    telemetry.fc2PlungerMaxLimit || controlState.overtravelTestActive
+                      ? 'bg-rose-600/80 border-rose-400 text-white'
+                      : 'bg-rose-950/40 border-rose-500/60 text-rose-200 hover:bg-rose-900/50'
+                  }`}
+                >
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>اختبار أمان FC2</span>
+                </button>
+
+                {/* Controlled Manual Bakelite DEGASSING (Optional Post-Fill Vent) */}
                 <button
                   type="button"
                   data-testid="machine-degassing-btn"
                   onClick={handleTriggerDegassing}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
                     controlState.degassingPhase !== 'IDLE'
                       ? 'bg-cyan-500/30 border-cyan-300 text-cyan-100'
-                      : 'bg-amber-600/20 border-amber-500/70 text-amber-200 hover:bg-amber-600/35'
+                      : 'bg-[#162030] border-slate-700 text-slate-200 hover:bg-[#1e2b40]'
                   }`}
                 >
                   <Wind className="w-3.5 h-3.5" />
-                  <span>تنفيس (Degassing)</span>
+                  <span>تنفيس يدوي</span>
                 </button>
 
                 {/* Nozzle Advance / Return */}
@@ -1013,7 +1459,54 @@ export const MachineView: React.FC<MachineViewProps> = ({
               </div>
 
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] text-slate-300 bg-[#151e2c] border border-slate-800 rounded-md px-2 py-1 max-w-[300px] truncate">
+                {/* Compact Live Hydro-Mechanical Status Readouts */}
+                <div
+                  data-testid="machine-hydro-telemetry-bar"
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#151e2c] border border-slate-800 text-[11px] font-mono"
+                  dir="ltr"
+                >
+                  <span
+                    className={
+                      telemetry.fc1ToggleStraight
+                        ? 'text-emerald-300 font-bold'
+                        : 'text-slate-400'
+                    }
+                  >
+                    FC1:{telemetry.fc1ToggleStraight ? 'ON' : 'OFF'}
+                  </span>
+                  <span className="text-slate-600">|</span>
+                  <span
+                    className={
+                      telemetry.bp03PressureReached
+                        ? 'text-emerald-300 font-bold'
+                        : 'text-amber-300'
+                    }
+                  >
+                    BP03:{telemetry.plungerPressureBar}B/{telemetry.clampingTonnageT}T
+                  </span>
+                  <span className="text-slate-600">|</span>
+                  <span
+                    className={
+                      telemetry.pilotCheckValveLocked
+                        ? 'text-cyan-300 font-bold'
+                        : 'text-slate-400'
+                    }
+                  >
+                    Clapet:{telemetry.pilotCheckValveLocked ? 'LOCK' : 'OPEN'}
+                  </span>
+                  <span className="text-slate-600">|</span>
+                  <span
+                    className={
+                      telemetry.fc2PlungerMaxLimit
+                        ? 'text-rose-400 font-bold'
+                        : 'text-emerald-400'
+                    }
+                  >
+                    FC2:{telemetry.fc2PlungerMaxLimit ? 'ALARM' : 'OK'}
+                  </span>
+                </div>
+
+                <span className="text-[11px] text-slate-300 bg-[#151e2c] border border-slate-800 rounded-md px-2 py-1 max-w-[260px] truncate">
                   {telemetry.statusArabic}
                 </span>
 

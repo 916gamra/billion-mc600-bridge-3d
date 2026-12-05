@@ -4,12 +4,36 @@ import {
   MachinePartId,
 } from '../data/machineSchema';
 
-import { solveVToggleGeometry } from './machineKinematics';
+import { solveHydroMechanicalClamping } from './assemblies/hydroMechanicalKinematics';
+import {
+  PlungerLockCylinderHandle,
+  buildPlungerLockCylinderAssembly,
+} from './assemblies/plungerLockCylinderAssembly';
+import {
+  VToggleApproachHandle,
+  buildVToggleApproachAssembly,
+} from './assemblies/vToggleApproachAssembly';
 import {
   LubricationPumpHandle,
   buildLubricationPumpAssembly,
 } from './assemblies/lubricationPumpAssembly';
 import { INITIAL_LUBE_PUMP_STATE } from './assemblies/lubricationPumpState';
+import {
+  INITIAL_INJECTION_TUNING,
+  solveInjectionUnitKinematics,
+} from './assemblies/injectionUnitKinematics';
+import {
+  InjectionValvesHandle,
+  buildInjectionValvesAssembly,
+} from './assemblies/injectionValvesAssembly';
+import {
+  InjectionReglettesHandle,
+  buildInjectionReglettesAssembly,
+} from './assemblies/injectionReglettesAssembly';
+import {
+  RadialPistonMotorHandle,
+  buildRadialPistonMotorAssembly,
+} from './assemblies/radialPistonMotorAssembly';
 
 export interface MachinePartHandle {
   partId: MachinePartId;
@@ -17,27 +41,13 @@ export interface MachinePartHandle {
   baseEmissiveHex: number[];
 }
 
-export interface ToggleSubGroups {
-  root: THREE.Group;
-  clampingCylinderGroup: THREE.Group;
-  mainCylinderRodGroup: THREE.Group;
-  crossheadGroup: THREE.Group;
-  rearVLink: THREE.Group;
-  frontVLink: THREE.Group;
-  driveLink: THREE.Group;
-  knucklePinGroup: THREE.Group;
-  centerPivotGroup: THREE.Group;
-  secondaryCylGroup: THREE.Group;
-  secondaryRodGroup: THREE.Group;
-}
-
 export interface MachineBuildResult {
   rootGroup: THREE.Group;
   /** 1. Stationary base frame, hydraulic power pack, oil tank, fixed platens, tie-bars, safety doors */
   baseGroup: THREE.Group;
-  /** 2. Articulated clamping unit: moving platen, Single V-toggle, dual cylinders, split mold, hydraulic ejector */
+  /** 2. Articulated clamping unit: moving platen, modular Plunger 140T + Single V-Toggle, split mold, hydraulic ejector */
   clampingGroup: THREE.Group;
-  /** 3. Movable injection carriage: water-cooled Bakelite barrel, nozzle, hopper, helical screw, twin cylinders, hydraulic motor */
+  /** 3. Movable injection carriage: hot-oil Bakelite barrel, nozzle, hopper, helical screw, twin cylinders, hydraulic motor */
   injectionGroup: THREE.Group;
 
   // Phase-2/3 kinematic & inspection sub-groups
@@ -45,7 +55,8 @@ export interface MachineBuildResult {
   frontSafetyDoor: THREE.Group;
   rearSafetyDoor: THREE.Group;
   movingPlatenGroup: THREE.Group;
-  toggleSubGroups: ToggleSubGroups;
+  plungerLockAssembly: PlungerLockCylinderHandle;
+  vToggleApproachAssembly: VToggleApproachHandle;
   movingMoldGroup: THREE.Group;
   fixedMoldGroup: THREE.Group;
   ejectorGroup: THREE.Group;
@@ -66,6 +77,9 @@ export interface MachineBuildResult {
   sensorLedMats: Map<string, THREE.MeshStandardMaterial>;
   heaterGlowMats: THREE.MeshStandardMaterial[];
   lubricationPump: LubricationPumpHandle;
+  injectionValvesAssembly: InjectionValvesHandle;
+  injectionReglettesAssembly: InjectionReglettesHandle;
+  radialPistonMotorAssembly: RadialPistonMotorHandle;
 
   partHandles: Map<MachinePartId, MachinePartHandle>;
   interactables: THREE.Object3D[];
@@ -371,32 +385,6 @@ function createContactShadowTexture(
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return trackTex(tracker, tex);
-}
-
-function createExtrudedLinkGeometry(
-  tracker: ResourceTracker,
-  length: number,
-  width: number,
-  thickness: number,
-): THREE.ExtrudeGeometry {
-  const r = width * 0.5;
-  const shape = new THREE.Shape();
-  shape.absarc(0, 0, r, Math.PI * 0.5, Math.PI * 1.5, false);
-  shape.lineTo(length, -r);
-  shape.absarc(length, 0, r, -Math.PI * 0.5, Math.PI * 0.5, false);
-  shape.lineTo(0, r);
-
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: thickness,
-    bevelEnabled: true,
-    bevelThickness: 0.016,
-    bevelSize: 0.016,
-    bevelSegments: 2,
-    curveSegments: 16,
-  });
-  // Center along Z so pivot lies cleanly on local Z = 0
-  geo.translate(0, 0, -thickness * 0.5);
-  return trackGeo(tracker, geo);
 }
 
 /**
@@ -1461,14 +1449,14 @@ export function buildBillionMachine(
   ad1LinkArm.position.set(0, 0.04, -0.15);
   ad1WiperGroup.add(ad1LinkArm);
 
-  // AD2 Linear Potentiometer Ruler mounted along injection carriage slideway
-  const ad2TrackLen = 2.05;
+  // AD2 Linear Potentiometer Ruler mounted along rear injection carriage bed (clear of Carriage Réglette at x = 3.19..4.15)
+  const ad2TrackLen = 1.42;
   const ad2Track = makeMesh(
     'field_sensors',
     trackGeo(tracker, new THREE.BoxGeometry(ad2TrackLen, 0.075, 0.085)),
     rulerTrackMat,
   );
-  ad2Track.position.set(4.55, D.baseTopY + 0.24, 0.92);
+  ad2Track.position.set(5.01, D.baseTopY + 0.24, 0.94);
   baseGroup.add(ad2Track);
 
   const ad2WiperGroup = new THREE.Group();
@@ -1799,376 +1787,52 @@ export function buildBillionMachine(
     degasVentGroup.add(puff);
   }
 
-  // --- 2D. Single V-Toggle Mechanism, Center Pivot (Ancrage Central) & Dual Hydraulic Cylinders ---
-  const toggleRoot = new THREE.Group();
-  toggleRoot.name = 'SingleVToggleMechanismGroup';
-  clampingGroup.add(toggleRoot);
+  // --- 2D. Modular Hydro-Mechanical Clamping Unit (Massive Plunger Ram 140T + Single V-Toggle + FC1/FC2/BP03/Clapet) ---
+  const initClampSol = solveHydroMechanicalClamping(0, 0);
 
-  const toggleCastMat = createPartMat('toggle_mechanism', {
-    color: 0x3b4758,
-    roughness: 0.34,
-    metalness: 0.78,
-  });
-  const toggleArmMat = createPartMat('toggle_mechanism', {
-    color: 0x526174,
-    roughness: 0.3,
-    metalness: 0.82,
-  });
-  const toggleSecCylMat = createPartMat('toggle_mechanism', {
-    color: 0x0284c7,
-    roughness: 0.34,
-    metalness: 0.62,
-  });
-  const togglePinMat = createPartMat('toggle_mechanism', {
-    color: 0xd97706,
-    roughness: 0.24,
-    metalness: 0.88,
-  });
-  const toggleChromeMat = createPartMat('toggle_mechanism', {
-    color: 0xe8eef5,
-    roughness: 0.14,
-    metalness: 0.95,
-  });
-
-  // Initial kinematic solution at open state (clampProgress = 0, mainCylRetract = 1)
-  const initToggle = solveVToggleGeometry(0, 1);
-
-  // 1. Main Rear Hydraulic Cylinder (Vérin Principal: x = -6.42 → -5.14)
-  const clampingCylinderGroup = new THREE.Group();
-  clampingCylinderGroup.name = 'MainHydraulicCylinderGroup';
-  toggleRoot.add(clampingCylinderGroup);
-
-  const clampCylLen = Math.abs(D.clampingCylinderRearX - (D.rearPlatenX - 0.19));
-  const clampCylGeo = trackGeo(
-    tracker,
-    new THREE.CylinderGeometry(0.32, 0.32, clampCylLen, 28),
+  const plungerLockAssembly = buildPlungerLockCylinderAssembly(
+    initClampSol,
+    maxAniso,
+    enableShadows,
   );
-  clampCylGeo.rotateZ(Math.PI / 2);
-  const clampCyl = makeMesh('toggle_mechanism', clampCylGeo, toggleCastMat);
-  clampCyl.position.set(
-    (D.clampingCylinderRearX + (D.rearPlatenX - 0.19)) * 0.5,
-    D.axisY,
-    0,
-  );
-  clampingCylinderGroup.add(clampCyl);
+  clampingGroup.add(plungerLockAssembly.rootGroup);
 
-  const clampEndCap = makeMesh(
-    'toggle_mechanism',
-    trackGeo(tracker, new THREE.BoxGeometry(0.14, 0.82, 0.82)),
-    toggleArmMat,
+  const vToggleApproachAssembly = buildVToggleApproachAssembly(
+    initClampSol,
+    movingPlatenGroup,
+    maxAniso,
+    enableShadows,
   );
-  clampEndCap.position.set(D.clampingCylinderRearX, D.axisY, 0);
-  clampingCylinderGroup.add(clampEndCap);
+  clampingGroup.add(vToggleApproachAssembly.rootGroup);
 
-  const clampFrontFlange = makeMesh(
-    'toggle_mechanism',
-    trackGeo(tracker, new THREE.BoxGeometry(0.12, 0.82, 0.82)),
-    toggleArmMat,
-  );
-  clampFrontFlange.position.set(D.rearPlatenX - 0.24, D.axisY, 0);
-  clampingCylinderGroup.add(clampFrontFlange);
-
-  const cylTieBoltGeo = trackGeo(
-    tracker,
-    new THREE.CylinderGeometry(0.026, 0.026, clampCylLen + 0.14, 10),
-  );
-  cylTieBoltGeo.rotateZ(Math.PI / 2);
-  for (const sy of [-0.32, 0.32]) {
-    for (const sz of [-0.32, 0.32]) {
-      const bolt = makeMesh('toggle_mechanism', cylTieBoltGeo, toggleChromeMat, false);
-      bolt.position.set(
-        (D.clampingCylinderRearX + (D.rearPlatenX - 0.19)) * 0.5,
-        D.axisY + sy,
-        sz,
-      );
-      clampingCylinderGroup.add(bolt);
+  const mergeAssemblyParts = (
+    asmInteractables: THREE.Object3D[],
+    asmMaterials: Map<MachinePartId, THREE.MeshStandardMaterial[]>,
+  ) => {
+    for (const obj of asmInteractables) {
+      interactables.push(obj);
     }
-  }
-
-  // Twin chrome horizontal guide bars carrying the crosshead along axisY
-  const crossGuideGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.042, 0.042, 1.48, 14));
-  crossGuideGeo.rotateZ(Math.PI / 2);
-  for (const sz of [-0.38, 0.38]) {
-    const gBar = makeMesh('toggle_mechanism', crossGuideGeo, toggleChromeMat, false);
-    gBar.position.set(D.rearPlatenX + 0.92, D.axisY, sz);
-    clampingCylinderGroup.add(gBar);
-  }
-
-  // Moving piston rod of Vérin Principal (slides smoothly inside crosshead lock-release collar)
-  const mainCylinderRodGroup = new THREE.Group();
-  mainCylinderRodGroup.name = 'MainCylinderPistonRod';
-  mainCylinderRodGroup.position.set(initToggle.mainCylRodTipX, D.axisY, 0);
-  toggleRoot.add(mainCylinderRodGroup);
-
-  const mainRodLen = 1.56;
-  const mainRodGeo = trackGeo(
-    tracker,
-    new THREE.CylinderGeometry(0.105, 0.105, mainRodLen, 22),
-  );
-  mainRodGeo.rotateZ(Math.PI / 2);
-  const mainRodMesh = makeMesh('toggle_mechanism', mainRodGeo, toggleChromeMat);
-  mainRodMesh.position.set(-mainRodLen * 0.5, 0, 0);
-  mainCylinderRodGroup.add(mainRodMesh);
-
-  const mainRodFlange = makeMesh(
-    'toggle_mechanism',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.145, 0.145, 0.09, 20)),
-    togglePinMat,
-  );
-  mainRodFlange.rotation.z = Math.PI / 2;
-  mainRodFlange.position.set(0.04, 0, 0);
-  mainCylinderRodGroup.add(mainRodFlange);
-
-  // 2. Crosshead Yoke (couples Main Cylinder rod to lower V-Toggle Drive Link)
-  const crossheadGroup = new THREE.Group();
-  crossheadGroup.name = 'CrossheadYokeGroup';
-  crossheadGroup.position.set(initToggle.crossheadX, D.axisY, 0);
-  toggleRoot.add(crossheadGroup);
-
-  const crossheadTopBlock = makeMesh(
-    'toggle_mechanism',
-    trackGeo(tracker, new THREE.BoxGeometry(0.36, 0.44, 0.96)),
-    toggleCastMat,
-  );
-  crossheadGroup.add(crossheadTopBlock);
-
-  // Bronze lock-release sleeve at rear of crosshead where Main Cylinder rod seats/unseats during Degassing
-  const lockSleeve = makeMesh(
-    'toggle_mechanism',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.155, 0.155, 0.28, 20)),
-    togglePinMat,
-  );
-  lockSleeve.rotation.z = Math.PI / 2;
-  lockSleeve.position.set(-0.22, 0, 0);
-  crossheadGroup.add(lockSleeve);
-
-  // Vertical yoke strut reaching down to crosshead drive pin (y = crossheadPinY)
-  const yokeDropLen = Math.abs(D.axisY - initToggle.crossheadPinY);
-  const crossheadDrop = makeMesh(
-    'toggle_mechanism',
-    trackGeo(tracker, new THREE.BoxGeometry(0.24, yokeDropLen + 0.14, 0.34)),
-    toggleCastMat,
-  );
-  crossheadDrop.position.set(0, -yokeDropLen * 0.5, 0);
-  crossheadGroup.add(crossheadDrop);
-
-  const crossPinGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.068, 0.068, 0.56, 18));
-  crossPinGeo.rotateX(Math.PI / 2);
-  const crossLowerPin = makeMesh('toggle_mechanism', crossPinGeo, togglePinMat);
-  crossLowerPin.position.set(0, -yokeDropLen, 0);
-  crossheadGroup.add(crossLowerPin);
-
-  // 3. Single V-Toggle Arms (RearVLink + FrontVLink forming clear V when open, straight when locked)
-  const buildToggleLinkPair = (
-    name: string,
-    x1: number,
-    y1: number,
-    len: number,
-    angle: number,
-    width: number,
-    thickness: number,
-    zPlanes: number[],
-  ): THREE.Group => {
-    const group = new THREE.Group();
-    group.name = name;
-    group.position.set(x1, y1, 0);
-    group.rotation.z = angle;
-
-    const geo = createExtrudedLinkGeometry(tracker, len, width, thickness);
-    for (const zOff of zPlanes) {
-      const arm = makeMesh('toggle_mechanism', geo, toggleArmMat);
-      arm.position.z = zOff;
-      group.add(arm);
+    for (const [partId, mats] of asmMaterials) {
+      let handle = partHandles.get(partId);
+      if (!handle) {
+        handle = { partId, materials: [], baseEmissiveHex: [] };
+        partHandles.set(partId, handle);
+      }
+      for (const m of mats) {
+        handle.materials.push(m);
+        handle.baseEmissiveHex.push(m.emissive.getHex());
+      }
     }
-    toggleRoot.add(group);
-    return group;
   };
 
-  const rearVLink = buildToggleLinkPair(
-    'SingleV_RearArm',
-    initToggle.rearLug.x,
-    initToggle.rearLug.y,
-    initToggle.rearLinkLength,
-    initToggle.rearLinkAngle,
-    0.24,
-    0.12,
-    [-0.4, 0.4],
+  mergeAssemblyParts(
+    plungerLockAssembly.interactables,
+    plungerLockAssembly.partMaterials,
   );
-
-  const frontVLink = buildToggleLinkPair(
-    'SingleV_FrontArm',
-    initToggle.knuckle.x,
-    initToggle.knuckle.y,
-    initToggle.frontLinkLength,
-    initToggle.frontLinkAngle,
-    0.24,
-    0.12,
-    [-0.26, 0.26],
+  mergeAssemblyParts(
+    vToggleApproachAssembly.interactables,
+    vToggleApproachAssembly.partMaterials,
   );
-
-  const driveLink = buildToggleLinkPair(
-    'SingleV_DriveLink',
-    initToggle.crossheadX,
-    initToggle.crossheadPinY,
-    initToggle.driveLinkLength,
-    initToggle.driveLinkAngle,
-    0.18,
-    0.1,
-    [-0.14, 0.14],
-  );
-
-  // Central V-Knuckle Pin & Hub (moves dynamically with knuckle)
-  const knucklePinGroup = new THREE.Group();
-  knucklePinGroup.name = 'SingleV_KnucklePinHub';
-  knucklePinGroup.position.set(initToggle.knuckle.x, initToggle.knuckle.y, 0);
-  toggleRoot.add(knucklePinGroup);
-
-  const knPinGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.082, 0.082, 1.08, 20));
-  knPinGeo.rotateX(Math.PI / 2);
-  knucklePinGroup.add(makeMesh('toggle_mechanism', knPinGeo, togglePinMat));
-  knucklePinGroup.add(
-    makeMesh(
-      'toggle_mechanism',
-      trackGeo(tracker, new THREE.BoxGeometry(0.24, 0.26, 0.36)),
-      toggleCastMat,
-    ),
-  );
-
-  // Fixed rear & moving platen clevis ears + turned hinge pins
-  const addStaticPin = (parent: THREE.Group, x: number, y: number, length = 1.04) => {
-    const pGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.072, 0.072, length, 18));
-    pGeo.rotateX(Math.PI / 2);
-    const pin = makeMesh('toggle_mechanism', pGeo, togglePinMat);
-    pin.position.set(x, y, 0);
-    parent.add(pin);
-  };
-
-  addStaticPin(toggleRoot, initToggle.rearLug.x, initToggle.rearLug.y, 1.08);
-  const earGeo = trackGeo(tracker, new THREE.BoxGeometry(0.3, 0.34, 0.14));
-  for (const zOff of [-0.52, 0.52]) {
-    const rEar = makeMesh('toggle_mechanism', earGeo, toggleCastMat);
-    rEar.position.set(initToggle.rearLug.x - 0.09, initToggle.rearLug.y, zOff);
-    toggleRoot.add(rEar);
-
-    // Moving platen ears attached directly to movingPlatenGroup so they translate with the platen!
-    const mEar = makeMesh('toggle_mechanism', earGeo, toggleCastMat);
-    mEar.position.set(-0.24, 0, zOff * 0.72);
-    movingPlatenGroup.add(mEar);
-  }
-  addStaticPin(movingPlatenGroup, -0.24, 0, 0.92);
-
-  // 4. Stationary Center Pivot / Anchor Bridge (Pivot / Ancrage Central) & Secondary Small Cylinder (Vérin Secondaire)
-  // Built with a heavy rear stanchion + overhead upper-tie-bar bridge + front upper-tie-bar saddle clamp
-  // so the operator side (+Z) has an unobstructed view of the V-Toggle knuckle and Secondary Cylinder.
-  const centerPivotGroup = new THREE.Group();
-  centerPivotGroup.name = 'CenterPivotAnchorGroup';
-  toggleRoot.add(centerPivotGroup);
-
-  const upperTieBarY = D.axisY + D.tieBarHalfY; // 3.78
-  const stanchionH = upperTieBarY + 0.12 - D.baseTopY;
-  const rearStanchion = makeMesh(
-    'toggle_mechanism',
-    trackGeo(tracker, new THREE.BoxGeometry(0.28, stanchionH, 0.2)),
-    toggleCastMat,
-  );
-  rearStanchion.position.set(
-    initToggle.secCylPivot.x,
-    D.baseTopY + stanchionH * 0.5,
-    -0.84,
-  );
-  centerPivotGroup.add(rearStanchion);
-
-  // Saddle clamp resting atop front upper tie-bar (leaves lower operator bay 100% open)
-  const frontUpperSaddle = makeMesh(
-    'toggle_mechanism',
-    trackGeo(tracker, new THREE.BoxGeometry(0.32, 0.26, 0.26)),
-    toggleCastMat,
-  );
-  frontUpperSaddle.position.set(initToggle.secCylPivot.x, upperTieBarY + 0.02, D.tieBarHalfZ);
-  centerPivotGroup.add(frontUpperSaddle);
-
-  // Overhead anchor cross-beam spanning from rear stanchion to front upper tie-bar saddle
-  const bridgeBeam = makeMesh(
-    'toggle_mechanism',
-    trackGeo(tracker, new THREE.BoxGeometry(0.34, 0.18, 1.84)),
-    toggleCastMat,
-  );
-  bridgeBeam.position.set(initToggle.secCylPivot.x, upperTieBarY + 0.14, -0.02);
-  centerPivotGroup.add(bridgeBeam);
-
-  // Twin central clevis cheek plates hanging down from overhead bridge to secCylPivot.y
-  const cheekDropH = upperTieBarY + 0.14 - initToggle.secCylPivot.y + 0.14;
-  const cheekGeo = trackGeo(tracker, new THREE.BoxGeometry(0.28, cheekDropH, 0.08));
-  for (const cz of [-0.19, 0.19]) {
-    const cheek = makeMesh('toggle_mechanism', cheekGeo, toggleArmMat);
-    cheek.position.set(
-      initToggle.secCylPivot.x,
-      initToggle.secCylPivot.y - 0.06 + cheekDropH * 0.5,
-      cz,
-    );
-    centerPivotGroup.add(cheek);
-  }
-
-  // Bronze Center Pivot Trunnion Pin
-  const trunnionGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.078, 0.078, 0.52, 18));
-  trunnionGeo.rotateX(Math.PI / 2);
-  const trunnionPin = makeMesh('toggle_mechanism', trunnionGeo, togglePinMat);
-  trunnionPin.position.set(initToggle.secCylPivot.x, initToggle.secCylPivot.y, 0);
-  centerPivotGroup.add(trunnionPin);
-
-  // Secondary Small Hydraulic Cylinder (Vérin Secondaire) pivoted on Center Anchor & linked to V-Knuckle
-  const secondaryCylGroup = new THREE.Group();
-  secondaryCylGroup.name = 'SecondarySmallCylinderGroup';
-  secondaryCylGroup.position.set(initToggle.secCylPivot.x, initToggle.secCylPivot.y, 0);
-  secondaryCylGroup.rotation.z = initToggle.secCylAngle;
-  toggleRoot.add(secondaryCylGroup);
-
-  const secBarrelLen = 0.86;
-  const secBarrelGeo = trackGeo(
-    tracker,
-    new THREE.CylinderGeometry(0.135, 0.135, secBarrelLen, 20),
-  );
-  secBarrelGeo.rotateZ(Math.PI / 2);
-  const secBarrel = makeMesh('toggle_mechanism', secBarrelGeo, toggleSecCylMat);
-  secBarrel.position.set(secBarrelLen * 0.5, 0, 0);
-  secondaryCylGroup.add(secBarrel);
-
-  const secCapGeo = trackGeo(tracker, new THREE.BoxGeometry(0.09, 0.34, 0.34));
-  for (const cx of [0.04, secBarrelLen]) {
-    const cap = makeMesh('toggle_mechanism', secCapGeo, toggleArmMat);
-    cap.position.set(cx, 0, 0);
-    secondaryCylGroup.add(cap);
-  }
-
-  // Secondary Cylinder Chrome Piston Rod (anchored cleanly at V-Knuckle, slides inside barrel)
-  const secondaryRodGroup = new THREE.Group();
-  secondaryRodGroup.name = 'SecondaryCylinderPistonRod';
-  secondaryRodGroup.position.set(initToggle.secCylLength, 0, 0);
-  secondaryCylGroup.add(secondaryRodGroup);
-
-  const secRodLen = 1.06;
-  const secRodGeo = trackGeo(
-    tracker,
-    new THREE.CylinderGeometry(0.058, 0.058, secRodLen, 16),
-  );
-  secRodGeo.rotateZ(Math.PI / 2);
-  const secRodMesh = makeMesh('toggle_mechanism', secRodGeo, toggleChromeMat);
-  secRodMesh.position.set(-secRodLen * 0.5, 0, 0);
-  secondaryRodGroup.add(secRodMesh);
-
-  const toggleSubGroups: ToggleSubGroups = {
-    root: toggleRoot,
-    clampingCylinderGroup,
-    mainCylinderRodGroup,
-    crossheadGroup,
-    rearVLink,
-    frontVLink,
-    driveLink,
-    knucklePinGroup,
-    centerPivotGroup,
-    secondaryCylGroup,
-    secondaryRodGroup,
-  };
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 3. InjectionCarriageGroup (Carriage, Twin Injection Cylinders, Water-Cooled
@@ -2749,104 +2413,57 @@ export function buildBillionMachine(
   const helixMesh = makeMesh('screw_hyd_motor', helixGeo, screwFlightMat);
   screwGroup.add(helixMesh);
 
-  // Rear Hydraulic Screw-Drive Motor (Moteur Hydraulique, point 32)
-  const hydMotorGroup = new THREE.Group();
-  hydMotorGroup.name = 'HydraulicScrewMotorGroup';
-  hydMotorGroup.position.set(D.carriageRearX + 0.22, D.axisY, 0);
+  // Rear 5-Cylinder Star Radial-Piston Hydraulic Screw Motor (INTERMOT / Staffa style, point 32)
+  // Built as an independent modular assembly with live eccentric cam + 5-piston cutaway!
+  const radialPistonMotorAssembly = buildRadialPistonMotorAssembly(
+    maxAniso,
+    enableShadows,
+  );
+  const hydMotorGroup = radialPistonMotorAssembly.rootGroup;
   injectionGroup.add(hydMotorGroup);
-
-  const hydMotorCastMat = createPartMat('screw_hyd_motor', {
-    color: 0x2c3a4b,
-    roughness: 0.4,
-    metalness: 0.72,
-  });
-  const hydMotorPortMat = createPartMat('screw_hyd_motor', {
-    color: 0xd97706,
-    roughness: 0.26,
-    metalness: 0.86,
-  });
-
-  const motorLen = D.hydMotorEndX - (D.carriageRearX + 0.22);
-  const hmBodyGeo = trackGeo(
-    tracker,
-    new THREE.CylinderGeometry(0.3, 0.33, motorLen * 0.74, 24),
+  mergeAssemblyParts(
+    radialPistonMotorAssembly.interactables,
+    radialPistonMotorAssembly.partMaterials,
   );
-  hmBodyGeo.rotateZ(Math.PI / 2);
-  const hmBody = makeMesh('screw_hyd_motor', hmBodyGeo, hydMotorCastMat);
-  hmBody.position.set(motorLen * 0.37, 0, 0);
-  hydMotorGroup.add(hmBody);
+  sensorLedMats.set('X05', radialPistonMotorAssembly.b5LedMat);
 
-  // Radial lobe/piston housings characteristic of high-torque screw motors
-  const lobeGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.11, 0.11, 0.66, 14));
-  for (let i = 0; i < 5; i++) {
-    const lobe = makeMesh('screw_hyd_motor', lobeGeo, hydMotorCastMat, false);
-    lobe.position.set(motorLen * 0.42, 0, 0);
-    lobe.rotation.x = (i / 5) * Math.PI;
-    hydMotorGroup.add(lobe);
-  }
-
-  // Rear encoder tail cap (Phase 3 mounting spot for X05 inductive screw speed sensor!)
-  const encoderCapGeo = trackGeo(
-    tracker,
-    new THREE.CylinderGeometry(0.16, 0.19, motorLen * 0.26, 20),
+  // --- 3D. Modular Bakelite Injection Hydraulic Valve Block & Mechanical Réglettes (FC_INJ/FC_DOS & X06/X07) ---
+  const initInjSol = solveInjectionUnitKinematics(
+    0,
+    1 - INITIAL_INJECTION_TUNING.dosageStopPct / 100,
+    INITIAL_INJECTION_TUNING,
   );
-  encoderCapGeo.rotateZ(Math.PI / 2);
-  const encoderCap = makeMesh('screw_hyd_motor', encoderCapGeo, screwChromeMat);
-  encoderCap.position.set(motorLen * 0.87, 0, 0);
-  hydMotorGroup.add(encoderCap);
 
-  // High-pressure hydraulic A/B supply fittings on top of screw motor
-  for (const px of [0.22, 0.46]) {
-    const port = makeMesh(
-      'screw_hyd_motor',
-      trackGeo(tracker, new THREE.CylinderGeometry(0.042, 0.042, 0.16, 12)),
-      hydMotorPortMat,
-      false,
-    );
-    port.position.set(px, 0.36, 0.06);
-    hydMotorGroup.add(port);
-  }
+  const injectionValvesAssembly = buildInjectionValvesAssembly(
+    initInjSol,
+    maxAniso,
+    enableShadows,
+  );
+  injectionGroup.add(injectionValvesAssembly.rootGroup);
+  mergeAssemblyParts(
+    injectionValvesAssembly.interactables,
+    injectionValvesAssembly.partMaterials,
+  );
 
-  // Mounted B5 Inductive Screw RPM Sensor (X05) on steel L-bracket right behind Encoder Tail Cap
-  const b5Bracket = makeMesh(
-    'field_sensors',
-    trackGeo(tracker, new THREE.BoxGeometry(0.18, 0.05, 0.14)),
-    sensorBodyDarkMat,
-    false,
+  const injectionReglettesAssembly = buildInjectionReglettesAssembly(
+    initInjSol,
+    maxAniso,
+    enableShadows,
   );
-  b5Bracket.position.set(motorLen * 0.94, 0.23, 0);
-  hydMotorGroup.add(b5Bracket);
-
-  const b5Probe = makeMesh(
-    'field_sensors',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.034, 0.034, 0.14, 14)),
-    sensorMetalMat,
-    false,
+  injectionGroup.add(injectionReglettesAssembly.screwRegletteGroup);
+  baseGroup.add(injectionReglettesAssembly.carriageRegletteGroup);
+  mergeAssemblyParts(
+    injectionReglettesAssembly.interactables,
+    injectionReglettesAssembly.partMaterials,
   );
-  b5Probe.position.set(motorLen * 0.98, 0.19, 0);
-  hydMotorGroup.add(b5Probe);
-
-  const b5LedMat = trackMat(
-    tracker,
-    new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      emissive: 0x000000,
-      emissiveIntensity: 0,
-      roughness: 0.2,
-    }),
-  );
-  sensorLedMats.set('X05', b5LedMat);
-  const b5LedCap = makeMesh(
-    'field_sensors',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.036, 0.036, 0.032, 12)),
-    b5LedMat,
-    false,
-  );
-  b5LedCap.position.set(motorLen * 0.98, 0.265, 0);
-  hydMotorGroup.add(b5LedCap);
 
   const dispose = () => {
+    plungerLockAssembly.dispose();
+    vToggleApproachAssembly.dispose();
     lubricationPump.dispose();
+    radialPistonMotorAssembly.dispose();
+    injectionValvesAssembly.dispose();
+    injectionReglettesAssembly.dispose();
     for (const g of tracker.geometries) g.dispose();
     for (const m of tracker.materials) m.dispose();
     for (const t of tracker.textures) t.dispose();
@@ -2864,7 +2481,8 @@ export function buildBillionMachine(
     frontSafetyDoor,
     rearSafetyDoor,
     movingPlatenGroup,
-    toggleSubGroups,
+    plungerLockAssembly,
+    vToggleApproachAssembly,
     movingMoldGroup,
     fixedMoldGroup,
     ejectorGroup,
@@ -2883,6 +2501,9 @@ export function buildBillionMachine(
     sensorLedMats,
     heaterGlowMats,
     lubricationPump,
+    injectionValvesAssembly,
+    injectionReglettesAssembly,
+    radialPistonMotorAssembly,
     partHandles,
     interactables,
     dispose,

@@ -15,7 +15,7 @@ import {
   INITIAL_MACHINE_SNAPSHOT,
   MachineControlState,
   MachineKinematicSnapshot,
-  solveVToggleGeometry,
+  solveHydroMechanicalClamping,
   stepMachineSimulation,
 } from './machineKinematics';
 import {
@@ -23,6 +23,7 @@ import {
   LubePumpState,
   stepLubricationPump,
 } from './assemblies/lubricationPumpState';
+import { solveInjectionUnitKinematics } from './assemblies/injectionUnitKinematics';
 
 export interface MachineSceneVisualState {
   selectedPartId: MachinePartId | null;
@@ -58,8 +59,9 @@ const MACHINE_CAMERA_PRESETS: Record<
 > = {
   ISOMETRIC: { pos: [-1.8, 5.1, 15.6], target: [0.65, 2.05, -0.1] },
   SIDE_MANUAL: { pos: [0.6, 2.25, 17.8], target: [0.6, 2.1, 0.0] },
-  CLAMPING: { pos: [-2.65, 3.65, 7.6], target: [-2.85, 2.55, 0.0] },
-  INJECTION: { pos: [5.2, 3.65, 9.2], target: [4.35, 2.35, -0.15] },
+  CLAMPING: { pos: [-3.35, 3.45, 7.6], target: [-3.55, 2.55, 0.0] },
+  INJECTION: { pos: [4.75, 3.32, 7.8], target: [4.15, 2.55, 0.15] },
+  RADIAL_MOTOR: { pos: [7.85, 3.15, 2.85], target: [5.92, 2.74, 0.0] },
   HYDRAULIC: { pos: [-1.15, 2.05, 8.2], target: [-0.95, 1.02, 0.35] },
 };
 
@@ -242,7 +244,8 @@ export class MachineSceneController {
       clampingGroup: this.machine.clampingGroup,
       injectionGroup: this.machine.injectionGroup,
       movingPlatenGroup: this.machine.movingPlatenGroup,
-      toggleSubGroups: this.machine.toggleSubGroups,
+      plungerLockAssembly: this.machine.plungerLockAssembly,
+      vToggleApproachAssembly: this.machine.vToggleApproachAssembly,
       screwGroup: this.machine.screwGroup,
     };
   }
@@ -347,8 +350,13 @@ export class MachineSceneController {
     // Safety doors visibility (CLOSED & OPEN visible, HIDDEN hidden)
     this.machine.safetyDoorsGroup.visible = next.doorsMode !== 'HIDDEN';
 
-    // Barrel cutaway mode (reveals 3D helical Bakelite screw inside water-cooled barrel)
+    // Barrel & 5-Star Radial-Piston Motor cutaway mode (reveals 3D helical Bakelite screw + live 5 pistons!)
     this.machine.barrelFrontCutawayGroup.visible = !next.barrelCutaway;
+    this.machine.radialPistonMotorAssembly.update(
+      this.snapshot.screwSpinRad,
+      this.snapshot.activeSolenoids.includes('YV11'),
+      next.barrelCutaway,
+    );
 
     this.syncVisualHighlights();
     this.requestRender();
@@ -394,26 +402,15 @@ export class MachineSceneController {
       this.machine.rearSafetyDoor.position.x = doorX;
     }
 
-    // 2. Single V-Toggle, Moving Platen, AD1 Wiper, Center Pivot, Main & Secondary Cylinders
-    const sol = solveVToggleGeometry(
-      snapshot.clampProgress,
-      snapshot.mainCylRetract,
+    // 2. Two-Stage Hydro-Mechanical Clamping (Small V-Toggle Approach + Massive 140T Plunger Ram)
+    const sol = solveHydroMechanicalClamping(
+      snapshot.toggleProgress,
+      snapshot.plungerProgress,
     );
     this.machine.movingPlatenGroup.position.x = sol.movingPlatenX;
     this.machine.ad1WiperGroup.position.x = sol.movingPlatenX;
-
-    const tg = this.machine.toggleSubGroups;
-    tg.rearVLink.position.set(sol.rearLug.x, sol.rearLug.y, 0);
-    tg.rearVLink.rotation.z = sol.rearLinkAngle;
-    tg.frontVLink.position.set(sol.knuckle.x, sol.knuckle.y, 0);
-    tg.frontVLink.rotation.z = sol.frontLinkAngle;
-    tg.knucklePinGroup.position.set(sol.knuckle.x, sol.knuckle.y, 0);
-    tg.crossheadGroup.position.x = sol.crossheadX;
-    tg.mainCylinderRodGroup.position.x = sol.mainCylRodTipX;
-    tg.driveLink.position.set(sol.crossheadX, sol.crossheadPinY, 0);
-    tg.driveLink.rotation.z = sol.driveLinkAngle;
-    tg.secondaryCylGroup.rotation.z = sol.secCylAngle;
-    tg.secondaryRodGroup.position.x = sol.secCylLength;
+    this.machine.plungerLockAssembly.update(sol, snapshot);
+    this.machine.vToggleApproachAssembly.update(sol, snapshot);
 
     // 3. Bakelite Degassing Vent Plumes at Mold Parting Line
     this.machine.degasVentGroup.visible = snapshot.degassingVentActive;
@@ -425,14 +422,24 @@ export class MachineSceneController {
     // 4. Hydraulic Ejector linear stroke inside Moving Platen
     this.machine.ejectorGroup.position.x = -0.22 + snapshot.ejectorProgress * 0.26;
 
-    // 5. Injection Carriage (Nozzle Advance/Return) & Screw Axial + Rotation + AD2 Wiper
-    this.machine.injectionGroup.position.x = -snapshot.nozzleProgress * 0.36;
-    this.machine.screwGroup.position.x = -snapshot.injectProgress * 0.32;
+    // 5. Injection Carriage (Nozzle Advance/Return), Bakelite Screw, Hydraulic Valves & Dual Réglettes (FC_INJ/FC_DOS & X06/X07)
+    const injSol = solveInjectionUnitKinematics(
+      snapshot.nozzleProgress,
+      snapshot.injectProgress,
+      control.injectionTuning,
+    );
+    this.machine.injectionGroup.position.x = injSol.carriageShiftX;
+    this.machine.screwGroup.position.x = injSol.screwShiftX;
     this.machine.screwGroup.rotation.x = snapshot.screwSpinRad;
     this.machine.ad2WiperGroup.position.x =
-      D.carriageRearX +
-      this.machine.injectionGroup.position.x +
-      this.machine.screwGroup.position.x;
+      D.carriageRearX + injSol.carriageShiftX + injSol.screwShiftX;
+    this.machine.injectionValvesAssembly.update(injSol, snapshot);
+    this.machine.injectionReglettesAssembly.update(injSol, snapshot);
+    this.machine.radialPistonMotorAssembly.update(
+      snapshot.screwSpinRad,
+      snapshot.activeSolenoids.includes('YV11'),
+      this.visualState.barrelCutaway,
+    );
 
     // 6. Pump Motor Impeller & Modular Centralized Lubrication Pump live animation
     if (control.motorOn && (moving || !this.isSoftwareGl)) {
@@ -552,20 +559,21 @@ export class MachineSceneController {
     }
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
+    const deadlineMs = performance.now() + 250;
     const poll = () => {
       if (this.disposed) {
         if (sync) gl.deleteSync(sync);
         return;
       }
       const status = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-      if (status === gl.UNSIGNALED) {
-        this.timeoutId = window.setTimeout(poll, 5);
+      if (status === gl.UNSIGNALED && performance.now() < deadlineMs) {
+        this.timeoutId = window.setTimeout(poll, 8);
       } else {
         if (sync) gl.deleteSync(sync);
-        this.timeoutId = window.setTimeout(cb, 80);
+        this.timeoutId = window.setTimeout(cb, 65);
       }
     };
-    this.timeoutId = window.setTimeout(poll, 5);
+    this.timeoutId = window.setTimeout(poll, 8);
   }
 
   public requestRender(): void {

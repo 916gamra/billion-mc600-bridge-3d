@@ -1,25 +1,58 @@
+import { SafetyDoorsMode } from '../data/machineSchema';
 import {
-  MACHINE_DIMENSIONS as D,
-  SafetyDoorsMode,
-} from '../data/machineSchema';
+  HYDRO_CLAMP_CONSTANTS,
+  HydroMechanicalClampSolution,
+  solveHydroMechanicalClamping,
+} from './assemblies/hydroMechanicalKinematics';
+import {
+  BakeliteProcessWarning,
+  INITIAL_INJECTION_TUNING,
+  INJECTION_UNIT_CONSTANTS,
+  InjectionTuningState,
+  InjectionUnitKinematicsSolution,
+  evaluateBakeliteProcessWarning,
+  solveInjectionUnitKinematics,
+} from './assemblies/injectionUnitKinematics';
+
+export {
+  HYDRO_CLAMP_CONSTANTS,
+  INITIAL_INJECTION_TUNING,
+  INJECTION_UNIT_CONSTANTS,
+  evaluateBakeliteProcessWarning,
+  solveHydroMechanicalClamping,
+  solveInjectionUnitKinematics,
+};
+export type {
+  BakeliteProcessWarning,
+  HydroMechanicalClampSolution,
+  InjectionTuningState,
+  InjectionUnitKinematicsSolution,
+};
 
 export type PlcMode = 'MANUAL' | 'SEMI_AUTO' | 'AUTO';
+
+export type MoldSealStatus =
+  | 'OPEN'
+  | 'APPROACHING'
+  | 'LOCKING_PLUNGER'
+  | 'LOCKED_HERMETIC'
+  | 'OVER_TRAVEL_ALARM'
+  | 'CONTROLLED_VENT';
 
 export type DegassingPhase =
   | 'IDLE'
   | 'PRE_CLOSE'
-  | 'RETRACT_MAIN_CYL'
+  | 'RETRACT_PLUNGER'
   | 'OPEN_V_TOGGLE'
   | 'VENT_HOLD'
   | 'RELOCK_TOGGLE'
-  | 'EXTEND_MAIN_CYL';
+  | 'RELOCK_PLUNGER';
 
 export type AutoCyclePhase =
   | 'IDLE'
   | 'CLOSING'
   | 'NOZZLE_ADV'
   | 'INJECTING'
-  | 'DEGASSING'
   | 'CHARGING'
   | 'OPENING'
   | 'EJECT_ADV'
@@ -31,9 +64,16 @@ export interface MachineControlState {
   heaterOn: boolean;
   doorsMode: SafetyDoorsMode;
   clampTarget: 'OPEN' | 'CLOSED';
+  /**
+   * When true, simulates closing WITHOUT a mold mounted so the Plunger Ram
+   * passes nominal 78% stroke and physically tests the FC2 over-travel safety switch!
+   */
+  overtravelTestActive: boolean;
   nozzleTarget: 'RETRACTED' | 'ADVANCED';
   screwTarget: 'RETRACTED' | 'INJECTED' | 'CHARGING';
   ejectorTarget: 'RETRACTED' | 'ADVANCED';
+  /** Classic BILLION Bakelite hydraulic valve & mechanical Réglette tuning */
+  injectionTuning: InjectionTuningState;
   degassingPhase: DegassingPhase;
   degassingTimerSec: number;
   autoCycleActive: boolean;
@@ -44,65 +84,61 @@ export interface MachineControlState {
 export interface MachineKinematicSnapshot {
   /** 0 = doors closed, 1 = doors slid open */
   doorProgress: number;
-  /** 0 = mold fully open (deep V), 1 = mold fully closed/locked (straight V) */
+  /** Stage 1: 0 = Single V-Toggle fully folded (deep V), 1 = 100% straight rigid column (FC1 tripped) */
+  toggleProgress: number;
+  /** Stage 2: 0 = Plunger Ram retracted, 0.783 = nominal 140T lock (BP03), 0.96 = FC2 safety cutoff */
+  plungerProgress: number;
+  /** Derived combined closing progress [0..1] for backward-compatible UI telemetry */
   clampProgress: number;
-  /** 0 = main cylinder engaged on crosshead, 1 = main cylinder pre-retracted before V-toggle unfolds */
+  /** Derived inverse plunger state: 1 = plunger retracted, 0 = plunger locked at nominal stroke */
   mainCylRetract: number;
-  /** 0 = carriage retracted, 1 = nozzle seated on Fixed Platen sprue */
+  /** Limit Switch FC1 (Fin de course genouillère droite) — enables YV4 */
+  fc1ToggleStraight: boolean;
+  /** Safety Limit Switch FC2 (Fin de course sécurité plongeur) — aborts YV4 before seals escape */
+  fc2PlungerMaxLimit: boolean;
+  /** Pressure Switch BP03 (Pressostat 160 Bar) — normal lock termination signal */
+  bp03PressureReached: boolean;
+  /** Pilot-Operated Check Valve (Clapet anti-retour piloté) — holds 160 Bar hermetically during injection */
+  pilotCheckValveLocked: boolean;
+  /** Live hydraulic pressure trapped inside the Plunger Ram chamber (0..160 Bar) */
+  plungerPressureBar: number;
+  /** Live clamping force applied on the Bakelite mold (0..140 Metric Tons) */
+  clampingTonnageT: number;
+  /** Explicit seal/lock state confirming zero mold breathing during injection */
+  moldSealStatus: MoldSealStatus;
+  /** Active alarm code if FC2 over-travel safety tripped */
+  alarmCode: string | null;
+  /** 0 = carriage retracted (thermally isolated from hot mold), 1 = nozzle seated on Fixed Platen sprue */
   nozzleProgress: number;
-  /** 0 = screw back (charged shot ready), 1 = screw fully forward (injected) */
+  /** 0 = screw full back (100% max stroke), 1 = screw fully forward (injected) */
   injectProgress: number;
-  /** Cumulative screw rotation angle in radians */
+  /** Cumulative screw rotation angle in radians (decreases during reverse-unscrewing Bakelite charging!) */
   screwSpinRad: number;
+  /** Live Back-Pressure (Contre-pression) reading in Bar during charging */
+  liveBackPressureBar: number;
+  /** True physical contact states of the 4 Telemecanique ZCY45 Injection Réglette limit switches */
+  fcInjContact: boolean;
+  fcDosContact: boolean;
+  fcBuseAvContact: boolean;
+  fcBuseArContact: boolean;
+  /** Active Bakelite process advisory warning from valve tuning or nozzle heat soak */
+  bakeliteWarningCode: BakeliteProcessWarning;
+  bakeliteWarningArabic: string | null;
   /** 0 = ejector retracted, 1 = ejector pins advanced */
   ejectorProgress: number;
-  /** Current Bakelite barrel/mold temperature in °C */
+  /** Current Bakelite mold temperature in °C */
   barrelTempC: number;
   /** Live hydraulic system pressure in Bar */
   systemPressureBar: number;
-  /** True while mold parting line is venting gas during Degassing */
+  /** True ONLY during explicit manual controlled Bakelite Degassing vent (NEVER during injection!) */
   degassingVentActive: boolean;
   /** Active BILLION manifold solenoid coil IDs (e.g. 'YV3', 'YV4', 'YV18', 'YV10', 'YV5', 'YV11') */
   activeSolenoids: string[];
-  /** Active MC600AM field input codes (e.g. 'X00', 'X01', 'X03', 'X05', 'X14') */
+  /** Active MC600AM field input codes (e.g. 'X00', 'X01', 'FC1', 'BP03', 'FC2', 'X03') */
   activeInputs: string[];
   /** Human-readable Arabic status summary */
   statusArabic: string;
 }
-
-export interface VToggleGeometrySolution {
-  movingPlatenX: number;
-  rearLug: { x: number; y: number };
-  movLug: { x: number; y: number };
-  knuckle: { x: number; y: number };
-  rearLinkAngle: number;
-  rearLinkLength: number;
-  frontLinkAngle: number;
-  frontLinkLength: number;
-  crossheadX: number;
-  crossheadPinY: number;
-  mainCylRodTipX: number;
-  driveLinkAngle: number;
-  driveLinkLength: number;
-  secCylPivot: { x: number; y: number };
-  secCylAngle: number;
-  secCylLength: number;
-}
-
-export const VTOGGLE_CONSTANTS = {
-  rearLugX: D.rearPlatenX + 0.26, // -4.69
-  lugY: D.axisY, // 2.74
-  movLugOffset: -0.24,
-  armLength: 1.425,
-  driveLinkLength: 0.95,
-  crossheadPinY: D.axisY - 0.95, // 1.79
-  secCylPivotX: -3.35,
-  secCylPivotY: D.axisY + 0.92, // 3.66 (Ancrage Central upper trunnion)
-  secCylBarrelLen: 0.86,
-  secCylRodLen: 1.06,
-  mainCylPreRetractStroke: 0.22,
-  degassingOpenClampProgress: 0.78,
-} as const;
 
 export const INITIAL_MACHINE_CONTROL_STATE: MachineControlState = {
   plcMode: 'MANUAL',
@@ -110,9 +146,11 @@ export const INITIAL_MACHINE_CONTROL_STATE: MachineControlState = {
   heaterOn: true,
   doorsMode: 'CLOSED',
   clampTarget: 'OPEN',
+  overtravelTestActive: false,
   nozzleTarget: 'RETRACTED',
   screwTarget: 'RETRACTED',
   ejectorTarget: 'RETRACTED',
+  injectionTuning: { ...INITIAL_INJECTION_TUNING },
   degassingPhase: 'IDLE',
   degassingTimerSec: 0,
   autoCycleActive: false,
@@ -122,120 +160,36 @@ export const INITIAL_MACHINE_CONTROL_STATE: MachineControlState = {
 
 export const INITIAL_MACHINE_SNAPSHOT: MachineKinematicSnapshot = {
   doorProgress: 0,
+  toggleProgress: 0,
+  plungerProgress: 0,
   clampProgress: 0,
   mainCylRetract: 1,
+  fc1ToggleStraight: false,
+  fc2PlungerMaxLimit: false,
+  bp03PressureReached: false,
+  pilotCheckValveLocked: false,
+  plungerPressureBar: 0,
+  clampingTonnageT: 0,
+  moldSealStatus: 'OPEN',
+  alarmCode: null,
   nozzleProgress: 0,
-  injectProgress: 0,
+  injectProgress: 1 - INITIAL_INJECTION_TUNING.dosageStopPct / 100,
   screwSpinRad: 0,
+  liveBackPressureBar: 0,
+  fcInjContact: false,
+  fcDosContact: true,
+  fcBuseAvContact: false,
+  fcBuseArContact: true,
+  bakeliteWarningCode: 'NONE',
+  bakeliteWarningArabic: null,
   ejectorProgress: 0,
   barrelTempC: 175,
-  systemPressureBar: 12,
+  systemPressureBar: 18,
   degassingVentActive: false,
   activeSolenoids: [],
-  activeInputs: ['X00', 'X01', 'X07', 'X14', 'X15', 'X16'],
-  statusArabic: 'جاهز · القالب مفتوح (ركبة V مثنية)',
+  activeInputs: ['X00', 'X01', 'X07', 'FC_DOS', 'X14', 'X15', 'X16'],
+  statusArabic: 'جاهز · القالب مفتوح (ركبة V مثنية · الفوهة معزولة حرارياً X07)',
 };
-
-/**
- * Pure rigid-body trigonometric solver for the Single V-Toggle clamping unit,
- * Center Pivot (Ancrage Central), Main Hydraulic Cylinder (Vérin Principal),
- * and Secondary Small Cylinder (Vérin Secondaire).
- */
-export function solveVToggleGeometry(
-  clampProgressInput: number,
-  mainCylRetractInput: number,
-): VToggleGeometrySolution {
-  const clampProgress = Math.max(0, Math.min(1, clampProgressInput));
-  const mainCylRetract = Math.max(0, Math.min(1, mainCylRetractInput));
-
-  const movingPlatenX =
-    D.movingPlatenOpenX +
-    clampProgress * (D.movingPlatenClosedX - D.movingPlatenOpenX);
-
-  const rearLug = { x: VTOGGLE_CONSTANTS.rearLugX, y: VTOGGLE_CONSTANTS.lugY };
-  const movLug = {
-    x: movingPlatenX + VTOGGLE_CONSTANTS.movLugOffset,
-    y: VTOGGLE_CONSTANTS.lugY,
-  };
-
-  const halfSpan = (movLug.x - rearLug.x) * 0.5;
-  const knuckleX = (rearLug.x + movLug.x) * 0.5;
-  const armLenSq = VTOGGLE_CONSTANTS.armLength * VTOGGLE_CONSTANTS.armLength;
-  const knuckleOffsetY = -Math.sqrt(
-    Math.max(0.015, armLenSq - halfSpan * halfSpan),
-  );
-  const knuckle = {
-    x: knuckleX,
-    y: VTOGGLE_CONSTANTS.lugY + knuckleOffsetY,
-  };
-
-  const rearLinkAngle = Math.atan2(
-    knuckle.y - rearLug.y,
-    knuckle.x - rearLug.x,
-  );
-  const rearLinkLength = Math.hypot(
-    knuckle.x - rearLug.x,
-    knuckle.y - rearLug.y,
-  );
-
-  const frontLinkAngle = Math.atan2(
-    movLug.y - knuckle.y,
-    movLug.x - knuckle.x,
-  );
-  const frontLinkLength = Math.hypot(
-    movLug.x - knuckle.x,
-    movLug.y - knuckle.y,
-  );
-
-  const dyDrive = knuckle.y - VTOGGLE_CONSTANTS.crossheadPinY;
-  const dxDrive = Math.sqrt(
-    Math.max(
-      0.01,
-      VTOGGLE_CONSTANTS.driveLinkLength * VTOGGLE_CONSTANTS.driveLinkLength -
-        dyDrive * dyDrive,
-    ),
-  );
-  const crossheadX = knuckle.x - dxDrive;
-  const mainCylRodTipX =
-    crossheadX - mainCylRetract * VTOGGLE_CONSTANTS.mainCylPreRetractStroke;
-
-  const driveLinkAngle = Math.atan2(
-    knuckle.y - VTOGGLE_CONSTANTS.crossheadPinY,
-    knuckle.x - crossheadX,
-  );
-  const driveLinkLength = Math.hypot(
-    knuckle.x - crossheadX,
-    knuckle.y - VTOGGLE_CONSTANTS.crossheadPinY,
-  );
-
-  const secCylPivot = {
-    x: VTOGGLE_CONSTANTS.secCylPivotX,
-    y: VTOGGLE_CONSTANTS.secCylPivotY,
-  };
-  const secVx = knuckle.x - secCylPivot.x;
-  const secVy = knuckle.y - secCylPivot.y;
-  const secCylAngle = Math.atan2(secVy, secVx);
-  const secCylLength = Math.hypot(secVx, secVy);
-
-  return {
-    movingPlatenX,
-    rearLug,
-    movLug,
-    knuckle,
-    rearLinkAngle,
-    rearLinkLength,
-    frontLinkAngle,
-    frontLinkLength,
-    crossheadX,
-    crossheadPinY: VTOGGLE_CONSTANTS.crossheadPinY,
-    mainCylRodTipX,
-    driveLinkAngle,
-    driveLinkLength,
-    secCylPivot,
-    secCylAngle,
-    secCylLength,
-  };
-}
 
 function moveToward(current: number, target: number, maxDelta: number): number {
   if (Math.abs(target - current) <= maxDelta) return target;
@@ -262,9 +216,9 @@ export function isHydraulicInterlockSafe(ctrl: MachineControlState): {
 }
 
 /**
- * Pure deterministic simulation step advancing doors, Single V-Toggle + dual cylinders,
- * authentic Bakelite Degassing sequence, nozzle carriage, injection/charge screw,
- * ejector stroke, solenoid states, and MC600AM active input signals.
+ * Pure deterministic simulation step for the BILLION H 485/140 Hydro-Mechanical
+ * clamping system, Pilot Check Valve hermetic locking, FC1/FC2/BP03 sensors,
+ * zero-breathing injection, and authentic hydraulic auxiliaries.
  */
 export function stepMachineSimulation(
   prevCtrl: MachineControlState,
@@ -275,6 +229,7 @@ export function stepMachineSimulation(
   snapshot: MachineKinematicSnapshot;
   moving: boolean;
 } {
+  const C = HYDRO_CLAMP_CONSTANTS;
   const dt = Math.max(0.001, Math.min(dtRaw, 0.1));
   const ctrl: MachineControlState = { ...prevCtrl };
   const snap: MachineKinematicSnapshot = {
@@ -302,13 +257,18 @@ export function stepMachineSimulation(
     ? 'المحرك 18.5 kW جاهز'
     : 'المحرك متوقف (OFF)';
 
-  // 3. Auto/Semi-Auto sequenced cycle orchestration
+  // 3. Auto/Semi-Auto sequenced cycle orchestration (STRICT ZERO-BREATHING DURING INJECTION!)
   if (ctrl.autoCycleActive && interlock.ok) {
+    ctrl.overtravelTestActive = false;
     ctrl.autoPhaseTimerSec += dt;
     switch (ctrl.autoCyclePhase) {
       case 'CLOSING':
         ctrl.clampTarget = 'CLOSED';
-        if (snap.clampProgress >= 0.995 && snap.mainCylRetract <= 0.01) {
+        if (
+          snap.fc1ToggleStraight &&
+          snap.bp03PressureReached &&
+          snap.pilotCheckValveLocked
+        ) {
           ctrl.autoCyclePhase = 'NOZZLE_ADV';
           ctrl.autoPhaseTimerSec = 0;
         }
@@ -321,24 +281,24 @@ export function stepMachineSimulation(
         }
         break;
       case 'INJECTING':
+        // Mold stays 100% hermetically locked at 160 Bar / 140 T — ZERO mold breathing!
         ctrl.screwTarget = 'INJECTED';
         if (snap.injectProgress >= 0.995) {
-          ctrl.autoCyclePhase = 'DEGASSING';
-          ctrl.degassingPhase = 'RETRACT_MAIN_CYL';
-          ctrl.degassingTimerSec = 0;
-          ctrl.autoPhaseTimerSec = 0;
-        }
-        break;
-      case 'DEGASSING':
-        if (ctrl.degassingPhase === 'IDLE') {
+          // Crucial Bakelite step: Pull Nozzle BACK (Recul Buse · YV9) to isolate from hot 175°C mold during Charging!
+          ctrl.nozzleTarget = 'RETRACTED';
           ctrl.autoCyclePhase = 'CHARGING';
           ctrl.screwTarget = 'CHARGING';
           ctrl.autoPhaseTimerSec = 0;
         }
         break;
-      case 'CHARGING':
+      case 'CHARGING': {
+        ctrl.nozzleTarget = 'RETRACTED';
         ctrl.screwTarget = 'CHARGING';
-        if (snap.injectProgress <= 0.01 && ctrl.autoPhaseTimerSec >= 0.9) {
+        const dosageTarget = 1 - ctrl.injectionTuning.dosageStopPct / 100;
+        if (
+          snap.injectProgress <= dosageTarget + 0.01 &&
+          ctrl.autoPhaseTimerSec >= 0.7
+        ) {
           ctrl.screwTarget = 'RETRACTED';
           ctrl.nozzleTarget = 'RETRACTED';
           ctrl.autoCyclePhase = 'OPENING';
@@ -346,10 +306,15 @@ export function stepMachineSimulation(
           ctrl.autoPhaseTimerSec = 0;
         }
         break;
+      }
       case 'OPENING':
         ctrl.nozzleTarget = 'RETRACTED';
         ctrl.clampTarget = 'OPEN';
-        if (snap.clampProgress <= 0.01 && snap.nozzleProgress <= 0.02) {
+        if (
+          snap.toggleProgress <= 0.01 &&
+          snap.plungerProgress <= 0.01 &&
+          snap.nozzleProgress <= 0.02
+        ) {
           ctrl.autoCyclePhase = 'EJECT_ADV';
           ctrl.ejectorTarget = 'ADVANCED';
           ctrl.autoPhaseTimerSec = 0;
@@ -387,58 +352,83 @@ export function stepMachineSimulation(
 
   // 4. Hydraulic actuation (strictly gated by Motor ON + Closed Doors)
   snap.degassingVentActive = false;
+  snap.alarmCode = null;
 
   if (interlock.ok) {
-    // 4A. Clamping & Authentic Degassing FSM:
-    // Degassing order: (1) Retract Vérin Principal FIRST -> (2) Fold V-Toggle in reverse -> (3) Vent -> (4) Relock V-Toggle -> (5) Extend Vérin Principal
+    // 4A. Hydro-Mechanical Clamping & Optional Manual Controlled Degassing FSM
     if (ctrl.degassingPhase !== 'IDLE') {
+      ctrl.overtravelTestActive = false;
       ctrl.degassingTimerSec += dt;
       switch (ctrl.degassingPhase) {
         case 'PRE_CLOSE': {
           ctrl.clampTarget = 'CLOSED';
-          snap.clampProgress = moveToward(snap.clampProgress, 1, dt * 1.4);
-          if (snap.clampProgress >= 0.995) {
-            snap.mainCylRetract = moveToward(snap.mainCylRetract, 0, dt * 2.2);
-            solenoids.push('YV3', 'YV4');
-          } else {
+          if (snap.toggleProgress < C.fc1StraightThreshold) {
+            snap.toggleProgress = moveToward(snap.toggleProgress, 1, dt * 1.45);
+            snap.plungerProgress = moveToward(snap.plungerProgress, 0, dt * 2.0);
+            snap.pilotCheckValveLocked = false;
+            snap.plungerPressureBar = 0;
             solenoids.push('YV3', 'YP1');
-          }
-          pressureBar = 145;
-          statusArabic = 'التنفيس: إغلاق تحضيري لقالب الباكيليت (YV3/YV4)';
-          if (snap.clampProgress >= 0.995 && snap.mainCylRetract <= 0.01) {
-            ctrl.degassingPhase = 'RETRACT_MAIN_CYL';
-            ctrl.degassingTimerSec = 0;
+            pressureBar = 85;
+            statusArabic = 'التنفيس: استقامة ركبة V أولاً (YV3 → FC1)';
+          } else {
+            snap.toggleProgress = 1;
+            snap.plungerProgress = moveToward(
+              snap.plungerProgress,
+              C.nominalLockPlunger,
+              dt * 1.4,
+            );
+            const lockRatio = snap.plungerProgress / C.nominalLockPlunger;
+            snap.plungerPressureBar = Math.round(
+              lockRatio >= 0.98 ? C.bp03LockBar : 55 + lockRatio * 95,
+            );
+            solenoids.push('YV4');
+            pressureBar = snap.plungerPressureBar;
+            statusArabic = 'التنفيس: دفع فيران Plongeur حتى BP03 (160 Bar)';
+            if (snap.plungerProgress >= C.nominalLockPlunger - 0.004) {
+              snap.plungerProgress = C.nominalLockPlunger;
+              snap.plungerPressureBar = C.bp03LockBar;
+              snap.pilotCheckValveLocked = true;
+              ctrl.degassingPhase = 'RETRACT_PLUNGER';
+              ctrl.degassingTimerSec = 0;
+            }
           }
           break;
         }
-        case 'RETRACT_MAIN_CYL': {
-          // Step 1: Déverrouillage (Y14 -> YV18) — Retract Main Hydraulic Cylinder FIRST before V-Toggle folds!
-          snap.mainCylRetract = moveToward(snap.mainCylRetract, 1, dt * 2.1);
+        case 'RETRACT_PLUNGER': {
+          // Step 1: Déverrouillage (YV18) pilot-opens Clapet anti-retour and retracts Plunger FIRST!
+          snap.pilotCheckValveLocked = false;
+          snap.plungerProgress = moveToward(snap.plungerProgress, 0, dt * 1.75);
+          snap.plungerPressureBar = Math.round(snap.plungerProgress * 45);
           solenoids.push('YV18');
-          pressureBar = 88;
-          statusArabic = 'التنفيس (1/4): فك القفل YV18 وتراجع الأسطوانة الكبيرة أولاً';
-          if (snap.mainCylRetract >= 0.99) {
+          pressureBar = 84;
+          statusArabic =
+            'التنفيس (1/4): فتح صمام Clapet وتراجع فيران Plongeur أولاً (YV18)';
+          if (snap.plungerProgress <= 0.01) {
+            snap.plungerProgress = 0;
+            snap.plungerPressureBar = 0;
             ctrl.degassingPhase = 'OPEN_V_TOGGLE';
             ctrl.degassingTimerSec = 0;
           }
           break;
         }
         case 'OPEN_V_TOGGLE': {
-          // Step 2: Ouverture moule (Y06-Y14 -> YV10) — Fold Single V-Toggle in reverse to crack mold parting line
-          snap.mainCylRetract = 1;
-          snap.clampProgress = moveToward(
-            snap.clampProgress,
-            VTOGGLE_CONSTANTS.degassingOpenClampProgress,
+          // Step 2: Only after Plunger is fully retracted, YV10 folds V-Toggle slightly to vent gas
+          snap.plungerProgress = 0;
+          snap.plungerPressureBar = 0;
+          snap.pilotCheckValveLocked = false;
+          snap.toggleProgress = moveToward(
+            snap.toggleProgress,
+            C.degassingOpenToggleProgress,
             dt * 1.15,
           );
-          snap.degassingVentActive = snap.clampProgress < 0.95;
+          snap.degassingVentActive = snap.toggleProgress < 0.94;
           solenoids.push('YV10');
-          pressureBar = 64;
-          statusArabic = 'التنفيس (2/4): فتح YV10 وانثناء ركبة V لتفريغ الغازات';
+          pressureBar = 62;
+          statusArabic =
+            'التنفيس (2/4): فتح متحكَّم فيه لركبة V (YV10) لتفريغ الغازات';
           if (
-            Math.abs(
-              snap.clampProgress - VTOGGLE_CONSTANTS.degassingOpenClampProgress,
-            ) <= 0.005
+            Math.abs(snap.toggleProgress - C.degassingOpenToggleProgress) <=
+            0.005
           ) {
             ctrl.degassingPhase = 'VENT_HOLD';
             ctrl.degassingTimerSec = 0;
@@ -446,10 +436,12 @@ export function stepMachineSimulation(
           break;
         }
         case 'VENT_HOLD': {
-          snap.mainCylRetract = 1;
+          snap.plungerProgress = 0;
+          snap.plungerPressureBar = 0;
           snap.degassingVentActive = true;
-          pressureBar = 28;
-          statusArabic = 'التنفيس (3/4): ثبات تفريغ غازات الباكيليت (Breathing Dwell)';
+          pressureBar = 24;
+          statusArabic =
+            'التنفيس (3/4): ثبات تفريغ غازات الباكيليت (Controlled Vent)';
           if (ctrl.degassingTimerSec >= 0.65) {
             ctrl.degassingPhase = 'RELOCK_TOGGLE';
             ctrl.degassingTimerSec = 0;
@@ -457,22 +449,38 @@ export function stepMachineSimulation(
           break;
         }
         case 'RELOCK_TOGGLE': {
-          snap.clampProgress = moveToward(snap.clampProgress, 1, dt * 1.25);
+          snap.plungerProgress = 0;
+          snap.toggleProgress = moveToward(snap.toggleProgress, 1, dt * 1.35);
           solenoids.push('YV3', 'YP1');
-          pressureBar = 115;
-          statusArabic = 'التنفيس (4/4): إعادة استقامة ركبة V لإحكام القالب (YV3)';
-          if (snap.clampProgress >= 0.995) {
-            ctrl.degassingPhase = 'EXTEND_MAIN_CYL';
+          pressureBar = 92;
+          statusArabic =
+            'التنفيس (4/4): إعادة استقامة ركبة V حتى لمس FC1 (YV3)';
+          if (snap.toggleProgress >= C.fc1StraightThreshold) {
+            snap.toggleProgress = 1;
+            ctrl.degassingPhase = 'RELOCK_PLUNGER';
             ctrl.degassingTimerSec = 0;
           }
           break;
         }
-        case 'EXTEND_MAIN_CYL': {
-          snap.mainCylRetract = moveToward(snap.mainCylRetract, 0, dt * 2.2);
-          solenoids.push('YV3', 'YV4');
-          pressureBar = 160;
-          statusArabic = 'اكتمال التنفيس · قفل الضغط العالي 140 T (YV4)';
-          if (snap.mainCylRetract <= 0.01) {
+        case 'RELOCK_PLUNGER': {
+          snap.toggleProgress = 1;
+          snap.plungerProgress = moveToward(
+            snap.plungerProgress,
+            C.nominalLockPlunger,
+            dt * 1.5,
+          );
+          const lockRatio = snap.plungerProgress / C.nominalLockPlunger;
+          snap.plungerPressureBar = Math.round(
+            lockRatio >= 0.98 ? C.bp03LockBar : 60 + lockRatio * 95,
+          );
+          solenoids.push('YV4');
+          pressureBar = snap.plungerPressureBar;
+          statusArabic =
+            'اكتمال التنفيس · إحكام Plongeur عند BP03 (160 Bar / 140 T)';
+          if (snap.plungerProgress >= C.nominalLockPlunger - 0.004) {
+            snap.plungerProgress = C.nominalLockPlunger;
+            snap.plungerPressureBar = C.bp03LockBar;
+            snap.pilotCheckValveLocked = true;
             ctrl.degassingPhase = 'IDLE';
             ctrl.clampTarget = 'CLOSED';
             ctrl.degassingTimerSec = 0;
@@ -481,64 +489,201 @@ export function stepMachineSimulation(
         }
       }
     } else if (ctrl.clampTarget === 'CLOSED') {
-      if (snap.clampProgress < 0.995 || snap.mainCylRetract > 0.01) {
-        if (snap.clampProgress < 0.995) {
-          snap.clampProgress = moveToward(snap.clampProgress, 1, dt * 1.35);
-          solenoids.push('YV3', snap.clampProgress > 0.78 ? 'YP1' : 'YV3');
-          pressureBar = 95;
-          statusArabic = 'إغلاق القالب (Y00→YV3) واستقامة ركبة V';
+      // STRICT TWO-STAGE HYDRO-MECHANICAL CLOSING:
+      // Stage 1: Small Approach Cylinder straightens Single V-Toggle until FC1 === true.
+      // Plunger CANNOT advance while toggleProgress < fc1StraightThreshold!
+      if (snap.toggleProgress < C.fc1StraightThreshold) {
+        snap.toggleProgress = moveToward(snap.toggleProgress, 1, dt * 1.45);
+        snap.plungerProgress = 0;
+        snap.plungerPressureBar = 0;
+        snap.pilotCheckValveLocked = false;
+        solenoids.push('YV3', ...(snap.toggleProgress > 0.78 ? ['YP1'] : []));
+        pressureBar = 88;
+        statusArabic =
+          'المرحلة 1: استقامة ركبة V بالأسطوانة الصغيرة (YV3) نحو الحساس FC1';
+      } else {
+        snap.toggleProgress = 1;
+
+        if (ctrl.overtravelTestActive) {
+          // Over-Travel Safety Test (No Mold Resistance): Plunger advances past 78% until FC2 halts it!
+          if (snap.plungerProgress < C.fc2OvertravelThreshold) {
+            snap.plungerProgress = moveToward(
+              snap.plungerProgress,
+              C.fc2OvertravelThreshold,
+              dt * 0.95,
+            );
+            if (snap.plungerProgress >= C.fc2OvertravelThreshold) {
+              snap.plungerProgress = C.fc2OvertravelThreshold;
+              snap.pilotCheckValveLocked = false;
+              snap.plungerPressureBar = 0;
+              snap.alarmCode = 'ALM-PLONG';
+              pressureBar = 18;
+              statusArabic =
+                'إنذار أمان FC2 (ALM-PLONG): إيقاف YV4 فوراً لحماية فيران Plongeur من الخروج!';
+            } else {
+              snap.pilotCheckValveLocked = false;
+              snap.plungerPressureBar = 42; // Low pressure because no mold resists!
+              solenoids.push('YV4');
+              pressureBar = 48;
+              statusArabic =
+                'اختبار أمان بدون قالب: تقدم فيران Plongeur نحو حد الأمان FC2...';
+            }
+          } else {
+            // FC2 Physically Tripped -> Immediate YV4 Cutoff before ram exits seals!
+            snap.plungerProgress = C.fc2OvertravelThreshold;
+            snap.pilotCheckValveLocked = false;
+            snap.plungerPressureBar = 0;
+            snap.alarmCode = 'ALM-PLONG';
+            pressureBar = 18;
+            statusArabic =
+              'إنذار أمان FC2 (ALM-PLONG): إيقاف YV4 فوراً لحماية فيران Plongeur من الخروج!';
+          }
         } else {
-          snap.mainCylRetract = moveToward(snap.mainCylRetract, 0, dt * 2.4);
-          solenoids.push('YV3', 'YV4');
-          pressureBar = 160;
-          statusArabic = 'قفل الضغط العالي 140 طن (Y17→YV4)';
+          // Normal Mold Locking: Plunger advances to nominalLockPlunger (~78.3%), builds 160 Bar -> BP03 -> Pilot Check Valve LOCKED!
+          if (snap.plungerProgress < C.nominalLockPlunger - 0.003) {
+            snap.plungerProgress = moveToward(
+              snap.plungerProgress,
+              C.nominalLockPlunger,
+              dt * 1.25,
+            );
+            if (snap.plungerProgress >= C.nominalLockPlunger - 0.003) {
+              snap.plungerProgress = C.nominalLockPlunger;
+              snap.plungerPressureBar = C.bp03LockBar;
+              snap.pilotCheckValveLocked = true;
+              pressureBar = Math.max(pressureBar, 24);
+            } else {
+              const r = snap.plungerProgress / C.nominalLockPlunger;
+              snap.plungerPressureBar = Math.round(45 + r * 112);
+              snap.pilotCheckValveLocked = false;
+              solenoids.push('YV4');
+              pressureBar = snap.plungerPressureBar;
+              statusArabic =
+                'المرحلة 2 (FC1 مفعّل): دفع فيران Plongeur 140T مع الركبة المستقيمة (YV4)';
+            }
+          } else if (snap.plungerProgress > C.nominalLockPlunger + 0.005) {
+            // Returning cleanly from an earlier FC2 overtravel test back to nominal lock
+            snap.plungerProgress = moveToward(
+              snap.plungerProgress,
+              C.nominalLockPlunger,
+              dt * 1.5,
+            );
+            snap.plungerPressureBar = 60;
+            solenoids.push('YV18');
+            pressureBar = 72;
+            statusArabic = 'إرجاع فيران Plongeur إلى نقطة القفل النظامية BP03';
+          } else {
+            // Hermetically Sealed at 160 Bar / 140 T via Clapet anti-retour piloté — YV4 de-energized!
+            snap.plungerProgress = C.nominalLockPlunger;
+            snap.plungerPressureBar = C.bp03LockBar;
+            snap.pilotCheckValveLocked = true;
+            pressureBar = Math.max(pressureBar, 24); // System idle while Clapet holds 160 Bar trapped!
+          }
         }
       }
     } else {
-      // Mold Opening: authentic BILLION order — Déverrouillage (Y14→YV18) FIRST, then Ouverture (Y06-Y14→YV10)!
-      if (snap.mainCylRetract < 0.99 && snap.clampProgress > 0.94) {
-        snap.mainCylRetract = moveToward(snap.mainCylRetract, 1, dt * 2.5);
+      // STRICT TWO-STAGE OPENING:
+      // Stage 1: Déverrouillage (YV18) pilot-opens Clapet anti-retour & retracts Massive Plunger FIRST!
+      // Stage 2: ONLY once Plunger is retracted (<= 0.02), YV10 folds Single V-Toggle!
+      ctrl.overtravelTestActive = false;
+      if (snap.plungerProgress > 0.015) {
+        snap.pilotCheckValveLocked = false;
+        snap.plungerProgress = moveToward(snap.plungerProgress, 0, dt * 1.65);
+        snap.plungerPressureBar = Math.round(snap.plungerProgress * 38);
         solenoids.push('YV18');
         pressureBar = 82;
-        statusArabic = 'فتح القالب: فك القفل YV18 وتراجع الأسطوانة الكبيرة أولاً';
-      } else if (snap.clampProgress > 0.005) {
-        snap.mainCylRetract = 1;
-        snap.clampProgress = moveToward(snap.clampProgress, 0, dt * 1.35);
+        statusArabic =
+          'فتح القالب (1/2): فتح صمام Clapet وتراجع فيران Plongeur أولاً (YV18)';
+      } else if (snap.toggleProgress > 0.005) {
+        snap.plungerProgress = 0;
+        snap.plungerPressureBar = 0;
+        snap.pilotCheckValveLocked = false;
+        snap.toggleProgress = moveToward(snap.toggleProgress, 0, dt * 1.4);
         solenoids.push('YV10');
-        pressureBar = 72;
-        statusArabic = 'فتح القالب (Y06→YV10) · انثناء الركبة إلى شكل V';
+        pressureBar = 70;
+        statusArabic =
+          'فتح القالب (2/2): سحب الأسطوانة الصغيرة وانثناء ركبة V (YV10)';
+      } else {
+        snap.plungerProgress = 0;
+        snap.toggleProgress = 0;
+        snap.plungerPressureBar = 0;
+        snap.pilotCheckValveLocked = false;
       }
     }
 
-    // 4B. Nozzle Carriage Advance / Return (Y01→YV8 / Y05→YV9)
+    // 4B. Nozzle Carriage Advance / Return (Vérin de Ponton / Buse: Y01→YV8 / Y05→YV9)
     const nozzleGoal = ctrl.nozzleTarget === 'ADVANCED' ? 1 : 0;
     if (Math.abs(snap.nozzleProgress - nozzleGoal) > 0.005) {
-      snap.nozzleProgress = moveToward(snap.nozzleProgress, nozzleGoal, dt * 1.6);
+      snap.nozzleProgress = moveToward(snap.nozzleProgress, nozzleGoal, dt * 1.55);
       solenoids.push(nozzleGoal === 1 ? 'YV8' : 'YV9');
       pressureBar = Math.max(pressureBar, 76);
       statusArabic =
         nozzleGoal === 1
-          ? 'تقدم عربة الفوهة (Y01→YV8)'
-          : 'تراجع عربة الفوهة (Y05→YV9)';
+          ? 'تقدم طاولة الفوهة نحو القالب (Vérin Buse · YV8 → X06)'
+          : 'تراجع طاولة الفوهة للعزل الحراري عن القالب الساخن (YV9 → X07)';
     }
 
-    // 4C. Screw Injection (Y02→YV5), Rotation/Charge (Y03→YV11), & Return/Suck-Back (Y04→YV27)
+    // 4C. Screw Injection (YV5 + Débit d'injection), Reverse-Unscrewing Charging (YV11 + Contre-pression -> FC_DOS), & Suck-Back (YV27)
+    const injPreview = solveInjectionUnitKinematics(
+      snap.nozzleProgress,
+      snap.injectProgress,
+      ctrl.injectionTuning,
+    );
+    snap.liveBackPressureBar = 0;
+
     if (ctrl.screwTarget === 'INJECTED') {
       if (snap.injectProgress < 0.995) {
-        snap.injectProgress = moveToward(snap.injectProgress, 1, dt * 1.55);
+        snap.injectProgress = moveToward(
+          snap.injectProgress,
+          1,
+          dt * injPreview.effectiveInjectRate,
+        );
         solenoids.push('YV5');
         pressureBar = Math.max(pressureBar, 148);
-        statusArabic = 'حقن الباكيليت في القالب الساخن (Y02→YV5)';
+        // Guarantee hermetic mold lock stays untouched during Bakelite injection
+        if (snap.pilotCheckValveLocked) {
+          snap.plungerPressureBar = C.bp03LockBar;
+          snap.degassingVentActive = false;
+        }
+        statusArabic = snap.pilotCheckValveLocked
+          ? `حقن الباكيليت (YV5 · تدفق ${ctrl.injectionTuning.injectionFlowPct}%) · القالب محكم 140T (0 رايش)`
+          : `حقن الباكيليت (YV5 · تدفق ${ctrl.injectionTuning.injectionFlowPct}%) نحو FC_INJ`;
       }
     } else if (ctrl.screwTarget === 'CHARGING') {
-      snap.screwSpinRad = (snap.screwSpinRad + dt * 11.5) % (Math.PI * 200);
-      snap.injectProgress = moveToward(snap.injectProgress, 0, dt * 0.9);
-      solenoids.push('YV11');
-      pressureBar = Math.max(pressureBar, 92);
-      statusArabic = 'دوران البريمة والتعبئة (Y03→YV11 + B5 RPM)';
+      const targetDosage = injPreview.dosageTargetInjectProgress;
+      if (snap.injectProgress > targetDosage + 0.005) {
+        // Authentic Bakelite Charging: screw spins IN REVERSE (unscrewing) while retreating slowly against Contre-pression!
+        snap.screwSpinRad =
+          (snap.screwSpinRad + dt * injPreview.effectiveScrewRpmRadSec) %
+          (Math.PI * 200);
+        snap.injectProgress = moveToward(
+          snap.injectProgress,
+          targetDosage,
+          dt * injPreview.effectiveChargeRate,
+        );
+        snap.liveBackPressureBar = ctrl.injectionTuning.backPressureBar;
+        solenoids.push('YV11');
+        pressureBar = Math.max(
+          pressureBar,
+          78 + ctrl.injectionTuning.backPressureBar,
+        );
+        statusArabic = `تعبئة الباكيليت (دوران عكسي YV11 · ضغط معاكس ${ctrl.injectionTuning.backPressureBar} Bar) نحو FC_DOS`;
+      } else {
+        // Physical contact with adjustable FC_DOS cam stops charging cleanly!
+        snap.injectProgress = targetDosage;
+        snap.liveBackPressureBar = 0;
+        if (!ctrl.autoCycleActive) {
+          ctrl.screwTarget = 'RETRACTED';
+          statusArabic = `اكتمال الجرعة عند FC_DOS (${injPreview.shotVolumeCm3} cm³) · جاهز للحقن`;
+        }
+      }
     } else {
-      if (snap.injectProgress > 0.005) {
-        snap.injectProgress = moveToward(snap.injectProgress, 0, dt * 1.1);
+      const targetDosage = injPreview.dosageTargetInjectProgress;
+      if (Math.abs(snap.injectProgress - targetDosage) > 0.005 && snap.injectProgress < targetDosage) {
+        snap.injectProgress = moveToward(snap.injectProgress, targetDosage, dt * 1.1);
+        solenoids.push('YV27');
+        pressureBar = Math.max(pressureBar, 54);
+      } else if (snap.injectProgress > targetDosage + 0.005 && snap.injectProgress < 0.995) {
+        snap.injectProgress = moveToward(snap.injectProgress, targetDosage, dt * 1.1);
         solenoids.push('YV27');
         pressureBar = Math.max(pressureBar, 54);
       }
@@ -563,33 +708,124 @@ export function stepMachineSimulation(
     statusArabic = interlock.reasonArabic;
   }
 
+  // 5. Derive physical hydro-mechanical sensors, tonnage, seal state & backward-compat scalars
+  const kin = solveHydroMechanicalClamping(
+    snap.toggleProgress,
+    snap.plungerProgress,
+  );
+  snap.fc1ToggleStraight = kin.fc1Tripped;
+  snap.fc2PlungerMaxLimit = kin.fc2Tripped;
+  snap.bp03PressureReached =
+    snap.fc1ToggleStraight &&
+    !snap.fc2PlungerMaxLimit &&
+    snap.plungerPressureBar >= C.bp03LockBar - 2;
+
+  snap.clampingTonnageT = snap.bp03PressureReached
+    ? C.maxTonnageT
+    : Math.round((snap.plungerPressureBar / C.bp03LockBar) * C.maxTonnageT);
+
+  // Derived overall clampProgress [0..1] (0 = open, 0.714 = V-toggle straight, 1.0 = locked at 140T)
+  const totalNominalTravel = C.toggleApproachStroke + C.plungerNominalLockStroke;
+  snap.clampProgress = Math.max(
+    0,
+    Math.min(
+      1,
+      (snap.toggleProgress * C.toggleApproachStroke +
+        Math.min(snap.plungerProgress, C.nominalLockPlunger) *
+          C.plungerMaxStroke) /
+        totalNominalTravel,
+    ),
+  );
+  snap.mainCylRetract = Math.max(
+    0,
+    Math.min(1, 1 - snap.plungerProgress / C.nominalLockPlunger),
+  );
+
+  // Explicit Mold Seal State
+  if (snap.fc2PlungerMaxLimit) {
+    snap.moldSealStatus = 'OVER_TRAVEL_ALARM';
+    snap.alarmCode = 'ALM-PLONG';
+  } else if (snap.degassingVentActive) {
+    snap.moldSealStatus = 'CONTROLLED_VENT';
+  } else if (snap.pilotCheckValveLocked && snap.bp03PressureReached) {
+    snap.moldSealStatus = 'LOCKED_HERMETIC';
+  } else if (snap.fc1ToggleStraight && snap.plungerProgress > 0.02) {
+    snap.moldSealStatus = 'LOCKING_PLUNGER';
+  } else if (snap.toggleProgress > 0.02) {
+    snap.moldSealStatus = 'APPROACHING';
+  } else {
+    snap.moldSealStatus = 'OPEN';
+  }
+
   // Idle refined status when nothing is actively transitioning
-  if (solenoids.length === 0 && interlock.ok && !ctrl.autoCycleActive) {
-    if (snap.clampProgress >= 0.995) {
-      statusArabic = 'القالب مغلق ومقفل (140 طن) · جاهز للحقن أو التنفيس';
-    } else if (snap.clampProgress <= 0.005) {
-      statusArabic = 'القالب مفتوح (ركبة V مثنية) · جاهز للدورة';
+  if (
+    solenoids.length === 0 &&
+    interlock.ok &&
+    !ctrl.autoCycleActive &&
+    !snap.fc2PlungerMaxLimit
+  ) {
+    if (snap.pilotCheckValveLocked && snap.bp03PressureReached) {
+      statusArabic =
+        'القالب مقفل بإحكام 140T (FC1 + BP03 160Bar + Clapet محكم · 0 رايش)';
+    } else if (snap.toggleProgress <= 0.005 && snap.plungerProgress <= 0.005) {
+      statusArabic =
+        'القالب مفتوح (ركبة V مثنية · الفيران Plongeur متراجع) · جاهز للدورة';
     }
   }
 
   snap.statusArabic = statusArabic;
-  snap.systemPressureBar = Math.round(pressureBar);
+  snap.systemPressureBar = Math.round(
+    Math.max(pressureBar, snap.pilotCheckValveLocked ? 0 : snap.plungerPressureBar),
+  );
   snap.activeSolenoids = Array.from(new Set(solenoids));
 
-  // 5. Real MC600AM physical sensor states (X00–X16) derived directly from 3D positions!
+  // 6. Real MC600AM & Mechanical Réglette Physical Limit Switch States (ONLY active on real physical contact!)
+  const injSol = solveInjectionUnitKinematics(
+    snap.nozzleProgress,
+    snap.injectProgress,
+    ctrl.injectionTuning,
+  );
+  snap.fcInjContact = injSol.fcInjContact;
+  snap.fcDosContact = injSol.fcDosContact;
+  snap.fcBuseAvContact = injSol.fcBuseAvContact;
+  snap.fcBuseArContact = injSol.fcBuseArContact;
+
+  const warningEval = evaluateBakeliteProcessWarning({
+    tuning: ctrl.injectionTuning,
+    nozzleSeated: snap.fcBuseAvContact,
+    heaterOn: ctrl.heaterOn,
+    screwInjected: snap.fcInjContact,
+    isInjectingNow: solenoids.includes('YV5'),
+  });
+  snap.bakeliteWarningCode = warningEval.code;
+  snap.bakeliteWarningArabic = warningEval.messageArabic;
+
   const inputs: string[] = [];
   if (snap.doorProgress < 0.08) {
     inputs.push('X00', 'X01', 'X15', 'X16');
   }
-  if (snap.clampProgress >= 0.985 && snap.mainCylRetract <= 0.05) {
-    inputs.push('X03');
+  if (snap.fc1ToggleStraight) {
+    inputs.push('FC1');
   }
-  if (ctrl.screwTarget === 'CHARGING' && interlock.ok) {
+  if (snap.bp03PressureReached) {
+    inputs.push('BP03', 'X03');
+  }
+  if (snap.fc2PlungerMaxLimit) {
+    inputs.push('FC2');
+  }
+  if (ctrl.screwTarget === 'CHARGING' && interlock.ok && solenoids.includes('YV11')) {
     inputs.push('X05');
   }
-  if (snap.nozzleProgress >= 0.98) {
+  if (snap.fcInjContact) {
+    inputs.push('FC_INJ');
+  }
+  if (snap.fcDosContact) {
+    inputs.push('FC_DOS');
+  }
+  if (snap.fcBuseAvContact) {
     inputs.push('X06');
-  } else if (snap.nozzleProgress <= 0.02) {
+  }
+  if (snap.fcBuseArContact) {
     inputs.push('X07');
   }
   if (snap.ejectorProgress >= 0.98) {
@@ -599,6 +835,11 @@ export function stepMachineSimulation(
   }
   snap.activeInputs = inputs;
 
+  const targetPlungerWhenClosed = ctrl.overtravelTestActive
+    ? C.fc2OvertravelThreshold
+    : C.nominalLockPlunger;
+  const targetDosage = injSol.dosageTargetInjectProgress;
+
   const moving =
     Math.abs(snap.doorProgress - targetDoor) > 0.002 ||
     Math.abs(snap.barrelTempC - targetTemp) > 0.2 ||
@@ -606,14 +847,18 @@ export function stepMachineSimulation(
     ctrl.autoCycleActive ||
     (interlock.ok &&
       ((ctrl.clampTarget === 'CLOSED' &&
-        (snap.clampProgress < 0.995 || snap.mainCylRetract > 0.01)) ||
-        (ctrl.clampTarget === 'OPEN' && snap.clampProgress > 0.005) ||
+        (snap.toggleProgress < C.fc1StraightThreshold ||
+          Math.abs(snap.plungerProgress - targetPlungerWhenClosed) > 0.005 ||
+          (!ctrl.overtravelTestActive && !snap.pilotCheckValveLocked) ||
+          (ctrl.overtravelTestActive && !snap.fc2PlungerMaxLimit))) ||
+        (ctrl.clampTarget === 'OPEN' &&
+          (snap.plungerProgress > 0.015 || snap.toggleProgress > 0.005)) ||
         Math.abs(
           snap.nozzleProgress - (ctrl.nozzleTarget === 'ADVANCED' ? 1 : 0),
         ) > 0.005 ||
         (ctrl.screwTarget === 'INJECTED' && snap.injectProgress < 0.995) ||
-        ctrl.screwTarget === 'CHARGING' ||
-        (ctrl.screwTarget === 'RETRACTED' && snap.injectProgress > 0.005) ||
+        (ctrl.screwTarget === 'CHARGING' &&
+          snap.injectProgress > targetDosage + 0.005) ||
         Math.abs(
           snap.ejectorProgress - (ctrl.ejectorTarget === 'ADVANCED' ? 1 : 0),
         ) > 0.005));
