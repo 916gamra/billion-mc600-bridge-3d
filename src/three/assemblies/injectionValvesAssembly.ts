@@ -460,14 +460,16 @@ export function buildInjectionValvesAssembly(
   );
   needleCap.rotation.x = Math.PI / 2;
 
-  // Machined port boss on Front Injection Cylinder wall (`local y=0.54, z=-0.15`) + strict 90° copper pipe
+  // Machined port boss on Front Injection Cylinder front barrel just behind Rear Yoke pillar (x=5.82, y=2.64, z=0.66 -> local 1.20, 0.44, -0.18)
   const cylBossBp = addMesh(rootGroup, partId, portBossGeo, manifoldSteelMat, false);
-  cylBossBp.position.set(bpX, 0.54, -0.175);
+  cylBossBp.position.set(1.2, 0.44, -0.18);
   addStrict90ValvePipe(
     [
       { x: bpX, y: 0.17, z: -0.05 },
-      { x: bpX, y: 0.54, z: -0.05 },
-      { x: bpX, y: 0.54, z: -0.15 },
+      { x: bpX, y: 0.36, z: -0.05 },
+      { x: 1.2, y: 0.36, z: -0.05 },
+      { x: 1.2, y: 0.36, z: -0.18 },
+      { x: 1.2, y: 0.42, z: -0.18 },
     ],
     0.02,
     copperPipeMat,
@@ -525,14 +527,16 @@ export function buildInjectionValvesAssembly(
   );
   flowIndexMarker.position.set(0, 0.068, 0.008);
 
-  // Machined port boss on Front Injection Cylinder wall + strict 90° steel pipe + hex raccords
+  // Machined port boss on Front Injection Cylinder rear cap (x=6.56, y=2.66, z=0.66 -> local 1.94, 0.46, -0.18)
   const cylBossFlow = addMesh(rootGroup, partId, portBossGeo, manifoldSteelMat, false);
-  cylBossFlow.position.set(flowX, 0.54, -0.175);
+  cylBossFlow.position.set(1.94, 0.46, -0.18);
   addStrict90ValvePipe(
     [
       { x: flowX, y: 0.17, z: -0.05 },
-      { x: flowX, y: 0.54, z: -0.05 },
-      { x: flowX, y: 0.54, z: -0.15 },
+      { x: flowX, y: 0.28, z: -0.05 },
+      { x: 1.94, y: 0.28, z: -0.05 },
+      { x: 1.94, y: 0.28, z: -0.18 },
+      { x: 1.94, y: 0.44, z: -0.18 },
     ],
     0.022,
     pipeSteelMat,
@@ -577,17 +581,17 @@ export function buildInjectionValvesAssembly(
   );
   rpmBar.position.set(0, 0, 0.014);
 
-  // Machined port boss bolted flush onto front face of Rear Yoke (`x = 5.38 => local +0.76, z = 0.72 => local -0.12`)
+  // Machined port boss feeding the moving 5-Star Radial Piston Motor flexible bulkhead
   const yokePortBoss = addMesh(rootGroup, partId, portBossGeo, manifoldSteelMat, false);
-  yokePortBoss.position.set(0.76, 0.34, -0.15);
+  yokePortBoss.position.set(0.58, 0.02, -0.05);
 
-  // Strictly 90° horizontal & vertical steel line from Station 3 to Rear Yoke motor feed boss + brass raccords
+  // Strictly 90° steel jumper from Station 3 down into right-flank motor hose bulkhead
   addStrict90ValvePipe(
     [
       { x: rpmX, y: 0.17, z: -0.05 },
-      { x: rpmX, y: 0.34, z: -0.05 },
-      { x: 0.76, y: 0.34, z: -0.05 },
-      { x: 0.76, y: 0.34, z: -0.12 },
+      { x: rpmX, y: 0.21, z: -0.05 },
+      { x: 0.58, y: 0.21, z: -0.05 },
+      { x: 0.58, y: 0.08, z: -0.05 },
     ],
     0.02,
     pipeSteelMat,

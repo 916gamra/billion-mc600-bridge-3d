@@ -42,6 +42,7 @@ import { LubricationPumpView } from './components/LubricationPumpView';
 import { RadialMotorView } from './components/RadialMotorView';
 import { BakeliteScrewView } from './components/BakeliteScrewView';
 import { HydraulicCentralView } from './components/HydraulicCentralView';
+import { DistributorView } from './components/DistributorView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 
 type WorkspaceMode =
@@ -50,7 +51,8 @@ type WorkspaceMode =
   | 'LUBE_PUMP'
   | 'RADIAL_MOTOR'
   | 'BAKELITE_SCREW'
-  | 'HYDRAULIC_CENTRAL';
+  | 'HYDRAULIC_CENTRAL'
+  | 'DISTRIBUTOR';
 
 interface SearchResultItem {
   key: string;
@@ -69,6 +71,7 @@ export default function App() {
   const [radialMotorInspectorOpen, setRadialMotorInspectorOpen] = useState(false);
   const [bakeliteScrewInspectorOpen, setBakeliteScrewInspectorOpen] = useState(false);
   const [hydraulicCentralInspectorOpen, setHydraulicCentralInspectorOpen] = useState(false);
+  const [distributorInspectorOpen, setDistributorInspectorOpen] = useState(false);
 
   const [cycleState, dispatchCycle] = useReducer(
     cycleReducer,
@@ -403,6 +406,7 @@ export default function App() {
             onOpenRadialMotorView={() => setActiveWorkspace('RADIAL_MOTOR')}
             onOpenBakeliteScrewView={() => setActiveWorkspace('BAKELITE_SCREW')}
             onOpenHydraulicCentralView={() => setActiveWorkspace('HYDRAULIC_CENTRAL')}
+            onOpenDistributorView={() => setActiveWorkspace('DISTRIBUTOR')}
           />
         </div>
       ) : activeWorkspace === 'LUBE_PUMP' ? (
@@ -426,11 +430,18 @@ export default function App() {
             onInspectorOpenChange={setBakeliteScrewInspectorOpen}
           />
         </div>
-      ) : (
+      ) : activeWorkspace === 'HYDRAULIC_CENTRAL' ? (
         <div className="absolute inset-0 w-full h-full">
           <HydraulicCentralView
             inspectorOpen={hydraulicCentralInspectorOpen}
             onInspectorOpenChange={setHydraulicCentralInspectorOpen}
+          />
+        </div>
+      ) : (
+        <div className="absolute inset-0 w-full h-full">
+          <DistributorView
+            inspectorOpen={distributorInspectorOpen}
+            onInspectorOpenChange={setDistributorInspectorOpen}
           />
         </div>
       )}
@@ -534,6 +545,20 @@ export default function App() {
               <Gauge className="w-3.5 h-3.5" />
               <span>المضخة والآزوت</span>
             </button>
+            <button
+              type="button"
+              data-testid="workspace-tab-distributor"
+              aria-pressed={activeWorkspace === 'DISTRIBUTOR'}
+              onClick={() => setActiveWorkspace('DISTRIBUTOR')}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                activeWorkspace === 'DISTRIBUTOR'
+                  ? 'bg-cyan-600/25 text-cyan-200 border border-cyan-400/65'
+                  : 'text-slate-300 hover:text-slate-100 border border-transparent'
+              }`}
+            >
+              <GitBranch className="w-3.5 h-3.5" />
+              <span>الموزعات 4/2 و 4/3</span>
+            </button>
           </nav>
         </div>
 
@@ -601,38 +626,45 @@ export default function App() {
           </div>
         ) : activeWorkspace === 'MACHINE' ? (
           <div
-            className="hidden xl:flex items-center gap-1.5 text-[11px] text-slate-400 whitespace-nowrap font-mono min-w-0 truncate"
+            className="hidden 2xl:flex items-center gap-1.5 text-[11px] text-slate-400 whitespace-nowrap font-mono min-w-0 truncate"
             dir="ltr"
           >
             <span>140T · V-Toggle · Bakélite · 18.5 kW</span>
           </div>
         ) : activeWorkspace === 'LUBE_PUMP' ? (
           <div
-            className="hidden xl:flex items-center gap-1.5 text-[11px] text-emerald-300/90 whitespace-nowrap font-mono min-w-0 truncate"
+            className="hidden 2xl:flex items-center gap-1.5 text-[11px] text-emerald-300/90 whitespace-nowrap font-mono min-w-0 truncate"
             dir="ltr"
           >
             <span>Pompe 3L · 220V (EK112T R3) · Domino · 83106</span>
           </div>
         ) : activeWorkspace === 'RADIAL_MOTOR' ? (
           <div
-            className="hidden xl:flex items-center gap-1.5 text-[11px] text-sky-300/90 whitespace-nowrap font-mono min-w-0 truncate"
+            className="hidden 2xl:flex items-center gap-1.5 text-[11px] text-sky-300/90 whitespace-nowrap font-mono min-w-0 truncate"
             dir="ltr"
           >
             <span>INTERMOT 5×72° · 485 cc/tr · YV11 (Y03) · B5 (X05)</span>
           </div>
         ) : activeWorkspace === 'BAKELITE_SCREW' ? (
           <div
-            className="hidden xl:flex items-center gap-1.5 text-[11px] text-orange-300/90 whitespace-nowrap font-mono min-w-0 truncate"
+            className="hidden 2xl:flex items-center gap-1.5 text-[11px] text-orange-300/90 whitespace-nowrap font-mono min-w-0 truncate"
             dir="ltr"
           >
             <span>Vis Bakélite · Huile 80–100°C · Clapet Bague/Siège</span>
           </div>
-        ) : (
+        ) : activeWorkspace === 'HYDRAULIC_CENTRAL' ? (
           <div
-            className="hidden xl:flex items-center gap-1.5 text-[11px] text-blue-300/90 whitespace-nowrap font-mono min-w-0 truncate"
+            className="hidden 2xl:flex items-center gap-1.5 text-[11px] text-blue-300/90 whitespace-nowrap font-mono min-w-0 truncate"
             dir="ltr"
           >
             <span>Pompe Palettes · Accum. N2 · Robinet FC · SG-127</span>
+          </div>
+        ) : (
+          <div
+            className="hidden xl:flex items-center gap-1.5 text-[11px] text-cyan-300/90 whitespace-nowrap font-mono min-w-0 truncate"
+            dir="ltr"
+          >
+            <span>Distributeurs 4/2 & 4/3 · Tiroir · Ressorts · DIN LEDs</span>
           </div>
         )}
 
@@ -728,7 +760,7 @@ export default function App() {
                 {bakeliteScrewInspectorOpen ? 'إخفاء المفتش' : 'المناطق · الكلابيط · الصور'}
               </span>
             </button>
-          ) : (
+          ) : activeWorkspace === 'HYDRAULIC_CENTRAL' ? (
             <button
               type="button"
               data-testid="toggle-hydraulic-central-inspector-btn"
@@ -739,6 +771,19 @@ export default function App() {
               <PanelLeftOpen className="w-3.5 h-3.5 text-blue-400" />
               <span>
                 {hydraulicCentralInspectorOpen ? 'إخفاء المفتش' : 'المضخة · الآزوت · الخزان'}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="toggle-distributor-inspector-btn"
+              onClick={() => setDistributorInspectorOpen((v) => !v)}
+              aria-expanded={distributorInspectorOpen}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#192434] hover:bg-[#223147] border border-slate-700 text-xs font-semibold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <PanelLeftOpen className="w-3.5 h-3.5 text-cyan-400" />
+              <span>
+                {distributorInspectorOpen ? 'إخفاء المفتش' : '4/2 مقابل 4/3 · الصور'}
               </span>
             </button>
           )}

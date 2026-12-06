@@ -61,6 +61,7 @@ interface MachineViewProps {
   onOpenRadialMotorView?: () => void;
   onOpenBakeliteScrewView?: () => void;
   onOpenHydraulicCentralView?: () => void;
+  onOpenDistributorView?: () => void;
 }
 
 const CAMERA_PRESET_BUTTONS: { id: MachineCameraPresetId; label: string }[] = [
@@ -79,6 +80,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
   onOpenRadialMotorView,
   onOpenBakeliteScrewView,
   onOpenHydraulicCentralView,
+  onOpenDistributorView,
 }) => {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<MachineSceneController | null>(null);
@@ -1046,6 +1048,19 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       className="w-full py-2 px-3 rounded-lg bg-blue-600/25 hover:bg-blue-600/35 border border-blue-400/65 text-xs font-bold text-blue-100 transition-colors cursor-pointer"
                     >
                       فتح استوديو المضخة الريشية وقارورة الآزوت 3D (تشريح + N2 + السحب)
+                    </button>
+                  )}
+
+                {(selectedPart.id === 'hydraulic_manifold' ||
+                  selectedPart.id === 'manifold_solenoids') &&
+                  onOpenDistributorView && (
+                    <button
+                      type="button"
+                      data-testid="machine-jump-distributor"
+                      onClick={onOpenDistributorView}
+                      className="w-full py-2 px-3 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/35 border border-cyan-400/65 text-xs font-bold text-cyan-100 transition-colors cursor-pointer"
+                    >
+                      فتح استوديو الموزعات 4/2 و 4/3 والموزع الكبير 3D (تشريح + Tiroir + LEDs)
                     </button>
                   )}
 

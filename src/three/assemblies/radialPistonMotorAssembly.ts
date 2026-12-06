@@ -144,7 +144,8 @@ export function buildRadialPistonMotorAssembly(
     // Centered cleanly on the studio inspection bench so starCenterX sits right at X = 0
     rootGroup.position.set(-0.36, 0.56, 0);
   } else {
-    rootGroup.position.set(D.carriageRearX + 0.22, D.axisY, 0);
+    // Mounted flush onto the Moving Injection Thrust Crosshead (`injectionMotorSledGroup`)
+    rootGroup.position.set(5.2, D.axisY, 0);
   }
 
   // Distinct per-sub-part materials so standalone clicking highlights ONLY the selected sub-assembly

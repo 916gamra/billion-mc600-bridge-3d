@@ -40,6 +40,7 @@ interface HydraulicCentralViewProps {
 
 const PRESET_BUTTONS: { id: HydraulicCentralCameraPresetId; label: string }[] = [
   { id: 'ISOMETRIC', label: 'منظور 3D' },
+  { id: 'BLOC_POMPE_DISTRIB', label: 'كتلة المضخة والموزع P/T/A/B' },
   { id: 'ACCUMULATOR_CUTAWAY', label: 'قارورة الآزوت N2' },
   { id: 'VANE_PUMP_CUTAWAY', label: 'مضخة الريش والقارنة' },
   { id: 'SUCTION_INTERLOCK', label: 'فانة السحب + FC' },
@@ -81,7 +82,16 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
     INITIAL_HYDRAULIC_CENTRAL_STATE.n2PrechargeBar,
   );
   const [rupturedBladderFault, setRupturedBladderFault] = useState(false);
+  const [accumIsolated, setAccumIsolated] = useState(
+    INITIAL_HYDRAULIC_CENTRAL_STATE.accumIsolated,
+  );
   const [accumSafetyPurged, setAccumSafetyPurged] = useState(false);
+  const [circuitBlockedFault, setCircuitBlockedFault] = useState(
+    INITIAL_HYDRAULIC_CENTRAL_STATE.circuitBlockedFault,
+  );
+  const [hpFilterCloggedFault, setHpFilterCloggedFault] = useState(
+    INITIAL_HYDRAULIC_CENTRAL_STATE.hpFilterCloggedFault,
+  );
   const [oilTempC, setOilTempC] = useState(
     INITIAL_HYDRAULIC_CENTRAL_STATE.oilTempC,
   );
@@ -170,7 +180,10 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
       tankCutaway,
       n2PrechargeBar,
       rupturedBladderFault,
+      accumIsolated,
       accumSafetyPurged,
+      circuitBlockedFault,
+      hpFilterCloggedFault,
       oilTempC,
       coolerWaterOn,
       oilLevelPct,
@@ -189,7 +202,10 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
     tankCutaway,
     n2PrechargeBar,
     rupturedBladderFault,
+    accumIsolated,
     accumSafetyPurged,
+    circuitBlockedFault,
+    hpFilterCloggedFault,
     oilTempC,
     coolerWaterOn,
     oilLevelPct,
@@ -229,6 +245,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
   return (
     <div
       data-testid="hydraulic-central-workspace"
+      data-circuit-phase={telemetry.circuitPhase}
       data-motor-running={telemetry.motorRunning ? 'true' : 'false'}
       data-motor-exploded={motorExplodedView ? 'true' : 'false'}
       data-suction-tripped={
@@ -236,10 +253,17 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
       }
       data-float-contact={telemetry.floatContactState}
       data-filter-fc={telemetry.filterInternalLimitSwitch}
+      data-filter-bypass={telemetry.filterBypassOpen ? 'true' : 'false'}
       data-cavitation={telemetry.cavitationActive ? 'true' : 'false'}
       data-filter-clogged={telemetry.filterCloggedTripped ? 'true' : 'false'}
       data-air-bleed={airInCylindersFault ? 'true' : 'false'}
       data-pressure-bar={telemetry.systemPressureBar}
+      data-pump-header-bar={telemetry.pumpHeaderPressureBar}
+      data-accum-bar={telemetry.accumPressureBar}
+      data-check-valve={telemetry.checkValveOpen ? 'OPEN' : 'CLOSED'}
+      data-unloading={telemetry.unloadingValveOpen ? 'ON' : 'OFF'}
+      data-accum-isolated={telemetry.accumIsolated ? 'true' : 'false'}
+      data-relief-dump={telemetry.reliefValveDumping ? 'true' : 'false'}
       className="relative w-full h-full bg-[#0d1219]"
     >
       <div
@@ -329,9 +353,39 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
 
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-2">
-                  <div className="text-slate-400">انكماش كيس الآزوت للداخل</div>
+                  <div className="text-slate-400">كتلة المضخة (P0 · Clapet · التفريغ)</div>
+                  <div
+                    className={`font-mono font-bold ${
+                      telemetry.reliefValveDumping
+                        ? 'text-rose-400'
+                        : telemetry.unloadingValveOpen
+                          ? 'text-cyan-300'
+                          : 'text-amber-300'
+                    }`}
+                    dir="ltr"
+                  >
+                    P0:{telemetry.pumpHeaderPressureBar}B · Clapet:{telemetry.checkValveOpen ? 'OPEN' : 'LOCK'} · Vide:{telemetry.unloadingValveOpen ? 'ON' : 'OFF'}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-2">
+                  <div className="text-slate-400">قارورة N2 وانكماش الكيس</div>
                   <div className="font-mono font-bold text-blue-300" dir="ltr">
-                    Indent {telemetry.accumBladderIndentationPct}% (V={telemetry.accumGasVolumePct}%)
+                    {telemetry.accumPressureBar} Bar · Indent {telemetry.accumBladderIndentationPct}% (V={telemetry.accumGasVolumePct}%)
+                  </div>
+                </div>
+                <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-2">
+                  <div className="text-slate-400">الموزع P/T/A/B + فلتر HP</div>
+                  <div
+                    className={`font-mono font-bold ${
+                      hpFilterCloggedFault
+                        ? 'text-rose-400'
+                        : Math.abs(telemetry.distributorSpoolPos) > 0.15
+                          ? 'text-purple-300'
+                          : 'text-slate-300'
+                    }`}
+                    dir="ltr"
+                  >
+                    Tiroir:{Math.abs(telemetry.distributorSpoolPos) > 0.15 ? 'P→A' : '0'} · HP ΔP:{telemetry.hpFilterDeltaPBar}B
                   </div>
                 </div>
                 <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-2">
@@ -354,7 +408,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                   </div>
                 </div>
                 <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-2">
-                  <div className="text-slate-400">كيس الفلتر + Fin de course</div>
+                  <div className="text-slate-400">فلتر الرجوع + Fin de course</div>
                   <div
                     className={`font-mono font-bold ${
                       telemetry.filterCloggedTripped
@@ -365,7 +419,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                     }`}
                     dir="ltr"
                   >
-                    Vessie {telemetry.filterBladderInflationPct}% · FC:{telemetry.filterInternalLimitSwitch}
+                    Vessie {telemetry.filterBladderInflationPct}% · FC:{telemetry.filterInternalLimitSwitch}{telemetry.filterBypassOpen ? ' · BYPASS' : ''}
                   </div>
                 </div>
               </div>
@@ -534,9 +588,33 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                 </button>
                 <button
                   type="button"
+                  data-testid="fault-circuit-blocked"
+                  onClick={() => setCircuitBlockedFault((v) => !v)}
+                  className={`px-2 py-1.5 rounded-lg border text-right cursor-pointer transition-colors ${
+                    circuitBlockedFault
+                      ? 'bg-rose-600/35 border-rose-400 text-rose-100'
+                      : 'bg-[#0d1420] border-slate-700 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  انسداد الدائرة (Limiteur 185B)
+                </button>
+                <button
+                  type="button"
+                  data-testid="fault-hp-filter"
+                  onClick={() => setHpFilterCloggedFault((v) => !v)}
+                  className={`px-2 py-1.5 rounded-lg border text-right cursor-pointer transition-colors ${
+                    hpFilterCloggedFault
+                      ? 'bg-amber-600/35 border-amber-400 text-amber-100'
+                      : 'bg-[#0d1420] border-slate-700 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  اختناق فلتر الضغط (Filtre HP)
+                </button>
+                <button
+                  type="button"
                   data-testid="fault-air-bleeder"
                   onClick={() => setAirInCylindersFault((v) => !v)}
-                  className={`px-2 py-1.5 rounded-lg border text-right cursor-pointer transition-colors ${
+                  className={`px-2 py-1.5 rounded-lg border text-right cursor-pointer transition-colors col-span-2 ${
                     airInCylindersFault
                       ? 'bg-orange-600/30 border-orange-400 text-orange-200'
                       : 'bg-[#0d1420] border-slate-700 text-slate-300 hover:bg-slate-800'
@@ -609,13 +687,13 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               </div>
             </div>
 
-            {/* All 12 Authentic Workshop Reference Photos */}
-            <div className="space-y-2 pt-1">
+            {/* Reference Photos (20 verified workshop & OEM engineering references) */}
+            <div className="space-y-2 pt-1" data-testid="hyd-reference-gallery">
               <div className="text-[11px] font-bold text-cyan-300 flex items-center gap-1.5">
                 <ImageIcon className="w-3.5 h-3.5" />
                 <span>
                   المراجع الواقعية المعتمدة بالورشة (
-                  {HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length} صورة)
+                  {HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length} صورة ومخطط هندسي)
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -623,14 +701,32 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                   <button
                     key={ref.id}
                     type="button"
-                    onClick={() => setModalAssetPath(ref.path)}
-                    className="rounded-lg bg-[#121a26] border border-slate-800 hover:border-blue-400/70 overflow-hidden text-right cursor-pointer transition-colors"
+                    data-testid={`ref-card-${ref.id}`}
+                    disabled={!ref.path}
+                    onClick={() => ref.path && setModalAssetPath(ref.path)}
+                    className={`rounded-lg bg-[#121a26] border overflow-hidden text-right transition-colors ${
+                      ref.path
+                        ? 'border-slate-800 hover:border-blue-400/70 cursor-pointer'
+                        : 'border-dashed border-slate-700/90 cursor-default'
+                    }`}
                   >
-                    <img
-                      src={ref.path}
-                      alt={ref.title}
-                      className="w-full h-20 object-cover bg-white"
-                    />
+                    {ref.path ? (
+                      <img
+                        src={ref.path}
+                        alt={ref.title}
+                        className="w-full h-24 object-contain bg-white p-0.5"
+                      />
+                    ) : (
+                      <div
+                        data-testid={`empty-ref-slot-${ref.id}`}
+                        className="w-full h-24 bg-[#0b1119] border-b border-dashed border-slate-800 flex flex-col items-center justify-center gap-1 text-slate-500"
+                      >
+                        <ImageIcon className="w-5 h-5 opacity-60" />
+                        <span className="text-[10px] font-medium">
+                          مكان فارغ للصورة
+                        </span>
+                      </div>
+                    )}
                     <div className="p-1.5 text-[10px] leading-snug">
                       <div className="font-bold text-slate-100 truncate">
                         {ref.title}
@@ -723,6 +819,22 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                     {motorExplodedView
                       ? 'تجميع المحرك والقارنة'
                       : 'تفكيك القارنة وLanterne'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="hyd-accum-isolate-btn"
+                  onClick={() => setAccumIsolated((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                    accumIsolated
+                      ? 'bg-blue-600/75 border-blue-300 text-white'
+                      : 'bg-[#162030] border-slate-700 text-slate-200 hover:bg-[#1d2a3d]'
+                  }`}
+                >
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>
+                    {accumIsolated ? 'عزل N2 مغلق (محبوس)' : 'فانة عزل N2'}
                   </span>
                 </button>
 
@@ -850,12 +962,32 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                   className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#151e2c] border border-slate-800 text-[11px] font-mono"
                   dir="ltr"
                 >
-                  <span className="text-blue-300 font-bold">
-                    N2:{telemetry.accumGasVolumePct}% (Ind:{telemetry.accumBladderIndentationPct}%)
+                  <span className="text-amber-300 font-bold">
+                    P0:{telemetry.pumpHeaderPressureBar}B
                   </span>
                   <span className="text-slate-600">|</span>
-                  <span className="text-amber-300 font-bold">
-                    {telemetry.systemPressureBar} Bar
+                  <span className="text-blue-300 font-bold">
+                    Acc:{telemetry.accumPressureBar}B
+                  </span>
+                  <span className="text-slate-600">|</span>
+                  <span
+                    className={
+                      telemetry.checkValveOpen
+                        ? 'text-emerald-300 font-bold'
+                        : 'text-amber-300 font-bold'
+                    }
+                  >
+                    Clapet:{telemetry.checkValveOpen ? 'OPEN' : 'LOCK'}
+                  </span>
+                  <span className="text-slate-600">|</span>
+                  <span
+                    className={
+                      telemetry.unloadingValveOpen
+                        ? 'text-cyan-300 font-bold'
+                        : 'text-slate-400'
+                    }
+                  >
+                    Vide:{telemetry.unloadingValveOpen ? 'ON' : 'OFF'}
                   </span>
                   <span className="text-slate-600">|</span>
                   <span
@@ -902,7 +1034,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
       </div>
 
       {/* Reference Asset Modal */}
-      {activeModalAsset && (
+      {activeModalAsset && activeModalAsset.path && (
         <div
           className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-4"
           onClick={() => setModalAssetPath(null)}

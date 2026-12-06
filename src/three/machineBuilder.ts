@@ -72,6 +72,7 @@ export interface MachineBuildResult {
   clapetFlowMesh: THREE.Mesh;
   meltCushionMesh: THREE.Mesh;
   hopperGroup: THREE.Group;
+  injectionMotorSledGroup: THREE.Group;
   hydMotorGroup: THREE.Group;
   manifoldGroup: THREE.Group;
 
@@ -261,6 +262,122 @@ function createGaugeDialTexture(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  return trackTex(tracker, tex);
+}
+
+function createManifoldPortsTexture(
+  tracker: ResourceTracker,
+  maxAniso: number,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, 504, 120);
+
+  const items = [
+    { x: 64, label: 'P', sub: 'PRESSION', col: '#ef4444' },
+    { x: 192, label: 'T', sub: 'TANK (RET)', col: '#22c55e' },
+    { x: 320, label: 'A', sub: 'VERIN +', col: '#38bdf8' },
+    { x: 448, label: 'B', sub: 'VERIN -', col: '#f59e0b' },
+  ];
+  for (const it of items) {
+    ctx.fillStyle = it.col;
+    ctx.beginPath();
+    ctx.arc(it.x, 48, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#090d14';
+    ctx.font = '900 32px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(it.label, it.x, 49);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '700 16px monospace';
+    ctx.fillText(it.sub, it.x, 98);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, maxAniso);
+  return trackTex(tracker, tex);
+}
+
+function createManifoldStationPlateTexture(
+  tracker: ResourceTracker,
+  codeA: string,
+  codeB: string,
+  subtitle: string,
+  maxAniso: number,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, 240, 240);
+
+  // Top code (A coil)
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '900 34px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(codeA, 128, 42);
+
+  // ISO 4/3 3-box center symbol
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(28, 84, 66, 62);
+  ctx.strokeRect(94, 84, 68, 62);
+  ctx.strokeRect(162, 84, 66, 62);
+
+  // Crossed arrows (box A)
+  ctx.beginPath();
+  ctx.moveTo(42, 136);
+  ctx.lineTo(80, 94);
+  ctx.moveTo(42, 94);
+  ctx.lineTo(80, 136);
+  ctx.stroke();
+
+  // Tandem/Closed center (box 0)
+  ctx.beginPath();
+  ctx.moveTo(110, 96);
+  ctx.lineTo(110, 108);
+  ctx.moveTo(146, 96);
+  ctx.lineTo(146, 108);
+  ctx.moveTo(110, 136);
+  ctx.lineTo(110, 124);
+  ctx.lineTo(146, 124);
+  ctx.lineTo(146, 136);
+  ctx.stroke();
+
+  // Parallel arrows (box B)
+  ctx.beginPath();
+  ctx.moveTo(176, 94);
+  ctx.lineTo(176, 136);
+  ctx.moveTo(214, 94);
+  ctx.lineTo(214, 136);
+  ctx.stroke();
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 20px monospace';
+  ctx.fillText(subtitle, 128, 174);
+
+  // Bottom code (B coil)
+  ctx.fillStyle = '#f59e0b';
+  ctx.font = '900 34px monospace';
+  ctx.fillText(codeB, 128, 214);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, maxAniso);
   return trackTex(tracker, tex);
 }
 
@@ -693,13 +810,34 @@ export function buildBillionMachine(
   motorBody.position.set(-0.3, 0.44, 0);
   powerPackGroup.add(motorBody);
 
+  // Tapered Rear Fan Cowl (`LatheGeometry` .rotateZ(-PI/2) narrows cleanly toward -X open rear grille)
+  const motorCowlProfile = [
+    new THREE.Vector2(0.22, -0.115),
+    new THREE.Vector2(0.295, -0.095),
+    new THREE.Vector2(0.328, -0.04),
+    new THREE.Vector2(0.328, 0.11),
+    new THREE.Vector2(0.305, 0.11),
+  ];
+  const motorRearCowlGeo = trackGeo(
+    tracker,
+    new THREE.LatheGeometry(motorCowlProfile, 26).rotateZ(-Math.PI / 2),
+  );
   const motorRearCowl = makeMesh(
     'hydraulic_power_pack',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.31, 0.24, 0.2, 22)).rotateZ(Math.PI / 2),
+    motorRearCowlGeo,
     motorBlueMat,
   );
-  motorRearCowl.position.set(-0.74, 0.44, 0);
+  motorRearCowl.position.set(-0.75, 0.44, 0);
   powerPackGroup.add(motorRearCowl);
+
+  const motorRearGrillRing = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.TorusGeometry(0.13, 0.009, 8, 20)).rotateY(Math.PI / 2),
+    powerChromeMat,
+    false,
+  );
+  motorRearGrillRing.position.set(-0.865, 0.44, 0);
+  powerPackGroup.add(motorRearGrillRing);
 
   // Twin B3 mounting feet
   for (const fz of [-0.22, 0.22]) {
@@ -730,7 +868,7 @@ export function buildBillionMachine(
   motorJBox.position.set(-0.28, 0.82, 0);
   powerPackGroup.add(motorJBox);
 
-  // Large Circular B35 Front Flange on Motor
+  // Large Circular B35 Front Flange on Motor (+X side facing Lanterne)
   const motorB35Flange = makeMesh(
     'hydraulic_power_pack',
     trackGeo(tracker, new THREE.CylinderGeometry(0.36, 0.36, 0.045, 28)).rotateZ(Math.PI / 2),
@@ -739,24 +877,68 @@ export function buildBillionMachine(
   motorB35Flange.position.set(0.08, 0.44, 0);
   powerPackGroup.add(motorB35Flange);
 
-  // Conical Lanterne Bell Housing (with inspection window) & Jaw Coupling (Accouplement à mâchoires w/ Red Spider)
+  // Conical Lanterne Bell Housing: .rotateZ(-PI/2) puts WIDE end (0.31) on Motor B35 (-X) & NARROW end (0.15) on Pump (+X)!
+  // Inspection window spans theta around 0 (+Z) so the spinning jaw coupling & red spider are clearly visible!
   const bellGeo = trackGeo(
     tracker,
-    new THREE.CylinderGeometry(0.16, 0.31, 0.32, 24, 1, true, Math.PI * 0.2, Math.PI * 1.6),
+    new THREE.CylinderGeometry(0.15, 0.31, 0.32, 26, 1, true, Math.PI * 0.24, Math.PI * 1.52),
   );
-  bellGeo.rotateZ(Math.PI / 2);
+  bellGeo.rotateZ(-Math.PI / 2);
   const bellHousing = makeMesh('hydraulic_power_pack', bellGeo, powerChromeMat);
   bellHousing.position.set(0.26, 0.44, 0);
   powerPackGroup.add(bellHousing);
 
-  const jawCouplingHub = makeMesh(
+  // Synchronized Rotating Axis Group (y = 0.44, z = 0): spins BOTH Motor Rear Cooling Fan & Jaw Coupling identically!
+  const pumpShaftGroup = new THREE.Group();
+  pumpShaftGroup.name = 'MotorFanAndCouplingShaftGroup';
+  pumpShaftGroup.position.set(0, 0.44, 0);
+  powerPackGroup.add(pumpShaftGroup);
+
+  const fanHubGeo = trackGeo(
+    tracker,
+    new THREE.CylinderGeometry(0.072, 0.072, 0.07, 16).rotateZ(Math.PI / 2),
+  );
+  const fanHubMesh = makeMesh('hydraulic_power_pack', fanHubGeo, pumpCastMat, false);
+  fanHubMesh.position.set(-0.79, 0, 0);
+  pumpShaftGroup.add(fanHubMesh);
+
+  const fanBladeGeo = trackGeo(tracker, new THREE.BoxGeometry(0.055, 0.16, 0.014));
+  for (let b = 0; b < 6; b++) {
+    const a = (b / 6) * Math.PI * 2;
+    const holder = new THREE.Group();
+    holder.position.set(-0.79, 0, 0);
+    holder.rotation.x = a;
+    const blade = makeMesh(
+      'hydraulic_power_pack',
+      fanBladeGeo,
+      b === 0 ? valveRedMat : powerChromeMat,
+      false,
+    );
+    blade.position.set(0, 0.145, 0);
+    blade.rotation.y = 0.4;
+    holder.add(blade);
+    pumpShaftGroup.add(holder);
+  }
+
+  const jawCouplingShaft = makeMesh(
     'hydraulic_power_pack',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.085, 0.085, 0.16, 18)).rotateZ(Math.PI / 2),
-    pumpCastMat,
+    trackGeo(tracker, new THREE.CylinderGeometry(0.04, 0.04, 0.34, 14)).rotateZ(Math.PI / 2),
+    powerChromeMat,
     false,
   );
-  jawCouplingHub.position.set(0.26, 0.44, 0);
-  powerPackGroup.add(jawCouplingHub);
+  jawCouplingShaft.position.set(0.26, 0, 0);
+  pumpShaftGroup.add(jawCouplingShaft);
+
+  for (const hx of [0.205, 0.315]) {
+    const jawHub = makeMesh(
+      'hydraulic_power_pack',
+      trackGeo(tracker, new THREE.CylinderGeometry(0.088, 0.088, 0.072, 18)).rotateZ(Math.PI / 2),
+      pumpCastMat,
+      false,
+    );
+    jawHub.position.set(hx, 0, 0);
+    pumpShaftGroup.add(jawHub);
+  }
 
   const jawSpiderRed = makeMesh(
     'hydraulic_power_pack',
@@ -764,27 +946,100 @@ export function buildBillionMachine(
     valveRedMat,
     false,
   );
-  jawSpiderRed.position.set(0.26, 0.44, 0);
-  powerPackGroup.add(jawSpiderRed);
+  jawSpiderRed.position.set(0.26, 0, 0);
+  pumpShaftGroup.add(jawSpiderRed);
 
-  // Stepped Cast-Iron Vane Pump (Pompe à palettes) with 2-ear front flange, 4-bolt SAE suction pad, top outlet & rear 4-bolt cover
+  const jawToothGeo = trackGeo(tracker, new THREE.BoxGeometry(0.048, 0.036, 0.032));
+  for (let j = 0; j < 3; j++) {
+    const a = (j / 3) * Math.PI * 2;
+    const toothL = makeMesh('hydraulic_power_pack', jawToothGeo, pumpCastMat, false);
+    toothL.position.set(0.245, Math.cos(a) * 0.062, Math.sin(a) * 0.062);
+    toothL.rotation.x = a;
+    pumpShaftGroup.add(toothL);
+
+    const toothR = makeMesh('hydraulic_power_pack', jawToothGeo, pumpCastMat, false);
+    toothR.position.set(0.275, Math.cos(a + 1.05) * 0.062, Math.sin(a + 1.05) * 0.062);
+    toothR.rotation.x = a + 1.05;
+    pumpShaftGroup.add(toothR);
+  }
+
+  // Stepped Cast-Iron Vane Pump (POOCCA PV2R1 CAD orientation: 2-bolt diamond front flange -X, 4-bolt SAE +Z pad, top +Y discharge, 4-bolt rear cover + cap at +X)
+  const pumpDiamondShape = new THREE.Shape();
+  pumpDiamondShape.moveTo(-0.185, -0.025);
+  pumpDiamondShape.quadraticCurveTo(-0.205, 0, -0.185, 0.025);
+  pumpDiamondShape.lineTo(-0.075, 0.12);
+  pumpDiamondShape.quadraticCurveTo(0, 0.138, 0.075, 0.12);
+  pumpDiamondShape.lineTo(0.185, 0.025);
+  pumpDiamondShape.quadraticCurveTo(0.205, 0, 0.185, -0.025);
+  pumpDiamondShape.lineTo(0.075, -0.12);
+  pumpDiamondShape.quadraticCurveTo(0, -0.138, -0.075, -0.12);
+  pumpDiamondShape.closePath();
+
+  const pumpFrontFlangeGeo = trackGeo(
+    tracker,
+    new THREE.ExtrudeGeometry(pumpDiamondShape, {
+      depth: 0.042,
+      bevelEnabled: true,
+      bevelThickness: 0.006,
+      bevelSize: 0.006,
+      bevelSegments: 2,
+    }),
+  );
+  pumpFrontFlangeGeo.rotateY(Math.PI / 2);
   const pumpFrontFlange = makeMesh(
     'hydraulic_power_pack',
-    trackGeo(tracker, new THREE.BoxGeometry(0.05, 0.24, 0.34)),
+    pumpFrontFlangeGeo,
     pumpCastMat,
   );
-  pumpFrontFlange.position.set(0.44, 0.44, 0);
+  pumpFrontFlange.position.set(0.415, 0.44, 0);
   powerPackGroup.add(pumpFrontFlange);
 
+  const pumpFlangeBoltGeo = trackGeo(
+    tracker,
+    new THREE.CylinderGeometry(0.018, 0.018, 0.048, 10).rotateZ(Math.PI / 2),
+  );
+  for (const bz of [-0.15, 0.15]) {
+    const fBolt = makeMesh('hydraulic_power_pack', pumpFlangeBoltGeo, sensorBodyDarkMat, false);
+    fBolt.position.set(0.405, 0.44, bz);
+    powerPackGroup.add(fBolt);
+  }
+
+  const makePumpRoundedRect = (w: number, h: number, r: number) => {
+    const s = new THREE.Shape();
+    const hw = w * 0.5;
+    const hh = h * 0.5;
+    s.moveTo(-hw + r, -hh);
+    s.lineTo(hw - r, -hh);
+    s.quadraticCurveTo(hw, -hh, hw, -hh + r);
+    s.lineTo(hw, hh - r);
+    s.quadraticCurveTo(hw, hh, hw - r, hh);
+    s.lineTo(-hw + r, hh);
+    s.quadraticCurveTo(-hw, hh, -hw, hh - r);
+    s.lineTo(-hw, -hh + r);
+    s.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+    return s;
+  };
+
+  const pumpBodyGeo = trackGeo(
+    tracker,
+    new THREE.ExtrudeGeometry(makePumpRoundedRect(0.33, 0.34, 0.048), {
+      depth: 0.27,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 2,
+    }),
+  );
+  pumpBodyGeo.rotateY(Math.PI / 2);
   const pumpBody = makeMesh(
     'hydraulic_power_pack',
-    trackGeo(tracker, new THREE.BoxGeometry(0.28, 0.34, 0.34)),
+    pumpBodyGeo,
     pumpCastMat,
   );
-  pumpBody.position.set(0.58, 0.44, 0);
+  pumpBody.position.set(0.445, 0.44, 0);
   powerPackGroup.add(pumpBody);
 
-  // 4-Bolt SAE Suction Flange Pad on Vane Pump (+X/+Z side facing SFERALOCK suction valve)
+  // 4-Bolt SAE Suction Flange Pad on Vane Pump (+Z side facing SFERALOCK suction valve; kept flush at 0.58, 0.44, 0.175)
   const pumpSaePad = makeMesh(
     'hydraulic_power_pack',
     trackGeo(tracker, new THREE.BoxGeometry(0.16, 0.2, 0.03)),
@@ -794,32 +1049,50 @@ export function buildBillionMachine(
   pumpSaePad.position.set(0.58, 0.44, 0.175);
   powerPackGroup.add(pumpSaePad);
 
+  const pumpRearCoverGeo = trackGeo(
+    tracker,
+    new THREE.ExtrudeGeometry(makePumpRoundedRect(0.32, 0.33, 0.042), {
+      depth: 0.042,
+      bevelEnabled: true,
+      bevelThickness: 0.007,
+      bevelSize: 0.007,
+      bevelSegments: 2,
+    }),
+  );
+  pumpRearCoverGeo.rotateY(Math.PI / 2);
+  const pumpRearCover = makeMesh('hydraulic_power_pack', pumpRearCoverGeo, pumpCastMat, false);
+  pumpRearCover.position.set(0.715, 0.44, 0);
+  powerPackGroup.add(pumpRearCover);
+
+  for (const [cy, cz] of [
+    [0.12, 0.115],
+    [0.12, -0.115],
+    [-0.12, 0.115],
+    [-0.12, -0.115],
+  ] as const) {
+    const rBolt = makeMesh('hydraulic_power_pack', pumpFlangeBoltGeo, sensorBodyDarkMat, false);
+    rBolt.position.set(0.755, 0.44 + cy, cz);
+    powerPackGroup.add(rBolt);
+  }
+
   const pumpRearRoundCap = makeMesh(
     'hydraulic_power_pack',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.12, 0.12, 0.04, 18)).rotateZ(Math.PI / 2),
+    trackGeo(tracker, new THREE.CylinderGeometry(0.1, 0.118, 0.045, 20)).rotateZ(-Math.PI / 2),
     powerChromeMat,
     false,
   );
-  pumpRearRoundCap.position.set(0.74, 0.44, 0);
+  pumpRearRoundCap.position.set(0.775, 0.44, 0);
   powerPackGroup.add(pumpRearRoundCap);
 
-  // Limiteur de pression général mounted atop Vane Pump discharge port
-  const limiterBody = makeMesh(
+  // Discharge riser collar atop Vane Pump feeding Bloc de pompe flexible (kept flush at 0.58, 0.61, 0.02)
+  const pumpDischargeCollar = makeMesh(
     'hydraulic_power_pack',
-    trackGeo(tracker, new THREE.BoxGeometry(0.16, 0.16, 0.16)),
-    powerBrassMat,
-  );
-  limiterBody.position.set(0.58, 0.69, 0.06);
-  powerPackGroup.add(limiterBody);
-
-  const limiterKnob = makeMesh(
-    'hydraulic_power_pack',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.04, 0.04, 0.08, 12)),
-    valveRedMat,
+    trackGeo(tracker, new THREE.CylinderGeometry(0.055, 0.06, 0.08, 12)),
+    powerChromeMat,
     false,
   );
-  limiterKnob.position.set(0.58, 0.81, 0.06);
-  powerPackGroup.add(limiterKnob);
+  pumpDischargeCollar.position.set(0.58, 0.61, 0.02);
+  powerPackGroup.add(pumpDischargeCollar);
 
   // Authentic SFERALOCK Suction Ball Valve + Red C-Shaped Steel Bracket + SOLDO SB01200-2 Switch Box (OPEN green)
   const suctionValveGroup = new THREE.Group();
@@ -897,26 +1170,130 @@ export function buildBillionMachine(
   sectorielDome.position.set(0, 0.325, 0);
   suctionValveGroup.add(sectorielDome);
 
-  // High-pressure inline filter housing (point 25)
-  const filterCan = makeMesh(
+  // Bloc de pompe (world ~2.43, 0.94, 0.60): Limiteur de pression général + Clapet anti-retour + Filtre HP + Électrovanne mise à vide + Pressostat
+  const blocPompeBody = makeMesh(
     'hydraulic_power_pack',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.11, 0.11, 0.46, 18)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.38, 0.24, 0.24)),
     pumpCastMat,
   );
-  filterCan.position.set(0.68, 0.46, 0.48);
+  blocPompeBody.position.set(0.68, 0.52, 0.48);
+  powerPackGroup.add(blocPompeBody);
+
+  const blocPompeStand = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.BoxGeometry(0.28, 0.4, 0.16)),
+    pumpCastMat,
+  );
+  blocPompeStand.position.set(0.68, 0.2, 0.48);
+  powerPackGroup.add(blocPompeStand);
+
+  // Side Limiteur de pression général (185 Bar -> T)
+  const limiterBody = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.052, 0.052, 0.14, 6)).rotateZ(Math.PI / 2),
+    powerBrassMat,
+  );
+  limiterBody.position.set(0.45, 0.52, 0.48);
+  powerPackGroup.add(limiterBody);
+
+  const limiterKnob = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.042, 0.042, 0.06, 12)).rotateZ(Math.PI / 2),
+    valveRedMat,
+    false,
+  );
+  limiterKnob.position.set(0.36, 0.52, 0.48);
+  powerPackGroup.add(limiterKnob);
+
+  // Inline Clapet anti-retour (one-way check valve hex sleeve + top sight cap)
+  const clapetBody = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.056, 0.056, 0.12, 6)),
+    powerChromeMat,
+    false,
+  );
+  clapetBody.position.set(0.62, 0.69, 0.48);
+  powerPackGroup.add(clapetBody);
+
+  // Électrovanne de mise à vide (silver sleeve + fluted nut + translucent DIN plug + gland) & Pressostat
+  const miseVideCoil = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.036, 0.036, 0.09, 14)).rotateX(Math.PI / 2),
+    powerChromeMat,
+    false,
+  );
+  miseVideCoil.position.set(0.56, 0.56, 0.62);
+  powerPackGroup.add(miseVideCoil);
+
+  const miseVideNut = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.028, 0.028, 0.024, 12)).rotateX(Math.PI / 2),
+    sensorBodyDarkMat,
+    false,
+  );
+  miseVideNut.position.set(0.56, 0.56, 0.675);
+  powerPackGroup.add(miseVideNut);
+
+  const miseVideDin = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.BoxGeometry(0.044, 0.042, 0.044)),
+    trackMat(
+      tracker,
+      new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.16,
+        metalness: 0.04,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+      }),
+    ),
+    false,
+  );
+  miseVideDin.position.set(0.56, 0.612, 0.62);
+  powerPackGroup.add(miseVideDin);
+
+  const pressostatCyl = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.034, 0.034, 0.1, 12)),
+    powerBrassMat,
+    false,
+  );
+  pressostatCyl.position.set(0.76, 0.69, 0.39);
+  powerPackGroup.add(pressostatCyl);
+
+  const pumpGauge = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.065, 0.065, 0.04, 16)).rotateX(Math.PI / 2),
+    createPartMat('hydraulic_power_pack', {
+      map: createGaugeDialTexture(tracker, 'P0 PMP', '210 BAR'),
+      roughness: 0.28,
+      metalness: 0.22,
+    }),
+    false,
+  );
+  pumpGauge.position.set(0.52, 0.68, 0.6);
+  powerPackGroup.add(pumpGauge);
+
+  // Filtre haute pression (Filtre HP) vertical canister downstream of Clapet anti-retour
+  const filterCan = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.095, 0.095, 0.36, 18)),
+    pumpCastMat,
+  );
+  filterCan.position.set(0.78, 0.48, 0.48);
   powerPackGroup.add(filterCan);
 
-  // Visible cooling impeller / coupling shaft on motor rear cowl (spins when MOTOR ON)
-  const pumpShaftGroup = new THREE.Group();
-  pumpShaftGroup.name = 'MotorCoolingFanHub';
-  pumpShaftGroup.position.set(-0.85, 0.44, 0);
-  powerPackGroup.add(pumpShaftGroup);
-  const fanBladeGeo = trackGeo(tracker, new THREE.BoxGeometry(0.04, 0.44, 0.08));
-  for (let b = 0; b < 3; b++) {
-    const blade = makeMesh('hydraulic_power_pack', fanBladeGeo, pumpCastMat, false);
-    blade.rotation.x = (b / 3) * Math.PI;
-    pumpShaftGroup.add(blade);
-  }
+  const filterHeadCollar = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.075, 0.075, 0.07, 6)),
+    powerChromeMat,
+    false,
+  );
+  filterHeadCollar.position.set(0.68, 0.68, 0.48);
+  powerPackGroup.add(filterHeadCollar);
+
+  // (pumpShaftGroup defined above spins Motor Rear Cooling Fan & Jaw Coupling coaxially)
 
   // LONG HORIZONTAL REAR BLUE N2 BLADDER ACCUMULATOR (Accumulateur hydropneumatique horizontal à vessie)
   // Positioned cleanly behind rearBayWall (z = -1.36, x ∈ [0.65, 5.25], y = 0.82) — 100% clear of rearSafetyDoor & copper pipes!
@@ -954,24 +1331,66 @@ export function buildBillionMachine(
     rearAccumGroup.add(strap);
   }
 
-  // Bloc de Sécurité on left oil-neck end (x = 0.36, y = 0.82, z = -1.36): isolation lever, Purge valve, & rear Manomètre
+  // Bloc de Sécurité on left oil-neck end (x = 0.36, y = 0.82, z = -1.36):
+  //   1. Vanne d'isolement (blue handle), 2. Vanne de purge (red handle -> Tank T),
+  //   3. Soupape de sécurité plombée (brass + lead seal tag), 4. Manomètre ACC N2
   const blocSecBody = makeMesh(
     'hydraulic_power_pack',
-    trackGeo(tracker, new THREE.BoxGeometry(0.3, 0.3, 0.26)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.32, 0.3, 0.26)),
     pumpCastMat,
   );
   blocSecBody.position.set(0.36, 0.82, -1.36);
   rearAccumGroup.add(blocSecBody);
 
+  // 1. Vanne d'isolement (blue lever)
+  const isoStem = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.032, 0.032, 0.08, 6)),
+    powerChromeMat,
+    false,
+  );
+  isoStem.position.set(0.36, 1.01, -1.36);
+  rearAccumGroup.add(isoStem);
+
+  const isoLever = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.BoxGeometry(0.2, 0.025, 0.04)),
+    accumBlueMat,
+    false,
+  );
+  isoLever.position.set(0.44, 1.05, -1.36);
+  rearAccumGroup.add(isoLever);
+
+  // 2. Vanne de purge / décharge (red lever + rear drain fitting)
   const blocPurgeHandle = makeMesh(
     'hydraulic_power_pack',
     trackGeo(tracker, new THREE.BoxGeometry(0.04, 0.16, 0.04)),
     valveRedMat,
     false,
   );
-  blocPurgeHandle.position.set(0.36, 0.82, -1.52);
+  blocPurgeHandle.position.set(0.46, 0.82, -1.52);
   rearAccumGroup.add(blocPurgeHandle);
 
+  // 3. Soupape de sécurité plombée (brass cartridge + yellow lead-seal tag)
+  const soupapeHex = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.038, 0.042, 0.12, 6)),
+    powerBrassMat,
+    false,
+  );
+  soupapeHex.position.set(0.24, 1.02, -1.36);
+  rearAccumGroup.add(soupapeHex);
+
+  const plombTag = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.BoxGeometry(0.055, 0.05, 0.025)),
+    valveRedMat,
+    false,
+  );
+  plombTag.position.set(0.24, 1.09, -1.36);
+  rearAccumGroup.add(plombTag);
+
+  // 4. Manomètre ACC N2
   const blocGauge = makeMesh(
     'hydraulic_power_pack',
     trackGeo(tracker, new THREE.CylinderGeometry(0.095, 0.095, 0.05, 18)).rotateX(Math.PI / 2),
@@ -1161,79 +1580,89 @@ export function buildBillionMachine(
   waterOutPipe.position.set(0.52, 0.46, 1.18);
   oilTankGroup.add(waterOutPipe);
 
-  // Oil IN & Cooled Oil OUT vertical riser pipes connecting Radiator to Return Bus & Return Filter
+  // Oil IN (from Return Bus T at world y=1.12) & Cooled Oil OUT (to Return Filter at world y=1.20)
   const radOilInRiser = makeMesh(
     'hydraulic_oil_tank',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.024, 0.024, 0.26, 10)),
+    trackGeo(tracker, new THREE.CylinderGeometry(0.026, 0.026, 0.32, 10)),
     powerBrassMat,
     false,
   );
-  radOilInRiser.position.set(0.06, 0.58, 1.08);
+  radOilInRiser.position.set(0.06, 0.56, 1.08);
   oilTankGroup.add(radOilInRiser);
 
   const radOilOutRiser = makeMesh(
     'hydraulic_oil_tank',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.024, 0.024, 0.34, 10)),
+    trackGeo(tracker, new THREE.CylinderGeometry(0.026, 0.026, 0.38, 10)),
     tankAccentMat,
     false,
   );
-  radOilOutRiser.position.set(0.42, 0.62, 1.08);
+  radOilOutRiser.position.set(0.42, 0.61, 1.08);
   oilTankGroup.add(radOilOutRiser);
 
-  // Mechanical Return Filter with Cutaway Window showing Pleated Cartridge, Internal Rubber Bladder & Internal Fin de course
+  // Mechanical Return Filter mounted externally on front tank wall (world 5.60, 0.96, 1.15) with Cutaway Window, Internal Rubber Bladder & Internal FC
   const returnFilterShell = makeMesh(
     'hydraulic_oil_tank',
     trackGeo(
       tracker,
-      new THREE.CylinderGeometry(0.15, 0.15, 0.3, 20, 1, true, Math.PI * 0.4, Math.PI * 1.2),
+      new THREE.CylinderGeometry(0.125, 0.125, 0.26, 20, 1, true, Math.PI * 0.4, Math.PI * 1.2),
     ),
     tankAccentMat,
   );
-  returnFilterShell.position.set(1.16, 0.88, 0.72);
+  returnFilterShell.position.set(1.24, 0.54, 1.11);
   oilTankGroup.add(returnFilterShell);
 
   const filterCartridgeInner = makeMesh(
     'hydraulic_oil_tank',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.095, 0.095, 0.16, 14)),
+    trackGeo(tracker, new THREE.CylinderGeometry(0.082, 0.082, 0.14, 14)),
     oilSightMat,
     false,
   );
-  filterCartridgeInner.position.set(1.16, 0.82, 0.72);
+  filterCartridgeInner.position.set(1.24, 0.48, 1.11);
   oilTankGroup.add(filterCartridgeInner);
 
+  // Black nitrile deformable sleeve (Manchon déformable) + Spring By-pass Relief Valve + Internal Fin de course
   const filterInternalBladderMesh = makeMesh(
     'hydraulic_oil_tank',
-    trackGeo(tracker, new THREE.CapsuleGeometry(0.052, 0.055, 8, 14)),
-    valveRedMat,
-    false,
-  );
-  filterInternalBladderMesh.position.set(1.16, 0.95, 0.74);
-  oilTankGroup.add(filterInternalBladderMesh);
-
-  const filterInternalFcSwitch = makeMesh(
-    'hydraulic_oil_tank',
-    trackGeo(tracker, new THREE.BoxGeometry(0.1, 0.06, 0.08)),
+    trackGeo(tracker, new THREE.CapsuleGeometry(0.044, 0.045, 8, 14)),
     sensorBodyDarkMat,
     false,
   );
-  filterInternalFcSwitch.position.set(1.16, 1.04, 0.74);
+  filterInternalBladderMesh.position.set(1.22, 0.59, 1.12);
+  oilTankGroup.add(filterInternalBladderMesh);
+
+  const filterBypassPoppet = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.022, 0.022, 0.05, 10)),
+    powerBrassMat,
+    false,
+  );
+  filterBypassPoppet.position.set(1.29, 0.58, 1.13);
+  oilTankGroup.add(filterBypassPoppet);
+
+  const filterInternalFcSwitch = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.BoxGeometry(0.095, 0.05, 0.075)),
+    sensorBodyDarkMat,
+    false,
+  );
+  filterInternalFcSwitch.position.set(1.24, 0.67, 1.11);
   oilTankGroup.add(filterInternalFcSwitch);
 
-  // --- 1E. Side Hydraulic Distribution Manifold (Bloc Hydraulique, ready for YV coils in Phase 3) ---
+  // --- 1E. Side Hydraulic Distribution Manifold (الموزع الكبير · 6 Double-Solenoid CETOP 4/3 Stations) ---
   const manifoldGroup = new THREE.Group();
   manifoldGroup.name = 'HydraulicManifoldGroup';
   manifoldGroup.position.set(-1.95, 0.94, D.baseWidth * 0.5 - 0.18);
   baseGroup.add(manifoldGroup);
 
   const manifoldBlockMat = createPartMat('hydraulic_manifold', {
-    color: 0x64748b,
-    roughness: 0.26,
-    metalness: 0.82,
+    color: 0xcbd5e1,
+    roughness: 0.28,
+    metalness: 0.78,
   });
   const manifoldPadMat = createPartMat('hydraulic_manifold', {
     color: 0x1e293b,
-    roughness: 0.42,
-    metalness: 0.65,
+    roughness: 0.4,
+    metalness: 0.68,
   });
   const manifoldBrassMat = createPartMat('hydraulic_manifold', {
     color: 0xd97706,
@@ -1241,6 +1670,7 @@ export function buildBillionMachine(
     metalness: 0.86,
   });
 
+  // Main machined aluminum collector manifold block (exact bounds keep y_world=1.19 top ports & x_world=-1.03 right P/T ports flush)
   const manifoldBlock = makeMesh(
     'hydraulic_manifold',
     trackGeo(tracker, new THREE.BoxGeometry(1.84, 0.5, 0.42)),
@@ -1256,24 +1686,112 @@ export function buildBillionMachine(
     manifoldGroup.add(leg);
   }
 
-  // 6 machined CETOP directional valve assemblies + authentic BILLION 24V DC YV Solenoid Coils + DIN 43650 LEDs
+  // Top compression collar bosses matching the 5 exact rigid pipe risers in machinePipingAssembly.ts (z_local=+0.14, y_local=+0.25)
+  const topBossGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.032, 0.036, 0.032, 6));
+  for (const bx of [-0.67, -0.49, -0.19, -0.01, 0.53]) {
+    const boss = makeMesh('hydraulic_manifold', topBossGeo, manifoldBrassMat, false);
+    boss.position.set(bx, 0.26, 0.14);
+    manifoldGroup.add(boss);
+  }
+
+  // Right-face P & T bus hex compression ports (x_local=+0.92 -> x_world=-1.03)
+  const sidePortGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.042, 0.042, 0.048, 6));
+  sidePortGeo.rotateZ(Math.PI / 2);
+  for (const [py, pz] of [
+    [0.08, -0.02],
+    [-0.1, 0.08],
+  ] as const) {
+    const port = makeMesh('hydraulic_manifold', sidePortGeo, manifoldBrassMat, false);
+    port.position.set(0.935, py, pz);
+    manifoldGroup.add(port);
+  }
+
+  // Left-end Limiteur de pression cartridge + yellow Hydrokit auxiliary cavity plugs
+  const leftReliefHex = makeMesh(
+    'hydraulic_manifold',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.044, 0.044, 0.11, 6)).rotateZ(Math.PI / 2),
+    manifoldBrassMat,
+    false,
+  );
+  leftReliefHex.position.set(-0.96, 0.08, 0);
+  manifoldGroup.add(leftReliefHex);
+
+  const auxPlugYellowMat = createPartMat('hydraulic_manifold', {
+    color: 0xfacc15,
+    roughness: 0.38,
+    metalness: 0.15,
+  });
+  const auxPlugGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.026, 0.026, 0.028, 6));
+  auxPlugGeo.rotateZ(Math.PI / 2);
+  for (const py of [-0.08, -0.17]) {
+    const plug = makeMesh('hydraulic_manifold', auxPlugGeo, auxPlugYellowMat, false);
+    plug.position.set(-0.93, py, 0.08);
+    manifoldGroup.add(plug);
+  }
+
+  // Engraved P · T · A · B Industrial Port Plaque mounted cleanly on front lower bracket between legs
+  const plateBracket = makeMesh(
+    'hydraulic_manifold',
+    trackGeo(tracker, new THREE.BoxGeometry(0.78, 0.19, 0.04)),
+    manifoldPadMat,
+    false,
+  );
+  plateBracket.position.set(0, -0.345, 0.14);
+  manifoldGroup.add(plateBracket);
+
+  const manifoldPortPlate = makeMesh(
+    'hydraulic_manifold',
+    trackGeo(tracker, new THREE.PlaneGeometry(0.74, 0.17)),
+    createPartMat('hydraulic_manifold', {
+      map: createManifoldPortsTexture(tracker, maxAniso),
+      roughness: 0.3,
+      metalness: 0.25,
+    }),
+    false,
+  );
+  manifoldPortPlate.position.set(0, -0.345, 0.163);
+  manifoldGroup.add(manifoldPortPlate);
+
+  // 6 Non-Overlapping Double-Solenoid CETOP 4/3 Directional Valves (Vertical Y spool axis on front +Z face)
+  // Each coil has a translucent Hirschmann DIN 43650 plug with a glowing small internal LED (مالة صغيرة)
   const solenoidLedMats = new Map<string, THREE.MeshStandardMaterial>();
   const sensorLedMats = new Map<string, THREE.MeshStandardMaterial>();
   const heaterGlowMats: THREE.MeshStandardMaterial[] = [];
 
   const valveBodyMat = createPartMat('manifold_solenoids', {
-    color: 0x334155,
-    roughness: 0.34,
-    metalness: 0.78,
+    color: 0x1d4ed8, // Classic EATON/Vickers & BILLION industrial CETOP blue
+    roughness: 0.36,
+    metalness: 0.42,
   });
-  const coilHousingMat = createPartMat('manifold_solenoids', {
+  const coilSleeveMat = createPartMat('manifold_solenoids', {
+    color: 0xd1d5db, // Brushed silver coil jacket
+    roughness: 0.24,
+    metalness: 0.84,
+  });
+  const coilFlutedNutMat = createPartMat('manifold_solenoids', {
     color: 0x111827,
-    roughness: 0.52,
-    metalness: 0.22,
+    roughness: 0.5,
+    metalness: 0.2,
   });
   const dinPlugMat = createPartMat('manifold_solenoids', {
     color: 0x0f172a,
     roughness: 0.45,
+    metalness: 0.15,
+  });
+  const clearDinPlugMat = trackMat(
+    tracker,
+    new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.16,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+    }),
+  );
+  const orangeGlandMat = createPartMat('manifold_solenoids', {
+    color: 0xea580c,
+    roughness: 0.4,
     metalness: 0.15,
   });
   const brassNutMat = createPartMat('manifold_solenoids', {
@@ -1282,55 +1800,121 @@ export function buildBillionMachine(
     metalness: 0.86,
   });
 
-  const padGeo = trackGeo(tracker, new THREE.BoxGeometry(0.2, 0.16, 0.06));
-  const cetopBodyGeo = trackGeo(tracker, new THREE.BoxGeometry(0.16, 0.14, 0.12));
-  const coilCylGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.04, 0.04, 0.1, 14));
-  coilCylGeo.rotateZ(Math.PI / 2);
-  const dinBoxGeo = trackGeo(tracker, new THREE.BoxGeometry(0.05, 0.052, 0.05));
-  const ledGemGeo = trackGeo(tracker, new THREE.BoxGeometry(0.03, 0.024, 0.02));
-  const brassCapGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.017, 0.017, 0.026, 10));
-  brassCapGeo.rotateZ(Math.PI / 2);
+  const padGeo = trackGeo(tracker, new THREE.BoxGeometry(0.18, 0.2, 0.04));
+  const cetopBodyGeo = trackGeo(tracker, new THREE.BoxGeometry(0.145, 0.175, 0.095));
+  const cetopBoltGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.011, 0.011, 0.022, 10));
+  cetopBoltGeo.rotateX(Math.PI / 2);
+  const coilCylGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.036, 0.036, 0.105, 18));
+  const flutedNutGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.03, 0.03, 0.028, 16));
+  const flutedRibGeo = trackGeo(tracker, new THREE.BoxGeometry(0.008, 0.024, 0.008));
+  const overridePinGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.01, 0.01, 0.012, 10));
+  const dinBaseGeo = trackGeo(tracker, new THREE.BoxGeometry(0.05, 0.048, 0.02));
+  const dinClearGeo = trackGeo(tracker, new THREE.BoxGeometry(0.048, 0.046, 0.042));
+  const dinGlandGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.011, 0.013, 0.024, 10));
+  const ledGemGeo = trackGeo(tracker, new THREE.BoxGeometry(0.022, 0.024, 0.018));
 
   // Authentic Porcheson <-> BILLION workshop hydraulic valve table
   const manifoldStations: Array<{
     codes: [string, string];
+    subtitle: string;
   }> = [
-    { codes: ['YV3', 'YV10'] },   // Y00 Fermeture / Y06-Y14 Ouverture moule
-    { codes: ['YV4', 'YV18'] },   // Y17 Verrouillage 140T / Y14 Déverrouillage
-    { codes: ['YV8', 'YV9'] },    // Y01 Avance / Y05 Recul groupe injecteur
-    { codes: ['YV5', 'YV27'] },   // Y02 Injection / Y04 Retour injection VIS
-    { codes: ['YV11', 'YV16'] },  // Y03 Rotation vis / Pression générale
-    { codes: ['YV14', 'YV15'] },  // Y07 Sortie / Y10 Rentrée éjection hydraulique
+    { codes: ['YV3', 'YV10'], subtitle: 'MOULE' },     // Y00 Fermeture / Y06-Y14 Ouverture moule
+    { codes: ['YV4', 'YV18'], subtitle: 'VERR 140T' }, // Y17 Verrouillage 140T / Y14 Déverrouillage
+    { codes: ['YV8', 'YV9'], subtitle: 'BUSE' },       // Y01 Avance / Y05 Recul groupe injecteur
+    { codes: ['YV5', 'YV27'], subtitle: 'INJECT' },    // Y02 Injection / Y04 Retour injection VIS
+    { codes: ['YV11', 'YV16'], subtitle: 'VIS/PR' },   // Y03 Rotation vis / Pression générale
+    { codes: ['YV14', 'YV15'], subtitle: 'EJECT' },    // Y07 Sortie / Y10 Rentrée éjection hydraulique
   ];
 
   manifoldStations.forEach((station, i) => {
     const sx = -0.7 + i * 0.28;
     const subPlate = makeMesh('hydraulic_manifold', padGeo, manifoldPadMat);
-    subPlate.position.set(sx, 0.06, 0.23);
+    subPlate.position.set(sx, 0, 0.23);
     manifoldGroup.add(subPlate);
 
-    // CETOP valve body mounted flush on sub-plate
+    // Blue CETOP 4/3 double-solenoid valve body mounted vertically along Y (zero X overlap!)
     const vBody = makeMesh('manifold_solenoids', cetopBodyGeo, valveBodyMat);
-    vBody.position.set(sx, 0.06, 0.31);
+    vBody.position.set(sx, 0, 0.295);
     manifoldGroup.add(vBody);
 
-    // Left (A) and Right (B) 24V DC Solenoid Coils + DIN 43650 plugs + live status LEDs
-    const sides: Array<{ dir: -1 | 1; code: string }> = [
-      { dir: -1, code: station.codes[0] },
-      { dir: 1, code: station.codes[1] },
+    // 4 Corner CHC Socket Cap Bolts clamping CETOP body onto subplate
+    for (const [bx, by] of [
+      [-0.056, 0.068],
+      [0.056, 0.068],
+      [-0.056, -0.068],
+      [0.056, -0.068],
+    ] as const) {
+      const bolt = makeMesh('manifold_solenoids', cetopBoltGeo, dinPlugMat, false);
+      bolt.position.set(sx + bx, by, 0.344);
+      manifoldGroup.add(bolt);
+    }
+
+    // Front Engraved Station Nameplate showing YV_A / YV_B + ISO 4/3 symbol
+    const plateMesh = makeMesh(
+      'manifold_solenoids',
+      trackGeo(tracker, new THREE.PlaneGeometry(0.115, 0.135)),
+      trackMat(
+        tracker,
+        new THREE.MeshBasicMaterial({
+          map: createManifoldStationPlateTexture(
+            tracker,
+            station.codes[0],
+            station.codes[1],
+            station.subtitle,
+            maxAniso,
+          ),
+        }),
+      ),
+      false,
+    );
+    plateMesh.position.set(sx, 0, 0.345);
+    manifoldGroup.add(plateMesh);
+
+    // Upper (+1 -> codes[0]) & Lower (-1 -> codes[1]) 24V DC Coils + Fluted Hand-Nuts + Translucent DIN Plugs + Internal Small LEDs
+    const sides: Array<{ dir: 1 | -1; code: string }> = [
+      { dir: 1, code: station.codes[0] },
+      { dir: -1, code: station.codes[1] },
     ];
     for (const s of sides) {
-      const coil = makeMesh('manifold_solenoids', coilCylGeo, coilHousingMat);
-      coil.position.set(sx + s.dir * 0.115, 0.06, 0.31);
+      const coilY = s.dir * 0.14;
+      const coil = makeMesh('manifold_solenoids', coilCylGeo, coilSleeveMat);
+      coil.position.set(sx, coilY, 0.295);
       manifoldGroup.add(coil);
 
-      const nut = makeMesh('manifold_solenoids', brassCapGeo, brassNutMat, false);
-      nut.position.set(sx + s.dir * 0.17, 0.06, 0.31);
+      // Fluted hand-nut + radial grip ribs + chrome manual override pin at coil outer end
+      const nutY = s.dir * 0.207;
+      const nut = makeMesh('manifold_solenoids', flutedNutGeo, coilFlutedNutMat, false);
+      nut.position.set(sx, nutY, 0.295);
       manifoldGroup.add(nut);
 
-      const dinPlug = makeMesh('manifold_solenoids', dinBoxGeo, dinPlugMat, false);
-      dinPlug.position.set(sx + s.dir * 0.11, 0.145, 0.31);
-      manifoldGroup.add(dinPlug);
+      for (let r = 0; r < 8; r++) {
+        const a = (r / 8) * Math.PI * 2;
+        const rib = makeMesh('manifold_solenoids', flutedRibGeo, coilFlutedNutMat, false);
+        rib.position.set(
+          sx + Math.cos(a) * 0.031,
+          nutY,
+          0.295 + Math.sin(a) * 0.031,
+        );
+        rib.rotation.y = -a;
+        manifoldGroup.add(rib);
+      }
+
+      const pin = makeMesh('manifold_solenoids', overridePinGeo, coilSleeveMat, false);
+      pin.position.set(sx, s.dir * 0.226, 0.295);
+      manifoldGroup.add(pin);
+
+      // Black DIN base + Translucent Hirschmann DIN 43650 Plug + Orange Gland + Internal Glowing LED (مالة صغيرة)
+      const dinBase = makeMesh('manifold_solenoids', dinBaseGeo, dinPlugMat, false);
+      dinBase.position.set(sx, coilY, 0.336);
+      manifoldGroup.add(dinBase);
+
+      const dinClear = makeMesh('manifold_solenoids', dinClearGeo, clearDinPlugMat, false);
+      dinClear.position.set(sx, coilY, 0.366);
+      manifoldGroup.add(dinClear);
+
+      const gland = makeMesh('manifold_solenoids', dinGlandGeo, orangeGlandMat, false);
+      gland.position.set(sx, coilY + s.dir * 0.034, 0.366);
+      manifoldGroup.add(gland);
 
       const ledMat = trackMat(
         tracker,
@@ -1338,49 +1922,58 @@ export function buildBillionMachine(
           color: 0x334155,
           emissive: 0x000000,
           emissiveIntensity: 0,
-          roughness: 0.25,
+          roughness: 0.22,
+          toneMapped: false,
         }),
       );
       solenoidLedMats.set(s.code, ledMat);
       const led = makeMesh('manifold_solenoids', ledGemGeo, ledMat, false);
-      led.position.set(sx + s.dir * 0.11, 0.148, 0.338);
+      led.position.set(sx, coilY, 0.368);
       manifoldGroup.add(led);
     }
 
+    // Rear/Lower Pressure Gauge Test Nipple
     const testPlug = makeMesh(
       'hydraulic_manifold',
-      trackGeo(tracker, new THREE.CylinderGeometry(0.025, 0.025, 0.07, 10)),
+      trackGeo(tracker, new THREE.CylinderGeometry(0.02, 0.02, 0.045, 8)),
       manifoldBrassMat,
+      false,
     );
     testPlug.rotation.x = Math.PI / 2;
-    testPlug.position.set(sx, -0.14, 0.24);
+    testPlug.position.set(sx, -0.19, 0.225);
     manifoldGroup.add(testPlug);
   });
 
-  // Top shoulder proportional relief cartridges YP1 (Fermeture/Sécurité) & YV17 (Injection/Vis/Ejection) + LED for YP1
-  const reliefCartGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.055, 0.055, 0.18, 14));
+  // Top shoulder proportional relief cartridges YP1 (Fermeture/Sécurité) & YV17 (Injection/Vis/Ejection) + Translucent DIN LEDs
+  const reliefCartGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.052, 0.052, 0.16, 14));
+  const reliefDinBaseGeo = trackGeo(tracker, new THREE.BoxGeometry(0.048, 0.022, 0.048));
+  const reliefDinClearGeo = trackGeo(tracker, new THREE.BoxGeometry(0.046, 0.042, 0.046));
   for (const [rx, code] of [
     [-0.36, 'YP1'],
     [-0.14, 'YV17'],
   ] as const) {
     const cart = makeMesh('manifold_solenoids', reliefCartGeo, brassNutMat);
-    cart.position.set(rx, 0.34, 0.06);
+    cart.position.set(rx, 0.33, 0.04);
     manifoldGroup.add(cart);
-    const cap = makeMesh('manifold_solenoids', dinBoxGeo, dinPlugMat, false);
-    cap.position.set(rx, 0.45, 0.06);
-    manifoldGroup.add(cap);
+    const capBase = makeMesh('manifold_solenoids', reliefDinBaseGeo, dinPlugMat, false);
+    capBase.position.set(rx, 0.422, 0.04);
+    manifoldGroup.add(capBase);
+    const capClear = makeMesh('manifold_solenoids', reliefDinClearGeo, clearDinPlugMat, false);
+    capClear.position.set(rx, 0.454, 0.04);
+    manifoldGroup.add(capClear);
     const rLedMat = trackMat(
       tracker,
       new THREE.MeshStandardMaterial({
         color: 0x334155,
         emissive: 0x000000,
         emissiveIntensity: 0,
-        roughness: 0.25,
+        roughness: 0.22,
+        toneMapped: false,
       }),
     );
     solenoidLedMats.set(code, rLedMat);
     const rLed = makeMesh('manifold_solenoids', ledGemGeo, rLedMat, false);
-    rLed.position.set(rx, 0.45, 0.09);
+    rLed.position.set(rx, 0.454, 0.045);
     manifoldGroup.add(rLed);
   }
 
@@ -1418,11 +2011,12 @@ export function buildBillionMachine(
 
   // BP01 (Pression générale 1), BP02 (Pression de gava), BP03 (Contrôle verrouillage) pressure switches
   const bpGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.036, 0.036, 0.13, 12));
+  const bpCapGeo = trackGeo(tracker, new THREE.BoxGeometry(0.05, 0.052, 0.05));
   for (const bx of [0.14, 0.3, 0.46]) {
     const bpStem = makeMesh('manifold_solenoids', bpGeo, sensorMetalMat, false);
     bpStem.position.set(bx, 0.31, -0.02);
     manifoldGroup.add(bpStem);
-    const bpCap = makeMesh('manifold_solenoids', dinBoxGeo, sensorBodyDarkMat, false);
+    const bpCap = makeMesh('manifold_solenoids', bpCapGeo, sensorBodyDarkMat, false);
     bpCap.position.set(bx, 0.39, -0.02);
     manifoldGroup.add(bpCap);
   }
@@ -1895,19 +2489,19 @@ export function buildBillionMachine(
   ad1LinkArm.position.set(0, 0.04, -0.15);
   ad1WiperGroup.add(ad1LinkArm);
 
-  // AD2 Linear Potentiometer Ruler mounted along rear injection carriage bed (clear of Carriage Réglette at x = 3.19..4.15)
-  const ad2TrackLen = 1.42;
+  // AD2 Linear Potentiometer Ruler mounted along rear injection carriage bed (clear of Carriage Réglette at x = 3.10..4.06)
+  const ad2TrackLen = 1.26;
   const ad2Track = makeMesh(
     'field_sensors',
     trackGeo(tracker, new THREE.BoxGeometry(ad2TrackLen, 0.075, 0.085)),
     rulerTrackMat,
   );
-  ad2Track.position.set(4.86, D.baseTopY + 0.24, 0.94);
+  ad2Track.position.set(4.79, D.baseTopY + 0.24, 0.94);
   baseGroup.add(ad2Track);
 
   const ad2WiperGroup = new THREE.Group();
   ad2WiperGroup.name = 'AD2_ScrewRulerWiper';
-  ad2WiperGroup.position.set(D.carriageRearX, D.baseTopY + 0.24, 0.92);
+  ad2WiperGroup.position.set(5.1, D.baseTopY + 0.24, 0.92);
   baseGroup.add(ad2WiperGroup);
   const ad2WiperSlider = makeMesh(
     'field_sensors',
@@ -2365,130 +2959,195 @@ export function buildBillionMachine(
     metalness: 0.95,
   });
 
-  // Lower carriage bridge sled riding directly on the twin cylindrical slideways (y = baseTopY + 0.16)
+  // Lower carriage bridge sleds riding directly on the twin cylindrical slideways (y = baseTopY + 0.16)
   const sledY = D.baseTopY + 0.24;
   const frontSled = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.68, 0.26, 1.56)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.66, 0.26, 1.56)),
     carrSteelMat,
   );
-  frontSled.position.set(D.carriageFrontX, sledY, 0);
+  frontSled.position.set(3.54, sledY, 0);
   carriageGroup.add(frontSled);
 
   const rearSled = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.68, 0.26, 1.56)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.26, 1.56)),
     carrSteelMat,
   );
-  rearSled.position.set(D.carriageRearX, sledY, 0);
+  rearSled.position.set(5.54, sledY, 0);
   carriageGroup.add(rearSled);
 
-  // Longitudinal side beam connecting front & rear sleds
+  // Longitudinal side beams connecting front & rear sleds
   const sideBeamGeo = trackGeo(
     tracker,
-    new THREE.BoxGeometry(D.carriageRearX - D.carriageFrontX, 0.2, 0.24),
+    new THREE.BoxGeometry(2.0, 0.2, 0.24),
   );
   for (const sz of [-0.62, 0.62]) {
     const beam = makeMesh('injection_carriage', sideBeamGeo, carrBeigeMat);
-    beam.position.set((D.carriageFrontX + D.carriageRearX) * 0.5, sledY, sz);
+    beam.position.set(4.54, sledY, sz);
     carriageGroup.add(beam);
   }
 
-  // Front Carriage Yoke Plate (holding barrel rear flange + injection cylinder front heads)
-  const frontYoke = makeMesh(
+  // Front Feed Housing / Carriage Bridge (`Bloc d'alimentation` x = 3.26..3.82, centered under Hopper at x = 3.50!)
+  const frontFeedBase = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.32, 1.24, 1.48)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.64, 1.48)),
     carrBeigeMat,
   );
-  frontYoke.position.set(D.carriageFrontX, D.axisY - 0.16, 0);
-  carriageGroup.add(frontYoke);
+  frontFeedBase.position.set(3.54, 2.23, 0);
+  carriageGroup.add(frontFeedBase);
 
-  // Rear Thrust Bearing Housing (Palier de roulements, point 28)
-  const rearYoke = makeMesh(
+  const frontFeedRearCheek = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.42, 1.18, 1.44)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.46, 0.52)),
     carrBeigeMat,
   );
-  rearYoke.position.set(D.carriageRearX, D.axisY - 0.18, 0);
-  carriageGroup.add(rearYoke);
+  frontFeedRearCheek.position.set(3.54, 2.77, -0.48);
+  carriageGroup.add(frontFeedRearCheek);
 
-  const thrustHubGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.29, 0.29, 0.54, 24));
-  thrustHubGeo.rotateZ(Math.PI / 2);
-  const thrustHub = makeMesh('injection_carriage', thrustHubGeo, carrSteelMat);
-  thrustHub.position.set(D.carriageRearX - 0.04, D.axisY, 0);
-  carriageGroup.add(thrustHub);
+  const frontFeedTopDeck = makeMesh(
+    'injection_carriage',
+    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.1, 0.96)),
+    carrSteelMat,
+  );
+  frontFeedTopDeck.position.set(3.54, 2.98, 0);
+  carriageGroup.add(frontFeedTopDeck);
 
-  // Twin Parallel Heavy Hydraulic Injection Cylinders (Vérins d'injection, flanking the screw)
-  const injCylSpan = D.carriageRearX - D.carriageFrontX;
+  // Heavy cast front clamping collar receiving the copper-coiled Barrel (`x = 3.22`)
+  const barrelMountCollarGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.28, 0.28, 0.12, 24));
+  barrelMountCollarGeo.rotateZ(Math.PI / 2);
+  const barrelMountCollar = makeMesh(
+    'injection_carriage',
+    barrelMountCollarGeo,
+    carrSteelMat,
+  );
+  barrelMountCollar.position.set(3.22, D.axisY, 0);
+  carriageGroup.add(barrelMountCollar);
+
+  // Open-Center Rear Carriage U-Frame (`x = 5.42..5.66`) — central clearance allows 5-Star Radial Motor travel!
+  const rearYokeBase = makeMesh(
+    'injection_carriage',
+    trackGeo(tracker, new THREE.BoxGeometry(0.3, 0.36, 1.56)),
+    carrBeigeMat,
+  );
+  rearYokeBase.position.set(5.54, 2.09, 0);
+  carriageGroup.add(rearYokeBase);
+
+  const rearPillarGeo = trackGeo(tracker, new THREE.BoxGeometry(0.3, 1.04, 0.28));
+  for (const pz of [-0.66, 0.66]) {
+    const pillar = makeMesh('injection_carriage', rearPillarGeo, carrBeigeMat);
+    pillar.position.set(5.54, 2.72, pz);
+    carriageGroup.add(pillar);
+  }
+
+  // 4 Hardened Chrome Guide Columns (`Colonnes de guidage`) guiding the Moving Motor/Thrust Crosshead (x = 3.82..5.42)
+  const guideColGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.042, 0.042, 1.64, 14));
+  guideColGeo.rotateZ(Math.PI / 2);
+  for (const gy of [D.axisY - 0.38, D.axisY + 0.38]) {
+    for (const gz of [-0.46, 0.46]) {
+      const col = makeMesh('injection_carriage', guideColGeo, carrChromeMat, false);
+      col.position.set(4.62, gy, gz);
+      carriageGroup.add(col);
+    }
+  }
+
+  // Twin Parallel Heavy Hydraulic Injection Cylinder Barrels (`Vérins d'injection`, mounted on Rear Yoke pillars at z = ±0.66, ZERO barrel/screw intersection!)
   const injCylGeo = trackGeo(
     tracker,
-    new THREE.CylinderGeometry(0.21, 0.21, injCylSpan * 0.68, 24),
+    new THREE.CylinderGeometry(0.145, 0.145, 1.24, 24),
   );
   injCylGeo.rotateZ(Math.PI / 2);
-  const injRodGeo = trackGeo(
+  const injGlandFlangeGeo = trackGeo(
     tracker,
-    new THREE.CylinderGeometry(0.088, 0.088, injCylSpan * 0.95, 18),
+    new THREE.CylinderGeometry(0.185, 0.185, 0.08, 16),
   );
-  injRodGeo.rotateZ(Math.PI / 2);
+  injGlandFlangeGeo.rotateZ(Math.PI / 2);
 
-  // Twin Brass Cylinder Air Bleeders (Purgeurs d'air) at highest top crest of Twin Injection Cylinders
-  const injPurgeSeatGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.026, 0.032, 0.04, 6));
-  const injPurgeCapGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.02, 0.02, 0.04, 12));
+  // Twin Brass Cylinder Air Bleeders (Purgeurs d'air) at top crest of Twin Injection Cylinders
+  const injPurgeSeatGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.024, 0.03, 0.04, 6));
+  const injPurgeCapGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.018, 0.018, 0.038, 12));
   const injPurgeBrassMat = createPartMat('injection_carriage', {
     color: 0xd97706,
     roughness: 0.26,
     metalness: 0.86,
   });
 
-  for (const sz of [-0.48, 0.48]) {
+  for (const sz of [-0.66, 0.66]) {
     const cyl = makeMesh('injection_carriage', injCylGeo, carrSteelMat);
-    cyl.position.set(D.carriageFrontX + injCylSpan * 0.42, D.axisY, sz);
+    cyl.position.set(6.06, D.axisY, sz);
     carriageGroup.add(cyl);
 
-    const rod = makeMesh('injection_carriage', injRodGeo, carrChromeMat);
-    rod.position.set((D.carriageFrontX + D.carriageRearX) * 0.5, D.axisY, sz);
-    carriageGroup.add(rod);
+    const gland = makeMesh('injection_carriage', injGlandFlangeGeo, carrChromeMat, false);
+    gland.position.set(5.46, D.axisY, sz);
+    carriageGroup.add(gland);
 
     const pSeat = makeMesh('injection_carriage', injPurgeSeatGeo, injPurgeBrassMat, false);
-    pSeat.position.set(D.carriageFrontX + 0.28, D.axisY + 0.23, sz);
+    pSeat.position.set(5.68, D.axisY + 0.165, sz);
     carriageGroup.add(pSeat);
 
     const pCap = makeMesh('injection_carriage', injPurgeCapGeo, carrChromeMat, false);
-    pCap.position.set(D.carriageFrontX + 0.28, D.axisY + 0.265, sz);
+    pCap.position.set(5.68, D.axisY + 0.2, sz);
     carriageGroup.add(pCap);
   }
 
-  // Twin lower Carriage Shift Cylinders (Vérins d'approche pontet) pulling unit toward Fixed Platen
-  const shiftRodLen = D.carriageFrontX - (D.fixedPlatenX + 0.21);
-  const shiftCylGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.11, 0.11, 1.25, 18));
-  shiftCylGeo.rotateZ(Math.PI / 2);
-  const shiftRodGeo = trackGeo(
-    tracker,
-    new THREE.CylinderGeometry(0.052, 0.052, shiftRodLen, 14),
+  // Rear Cylinder End Tie-Yoke (open center behind Motor, side caps at z=±0.66 tied along lower cross-bar)
+  const injRearLowerTie = makeMesh(
+    'injection_carriage',
+    trackGeo(tracker, new THREE.BoxGeometry(0.14, 0.16, 1.56)),
+    carrBeigeMat,
   );
+  injRearLowerTie.position.set(6.71, D.axisY - 0.24, 0);
+  carriageGroup.add(injRearLowerTie);
+  const injRearCapGeo = trackGeo(tracker, new THREE.BoxGeometry(0.14, 0.42, 0.3));
+  for (const sz of [-0.66, 0.66]) {
+    const cap = makeMesh('injection_carriage', injRearCapGeo, carrBeigeMat);
+    cap.position.set(6.71, D.axisY - 0.04, sz);
+    carriageGroup.add(cap);
+  }
+
+  // Twin Stationary Carriage Shift Cylinder Barrels (`Vérins d'approche pontet`) anchored to Fixed Platen in baseGroup (z = ±0.50, y = 2.26 — ZERO collision with Barrel Support!)
+  const shiftCylGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.095, 0.095, 1.44, 18));
+  shiftCylGeo.rotateZ(Math.PI / 2);
+  const shiftMountLugGeo = trackGeo(tracker, new THREE.BoxGeometry(0.14, 0.24, 0.24));
+  const shiftRodGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.046, 0.046, 2.28, 14));
   shiftRodGeo.rotateZ(Math.PI / 2);
-  for (const sz of [-0.44, 0.44]) {
+  const shiftClevisGeo = trackGeo(tracker, new THREE.BoxGeometry(0.12, 0.16, 0.16));
+  for (const sz of [-0.5, 0.5]) {
+    // Fixed barrel & platen lug on baseGroup
+    const lug = makeMesh('base_frame', shiftMountLugGeo, carrSteelMat, false);
+    lug.position.set(D.fixedPlatenX + 0.24, D.axisY - 0.48, sz);
+    baseGroup.add(lug);
+
     const sCyl = makeMesh('injection_carriage', shiftCylGeo, carrSteelMat);
-    sCyl.position.set(2.98, D.axisY - 0.52, sz);
-    carriageGroup.add(sCyl);
+    sCyl.position.set(1.18, D.axisY - 0.48, sz);
+    baseGroup.add(sCyl);
+
+    // Moving telescoping piston rod anchored cleanly onto Front Feed Housing clevis in carriageGroup
+    const sClevis = makeMesh('injection_carriage', shiftClevisGeo, carrSteelMat, false);
+    sClevis.position.set(3.24, D.axisY - 0.48, sz);
+    carriageGroup.add(sClevis);
 
     const sRod = makeMesh('injection_carriage', shiftRodGeo, carrChromeMat);
-    sRod.position.set((D.fixedPlatenX + 0.21 + D.carriageFrontX) * 0.5, D.axisY - 0.52, sz);
+    sRod.position.set(2.14, D.axisY - 0.48, sz);
     carriageGroup.add(sRod);
   }
 
-  // Barrel Front Support Pedestal resting cleanly on the slideways
-  const barrelSupport = makeMesh(
+  // Stepped T-Inverted Barrel Front Support Pedestal riding on slideways (`z = ±0.74` base, narrow central web `|z| <= 0.18` -> ZERO collision with approach cylinders at `z = ±0.50`!)
+  const barrelSupportSaddle = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.24, D.axisY - (D.baseTopY + 0.16) - 0.22, 1.38)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.32, 0.18, 1.5)),
     carrSteelMat,
   );
-  barrelSupport.position.set(
-    1.52,
-    (D.baseTopY + 0.16 + D.axisY - 0.22) * 0.5,
-    0,
+  barrelSupportSaddle.position.set(1.68, D.baseTopY + 0.25, 0);
+  carriageGroup.add(barrelSupportSaddle);
+
+  const barrelSupportWeb = makeMesh(
+    'injection_carriage',
+    trackGeo(tracker, new THREE.BoxGeometry(0.24, 0.65, 0.36)),
+    carrSteelMat,
   );
-  carriageGroup.add(barrelSupport);
+  barrelSupportWeb.position.set(1.68, 2.21, 0);
+  carriageGroup.add(barrelSupportWeb);
 
   // --- 3B. Copper Hot-Oil Jacketed Bakelite Barrel (Fourreau), Tapered Nozzle (Buse) & Conical Hopper (Trémie) ---
   const barrelGroup = new THREE.Group();
@@ -2586,10 +3245,19 @@ export function buildBillionMachine(
   barrelCoilFrontGeo.rotateZ(Math.PI / 2);
   barrelCoilFrontGeo.rotateY(Math.PI / 2); // arc spans z >= 0, y in [-R, +R] (front cutaway half)
 
+  // Removable front cheek of Feed Housing (hides cleanly in Cutaway mode to reveal Bakelite powder falling into screw!)
+  const frontFeedFrontCheek = makeMesh(
+    'injection_carriage',
+    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.46, 0.52)),
+    carrBeigeMat,
+  );
+  frontFeedFrontCheek.position.set(3.54, 2.77, 0.48);
+  barrelFrontCutawayGroup.add(frontFeedFrontCheek);
+
   const barrelCoilXs = [
     1.18, 1.32, 1.46, 1.6,
-    1.86, 2.0, 2.14, 2.28,
-    2.54, 2.68, 2.82, 2.96,
+    1.84, 1.98, 2.12, 2.26,
+    2.5, 2.64, 2.78, 2.92, 3.06,
   ];
   for (const cx of barrelCoilXs) {
     const rearRing = makeMesh('barrel_hopper', barrelCoilRearGeo, copperOilTubeMat);
@@ -2834,7 +3502,7 @@ export function buildBillionMachine(
 
   // (Twin 90° parallel copper thermal-oil pipes + live-flexing braided thermal flexibles are routed inside machinePipingAssembly)
 
-  // Conical Bakelite Feed Hopper (Trémie, mounted above feed throat at x = 3.42)
+  // Conical Bakelite Feed Hopper (Trémie, mounted squarely atop Central Feed Housing at x = 3.50)
   const hopperGroup = new THREE.Group();
   hopperGroup.name = 'HopperGroup';
   hopperGroup.position.set(D.hopperCenterX, D.axisY + 0.24, 0);
@@ -2842,7 +3510,7 @@ export function buildBillionMachine(
 
   const throatBlock = makeMesh(
     'barrel_hopper',
-    trackGeo(tracker, new THREE.BoxGeometry(0.46, 0.32, 0.48)),
+    trackGeo(tracker, new THREE.CylinderGeometry(0.24, 0.26, 0.22, 24)),
     barrelSteelMat,
   );
   throatBlock.position.set(0, 0.14, 0);
@@ -2921,18 +3589,17 @@ export function buildBillionMachine(
     metalness: 0.88,
   });
 
-  // Solid screw core shaft spanning from barrel compression shoulder (2.74) through rear thrust bearing (5.80)
+  // Solid screw core shaft spanning from barrel compression shoulder (2.74) directly into Moving Radial Motor shaft hub (5.34)
   // Note: With screwMaxStrokeX = 1.12, Pointe tip sits at local x = 2.26 ->
   //   * Full forward Injection (screwShiftX = -1.12): Pointe tip at 1.14 (STRICTLY inside barrelStartX = 1.05!)
-  //   * Full retracted Dosage (screwShiftX = 0.00): Pointe tip at 2.26 (~mid-barrel 1.05..3.72!)
-  // Tapered variable-root screw shaft (`Zone 3 Metering r=0.108` -> `Zone 2 Compression taper` -> `Zone 1 Deep Feed r=0.068` -> rear splined shaft)
+  //   * Full retracted Dosage (screwShiftX = 0.00): Pointe tip at 2.26 (~mid-barrel 1.05..3.74!)
   const screwRootProfile = [
     new THREE.Vector2(0.108, 2.74),
     new THREE.Vector2(0.108, 3.12),
     new THREE.Vector2(0.068, 3.64),
     new THREE.Vector2(0.068, 4.25),
     new THREE.Vector2(0.088, 4.3),
-    new THREE.Vector2(0.088, 5.8),
+    new THREE.Vector2(0.088, 5.34),
   ];
   const screwCoreGeo = trackGeo(tracker, new THREE.LatheGeometry(screwRootProfile, 22));
   screwCoreGeo.rotateZ(-Math.PI / 2);
@@ -2945,7 +3612,7 @@ export function buildBillionMachine(
     roughness: 0.24,
     metalness: 0.82,
   });
-  const splineRibGeo = trackGeo(tracker, new THREE.BoxGeometry(1.15, 0.036, 0.028));
+  const splineRibGeo = trackGeo(tracker, new THREE.BoxGeometry(0.95, 0.036, 0.028));
   for (let s = 0; s < 3; s++) {
     const rib = makeMesh(
       'screw_hyd_motor',
@@ -2954,7 +3621,7 @@ export function buildBillionMachine(
       false,
     );
     const a = (s * Math.PI * 2) / 3;
-    rib.position.set(4.55, Math.cos(a) * 0.092, Math.sin(a) * 0.092);
+    rib.position.set(4.42, Math.cos(a) * 0.092, Math.sin(a) * 0.092);
     rib.rotation.x = a;
     screwGroup.add(rib);
   }
@@ -3039,14 +3706,62 @@ export function buildBillionMachine(
   const helixMesh = makeMesh('screw_hyd_motor', helixGeo, screwFlightMat);
   screwGroup.add(helixMesh);
 
+  // Moving Injection Thrust Crosshead Sled (`Chariot porte-moteur`):
+  // Bolted rigidly to the Thrust Bearing Housing, Twin Injection Piston Rods, AND 5-Star Radial Hydraulic Motor
+  // so the ENTIRE motor assembly translates 1:1 axially with the Bakelite screw (`injSol.screwShiftX`)!
+  const injectionMotorSledGroup = new THREE.Group();
+  injectionMotorSledGroup.name = 'InjectionMotorCrossheadSled';
+  injectionGroup.add(injectionMotorSledGroup);
+
+  const crossheadPlate = makeMesh(
+    'injection_carriage',
+    trackGeo(tracker, new THREE.BoxGeometry(0.24, 0.96, 1.52)),
+    carrBeigeMat,
+  );
+  crossheadPlate.position.set(5.1, D.axisY, 0);
+  injectionMotorSledGroup.add(crossheadPlate);
+
+  // 4 Bronze guide bushings on Crosshead riding on the 4 chrome guide columns
+  const crossBushingGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.072, 0.072, 0.3, 14));
+  crossBushingGeo.rotateZ(Math.PI / 2);
+  for (const gy of [D.axisY - 0.38, D.axisY + 0.38]) {
+    for (const gz of [-0.46, 0.46]) {
+      const bush = makeMesh('injection_carriage', crossBushingGeo, injPurgeBrassMat, false);
+      bush.position.set(5.1, gy, gz);
+      injectionMotorSledGroup.add(bush);
+    }
+  }
+
+  // Thrust Bearing Housing (Palier de roulements, point 28) mounted on Crosshead carrying Screw axial load
+  const thrustHubGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.25, 0.25, 0.34, 24));
+  thrustHubGeo.rotateZ(Math.PI / 2);
+  const thrustHub = makeMesh('injection_carriage', thrustHubGeo, carrSteelMat);
+  thrustHub.position.set(5.02, D.axisY, 0);
+  injectionMotorSledGroup.add(thrustHub);
+
+  // Twin Chrome Injection Cylinder Piston Rods bolted directly to Crosshead side clevises (x = 5.10..6.56 -> slide inside injCyl barrels!)
+  const injRodGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.062, 0.062, 1.46, 18));
+  injRodGeo.rotateZ(Math.PI / 2);
+  const rodClevisGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.105, 0.105, 0.14, 16));
+  rodClevisGeo.rotateZ(Math.PI / 2);
+  for (const sz of [-0.66, 0.66]) {
+    const clevis = makeMesh('injection_carriage', rodClevisGeo, carrSteelMat, false);
+    clevis.position.set(5.1, D.axisY, sz);
+    injectionMotorSledGroup.add(clevis);
+
+    const rod = makeMesh('injection_carriage', injRodGeo, carrChromeMat);
+    rod.position.set(5.83, D.axisY, sz);
+    injectionMotorSledGroup.add(rod);
+  }
+
   // Rear 5-Cylinder Star Radial-Piston Hydraulic Screw Motor (INTERMOT / Staffa style, point 32)
-  // Built as an independent modular assembly with live eccentric cam + 5-piston cutaway!
+  // Bolted FLUSH onto the rear face of the Moving Injection Thrust Crosshead (`injectionMotorSledGroup`)!
   const radialPistonMotorAssembly = buildRadialPistonMotorAssembly(
     maxAniso,
     enableShadows,
   );
   const hydMotorGroup = radialPistonMotorAssembly.rootGroup;
-  injectionGroup.add(hydMotorGroup);
+  injectionMotorSledGroup.add(hydMotorGroup);
   mergeAssemblyParts(
     radialPistonMotorAssembly.interactables,
     radialPistonMotorAssembly.partMaterials,
@@ -3129,6 +3844,7 @@ export function buildBillionMachine(
     clapetFlowMesh,
     meltCushionMesh,
     hopperGroup,
+    injectionMotorSledGroup,
     hydMotorGroup,
     manifoldGroup,
     ad1WiperGroup,

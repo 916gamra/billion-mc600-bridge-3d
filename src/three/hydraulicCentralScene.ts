@@ -35,11 +35,12 @@ const HYDRAULIC_CENTRAL_PRESETS: Record<
   HydraulicCentralCameraPresetId,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  ISOMETRIC: { pos: [0.55, 2.55, 4.35], target: [0.25, 0.55, -0.15] },
-  ACCUMULATOR_CUTAWAY: { pos: [-0.20, 2.75, 1.95], target: [-0.20, 0.72, -0.82] },
-  VANE_PUMP_CUTAWAY: { pos: [-0.72, 1.18, 2.05], target: [-0.82, 0.48, 0.28] },
-  SUCTION_INTERLOCK: { pos: [0.24, 0.95, 1.58], target: [0.24, 0.64, 0.46] },
-  TANK_COOLER_BLEED: { pos: [1.95, 1.48, 2.25], target: [1.52, 0.66, 0.08] },
+  ISOMETRIC: { pos: [0.45, 2.65, 4.65], target: [0.15, 0.58, -0.18] },
+  ACCUMULATOR_CUTAWAY: { pos: [-0.45, 2.55, 1.85], target: [-0.45, 0.72, -0.88] },
+  VANE_PUMP_CUTAWAY: { pos: [0.35, 1.12, 1.72], target: [-0.88, 0.48, 0.28] },
+  BLOC_POMPE_DISTRIB: { pos: [0.02, 1.55, 1.95], target: [-0.04, 0.92, -0.06] },
+  SUCTION_INTERLOCK: { pos: [0.22, 0.95, 1.58], target: [0.22, 0.64, 0.46] },
+  TANK_COOLER_BLEED: { pos: [2.05, 1.65, 2.35], target: [1.65, 0.68, -0.10] },
 };
 
 function detectSoftwareWebGL(): boolean {
@@ -186,7 +187,7 @@ export class HydraulicCentralSceneController {
     this.scene.add(fill);
 
     // Dark Steel Hydraulic Test Bench Platform
-    const benchGeo = new THREE.BoxGeometry(5.1, 0.06, 2.55);
+    const benchGeo = new THREE.BoxGeometry(5.65, 0.06, 2.75);
     const benchMat = new THREE.MeshStandardMaterial({
       color: 0x161f2c,
       roughness: 0.55,
@@ -195,7 +196,7 @@ export class HydraulicCentralSceneController {
     this.studioGeos.push(benchGeo);
     this.studioMats.push(benchMat);
     const bench = new THREE.Mesh(benchGeo, benchMat);
-    bench.position.set(0.15, -0.03, -0.22);
+    bench.position.set(0.15, -0.03, -0.18);
     bench.receiveShadow = true;
     this.scene.add(bench);
 

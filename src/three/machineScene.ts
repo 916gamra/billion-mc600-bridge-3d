@@ -60,8 +60,8 @@ const MACHINE_CAMERA_PRESETS: Record<
   ISOMETRIC: { pos: [-1.8, 5.1, 15.6], target: [0.65, 2.05, -0.1] },
   SIDE_MANUAL: { pos: [0.6, 2.25, 17.8], target: [0.6, 2.1, 0.0] },
   CLAMPING: { pos: [-3.35, 3.45, 7.6], target: [-3.55, 2.55, 0.0] },
-  INJECTION: { pos: [4.75, 3.32, 7.8], target: [4.15, 2.55, 0.15] },
-  RADIAL_MOTOR: { pos: [7.85, 3.15, 2.85], target: [5.92, 2.74, 0.0] },
+  INJECTION: { pos: [4.15, 3.38, 8.2], target: [3.68, 2.65, 0.12] },
+  RADIAL_MOTOR: { pos: [7.55, 3.65, 2.65], target: [5.52, 2.74, 0.0] },
   HYDRAULIC: { pos: [2.35, 2.55, 8.9], target: [1.55, 1.02, 0.05] },
 };
 
@@ -436,6 +436,7 @@ export class MachineSceneController {
     );
     this.machine.injectionGroup.position.x = injSol.carriageShiftX;
     this.machine.screwGroup.position.x = injSol.screwShiftX;
+    this.machine.injectionMotorSledGroup.position.x = injSol.screwShiftX;
     this.machine.screwGroup.rotation.x = snapshot.screwSpinRad;
     const isDosaging = snapshot.activeSolenoids.includes('YV11');
     const targetClapetOpen = isDosaging ? 1 : 0;
@@ -455,7 +456,7 @@ export class MachineSceneController {
     this.machine.meltCushionMesh.position.x = D.barrelStartX + cushionLen * 0.5;
 
     this.machine.ad2WiperGroup.position.x =
-      D.carriageRearX + injSol.carriageShiftX + injSol.screwShiftX * 0.72;
+      5.1 + injSol.carriageShiftX + injSol.screwShiftX * 0.85;
     this.machine.injectionValvesAssembly.update(injSol, snapshot);
     this.machine.injectionReglettesAssembly.update(injSol, snapshot);
     this.machine.radialPistonMotorAssembly.update(
@@ -465,13 +466,14 @@ export class MachineSceneController {
     );
     this.machine.machinePipingAssembly.update({
       carriageShiftX: injSol.carriageShiftX,
+      screwShiftX: injSol.screwShiftX,
       approachCylPivot: sol.approachCylPivot,
       approachCylAngle: sol.approachCylAngle,
     });
 
-    // 6. Pump Motor Impeller & Modular Centralized Lubrication Pump live animation
+    // 6. Pump Motor Impeller & Coupling Shaft + Modular Centralized Lubrication Pump live animation
     if (control.motorOn && (moving || !this.isSoftwareGl)) {
-      this.machine.pumpShaftGroup.rotation.x += dt * 14;
+      this.machine.pumpShaftGroup.rotation.x -= dt * 14;
     }
     this.lubeState = stepLubricationPump(
       { ...this.lubeState, pumpRunning: control.motorOn },
@@ -479,17 +481,17 @@ export class MachineSceneController {
     );
     this.machine.lubricationPump.update(this.lubeState, dt);
 
-    // 7. Live Manifold YV Solenoid DIN LEDs
+    // 7. Live Manifold YV Solenoid DIN LEDs (small internal LED inside translucent DIN 43650 plug)
     const activeYvSet = new Set(snapshot.activeSolenoids);
     for (const [code, mat] of this.machine.solenoidLedMats) {
       const active = activeYvSet.has(code);
       if (active) {
         const isHighPress = code === 'YV4' || code === 'YV5' || code === 'YV18';
-        mat.color.setHex(isHighPress ? 0xf59e0b : 0x22c55e);
+        mat.color.setHex(isHighPress ? 0xfbbf24 : 0x4ade80);
         mat.emissive.setHex(isHighPress ? 0xf59e0b : 0x22c55e);
-        mat.emissiveIntensity = 1.25;
+        mat.emissiveIntensity = 1.85;
       } else {
-        mat.color.setHex(0x334155);
+        mat.color.setHex(0x1e293b);
         mat.emissive.setHex(0x000000);
         mat.emissiveIntensity = 0;
       }

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
   HYDRAULIC_CENTRAL_CONSTANTS,
@@ -10,15 +12,23 @@ import {
   stepHydraulicCentral,
 } from './hydraulicCentralState';
 
-test('all 10 hydraulic central sub-parts and all 12 local reference photos are indexed', () => {
-  assert.equal(HYDRAULIC_CENTRAL_PARTS.length, 10);
-  assert.equal(HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length, 12);
+test('all 12 hydraulic central sub-parts and all 20 local reference photos exist on disk', () => {
+  assert.equal(HYDRAULIC_CENTRAL_PARTS.length, 12);
+  assert.equal(HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length, 20);
   for (const part of HYDRAULIC_CENTRAL_PARTS) {
     assert.ok(findHydraulicCentralPartById(part.id));
     assert.ok(part.roleArabic.length > 15);
   }
   for (const ref of HYDRAULIC_CENTRAL_REFERENCE_ASSETS) {
-    assert.ok(ref.path.startsWith('/assets/aistudio/'));
+    assert.ok(
+      typeof ref.path === 'string' && ref.path.startsWith('/assets/aistudio/'),
+      `Reference asset ${ref.id} must have a real local /assets/aistudio/ path`,
+    );
+    const diskPath = path.join(process.cwd(), 'public', ref.path.replace(/^\//, ''));
+    assert.ok(
+      fs.existsSync(diskPath),
+      `Reference asset file missing on disk: ${diskPath}`,
+    );
   }
 });
 
@@ -38,7 +48,40 @@ test('Suction ball valve Fin de course immediately locks out the 18.5 kW motor w
   assert.equal(st.motorRunning, true);
 });
 
-test('Horizontal blue N2 bladder indents inward during charge and boosts burst flow during injection', () => {
+test('Pressostat triggers Mise à vide unloading (~6 Bar) while Clapet anti-retour traps accumulator pressure', () => {
+  // Start charging from low pressure (100 Bar -> setpoint 158 Bar)
+  let st: HydraulicCentralState = {
+    ...INITIAL_HYDRAULIC_CENTRAL_STATE,
+    systemPressureBar: 110,
+    accumPressureBar: 110,
+    pumpHeaderPressureBar: 112,
+    pressostatTripped: false,
+    unloadingValveOpen: false,
+    demandMode: 'COOLING_CHARGE',
+  };
+  st = stepHydraulicCentral(st, 0.05);
+  assert.equal(st.circuitPhase, 'CHARGING');
+  assert.equal(st.checkValveOpen, true);
+  assert.equal(st.unloadingValveOpen, false);
+
+  // Charge to setpoint -> Pressostat trips -> Électrovanne de mise à vide opens ->
+  // Pump header drops to ~6 Bar while Clapet anti-retour snaps closed holding ~158 Bar!
+  for (let i = 0; i < 40; i++) st = stepHydraulicCentral(st, 0.08);
+  assert.equal(st.pressostatTripped, true);
+  assert.equal(st.unloadingValveOpen, true);
+  assert.equal(st.circuitPhase, 'UNLOADED');
+  assert.equal(st.checkValveOpen, false);
+  assert.ok(st.pumpHeaderPressureBar <= 10, 'Unloaded pump circulates freely at ~6 Bar');
+  assert.ok(st.accumPressureBar >= 150, 'Clapet anti-retour keeps accumulator fully charged');
+
+  // Even when motor stops, Clapet anti-retour prevents backflow out of Accumulator!
+  st = stepHydraulicCentral({ ...st, motorRunning: false }, 0.05);
+  assert.equal(st.checkValveOpen, false);
+  assert.equal(st.pumpHeaderPressureBar < 158, true);
+  assert.ok(st.accumPressureBar >= 150);
+});
+
+test('Horizontal blue N2 bladder indents inward during charge and combines Pump + Accumulator during Attack', () => {
   let st: HydraulicCentralState = {
     ...INITIAL_HYDRAULIC_CENTRAL_STATE,
     demandMode: 'COOLING_CHARGE',
@@ -57,10 +100,15 @@ test('Horizontal blue N2 bladder indents inward during charge and boosts burst f
     'N2 bladder indents inward (concave folding) under pressurized oil',
   );
   assert.equal(st.accumDischargeLpm, 0);
+  assert.equal(st.distributorSpoolPos, 0);
 
-  // Switch to high-speed Injection Burst -> Accumulator dumps massive extra flow!
+  // Switch to high-speed Injection Burst -> Tiroir shifts (P->A, B->T), Clapet opens, Pump + Accumulator combine!
   st = { ...st, demandMode: 'INJECT_BURST' };
   for (let i = 0; i < 15; i++) st = stepHydraulicCentral(st, 0.08);
+  assert.equal(st.circuitPhase, 'ATTACK');
+  assert.equal(st.checkValveOpen, true);
+  assert.equal(st.unloadingValveOpen, false);
+  assert.ok(st.distributorSpoolPos >= 0.85, 'Distributor Tiroir spool shifts cleanly');
   assert.ok(
     st.accumDischargeLpm > 90,
     'Healthy N2 pre-charge delivers massive supplemental injection burst flow',
@@ -72,6 +120,36 @@ test('Horizontal blue N2 bladder indents inward during charge and boosts burst f
   assert.equal(st.accumDischargeLpm, 0);
   assert.ok(st.accumGasVolumePct < 20);
   assert.ok(st.accumBladderIndentationPct >= 80);
+});
+
+test('Bloc de sécurité Vanne d’isolement, Vanne de purge, Limiteur de pression général, and Filtre HP behave realistically', () => {
+  // 1. Vanne d'isolement closed -> Accumulator holds trapped pressure & contributes 0 boost during Attack!
+  let isolated: HydraulicCentralState = {
+    ...INITIAL_HYDRAULIC_CENTRAL_STATE,
+    accumPressureBar: 155,
+    accumIsolated: true,
+    demandMode: 'INJECT_BURST',
+  };
+  for (let i = 0; i < 15; i++) isolated = stepHydraulicCentral(isolated, 0.08);
+  assert.equal(isolated.accumDischargeLpm, 0);
+  assert.equal(isolated.accumPressureBar, 155, 'Isolated accumulator traps its pressure');
+
+  // 2. Circuit blocked -> Limiteur de pression général opens at 185 Bar & dumps to Tank T
+  let blocked: HydraulicCentralState = {
+    ...INITIAL_HYDRAULIC_CENTRAL_STATE,
+    circuitBlockedFault: true,
+  };
+  for (let i = 0; i < 15; i++) blocked = stepHydraulicCentral(blocked, 0.08);
+  assert.equal(blocked.reliefValveDumping, true);
+  assert.equal(blocked.circuitPhase, 'RELIEF_DUMP');
+  assert.ok(blocked.pumpHeaderPressureBar >= HYDRAULIC_CENTRAL_CONSTANTS.reliefValveLimitBar - 2);
+
+  // 3. Filtre HP choked raises HP differential pressure
+  const hpClogged = stepHydraulicCentral(
+    { ...INITIAL_HYDRAULIC_CENTRAL_STATE, hpFilterCloggedFault: true, demandMode: 'INJECT_BURST' },
+    0.05,
+  );
+  assert.ok(hpClogged.hpFilterDeltaPBar >= 3.5);
 });
 
 test('SG-127 NO->NC float contact shuts down motor on low oil, and choked filter inflates internal rubber bladder to trip internal Fin de course', () => {
@@ -110,13 +188,16 @@ test('SG-127 NO->NC float contact shuts down motor on low oil, and choked filter
     'Air emulsion cavitation does not inflate the filter internal rubber bladder',
   );
 
-  // Real choked filter inflates internal rubber tube/bladder (>= 78%) and trips internal Fin de course (NO -> NC)
+  // Real choked return filter inflates internal rubber sleeve (>= 78%), trips internal Fin de course (NO -> NC), and opens By-pass at >= 3.0 Bar
   const clogged = stepHydraulicCentral(
     { ...INITIAL_HYDRAULIC_CENTRAL_STATE, filterCloggedFault: true },
     0.05,
   );
   assert.equal(clogged.filterCloggedTripped, true);
   assert.equal(clogged.filterInternalLimitSwitch, 'NC');
+  assert.equal(clogged.filterBypassOpen, true);
+  assert.equal(normal.filterBypassOpen, false);
+  assert.equal(cav.filterBypassOpen, false);
   assert.ok(clogged.filterBladderInflationPct >= 78);
   assert.ok(
     clogged.filterDeltaPBar >= HYDRAULIC_CENTRAL_CONSTANTS.cloggingTripDeltaPBar,
@@ -137,5 +218,6 @@ test('High oil temperature (>60°C) raises PT100 sonde resistance and internal l
   for (let i = 0; i < 30; i++) purged = stepHydraulicCentral(purged, 0.08);
   assert.equal(purged.accumGasVolumePct, 100);
   assert.equal(purged.accumBladderIndentationPct, 0);
+  assert.equal(purged.accumPressureBar, 0);
   assert.ok(purged.systemPressureBar <= 25);
 });

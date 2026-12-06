@@ -101,12 +101,30 @@ test('injection_valves and hydraulic_oil_tank buses stay 90° orthogonal and cle
     { x: -0.78, y: 0.84, z: 1.06 },
     { x: -0.78, y: 1.12, z: 1.06 },
     { x: -0.78, y: 1.12, z: 1.15 },
-    { x: 5.52, y: 1.12, z: 1.15 },
-    { x: 5.52, y: 1.12, z: 1.03 },
+    { x: 4.42, y: 1.12, z: 1.15 },
+    { x: 4.42, y: 1.12, z: 1.12 },
   ];
-  assert.ok(isPipeStrictly90Orthogonal(tankReturnRoute), 'Tank return bus must be strictly 90° orthogonal');
+  assert.ok(isPipeStrictly90Orthogonal(tankReturnRoute), 'Tank return bus to Radiator must be strictly 90° orthogonal');
   // Check longitudinal run clears OilTank front wall (z = 1.03) and stays below topDeck (y < 1.38)
   assert.ok(tankReturnRoute[4].z > oilTankMaxZ && tankReturnRoute[4].y < topDeckMinY);
+
+  const radiatorToFilterRoute = [
+    { x: 4.78, y: 1.2, z: 1.12 },
+    { x: 4.78, y: 1.2, z: 1.15 },
+    { x: 5.6, y: 1.2, z: 1.15 },
+    { x: 5.6, y: 1.11, z: 1.15 },
+  ];
+  assert.ok(isPipeStrictly90Orthogonal(radiatorToFilterRoute), 'Radiator OUT -> Return Filter pipe must be strictly 90° orthogonal');
+  assert.ok(radiatorToFilterRoute[2].z > oilTankMaxZ && radiatorToFilterRoute[2].y < topDeckMinY);
+
+  const accumPurgeDrainRoute = [
+    { x: 0.48, y: 0.78, z: -1.5 },
+    { x: 0.48, y: 1.08, z: -1.5 },
+    { x: 1.18, y: 1.08, z: -1.5 },
+    { x: 1.18, y: 1.08, z: -0.72 },
+    { x: 2.84, y: 1.08, z: -0.72 },
+  ];
+  assert.ok(isPipeStrictly90Orthogonal(accumPurgeDrainRoute), 'Accumulator Purge drain must be strictly 90° orthogonal');
 
   const injValvesRoute = [
     { x: -1.42, y: 1.19, z: 1.12 },

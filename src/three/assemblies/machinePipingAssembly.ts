@@ -12,6 +12,8 @@ import {
 export interface MachinePipingKinematics {
   /** Linear X shift of the whole Injection Carriage (`0` = retracted, `-0.36` = nozzle seated) */
   carriageShiftX: number;
+  /** Linear X shift of the Bakelite Screw & Moving Motor Crosshead relative to Carriage (`-1.12` = injected, `0` = dosed) */
+  screwShiftX: number;
   /** Live world pivot of the small pivoting V-Toggle Approach Cylinder */
   approachCylPivot: { x: number; y: number };
   /** Live Z-angle (radians) of the pivoting V-Toggle Approach Cylinder */
@@ -625,7 +627,7 @@ export function buildMachinePipingAssembly(
   );
 
   // Rigid 90° High-Pressure Steel Pipe from Rear Horizontal Blue N2 Accumulator Bloc de sécurité (0.36, 0.97, -1.36)
-  // cleanly through the chassis rear wall grommet (0.97, 1.24, -1.04) into the main power-pack bus (z = 0.96)!
+  // cleanly through the chassis rear wall grommet (0.97, 1.24, -1.04) into the main power-pack P bus (z = 0.96)!
   addRigid90Pipe(
     'hydraulic_power_pack',
     [
@@ -640,7 +642,35 @@ export function buildMachinePipingAssembly(
   );
   addStauffClamp('hydraulic_power_pack', 0.97, 1.24, -0.25, 0.085, 0.085, 0.085);
 
-  // Return Bus (Manifold -> Oil Tank front port outside tank wall at z = 1.15 -> 1.03, y = 1.12 < topDeck 1.38)
+  // Accumulator Bloc de sécurité Vanne de purge Tank Drain T (0.48, 0.78, -1.50 -> rear of HydraulicOilTank)
+  addRigid90Pipe(
+    'hydraulic_power_pack',
+    [
+      { x: 0.48, y: 0.78, z: -1.5 },
+      { x: 0.48, y: 1.08, z: -1.5 },
+      { x: 1.18, y: 1.08, z: -1.5 },
+      { x: 1.18, y: 1.08, z: -0.72 },
+      { x: 2.84, y: 1.08, z: -0.72 },
+    ],
+    0.017,
+    returnSteelPipeMat,
+    0.05,
+  );
+
+  // Bloc de pompe Limiteur de pression général + Mise à vide Tank Drain T -> joins Return Bus T at z = 1.15
+  addRigid90Pipe(
+    'hydraulic_power_pack',
+    [
+      { x: 2.24, y: 0.88, z: 0.6 },
+      { x: 2.24, y: 0.88, z: 1.15 },
+      { x: 2.24, y: 1.12, z: 1.15 },
+    ],
+    0.017,
+    returnSteelPipeMat,
+    0.045,
+  );
+
+  // Return Bus T (Manifold T -> Radiator HUILE IN at z = 1.12, y = 1.12 < topDeck 1.38)
   addRigid90Pipe(
     'hydraulic_oil_tank',
     [
@@ -648,22 +678,38 @@ export function buildMachinePipingAssembly(
       { x: -0.78, y: 0.84, z: 1.06 },
       { x: -0.78, y: 1.12, z: 1.06 },
       { x: -0.78, y: 1.12, z: 1.15 },
-      { x: 5.52, y: 1.12, z: 1.15 },
-      { x: 5.52, y: 1.12, z: 1.03 },
+      { x: 4.42, y: 1.12, z: 1.15 },
+      { x: 4.42, y: 1.12, z: 1.12 },
     ],
     0.028,
     returnSteelPipeMat,
     0.06,
   );
 
-  // Machined tank return flange boss at (5.52, 1.12, 1.03)
-  const tankReturnBoss = addMesh(
+  // Cooled Return Pipe (Radiator HUILE OUT -> External Return Filter Housing -> Oil Tank)
+  addRigid90Pipe(
     'hydraulic_oil_tank',
-    trackGeo(new THREE.BoxGeometry(0.14, 0.14, 0.06)),
-    stauffPlateMat,
-    false,
+    [
+      { x: 4.78, y: 1.2, z: 1.12 },
+      { x: 4.78, y: 1.2, z: 1.15 },
+      { x: 5.6, y: 1.2, z: 1.15 },
+      { x: 5.6, y: 1.11, z: 1.15 },
+    ],
+    0.026,
+    returnSteelPipeMat,
+    0.045,
   );
-  tankReturnBoss.position.set(5.52, 1.12, 1.03);
+
+  addRigid90Pipe(
+    'hydraulic_oil_tank',
+    [
+      { x: 5.6, y: 0.82, z: 1.15 },
+      { x: 5.6, y: 0.82, z: 1.03 },
+    ],
+    0.028,
+    returnSteelPipeMat,
+    0.03,
+  );
 
   // Injection Valves Feed Bus: runs parallel at z = 1.15, y = 1.24 (clears oilTank 1.03 & framePillar 1.12),
   // steps out to z = 1.22 (outside topDeck 1.16) to climb cleanly atop topDeck (y = 1.63) into bulkheadBlock!
@@ -856,15 +902,15 @@ export function buildMachinePipingAssembly(
   }));
 
   // D6 & D7: Moving Injection Valve Block right brass raccords (5.20, 2.26/2.14, 0.80)
-  //          -> Permanent Motor Crankcase Flange brass ports (5.76, 2.58/2.46, 0.34)
+  //          -> Moving 5-Star Radial Motor Crankcase Flange brass ports (5.36 + carriageShiftX + screwShiftX)
   const motorHoseA = addDynamicBraidedFlexible(
     'screw_hyd_motor',
     0.024,
     braidedHydHoseMat,
-    0.14,
-    0.14,
+    0.18,
+    0.16,
     { x: 5.2, y: 2.26, z: 0.8 },
-    { x: 5.76, y: D.axisY - 0.16, z: 0.34 },
+    { x: 5.36, y: D.axisY - 0.16, z: 0.34 },
     { x: 0.96, y: 0.2, z: -0.18 },
     { x: -0.22, y: -0.35, z: 0.91 },
   );
@@ -872,10 +918,10 @@ export function buildMachinePipingAssembly(
     'screw_hyd_motor',
     0.024,
     braidedHydHoseMat,
-    0.18,
-    0.18,
+    0.22,
+    0.2,
     { x: 5.2, y: 2.14, z: 0.8 },
-    { x: 5.76, y: D.axisY - 0.28, z: 0.34 },
+    { x: 5.36, y: D.axisY - 0.28, z: 0.34 },
     { x: 0.96, y: 0.12, z: -0.18 },
     { x: -0.22, y: -0.35, z: 0.91 },
   );
@@ -905,7 +951,7 @@ export function buildMachinePipingAssembly(
   );
 
   const update = (kinematics: MachinePipingKinematics) => {
-    const { carriageShiftX, approachCylPivot, approachCylAngle } = kinematics;
+    const { carriageShiftX, screwShiftX, approachCylPivot, approachCylAngle } = kinematics;
 
     // 1. Update pivoting + translating V-Toggle Approach Cylinder braided hoses (YV3 / YV10)
     const portDir = transformLocalDirXY(approachCylAngle, 0, 0.78, 0.62);
@@ -950,16 +996,17 @@ export function buildMachinePipingAssembly(
       );
     }
 
-    // 3. Update Moving Injection Valve Block -> Moving 5-Star Radial Motor flexibles
+    // 3. Update Moving Injection Valve Block -> Moving 5-Star Radial Motor flexibles (tracks carriageShiftX + screwShiftX!)
+    const motorPortX = 5.36 + carriageShiftX + screwShiftX;
     motorHoseA.updateEndpoints(
       { x: 5.2 + carriageShiftX, y: 2.26, z: 0.8 },
-      { x: 5.76 + carriageShiftX, y: D.axisY - 0.16, z: 0.34 },
+      { x: motorPortX, y: D.axisY - 0.16, z: 0.34 },
       { x: 0.96, y: 0.2, z: -0.18 },
       { x: -0.22, y: -0.35, z: 0.91 },
     );
     motorHoseB.updateEndpoints(
       { x: 5.2 + carriageShiftX, y: 2.14, z: 0.8 },
-      { x: 5.76 + carriageShiftX, y: D.axisY - 0.28, z: 0.34 },
+      { x: motorPortX, y: D.axisY - 0.28, z: 0.34 },
       { x: 0.96, y: 0.12, z: -0.18 },
       { x: -0.22, y: -0.35, z: 0.91 },
     );

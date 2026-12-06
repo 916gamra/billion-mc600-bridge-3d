@@ -34,9 +34,9 @@ export const INJECTION_UNIT_CONSTANTS = {
   /** Fixed X of FC_INJ (Forward/End-of-Injection ZCY45 switch) on Screw Réglette */
   fcInjLocalX: 4.06,
   /** World X of FC_BUSE_AV (Nozzle Seated on Hot Mold) on stationary Base Réglette */
-  fcBuseAvWorldX: 3.49,
+  fcBuseAvWorldX: 3.4,
   /** World X of FC_BUSE_AR (Nozzle Retracted / Thermal Isolation) on stationary Base Réglette */
-  fcBuseArWorldX: 3.85,
+  fcBuseArWorldX: 3.76,
   /** Half-width of physical cam-to-roller engagement zone (units) for exact visual contact */
   rollerContactZoneX: 0.045,
   /** Back-Pressure safe range (Bar) for Bakelite before shear-curing risk */
@@ -187,8 +187,8 @@ export function solveInjectionUnitKinematics(
   const fcDosDeflectionRad = fcDosContact ? -0.48 * (0.4 + 0.6 * fcDosDepth) : 0;
 
   // Lower Carriage Réglette coordinates (in world space on Base Frame):
-  //   nozzleProgress = 0 (retracted/isolated) -> carriageCamWorldX = D.carriageFrontX (3.85) === fcBuseArWorldX
-  //   nozzleProgress = 1 (seated on mold)     -> carriageCamWorldX = 3.85 - 0.36 = 3.49 === fcBuseAvWorldX
+  //   nozzleProgress = 0 (retracted/isolated) -> carriageCamWorldX = D.carriageFrontX (3.76) === fcBuseArWorldX
+  //   nozzleProgress = 1 (seated on mold)     -> carriageCamWorldX = 3.76 - 0.36 = 3.40 === fcBuseAvWorldX
   const carriageCamWorldX = D.carriageFrontX + carriageShiftX;
   const fcBuseAvWorldX = C.fcBuseAvWorldX;
   const fcBuseArWorldX = C.fcBuseArWorldX;

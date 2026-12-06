@@ -184,10 +184,10 @@ export function buildInjectionReglettesAssembly(
   const screwRegletteGroup = new THREE.Group();
   screwRegletteGroup.name = 'ScrewStrokeRegletteGroup';
 
-  const screwRailY = D.axisY + 0.38; // 3.12 — clearly above front injection cylinder (top = 2.95)
+  const screwRailY = D.axisY + 0.48; // 3.22 — clearly above moving piston rod (2.74) & guide rods (3.12)
   const screwRailZ = 0.72;
   const screwRailCenterX = 4.62;
-  const screwRailLen = 1.34; // spans 3.95..5.29 cleanly between Front Yoke & Rear Yoke
+  const screwRailLen = 1.48; // spans 3.88..5.36 cleanly between Front Feed Housing & Rear Yoke
 
   // Main slotted stainless steel graduated Réglette beam (cleanly below ZCY45 body bottoms)
   const screwRailBar = addMesh(
@@ -227,11 +227,11 @@ export function buildInjectionReglettesAssembly(
   );
   screwScaleFace.position.set(screwRailCenterX, screwRailY - 0.155, screwRailZ + 0.016);
 
-  // Twin rigid mounting stanchions anchoring the Screw Réglette straight down onto Front & Rear Yokes (ZERO floating!)
-  const yokeMountGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.24, 0.24));
-  for (const mx of [3.91, 5.33]) {
+  // Twin rigid mounting stanchions anchoring the Screw Réglette straight down onto Front Feed Housing & Rear Yoke
+  const yokeMountGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.34, 0.24));
+  for (const mx of [3.76, 5.46]) {
     const stanchion = addMesh(screwRegletteGroup, partId, yokeMountGeo, darkBracketMat);
-    stanchion.position.set(mx, screwRailY - 0.12, screwRailZ - 0.08);
+    stanchion.position.set(mx, screwRailY - 0.18, screwRailZ - 0.08);
   }
 
   // Stationary FC_INJ Telemecanique ZCY45 switch mounted on left end of Screw Réglette
@@ -311,8 +311,8 @@ export function buildInjectionReglettesAssembly(
     screwRollerWorldZ - 0.01,
   );
 
-  // End pillars supporting the overhead cam guide rail straight onto Front & Rear Yokes
-  for (const px of [3.91, 5.33]) {
+  // End pillars supporting the overhead cam guide rail straight onto Front Feed Housing & Rear Yoke
+  for (const px of [3.76, 5.46]) {
     const pillar = addMesh(
       screwRegletteGroup,
       partId,
@@ -352,15 +352,15 @@ export function buildInjectionReglettesAssembly(
   );
   screwCamShoe.position.set(0, 0.025, 0);
 
-  // Horizontal steel tie-link visually connecting striker cam back toward screw rear thrust carrier
+  // Horizontal & vertical steel tie-arm visually locking striker cam to Moving Crosshead top lug
   const screwCamLink = addMesh(
     screwStrikerCamGroup,
     partId,
-    trackGeo(new THREE.BoxGeometry(0.04, 0.04, 0.24)),
+    trackGeo(new THREE.BoxGeometry(0.04, 0.04, 0.26)),
     guideRodMat,
     false,
   );
-  screwCamLink.position.set(0, 0.095, -0.14);
+  screwCamLink.position.set(0, 0.095, -0.15);
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 2. LOWER CARRIAGE / NOZZLE RÉGLETTE (STATIONARY child of baseGroup)
@@ -369,9 +369,9 @@ export function buildInjectionReglettesAssembly(
   carriageRegletteGroup.name = 'CarriageNozzleRegletteGroup';
 
   const carrRailY = D.baseTopY + 0.12; // 1.68 — bolted directly onto machine topDeck (1.56)
-  const carrRailZ = 0.96; // clear in front of carriage sled (0.78) and left of AD2 track (x >= 4.30)
-  const carrRailCenterX = 3.67;
-  const carrRailLen = 0.96; // spans 3.19..4.15 cleanly around FC_BUSE_AV (3.49) & FC_BUSE_AR (3.85)
+  const carrRailZ = 0.96; // clear in front of carriage sled (0.78) and left of AD2 track (x >= 4.25)
+  const carrRailCenterX = 3.58;
+  const carrRailLen = 0.96; // spans 3.10..4.06 cleanly around FC_BUSE_AV (3.40) & FC_BUSE_AR (3.76)
 
   // Solid base mounting plinth anchored flush on machine deck (y = 1.56)
   const carrPlinth = addMesh(
