@@ -208,6 +208,38 @@ export function buildMachinePipingAssembly(
     roughness: 0.24,
     metalness: 0.9,
   });
+  const coldWaterSupplyPipeMat = registerMat('barrel_hopper', {
+    color: 0x0284c7,
+    roughness: 0.28,
+    metalness: 0.56,
+  });
+  const coldWaterReturnPipeMat = registerMat('barrel_hopper', {
+    color: 0x38bdf8,
+    roughness: 0.3,
+    metalness: 0.52,
+  });
+  const coldWaterBraidTex = trackTex(createBraidedHoseTexture('#0369a1', '#38bdf8'));
+  const coldWaterFlexMat = registerMat('barrel_hopper', {
+    color: 0x0ea5e9,
+    map: coldWaterBraidTex,
+    roughness: 0.44,
+    metalness: 0.28,
+  });
+  const waterManifoldBodyMat = registerMat('barrel_hopper', {
+    color: 0x1e293b,
+    roughness: 0.38,
+    metalness: 0.78,
+  });
+  const waterSightGlassMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xbae6fd,
+      roughness: 0.12,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+    }),
+  );
 
   // Reusable small hardware geometries
   const unionHexGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.055, 6));
@@ -950,6 +982,95 @@ export function buildMachinePipingAssembly(
     { x: 0.45, y: 0, z: -0.85 },
   );
 
+  // ═══════════════════════════════════════════════════════════════════════════
+  // E. ORGANIZED 90° COLD-WATER COOLING CIRCUIT (`Nourrice Eau Froide` + Flexibles)
+  // ═══════════════════════════════════════════════════════════════════════════
+  // Stationary Rear Cold-Water Distribution Manifold (`Nourrice Eau Froide`) bolted to rear frame at x = 2.86, y = 1.62, z = -1.16
+  const waterManifoldBase = addMesh(
+    'barrel_hopper',
+    trackGeo(new THREE.BoxGeometry(0.56, 0.2, 0.18)),
+    waterManifoldBodyMat,
+    true,
+  );
+  waterManifoldBase.position.set(2.86, 1.62, -1.16);
+
+  // Twin vertical flowmeter sight glasses + quarter-turn ball valves (Blue Aller / Cyan Retour)
+  const flowTubeGeo = trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.14, 12));
+  const valveLeverGeo = trackGeo(new THREE.BoxGeometry(0.085, 0.018, 0.022));
+  for (const [vx, mat] of [
+    [2.72, coldWaterSupplyPipeMat],
+    [3.0, coldWaterReturnPipeMat],
+  ] as const) {
+    const flowTube = addMesh('barrel_hopper', flowTubeGeo, waterSightGlassMat, false);
+    flowTube.position.set(vx, 1.79, -1.16);
+
+    const valveCap = addMesh('barrel_hopper', unionHexGeo, brassUnionMat, false);
+    valveCap.position.set(vx, 1.88, -1.16);
+
+    const lever = addMesh('barrel_hopper', valveLeverGeo, mat, false);
+    lever.position.set(vx + 0.03, 1.68, -1.06);
+  }
+
+  // Strict 90° Cold-Water Rigid Supply (`Aller Eau Froide`) & Warm Return (`Retour Eau`) along rear frame base
+  addRigid90Pipe(
+    'barrel_hopper',
+    [
+      { x: 2.72, y: 1.52, z: -1.16 },
+      { x: 2.72, y: 0.42, z: -1.16 },
+      { x: -1.85, y: 0.42, z: -1.16 },
+      { x: -1.85, y: 0.88, z: -1.16 },
+      { x: -1.85, y: 0.88, z: -0.92 },
+    ],
+    0.021,
+    coldWaterSupplyPipeMat,
+    0.07,
+    true,
+  );
+  addRigid90Pipe(
+    'barrel_hopper',
+    [
+      { x: 3.0, y: 1.52, z: -1.16 },
+      { x: 3.0, y: 0.3, z: -1.16 },
+      { x: -1.7, y: 0.3, z: -1.16 },
+      { x: -1.7, y: 0.78, z: -1.16 },
+      { x: -1.7, y: 0.78, z: -0.92 },
+    ],
+    0.021,
+    coldWaterReturnPipeMat,
+    0.07,
+    true,
+  );
+
+  // Twin-pipe green Stauff clamps anchoring the cold-water cooling bus to the rear frame
+  addStauffClamp('barrel_hopper', 2.86, 0.96, -1.16, 0.36, 0.07, 0.08);
+  addStauffClamp('barrel_hopper', 1.1, 0.36, -1.16, 0.08, 0.2, 0.08);
+  addStauffClamp('barrel_hopper', -0.65, 0.36, -1.16, 0.08, 0.2, 0.08);
+
+  // D10 & D11: Twin Live-Flexing Blue Braided Cold-Water Hoses (`Flexibles Eau Froide`)
+  //            Stationary Nourrice (2.72 / 3.00, 1.91, -1.16) -> Moving Zone Froide Brass Ports (tracks carriageShiftX!)
+  const coldWaterFlexIn = addDynamicBraidedFlexible(
+    'barrel_hopper',
+    0.022,
+    coldWaterFlexMat,
+    0.15,
+    -0.14,
+    { x: 2.72, y: 1.91, z: -1.16 },
+    { x: D.hopperCenterX - 0.14, y: D.axisY + 0.14, z: -0.27 },
+    { x: 0, y: 1, z: 0 },
+    { x: 0, y: 0.15, z: -0.98 },
+  );
+  const coldWaterFlexOut = addDynamicBraidedFlexible(
+    'barrel_hopper',
+    0.022,
+    coldWaterFlexMat,
+    0.18,
+    -0.18,
+    { x: 3.0, y: 1.91, z: -1.16 },
+    { x: D.hopperCenterX + 0.14, y: D.axisY + 0.14, z: -0.27 },
+    { x: 0, y: 1, z: 0 },
+    { x: 0, y: 0.15, z: -0.98 },
+  );
+
   const update = (kinematics: MachinePipingKinematics) => {
     const { carriageShiftX, screwShiftX, approachCylPivot, approachCylAngle } = kinematics;
 
@@ -1023,6 +1144,20 @@ export function buildMachinePipingAssembly(
       { x: 3.06 + carriageShiftX, y: D.axisY + 0.22, z: -0.26 },
       { x: 0, y: 1, z: 0 },
       { x: 0.45, y: 0, z: -0.85 },
+    );
+
+    // 5. Update Stationary Cold-Water Nourrice -> Moving Zone Froide Brass Ports (tracks carriageShiftX!)
+    coldWaterFlexIn.updateEndpoints(
+      { x: 2.72, y: 1.91, z: -1.16 },
+      { x: D.hopperCenterX - 0.14 + carriageShiftX, y: D.axisY + 0.14, z: -0.27 },
+      { x: 0, y: 1, z: 0 },
+      { x: 0, y: 0.15, z: -0.98 },
+    );
+    coldWaterFlexOut.updateEndpoints(
+      { x: 3.0, y: 1.91, z: -1.16 },
+      { x: D.hopperCenterX + 0.14 + carriageShiftX, y: D.axisY + 0.14, z: -0.27 },
+      { x: 0, y: 1, z: 0 },
+      { x: 0, y: 0.15, z: -0.98 },
     );
   };
 

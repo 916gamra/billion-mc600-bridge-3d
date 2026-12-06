@@ -120,7 +120,7 @@ export const MACHINE_DIMENSIONS = {
   fixedPlatenX: 0.25,
   nozzleTipX: 0.52,
   barrelStartX: 1.05,
-  hopperCenterX: 3.5,
+  hopperCenterX: 2.86,
   barrelEndX: 3.74,
   carriageFrontX: 3.76,
   carriageRearX: 5.44,
@@ -478,15 +478,15 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
   {
     id: 'bakelite_mold',
     groupId: 'clampingGroup',
-    arabicTitle: 'قالب الباكيليت الساخن (مجموعتا مقاومات نجمة ★ 380V)',
-    frenchName: 'Moule Bakélite Chaud (2×3 Résistances en Étoile ★ 380V)',
-    englishName: 'Heated Thermoset Bakelite Split Mold (Dual 3-Resistor Star Banks)',
+    arabicTitle: 'قالب الباكيليت الساخن (صفائح عزل حراري + 6 مقاومات ★ 380V)',
+    frenchName: 'Moule Bakélite Chaud (Plaques Isolantes · Cartouches ★ 380V · Évents)',
+    englishName: 'Thermally Insulated Heated Bakelite Split Mold (Dual 3-Resistor Star Banks)',
     accent: '#f97316',
-    spec: 'فولاذ قوالب مقوّى · مجموعتا تسخين منفصلتان (KM1 للنصف الثابت + KM2 للنصف المتحرك) · كل مجموعة تضم 3 مقاومات مربوطة على شكل نجمة (Étoile ★ / Y) بجهد 380V ثلاثي الطور (165–185°C)',
+    spec: 'فولاذ قوالب مقوّى معزول حرارياً عن الصفائح بـ Plaques isolantes (ألواح عازلة سميكة) · تسخين بخرطوشات (Cartouches chauffantes) في مجموعتين نجمة ★ 380V (KM1 + KM2 · 160–185°C) · تغذية عبر Carotte → Canaux → Seuil ومجاري تنفيس دقيقة Évents (0.02–0.05 mm) · تجويف داخلي لـ Batterie d’éjection و Ressorts de rappel',
     bakeliteRole:
-      'الفرق الجوهري بين الباكيليت (Thermodur) والبلاستيك: في البلاستيك يكون القالب بارداً لتجميد المادة، أما في الباكيليت فيكون القالب ساخناً جداً لأن الحرارة العالية هي التي تُصلّب المادة وتفصلها كيميائياً (Curing). كل فاز 380V يغذي طرف مقاومة بينما تُربط الأطراف المقابلة للمقاومات الثلاث معاً في نقطة النجمة المشتركة ★.',
+      'الفرق الجوهري بين الباكيليت (Thermodur) والبلاستيك: يُحقن الباكيليت في قالب ساخن جداً (165–185°C) ليتصلب كيميائياً. تحمي ألواح العزل الحراري (Plaques isolantes) صفائح الآلة وزيت الهيدروليك من الحرارة، بينما تسمح قنوات التهوية الدقيقة (Évents) بخروج الهواء والغازات دون خروج المادة، وتدفع البطارية الداخلية المسامير القاذفة (Éjecteurs) مدعومةً بروسورات الإرجاع (Ressorts de rappel).',
     kinematicRole:
-      'مقسّم إلى fixedMoldGroup (ثابت على Plateau Fixe — يغذّى من KM1) و movingMoldGroup (يتحرك مع Plateau Mobile — يغذّى من KM2).',
+      'مقسّم إلى fixedMoldGroup (ثابت على Plateau Fixe — يغذّى من KM1) و movingMoldGroup (يتحرك مع Plateau Mobile — يغذّى من KM2 ويحتضن Batterie d’éjection + Ressorts de rappel).',
     cameraPreset: 'CLAMPING',
     phase2ReadyNote:
       'تتغذى مجموعتا المقاومات مباشرة من مخارج 2/T1 و 4/T2 و 6/T3 للكونتاكتورين CJX2-3210 (KM1 و KM2) مع مراقبة الحرارة بثيرموكبلات K4/K5.',
@@ -494,30 +494,30 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
       {
         code: 'MOLD ★',
         interval: 'عند كل تغيير إنتاج',
-        taskArabic: 'تنظيف خط الافتراق وقنوات التهوية من بقايا الباكيليت المتصلبة وفحص سلامة جسر النجمة ★ ومقاومة العزل للمقاومات الست.',
+        taskArabic: 'تنظيف خط الافتراق ومجاري الـ Évents (0.02–0.05 mm) من بقايا الباكيليت المتصلبة وفحص سلامة جسر النجمة ★ ومقاومة العزل وألواح العزل الحراري.',
       },
     ],
   },
   {
     id: 'ejector_unit',
     groupId: 'clampingGroup',
-    arabicTitle: 'مجموعة الطاردة الهيدروليكية',
-    frenchName: 'Système d’Éjection Hydraulique',
-    englishName: 'Central Hydraulic Ejector Cylinder & Plate',
+    arabicTitle: 'مجموعة الطاردة الهيدروليكية وبطارية القذف والروسورات',
+    frenchName: 'Vérin d’Éjection, Accouplement Rapide, Batterie d’Éjection & Ressorts de Rappel',
+    englishName: 'Hydraulic Ejector Cylinder Coupled to Mold Ejector Battery & Return Springs',
     accent: '#facc15',
-    spec: 'أسطوانة طرد هيدروليكية (YV14/YV15) · جلبة وصل سريع ميكانيكي للربط مع القالب (Accouplement rapide) · قاطع نهاية التراجع الخلفي Fin de course X14',
+    spec: 'أسطوانة طرد هيدروليكية (Vérin d’éjection · YV14/YV15) · جلبة وصل سريع (Accouplement rapide) متصلة بـ Batterie d’éjection داخل القالب المتحرك · 4 مسامير طرد (Éjecteurs) · نوابض إرجاع حلزونية (Ressorts de rappel) · قاطع الأمان الخلفي X14',
     bakeliteRole:
-      'تدفع قطع الباكيليت المتصلبة خارج تجويف القالب بنعومة، بينما يمنع قاطع النهاية الخلفي X14 غلق القالب تماماً (ALM-EJECT) ما لم تتراجع الطاردة بالكامل لتجنب سحق المسامير والقالب.',
-    kinematicRole: 'تتحرك مع الصفيحة المتحركة؛ خروجها يُفقد إشارة X14 ويمنع أوامر الغلق حتى التراجع التام.',
+      'يدفع فيران الطاردة بالآلة البطارية الثنائية داخل القالب المتحرك (Batterie d’éjection) فتخرج المسامير (Éjecteurs) لطرد قطعة الباكيليت الساخنة الصلبة، بينما تنضغط نوابض الإرجاع (Ressorts de rappel) لتُعيد المسامير بالكامل عند التراجع وتحمي القالب حتى عند فكه؛ كما يمنع حساس X14 غلق القالب (ALM-EJECT) قبل تمام التراجع.',
+    kinematicRole: 'يدفع Vérin d’éjection البطارية الداخلية للقالب المتحرك تزامنياً، فتنضغط الـ Ressorts de rappel وتبرز مسامير الـ Éjecteurs من التجويف.',
     cameraPreset: 'CLAMPING',
     phase2ReadyNote:
-      'مربوطة مباشرة بإنترلوك الخطر ALM-EJECT في المحاكاة وبصمامي YV14/YV15 وحساسَي X13/X14.',
+      'مربوطة مباشرة بإنترلوك الخطر ALM-EJECT في المحاكاة وبصمامي YV14/YV15 وحساسَي X13/X14 وبطارية الطاردة الداخلية بالقالب.',
     maintenancePoints: [
       {
         code: '11–12, 16',
         interval: 'كل 300 ساعة',
         lubricant: 'MOBILUX EP1',
-        taskArabic: 'تشحيم مشاحم نظام الطرد الهيدروليكي بشحم MOBILUX EP1.',
+        taskArabic: 'تشحيم مشاحم نظام الطرد الهيدروليكي وفحص عدم انكسار أو ارتخاء Ressorts de rappel وتزييت أعمدة توجيه البطارية بشحم MOBILUX EP1.',
       },
     ],
   },
@@ -526,13 +526,13 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
   {
     id: 'injection_carriage',
     groupId: 'injectionGroup',
-    arabicTitle: 'عربة الحقن وأسطوانتا الدفع وتراجع الفوهة (Ponton / Buse)',
-    frenchName: 'Chariot d’Injection, Vérins d’Injection & Vérin de Ponton (YV8/YV9)',
+    arabicTitle: 'عربة الحقن وأسطوانتا الدفع وتراجع الفوهة (Ponton / Recul Buse)',
+    frenchName: 'Chariot d’Injection, Vérins d’Injection & Vérin de Ponton (Recul Buse YV8/YV9)',
     englishName: 'Sliding Injection Carriage, Twin Injection Cylinders & Nozzle Pullback Cylinders',
     accent: '#38bdf8',
-    spec: 'عربة منزلقة · أسطوانتا حقن هيدروليكيتان متناظرتان (YV5/YV27) مجهّزتان بمسامير تنفيس الهواء النحاسية (Purgeurs d’air) في أعلى قمتهما · أسطوانتا تحريك الفوهة (Vérins de ponton · YV8/YV9)',
+    spec: 'عربة منزلقة · أسطوانتا حقن هيدروليكيتان متناظرتان (YV5/YV27) مجهّزتان بمسامير تنفيس الهواء النحاسية (Purgeurs d’air) · أسطوانتا تحريك الفوهة (Vérins de ponton · YV8/YV9)',
     bakeliteRole:
-      'تقرّب الفوهة نحو القالب عند الحقن (YV8) ثم تسحب العربة للخلف فوراً (Recul buse · YV9) لعزل الفوهة الدافئة بالزيت عن القالب الساخن جداً (175°C) ومنع تصلّب الباكيليت داخل رأس الفوهة وانسدادها.',
+      'تقرّب الفوهة نحو القالب عند الحقن (YV8) ثم تسحب العربة للخلف فوراً (Recul buse · YV9) لعزل الفوهة عن القالب الساخن جداً (175°C) ومنع تصلّب الباكيليت داخل رأس الفوهة. عند التوقف الطويل تُسحب الفوهة ويتم التفريغ السريع للهواء (Purge à l’air) مع تبريد الزيت الحراري نحو 50°C.',
     kinematicRole:
       'مجموعة الحركة الرئيسية (injectionGroup) تنزلق على المحور X بين قاطع التقدم FC_BUSE_AV (X06) وقاطع العزل الحراري FC_BUSE_AR (X07).',
     cameraPreset: 'INJECTION',
@@ -556,15 +556,15 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
   {
     id: 'barrel_hopper',
     groupId: 'injectionGroup',
-    arabicTitle: 'أسطوانة الحقن والفوهة (أنابيب نحاسية للزيت الساخن) والقادوس',
-    frenchName: 'Fourreau & Buse à Serpentin Cuivre (Huile Chaude) + Trémie',
-    englishName: 'Copper Hot-Oil Jacketed Bakelite Barrel, Nozzle & Conical Hopper',
+    arabicTitle: 'أسطوانة الحقن والمنطقة الباردة المخدّدة (Zone froide à rainures) والقادوس',
+    frenchName: 'Fourreau Huile Chaude, Zone Froide Rainurée, Trémie, Racleurs & Lumière de Purge',
+    englishName: 'Hot-Oil Jacketed Bakelite Barrel, Water-Cooled Grooved Throat, Rear Racleurs & Purge Slot',
     accent: '#d97736',
-    spec: 'أنابيب نحاسية ملتفة حول الأسطوانة (Fourreau) والفوهة (Buse) لتدوير الزيت الحراري الساخن (75–95°C) من Chaudière d’huile المستقلة · قادوس مخروطي (Trémie) لتغذية مسحوق الباكيليت',
+    spec: 'أنابيب نحاسية للزيت الساخن (80–100°C) حول الأسطوانة (Fourreau) · عنق تغذية مبرّد بالماء ومخدّد داخلياً (Zone froide à rainures longitudinales) تحت القادوس · مانعات تسرب خلفية (Racleurs) وفتحة تصريف سفلية (Lumière de purge) تحمي المحامل من مسحوق الباكيليت',
     bakeliteRole:
-      'في آلة حقن الباكيليت يتم تسخين الحاقن واللولب عبر تدوير زيت حراري ساخن في أنابيب نحاسية تلتف حول الأسطوانة والفوهة بدقة حرارية ناعمة تُبقي العجينة لدنة قابلة للحقن دون أن تتصلّب مبكراً قبل دخولها القالب الساخن.',
+      'تعتمد تغذية الباكيليت على الاحتكاك التفاضلي (Friction différentielle): تلتصق البودرة نسبياً بأخاديد المنطقة الباردة المبرّدة بالماء بينما تنزلق بسلاسة على سطح اللولب المصقول فتندفع للأمام بدل الدوران في مكانها. خلف القادوس، تصرّف فتحة Lumière de purge أي غبار متسرب قبل وصوله إلى الـ Racleurs والمحامل.',
     kinematicRole:
-      'مثبتة على مقدمة عربة الحقن ومربوطة بخراطيم مرنة حرارية إلى Chaudière d’huile الخارجية؛ تدعم وضع المقطع العرضي (Barrel Cutaway) لكشف البريمة الحلزونية.',
+      'مثبتة على مقدمة عربة الحقن؛ موقع القادوس (X = 2.86) مضبوط هندسياً لتبقى الفيلات حلزونياً تحته وأمامه حتى في أقصى نقطة أمامية أو خلفية للفيس.',
     cameraPreset: 'INJECTION',
     phase2ReadyNote:
       'دائرة التسخين بالزيت للأسطوانة مستقلة كهربائياً عن الخزانة (تُضبط من لوحة Chaudière d’huile)، بينما تُراقب ثيرموكبلات K0–K3 حرارة الفوهة والأسطوانة.',
@@ -572,22 +572,22 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
       {
         code: 'CU-OIL',
         interval: 'أسبوعياً',
-        taskArabic: 'فحص إحكام وصلات الأنابيب النحاسية والخراطيم الحرارية وتدفق الزيت الساخن القادم من Chaudière d’huile لتفادي تصلّب الباكيليت داخل Fourreau.',
+        taskArabic: 'فحص تدفق ماء تبريد عنق القادوس (Zone froide)، تنظيف فتحة Lumière de purge، وفحص سلامة الـ Racleurs والأنابيب النحاسية.',
       },
     ],
   },
   {
     id: 'screw_hyd_motor',
     groupId: 'injectionGroup',
-    arabicTitle: 'البريمة الحلزونية ومحرك الفيس الهيدروليكي النجمي (5 أسطوانات شعاعية)',
-    frenchName: 'Vis Bakélite & Moteur Hydraulique à Pistons Radiaux en Étoile (5 Cylindres)',
-    englishName: 'Helical Bakelite Screw & 5-Cylinder Star Radial-Piston Hydraulic Motor (INTERMOT Style)',
+    arabicTitle: 'بريمة الباكيليت (ضغط منخفض ~1.15:1) والمحرك الهيدروليكي النجمي',
+    frenchName: 'Vis Bakélite (Taux 1.15:1 · Pas à Droite · Sens Anti-Horaire) & Moteur Radial 5 Pistons',
+    englishName: 'Low-Compression Bakelite Screw (CCW from Nozzle) & 5-Cylinder Star Hydraulic Motor',
     accent: '#22d3ee',
-    spec: 'محرك هيدروليكي بطيء عالي العزم ذو 5 مكابس شعاعية على شكل نجمة (كل 72° · طراز INTERMOT / Staffa) · رؤوس أسطوانات بـ 4 براغي Allen · كامة لامركزية دوّارة (Came excentrique) · 5 مكابس وبييلات هيدروستاتيكية (Bielles / Patins) · موزع أسطواني خلفي (Boisseau cylindrique) بمنفذي ضغط A/B وخط تصريف Drain · حساس سرعة حثي B5 (X05)',
+    spec: 'لولب باكيليت بنسب ضغط منخفضة (~1:1 إلى 1.2:1) ورأس مخروطي قصير · فيلتاج يميني (Pas à droite) طويل يبقى دائماً تحت القادوس · دوران عكس عقارب الساعة (Sens anti-horaire من جهة الفوهة) · محرك هيدروليكي نجمي بـ 5 مكابس شعاعية (INTERMOT) وحساس B5 (X05)',
     bakeliteRole:
-      'يدخل الزيت المضغوط (الأحمر · Admission) عبر الموزع الخلفي ليدفع المكابس في شوط القدرة نحو الكامة اللامركزية فيولّد عزماً ضخماً بسرعة بطيئة ومستقرة (Couple élevé) تدير البريمة بشكل عكسي (Dévissage) لسحب وعجن مسحوق الباكيليت دون رفع حرارة القصّ؛ بينما تدفع المكابس المقابلة زيت الرجوع منخفض الضغط (الأزرق · Refoulement) نحو الخزان مع تزييت وتصريف داخلي للعلبة (Carter أصفر).',
+      'عكس فيس البلاستيك، يتميز فيس الباكيليت بقلب شبه متساوي العمق (ضغط منخفض) ورأس مخروطي قصير لمنع احتراق المادة أو تصلبها بالقصّ، مع فيلتاج طويل لا ينكشف خلفه العمود الأملس تحت القادوس أبداً. تحذير حرج: يُمنع منعاً كلياً تدوير الفيس في مكانه والماكينة متوقفة لأن الاحتكاك يرفع الحرارة ويصلّب الباكيليت فوراً؛ بل يجب التفريغ السريع (Purge à l’air) وسحب الفوهة (Recul buse).',
     kinematicRole:
-      'تُكشف الحركة الداخلية الحيّة للكامة اللامركزية والمكابس الخمسة وتغيّر ضغط الزيت الأحمر/الأزرق فور تفعيل زر «مقطع البريمة» أثناء التعبئة (Charge · YV11).',
+      'يدور عكس عقارب الساعة (من جهة الفوهة) عند التعمار YV11 مع حركة المحرك النجمي ومكابسه الخمسة، ويتوقف عن الدوران تماماً أثناء الحقن YV5.',
     cameraPreset: 'RADIAL_MOTOR',
     phase2ReadyNote:
       'تُضبط سرعته مباشرة عبر صمام تدفق المحرك (Vitesse Vis) ويقرأ حساس B5 (X05) دورانه نحو بطاقة MC600AM.',
@@ -595,7 +595,7 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
       {
         code: '32',
         interval: 'صيانة نوعية ★',
-        taskArabic: 'فحص سلامة عمل المحرك الهيدروليكي النجمي ذي الـ 5 مكابس (Moteur à pistons radiaux)، التأكد من عدم انسداد خط التصريف (Drain) ومراقبة شد براغي رؤوس الأسطوانات.',
+        taskArabic: 'فحص سلامة المحرك الهيدروليكي النجمي (Drain نظيف)، وتنظيف الفيس بـ Purge à l’air قبل أي توقف طويل.',
       },
     ],
   },

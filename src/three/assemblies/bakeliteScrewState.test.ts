@@ -151,3 +151,132 @@ test('Oil thermoregulator pump circulates continuously while hydraulic screw mot
   assert.ok(seizedStep.oilFlowLpm > 25, 'Oil pump keeps circulating to attempt cooling');
 });
 
+test('Helical flights stay under Hopper across full stroke [0..1] without passing over rear Racleurs seals', () => {
+  const hopperFrontX = BAKELITE_SCREW_GEO.hopperCenterX - 0.12;
+  const hopperRearX = BAKELITE_SCREW_GEO.hopperCenterX + 0.12;
+
+  // At 0% forward stop: flights must cover rear edge of Hopper so smooth shaft stays outside Hopper
+  assert.ok(
+    BAKELITE_SCREW_GEO.flightStartLocalX < hopperFrontX &&
+      BAKELITE_SCREW_GEO.flightEndLocalX >= hopperRearX,
+    'At 0% stroke, helical flights must span under the entire Hopper opening',
+  );
+
+  // At 100% dosage retraction (+maxScrewStroke): flights still cover Hopper AND stop strictly before Racleurs
+  const retractedStart = BAKELITE_SCREW_GEO.flightStartLocalX + BAKELITE_SCREW_GEO.maxScrewStroke;
+  const retractedEnd = BAKELITE_SCREW_GEO.flightEndLocalX + BAKELITE_SCREW_GEO.maxScrewStroke;
+  assert.ok(
+    retractedStart < hopperFrontX,
+    `At 100% dosage, helical flights (${retractedStart}) must remain ahead of Hopper (${hopperFrontX})`,
+  );
+  assert.ok(
+    retractedEnd < BAKELITE_SCREW_GEO.racleurSealX,
+    `At 100% dosage, helical flights tail (${retractedEnd}) must NEVER pass rear Racleurs (${BAKELITE_SCREW_GEO.racleurSealX})`,
+  );
+});
+
+test('PURGE_AIR retracts nozzle (Recul buse), emits purge stream, and empties melt cushion', () => {
+  let state: BakeliteScrewState = {
+    ...INITIAL_BAKELITE_SCREW_STATE,
+    phase: 'PURGE_AIR',
+    nozzleRetracted: false,
+    screwRetractNorm: 0.8,
+    meltCushionNorm: 0.8,
+  };
+
+  state = stepBakeliteScrew(state, 0.1);
+  assert.equal(state.nozzleRetracted, true);
+  assert.equal(state.purgeStreamActive, true);
+
+  for (let i = 0; i < 20; i++) {
+    state = stepBakeliteScrew(state, 0.1);
+  }
+  assert.ok(state.screwRetractNorm <= 0.03, 'Purge must empty barrel forward');
+  assert.equal(state.purgeStreamActive, false, 'Purge stream stops once barrel is empty');
+});
+
+test('EJECTION opens mold, extends Batterie d ejection, and returns flush via Ressorts de rappel', () => {
+  let state: BakeliteScrewState = {
+    ...INITIAL_BAKELITE_SCREW_STATE,
+    phase: 'EJECTION',
+    moldOpenNorm: 0,
+    ejectorNorm: 0,
+    moldFillNorm: 1.0,
+  };
+
+  let peakEjector = 0;
+  for (let i = 0; i < 22; i++) {
+    state = stepBakeliteScrew(state, 0.1);
+    if (state.ejectorNorm > peakEjector) peakEjector = state.ejectorNorm;
+  }
+
+  assert.equal(state.nozzleRetracted, true);
+  assert.equal(state.moldOpenNorm, 1.0);
+  assert.ok(peakEjector > 0.7, `Expected ejector battery to extend, peaked at ${peakEjector}`);
+  assert.ok(state.ejectorNorm < 0.15, `Expected Ressorts de rappel to retract ejector, got ${state.ejectorNorm}`);
+});
+
+test('Idle spinning in place triggers shear cure seizure while 50C cooldown lowers oil setpoint', () => {
+  let state: BakeliteScrewState = {
+    ...INITIAL_BAKELITE_SCREW_STATE,
+    phase: 'IDLE',
+    idleSpinFault: true,
+    oilTempSetpointC: 92,
+    meltTempC: 94,
+  };
+
+  for (let i = 0; i < 25; i++) {
+    state = stepBakeliteScrew(state, 0.1);
+  }
+  assert.equal(state.thermalCureSeizure, true, 'Idle spinning in place must cause ALM-CURE seizure');
+  assert.equal(state.screwMotorRpm, 0);
+
+  let coolingState: BakeliteScrewState = {
+    ...INITIAL_BAKELITE_SCREW_STATE,
+    phase: 'IDLE',
+    cooldown50Mode: true,
+    oilTempSetpointC: 90,
+    meltTempC: 92,
+  };
+  for (let i = 0; i < 30; i++) {
+    coolingState = stepBakeliteScrew(coolingState, 0.1);
+  }
+  assert.equal(coolingState.oilTempSetpointC, BAKELITE_THERMAL_LIMITS.cooldownStopC);
+  assert.ok(coolingState.meltTempC < 65, `Expected cooldown toward 50C, got ${coolingState.meltTempC}`);
+});
+
+test('DOSAGE visibly depletes Hopper Bakelite powder and EJECTION detaches & drops part under gravity', () => {
+  let state: BakeliteScrewState = {
+    ...INITIAL_BAKELITE_SCREW_STATE,
+    phase: 'DOSAGE',
+    screwRetractNorm: 0.1,
+    hopperPowderNorm: 0.9,
+  };
+  for (let i = 0; i < 25; i++) {
+    state = stepBakeliteScrew(state, 0.1);
+  }
+  assert.ok(
+    state.hopperPowderNorm < 0.72,
+    `Expected hopper powder to deplete during DOSAGE, got ${state.hopperPowderNorm}`,
+  );
+
+  let ejState: BakeliteScrewState = {
+    ...state,
+    phase: 'EJECTION',
+    moldOpenNorm: 0,
+    ejectorNorm: 0,
+    partDropNorm: 0,
+    moldFillNorm: 1.0,
+    phaseTimerSec: 0,
+  };
+  for (let i = 0; i < 24; i++) {
+    ejState = stepBakeliteScrew(ejState, 0.1);
+  }
+  assert.ok(
+    ejState.partDropNorm >= 0.95,
+    `Expected molded Bakelite part to drop under gravity during EJECTION, got ${ejState.partDropNorm}`,
+  );
+});
+
+
+

@@ -63,6 +63,9 @@ export interface MachineBuildResult {
   vToggleApproachAssembly: VToggleApproachHandle;
   movingMoldGroup: THREE.Group;
   fixedMoldGroup: THREE.Group;
+  moldEjectorBatteryGroup: THREE.Group;
+  moldReturnSpringMeshes: THREE.Mesh[];
+  ejectedBakelitePartGroup: THREE.Group;
   ejectorGroup: THREE.Group;
   carriageGroup: THREE.Group;
   barrelGroup: THREE.Group;
@@ -72,6 +75,7 @@ export interface MachineBuildResult {
   clapetFlowMesh: THREE.Mesh;
   meltCushionMesh: THREE.Mesh;
   hopperGroup: THREE.Group;
+  hopperPowderFillMesh: THREE.Mesh;
   injectionMotorSledGroup: THREE.Group;
   hydMotorGroup: THREE.Group;
   manifoldGroup: THREE.Group;
@@ -2563,80 +2567,127 @@ export function buildBillionMachine(
     movingPlatenGroup.add(shoe);
   }
 
-  // --- 2B. Hydraulic Ejector (Éjecteur, mounted centrally behind Moving Platen) ---
-  const ejectorGroup = new THREE.Group();
-  ejectorGroup.name = 'HydraulicEjectorGroup';
-  ejectorGroup.position.set(-0.22, 0, 0); // local to movingPlatenGroup
-  movingPlatenGroup.add(ejectorGroup);
-
+  // --- 2B. Stationary Rear Hydraulic Ejector Cylinder (`Vérin d'éjection`) + Translating Chrome Push-Rods (`Tiges`) ---
+  // Mechanically authentic layout: Cylinder barrel stays 100% FIXED behind Moving Platen & behind V-Toggle pin;
+  // ONLY the chrome piston rod + forged crosshead yoke + twin chrome push-rods (passing cleanly above/below
+  // movPin at y = ±0.17 through bronze platen bushings) advance into the mold's Batterie d'éjection!
   const ejectorBodyMat = createPartMat('ejector_unit', {
+    color: 0x1e40af,
+    roughness: 0.34,
+    metalness: 0.62,
+  });
+  const ejectorSteelMat = createPartMat('ejector_unit', {
     color: 0x3b4859,
     roughness: 0.36,
     metalness: 0.78,
   });
   const ejectorChromeMat = createPartMat('ejector_unit', {
     color: 0xe2e8f0,
-    roughness: 0.15,
-    metalness: 0.94,
+    roughness: 0.14,
+    metalness: 0.95,
   });
 
-  const ejCylGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.15, 0.15, 0.52, 22));
+  // Stationary Hydraulic Cylinder Barrel mounted FIXED on movingPlatenGroup at x = -0.74 (rear end -0.96, front gland -0.52)
+  const ejCylGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.115, 0.115, 0.44, 22));
   ejCylGeo.rotateZ(Math.PI / 2);
   const ejCyl = makeMesh('ejector_unit', ejCylGeo, ejectorBodyMat);
-  ejCyl.position.set(-0.34, 0, 0);
-  ejectorGroup.add(ejCyl);
+  ejCyl.position.set(-0.74, 0, 0);
+  movingPlatenGroup.add(ejCyl);
 
-  const ejPlate = makeMesh(
-    'ejector_unit',
-    trackGeo(tracker, new THREE.BoxGeometry(0.08, 0.56, 0.56)),
-    ejectorBodyMat,
-  );
-  ejPlate.position.set(-0.12, 0, 0);
-  ejectorGroup.add(ejPlate);
-
-  const ejGuideGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.032, 0.032, 0.42, 12));
-  ejGuideGeo.rotateZ(Math.PI / 2);
-  for (const sz of [-0.2, 0.2]) {
-    const rod = makeMesh('ejector_unit', ejGuideGeo, ejectorChromeMat);
-    rod.position.set(-0.22, 0, sz);
-    ejectorGroup.add(rod);
+  const ejEndCapGeo = trackGeo(tracker, new THREE.BoxGeometry(0.055, 0.28, 0.28));
+  for (const cx of [-0.96, -0.52]) {
+    const cap = makeMesh('ejector_unit', ejEndCapGeo, ejectorSteelMat);
+    cap.position.set(cx, 0, 0);
+    movingPlatenGroup.add(cap);
   }
 
-  // Hydraulic Ejector Quick-Coupling (Accouplement rapide) bridging ejector plate into moving mold
-  const quickCouplerSleeve = makeMesh(
-    'ejector_unit',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.072, 0.072, 0.22, 18)).rotateZ(Math.PI / 2),
-    ejectorChromeMat,
-  );
-  quickCouplerSleeve.position.set(0.04, 0, 0);
-  ejectorGroup.add(quickCouplerSleeve);
+  // Stationary Front Bronze Gland Seal on cylinder head (-0.485) + 4 cylinder tie-bolts
+  const ejGlandGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.068, 0.068, 0.045, 16));
+  ejGlandGeo.rotateZ(Math.PI / 2);
+  const ejGland = makeMesh('ejector_unit', ejGlandGeo, bronzeBushingMat, false);
+  ejGland.position.set(-0.485, 0, 0);
+  movingPlatenGroup.add(ejGland);
 
-  const quickCouplerRing = makeMesh(
-    'ejector_unit',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.088, 0.088, 0.06, 18)).rotateZ(Math.PI / 2),
-    bronzeBushingMat,
-    false,
-  );
-  quickCouplerRing.position.set(-0.02, 0, 0);
-  ejectorGroup.add(quickCouplerRing);
+  // Stationary Cylinder Mounting Standoff Brackets anchoring fixed cylinder to Moving Platen (`y = ±0.26`)
+  const ejBracketGeo = trackGeo(tracker, new THREE.BoxGeometry(0.36, 0.05, 0.24));
+  for (const sy of [-0.24, 0.24]) {
+    const brk = makeMesh('ejector_unit', ejBracketGeo, ejectorSteelMat, false);
+    brk.position.set(-0.36, sy, 0);
+    movingPlatenGroup.add(brk);
+  }
 
-  // Striker lug on ejector plate bottom-right that contacts X14 Fin de course ONLY when fully retracted
+  // Twin Stationary Hydraulic Brass Ports (YV14 Sortie / YV15 Rentrée) atop fixed cylinder barrel
+  const ejPortGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.026, 0.026, 0.07, 8));
+  for (const px of [-0.88, -0.6]) {
+    const port = makeMesh('ejector_unit', ejPortGeo, bronzeBushingMat, false);
+    port.position.set(px, 0.145, 0);
+    movingPlatenGroup.add(port);
+  }
+
+  // Twin Stationary Machined Bronze Platen Bushing Sleeves (`Fourreaux`) at y = ±0.17 where ONLY chrome push-rods pass through platen!
+  const ejBoreBushingGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.052, 0.052, 0.39, 16));
+  ejBoreBushingGeo.rotateZ(Math.PI / 2);
+  for (const sy of [-0.17, 0.17]) {
+    const bush = makeMesh('ejector_unit', ejBoreBushingGeo, bronzeBushingMat, false);
+    bush.position.set(0, sy, 0);
+    movingPlatenGroup.add(bush);
+  }
+
+  // Translating Ejector Rod & Crosshead Group (starts at x = 0, translates ONLY +ejectorTravel along +X!)
+  const ejectorGroup = new THREE.Group();
+  ejectorGroup.name = 'HydraulicEjectorGroup';
+  ejectorGroup.position.set(0, 0, 0); // local to movingPlatenGroup
+  movingPlatenGroup.add(ejectorGroup);
+
+  // Central Chrome Piston Rod (`Tige principale`) emerging cleanly from stationary cylinder gland (-0.52) to Crosshead (-0.47)
+  const ejMainRodGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.044, 0.044, 0.34, 16));
+  ejMainRodGeo.rotateZ(Math.PI / 2);
+  const ejMainRod = makeMesh('ejector_unit', ejMainRodGeo, ejectorChromeMat);
+  ejMainRod.position.set(-0.62, 0, 0);
+  ejectorGroup.add(ejMainRod);
+
+  // Forged Crosshead Yoke (`Traverse d'éjection`) behind V-Toggle pin (travels -0.47 .. -0.31, always clear of movPin at -0.24!)
+  const ejPlate = makeMesh(
+    'ejector_unit',
+    trackGeo(tracker, new THREE.BoxGeometry(0.055, 0.44, 0.18)),
+    ejectorSteelMat,
+  );
+  ejPlate.position.set(-0.47, 0, 0);
+  ejectorGroup.add(ejPlate);
+
+  // Twin Mirror-Chrome Ejector Push-Rods (`Tiges d'éjection`) sliding at y = ±0.17 (strictly clearing movPin!)
+  // cleanly through Moving Platen bronze bushings directly onto Mold's Batterie d'éjection (`x = +0.355`)
+  const ejPushRodGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.032, 0.032, 0.84, 14));
+  ejPushRodGeo.rotateZ(Math.PI / 2);
+  const quickCouplerRingGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.048, 0.048, 0.05, 14));
+  quickCouplerRingGeo.rotateZ(Math.PI / 2);
+  for (const sy of [-0.17, 0.17]) {
+    const pushRod = makeMesh('ejector_unit', ejPushRodGeo, ejectorChromeMat);
+    pushRod.position.set(-0.06, sy, 0);
+    ejectorGroup.add(pushRod);
+
+    const coupler = makeMesh('ejector_unit', quickCouplerRingGeo, bronzeBushingMat, false);
+    coupler.position.set(0.24, sy, 0);
+    ejectorGroup.add(coupler);
+  }
+
+  // Striker lug on Crosshead Yoke front flank that contacts stationary X14 Fin de course ONLY when fully retracted
   const x14Striker = makeMesh(
     'ejector_unit',
-    trackGeo(tracker, new THREE.BoxGeometry(0.09, 0.06, 0.1)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.06, 0.055, 0.22)),
     bronzeBushingMat,
     false,
   );
-  x14Striker.position.set(-0.12, -0.27, 0.31);
+  x14Striker.position.set(-0.47, -0.22, 0.19);
   ejectorGroup.add(x14Striker);
 
-  // Stationary Rear Ejector Fin de course (X14) bolted onto MovingPlaten rear frame (blocks mold close if not tripped!)
+  // Stationary Rear Ejector Fin de course (X14) bolted onto MovingPlaten rear bracket (blocks mold close if not tripped!)
   const x14Body = makeMesh(
     'field_sensors',
-    trackGeo(tracker, new THREE.BoxGeometry(0.11, 0.13, 0.08)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.1, 0.12, 0.08)),
     sensorBodyYellowMat,
   );
-  x14Body.position.set(-0.46, -0.27, 0.31);
+  x14Body.position.set(-0.54, -0.22, 0.28);
   movingPlatenGroup.add(x14Body);
 
   const x14LedMat = trackMat(
@@ -2651,14 +2702,14 @@ export function buildBillionMachine(
   sensorLedMats.set('X14', x14LedMat);
   const x14Led = makeMesh(
     'field_sensors',
-    trackGeo(tracker, new THREE.BoxGeometry(0.03, 0.026, 0.02)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.028, 0.024, 0.02)),
     x14LedMat,
     false,
   );
-  x14Led.position.set(-0.46, -0.24, 0.355);
+  x14Led.position.set(-0.54, -0.19, 0.325);
   movingPlatenGroup.add(x14Led);
 
-  // --- 2C. Split Bakelite Mold (Moving Half + Fixed Half) ---
+  // --- 2C. Split Bakelite Mold (Thermal Insulation Plates + Tasseaux + Internal Ejector Battery + Return Springs) ---
   const moldSteelMat = createPartMat('bakelite_mold', {
     color: 0x4b5563,
     roughness: 0.26,
@@ -2669,10 +2720,23 @@ export function buildBillionMachine(
     roughness: 0.22,
     metalness: 0.88,
   });
-  const moldHeaterBrassMat = createPartMat('bakelite_mold', {
-    color: 0xea580c,
-    roughness: 0.32,
-    metalness: 0.72,
+  // Thick Phenolic Thermal Insulation Plates (`Plaques isolantes thermiques`) isolating 175°C mold from platens
+  const moldInsulationMat = createPartMat('bakelite_mold', {
+    color: 0x92400e,
+    roughness: 0.62,
+    metalness: 0.08,
+  });
+  const moldSpringSteelMat = createPartMat('ejector_unit', {
+    color: 0xfacc15,
+    roughness: 0.28,
+    metalness: 0.85,
+  });
+  const curedBakelitePartMat = createPartMat('bakelite_mold', {
+    color: 0x2a1408,
+    emissive: 0x7c2d12,
+    emissiveIntensity: 0.18,
+    roughness: 0.24,
+    metalness: 0.12,
   });
 
   // Moving Mold Half (attached to Moving Platen right face)
@@ -2681,30 +2745,239 @@ export function buildBillionMachine(
   movingMoldGroup.position.set(0.18, 0, 0); // local to movingPlatenGroup (world x = -2.07)
   movingPlatenGroup.add(movingMoldGroup);
 
+  // 1. Thermal Insulation Plate (`Plaque isolante` x = 0.00 .. 0.045)
+  const movInsulPlate = makeMesh(
+    'bakelite_mold',
+    trackGeo(tracker, new THREE.BoxGeometry(0.045, 1.38, 1.38)),
+    moldInsulationMat,
+  );
+  movInsulPlate.position.set(0.0225, 0, 0);
+  movingMoldGroup.add(movInsulPlate);
+
+  // 2. Mold Rear Clamping Plate (`Plaque semelle` x = 0.045 .. 0.145)
   const movBackPlate = makeMesh(
     'bakelite_mold',
-    trackGeo(tracker, new THREE.BoxGeometry(0.12, 1.32, 1.32)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.1, 1.32, 1.32)),
     moldSteelMat,
   );
-  movBackPlate.position.set(0.06, 0, 0);
+  movBackPlate.position.set(0.095, 0, 0);
   movingMoldGroup.add(movBackPlate);
 
+  // 3. Top & Bottom Spacer Rails (`Tasseaux` x = 0.145 .. 0.445) leaving front/rear cutaway pocket for Ejector Battery!
+  const tasseauGeo = trackGeo(tracker, new THREE.BoxGeometry(0.3, 0.18, 1.12));
+  for (const ty of [-0.47, 0.47]) {
+    const tasseau = makeMesh('bakelite_mold', tasseauGeo, moldSteelMat);
+    tasseau.position.set(0.295, ty, 0);
+    movingMoldGroup.add(tasseau);
+  }
+
+  // 4. Moving Cavity Plate (`Plaque porte-empreinte` x = 0.445 .. 0.66)
   const movCavityBlock = makeMesh(
     'bakelite_mold',
-    trackGeo(tracker, new THREE.BoxGeometry(0.54, 1.12, 1.12)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.215, 1.12, 1.12)),
     moldSteelMat,
   );
-  movCavityBlock.position.set(0.39, 0, 0);
+  movCavityBlock.position.set(0.5525, 0, 0);
   movingMoldGroup.add(movCavityBlock);
 
-  // Raised Bakelite core boss visible in the daylight opening
-  const coreBoss = makeMesh(
-    'bakelite_mold',
-    trackGeo(tracker, new THREE.BoxGeometry(0.14, 0.54, 0.54)),
+  // 5. Internal Two-Plate Ejector Battery (`Batterie d'éjection`) + Coupling Stud + 4 Chrome Ejectors (`Éjecteurs`)
+  const moldEjectorBatteryGroup = new THREE.Group();
+  moldEjectorBatteryGroup.name = 'MoldEjectorBatteryGroup';
+  movingMoldGroup.add(moldEjectorBatteryGroup);
+
+  const ejBackPlate = makeMesh(
+    'ejector_unit',
+    trackGeo(tracker, new THREE.BoxGeometry(0.04, 0.72, 0.88)),
     moldCavityMat,
   );
-  coreBoss.position.set(0.72, 0, 0);
-  movingMoldGroup.add(coreBoss);
+  ejBackPlate.position.set(0.175, 0, 0);
+  moldEjectorBatteryGroup.add(ejBackPlate);
+
+  const ejRetainerPlate = makeMesh(
+    'ejector_unit',
+    trackGeo(tracker, new THREE.BoxGeometry(0.04, 0.72, 0.88)),
+    moldSteelMat,
+  );
+  ejRetainerPlate.position.set(0.215, 0, 0);
+  moldEjectorBatteryGroup.add(ejRetainerPlate);
+
+  // Remove obsolete center coupler rod since twin chrome push-rods couple directly onto ejBackPlate at y = ±0.17!
+  const ejBushingSeatGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.044, 0.044, 0.03, 14));
+  ejBushingSeatGeo.rotateZ(Math.PI / 2);
+  for (const sy of [-0.17, 0.17]) {
+    const seat = makeMesh('ejector_unit', ejBushingSeatGeo, bronzeBushingMat, false);
+    seat.position.set(0.145, sy, 0);
+    moldEjectorBatteryGroup.add(seat);
+  }
+
+  // 4 Chrome Ejector Pins (`Éjecteurs`) sliding cleanly through movCavityBlock to core face (x = 0.74)
+  const ejectorPinGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.022, 0.022, 0.525, 12));
+  ejectorPinGeo.rotateZ(Math.PI / 2);
+  for (const [py, pz] of [
+    [-0.17, 0.17],
+    [0.17, 0.17],
+    [-0.17, -0.17],
+    [0.17, -0.17],
+  ] as const) {
+    const ejPin = makeMesh('ejector_unit', ejectorPinGeo, ejectorChromeMat);
+    ejPin.position.set(0.478, py, pz);
+    moldEjectorBatteryGroup.add(ejPin);
+  }
+
+  // 6. Helical Return Springs (`Ressorts de rappel`) anchored at x = 0.445 pointing toward -X so scale.x compresses cleanly!
+  class ReturnSpringHelixCurve extends THREE.Curve<THREE.Vector3> {
+    private readonly len: number;
+    constructor(len: number) {
+      super();
+      this.len = len;
+    }
+    getPoint(t: number, target = new THREE.Vector3()): THREE.Vector3 {
+      const a = t * Math.PI * 2 * 5.5;
+      return target.set(-t * this.len, Math.cos(a) * 0.046, Math.sin(a) * 0.046);
+    }
+  }
+  const springGeo = trackGeo(
+    tracker,
+    new THREE.TubeGeometry(new ReturnSpringHelixCurve(0.21), 54, 0.011, 7, false),
+  );
+  const springPinGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.02, 0.02, 0.25, 10));
+  springPinGeo.rotateZ(Math.PI / 2);
+  const moldReturnSpringMeshes: THREE.Mesh[] = [];
+  for (const [sy, sz] of [
+    [0.27, 0.34],
+    [-0.27, 0.34],
+    [0.27, -0.34],
+    [-0.27, -0.34],
+  ] as const) {
+    const guidePin = makeMesh('ejector_unit', springPinGeo, ejectorChromeMat, false);
+    guidePin.position.set(0.32, sy, sz);
+    movingMoldGroup.add(guidePin);
+
+    const springMesh = makeMesh('ejector_unit', springGeo, moldSpringSteelMat, false);
+    springMesh.position.set(0.445, sy, sz);
+    movingMoldGroup.add(springMesh);
+    moldReturnSpringMeshes.push(springMesh);
+  }
+
+  // Stepped Machined 3D Core (`Noyau usiné`) visible in the mold daylight opening (`x = 0.66 .. 0.74`)
+  const coreBase = makeMesh(
+    'bakelite_mold',
+    trackGeo(tracker, new THREE.BoxGeometry(0.05, 0.56, 0.56)),
+    moldCavityMat,
+  );
+  coreBase.position.set(0.685, 0, 0);
+  movingMoldGroup.add(coreBase);
+
+  const coreIsland = makeMesh(
+    'bakelite_mold',
+    trackGeo(tracker, new THREE.BoxGeometry(0.05, 0.38, 0.38)),
+    ejectorSteelMat,
+  );
+  coreIsland.position.set(0.715, 0, 0);
+  movingMoldGroup.add(coreIsland);
+
+  const coreRibV = makeMesh(
+    'bakelite_mold',
+    trackGeo(tracker, new THREE.BoxGeometry(0.032, 0.34, 0.045)),
+    moldCavityMat,
+    false,
+  );
+  coreRibV.position.set(0.742, 0, 0);
+  movingMoldGroup.add(coreRibV);
+
+  // 4 Flush Bronze Ejector Pin Bushings (`Fourreaux d'éjecteurs`) machined into Core face
+  const ejPinBushingGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.032, 0.032, 0.022, 12));
+  ejPinBushingGeo.rotateZ(Math.PI / 2);
+  for (const [py, pz] of [
+    [-0.17, 0.17],
+    [0.17, 0.17],
+    [-0.17, -0.17],
+    [0.17, -0.17],
+  ] as const) {
+    const pb = makeMesh('bakelite_mold', ejPinBushingGeo, bronzeBushingMat, false);
+    pb.position.set(0.712, py, pz);
+    movingMoldGroup.add(pb);
+  }
+
+  // Realistic Multi-Part 3D Molded Bakelite Phenolic Electrical Housing (`Pièce Bakélite`)
+  // Seated on the 3D Core, pushed off by the 4 Chrome Ejectors, then dropping under gravity into the lower chute!
+  const ejectedBakelitePartGroup = new THREE.Group();
+  ejectedBakelitePartGroup.name = 'EjectedBakelitePartGroup';
+  ejectedBakelitePartGroup.position.set(0.775, 0, 0);
+  movingMoldGroup.add(ejectedBakelitePartGroup);
+
+  const partShellBack = makeMesh(
+    'bakelite_mold',
+    trackGeo(tracker, new THREE.BoxGeometry(0.042, 0.44, 0.44)),
+    curedBakelitePartMat,
+    false,
+  );
+  ejectedBakelitePartGroup.add(partShellBack);
+
+  const partRimHGeo = trackGeo(tracker, new THREE.BoxGeometry(0.05, 0.048, 0.44));
+  const partRimVGeo = trackGeo(tracker, new THREE.BoxGeometry(0.05, 0.35, 0.048));
+  for (const sy of [-0.196, 0.196]) {
+    const rim = makeMesh('bakelite_mold', partRimHGeo, curedBakelitePartMat, false);
+    rim.position.set(0.034, sy, 0);
+    ejectedBakelitePartGroup.add(rim);
+  }
+  for (const sz of [-0.196, 0.196]) {
+    const rim = makeMesh('bakelite_mold', partRimVGeo, curedBakelitePartMat, false);
+    rim.position.set(0.034, 0, sz);
+    ejectedBakelitePartGroup.add(rim);
+  }
+
+  const partCenterRib = makeMesh(
+    'bakelite_mold',
+    trackGeo(tracker, new THREE.BoxGeometry(0.044, 0.36, 0.042)),
+    curedBakelitePartMat,
+    false,
+  );
+  partCenterRib.position.set(0.03, 0, 0);
+  ejectedBakelitePartGroup.add(partCenterRib);
+
+  const partBossGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.042, 0.042, 0.055, 14));
+  partBossGeo.rotateZ(Math.PI / 2);
+  const partInsertGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.018, 0.018, 0.06, 10));
+  partInsertGeo.rotateZ(Math.PI / 2);
+  for (const [by, bz] of [
+    [-0.125, 0.125],
+    [0.125, 0.125],
+    [-0.125, -0.125],
+    [0.125, -0.125],
+  ] as const) {
+    const boss = makeMesh('bakelite_mold', partBossGeo, curedBakelitePartMat, false);
+    boss.position.set(0.034, by, bz);
+    ejectedBakelitePartGroup.add(boss);
+    const ins = makeMesh('bakelite_mold', partInsertGeo, bronzeBushingMat, false);
+    ins.position.set(0.036, by, bz);
+    ejectedBakelitePartGroup.add(ins);
+  }
+
+  // Stationary Stainless Lower Parts Drop Chute (`Goulotte de récupération pièces`) beneath mold opening
+  const dropChuteGroup = new THREE.Group();
+  dropChuteGroup.name = 'MoldPartsDropChute';
+  dropChuteGroup.position.set(-1.05, D.baseTopY + 0.06, 0);
+  baseGroup.add(dropChuteGroup);
+
+  const chuteRamp = makeMesh(
+    'bakelite_mold',
+    trackGeo(tracker, new THREE.BoxGeometry(0.92, 0.035, 0.86)),
+    ejectorSteelMat,
+    false,
+  );
+  chuteRamp.rotation.x = 0.22;
+  dropChuteGroup.add(chuteRamp);
+  for (const sx of [-0.46, 0.46]) {
+    const sideWall = makeMesh(
+      'bakelite_mold',
+      trackGeo(tracker, new THREE.BoxGeometry(0.035, 0.14, 0.86)),
+      ejectorSteelMat,
+      false,
+    );
+    sideWall.position.set(sx, 0.06, 0);
+    dropChuteGroup.add(sideWall);
+  }
 
   // Mold guide leader pins projecting toward fixed mold
   const leaderPinGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.036, 0.036, 0.28, 14));
@@ -2792,7 +3065,7 @@ export function buildBillionMachine(
     targetGroup.add(fStarBar);
   };
 
-  addMoldStarBank(movingMoldGroup, 0.38, 1, movMoldHeaterMat);
+  addMoldStarBank(movingMoldGroup, 0.42, 1, movMoldHeaterMat);
 
   // Mounted K4 thermocouple probe head clamped onto Moving Mold heater block
   const k4Probe = makeMesh(
@@ -2801,7 +3074,7 @@ export function buildBillionMachine(
     sensorMetalMat,
     false,
   );
-  k4Probe.position.set(0.38, 0.74, 0.44);
+  k4Probe.position.set(0.42, 0.74, 0.44);
   movingMoldGroup.add(k4Probe);
 
   // Fixed Mold Half (mounted directly against Fixed Platen left face at world x = 0.04)
@@ -2810,30 +3083,97 @@ export function buildBillionMachine(
   fixedMoldGroup.position.set(D.fixedPlatenX - 0.21, D.axisY, 0);
   clampingGroup.add(fixedMoldGroup);
 
+  // Thermal Insulation Plate (`Plaque isolante` x = -0.045 .. 0.00) isolating 175°C Fixed Mold from Fixed Platen
+  const fixInsulPlate = makeMesh(
+    'bakelite_mold',
+    trackGeo(tracker, new THREE.BoxGeometry(0.045, 1.38, 1.38)),
+    moldInsulationMat,
+  );
+  fixInsulPlate.position.set(-0.0225, 0, 0);
+  fixedMoldGroup.add(fixInsulPlate);
+
   const fixBackPlate = makeMesh(
     'bakelite_mold',
-    trackGeo(tracker, new THREE.BoxGeometry(0.12, 1.32, 1.32)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.1, 1.32, 1.32)),
     moldSteelMat,
   );
-  fixBackPlate.position.set(-0.06, 0, 0);
+  fixBackPlate.position.set(-0.095, 0, 0);
   fixedMoldGroup.add(fixBackPlate);
 
   const fixCavityBlock = makeMesh(
     'bakelite_mold',
-    trackGeo(tracker, new THREE.BoxGeometry(0.54, 1.12, 1.12)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.415, 1.12, 1.12)),
     moldSteelMat,
   );
-  fixCavityBlock.position.set(-0.39, 0, 0);
+  fixCavityBlock.position.set(-0.3525, 0, 0);
   fixedMoldGroup.add(fixCavityBlock);
 
-  // Recessed cavity impression plate facing moving mold
-  const cavityFace = makeMesh(
+  // True Machined Recessed 3D Cavity Pocket (`Empreinte usinée` x = -0.66 .. -0.56) surrounded by 4 steel perimeter walls!
+  const fixWallTBGeo = trackGeo(tracker, new THREE.BoxGeometry(0.1, 0.27, 1.12));
+  for (const wy of [-0.425, 0.425]) {
+    const wall = makeMesh('bakelite_mold', fixWallTBGeo, moldSteelMat);
+    wall.position.set(-0.61, wy, 0);
+    fixedMoldGroup.add(wall);
+  }
+  const fixWallLRGeo = trackGeo(tracker, new THREE.BoxGeometry(0.1, 0.58, 0.27));
+  for (const wz of [-0.425, 0.425]) {
+    const wall = makeMesh('bakelite_mold', fixWallLRGeo, moldSteelMat);
+    wall.position.set(-0.61, 0, wz);
+    fixedMoldGroup.add(wall);
+  }
+
+  // Mirror-polished Recessed Cavity Floor (`Fond d'empreinte` at x = -0.562) + Concentric Cavity Relief + Runners (`Canaux`)
+  const cavityFloor = makeMesh(
     'bakelite_mold',
-    trackGeo(tracker, new THREE.BoxGeometry(0.06, 0.62, 0.62)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.025, 0.58, 0.58)),
     moldCavityMat,
+    false,
   );
-  cavityFace.position.set(-0.68, 0, 0);
-  fixedMoldGroup.add(cavityFace);
+  cavityFloor.position.set(-0.565, 0, 0);
+  fixedMoldGroup.add(cavityFloor);
+
+  // Conical Sprue Bushing (`Carotte`) + Twin Radial Feed Runners (`Canaux d'alimentation`)
+  const sprueBushing = makeMesh(
+    'bakelite_mold',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.048, 0.028, 0.06, 16)).rotateZ(Math.PI / 2),
+    bronzeBushingMat,
+    false,
+  );
+  sprueBushing.position.set(-0.585, 0, 0);
+  fixedMoldGroup.add(sprueBushing);
+
+  const sprueHole = makeMesh(
+    'bakelite_mold',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.026, 0.026, 0.075, 14)).rotateZ(Math.PI / 2),
+    curedBakelitePartMat,
+    false,
+  );
+  sprueHole.position.set(-0.59, 0, 0);
+  fixedMoldGroup.add(sprueHole);
+
+  const runnerGeo = trackGeo(tracker, new THREE.BoxGeometry(0.02, 0.03, 0.42));
+  const runnerBar = makeMesh('bakelite_mold', runnerGeo, curedBakelitePartMat, false);
+  runnerBar.position.set(-0.58, 0, 0);
+  fixedMoldGroup.add(runnerBar);
+
+  // 4 Bronze Leader-Pin Receiving Bushings (`Bagues de guidage`) matching Moving Mold leader pins
+  const leaderBushGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.056, 0.056, 0.04, 14));
+  leaderBushGeo.rotateZ(Math.PI / 2);
+  for (const sy of [-0.42, 0.42]) {
+    for (const sz of [-0.42, 0.42]) {
+      const lb = makeMesh('bakelite_mold', leaderBushGeo, bronzeBushingMat, false);
+      lb.position.set(-0.655, sy, sz);
+      fixedMoldGroup.add(lb);
+    }
+  }
+
+  // Machined Parting-line Micro Gas Vents (`Évents`)
+  const ventSlotGeo = trackGeo(tracker, new THREE.BoxGeometry(0.014, 0.02, 0.28));
+  for (const vy of [-0.36, 0.36]) {
+    const ventSlot = makeMesh('bakelite_mold', ventSlotGeo, ejectorChromeMat, false);
+    ventSlot.position.set(-0.662, vy, 0.22);
+    fixedMoldGroup.add(ventSlot);
+  }
 
   // 3-Resistor Star (Étoile ★ / Y · 380V 3Ph) Heating Bank on Fixed Mold Half (KM1 · Groupe 1)
   const fixMoldHeaterMat = createPartMat('bakelite_mold', {
@@ -2988,32 +3328,34 @@ export function buildBillionMachine(
     carriageGroup.add(beam);
   }
 
-  // Front Feed Housing / Carriage Bridge (`Bloc d'alimentation` x = 3.26..3.82, centered under Hopper at x = 3.50!)
+  // Rear Seal & Purge Housing Bridge (`Boîtier de purge & Racleurs` x = 3.26..3.88, behind Hopper!)
   const frontFeedBase = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.64, 1.48)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.54, 1.48)),
     carrBeigeMat,
   );
-  frontFeedBase.position.set(3.54, 2.23, 0);
+  frontFeedBase.position.set(3.54, 2.18, 0);
   carriageGroup.add(frontFeedBase);
 
   const frontFeedRearCheek = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.46, 0.52)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.44, 0.42)),
     carrBeigeMat,
   );
-  frontFeedRearCheek.position.set(3.54, 2.77, -0.48);
+  frontFeedRearCheek.position.set(3.54, 2.75, -0.53);
   carriageGroup.add(frontFeedRearCheek);
 
-  const frontFeedTopDeck = makeMesh(
-    'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.1, 0.96)),
+  // Bottom Purge Drop Tray (`Lumière de purge`) under rear barrel before Racleurs seals
+  const purgeDropTray = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.BoxGeometry(0.38, 0.06, 0.42)),
     carrSteelMat,
+    false,
   );
-  frontFeedTopDeck.position.set(3.54, 2.98, 0);
-  carriageGroup.add(frontFeedTopDeck);
+  purgeDropTray.position.set(3.48, 2.48, 0.06);
+  carriageGroup.add(purgeDropTray);
 
-  // Heavy cast front clamping collar receiving the copper-coiled Barrel (`x = 3.22`)
+  // Heavy cast clamping collar separating Heated Barrel from Cold Feed Throat & Rear Seal Sleeve (`x = 3.20`)
   const barrelMountCollarGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.28, 0.28, 0.12, 24));
   barrelMountCollarGeo.rotateZ(Math.PI / 2);
   const barrelMountCollar = makeMesh(
@@ -3021,7 +3363,7 @@ export function buildBillionMachine(
     barrelMountCollarGeo,
     carrSteelMat,
   );
-  barrelMountCollar.position.set(3.22, D.axisY, 0);
+  barrelMountCollar.position.set(3.2, D.axisY, 0);
   carriageGroup.add(barrelMountCollar);
 
   // Open-Center Rear Carriage U-Frame (`x = 5.42..5.66`) — central clearance allows 5-Star Radial Motor travel!
@@ -3186,11 +3528,6 @@ export function buildBillionMachine(
     metalness: 0.76,
     side: THREE.DoubleSide,
   });
-  const hopperGlassMat = createPartMat('barrel_hopper', {
-    color: 0x291d16,
-    roughness: 0.25,
-    metalness: 0.1,
-  });
 
   // Tapered Nozzle (Buse, LatheGeometry aligned along X)
   const nozzleLen = D.barrelStartX - D.nozzleTipX;
@@ -3245,19 +3582,75 @@ export function buildBillionMachine(
   barrelCoilFrontGeo.rotateZ(Math.PI / 2);
   barrelCoilFrontGeo.rotateY(Math.PI / 2); // arc spans z >= 0, y in [-R, +R] (front cutaway half)
 
-  // Removable front cheek of Feed Housing (hides cleanly in Cutaway mode to reveal Bakelite powder falling into screw!)
+  // Removable front cheek of Rear Seal & Purge Housing (hides cleanly in Cutaway mode!)
   const frontFeedFrontCheek = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.46, 0.52)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.44, 0.42)),
     carrBeigeMat,
   );
-  frontFeedFrontCheek.position.set(3.54, 2.77, 0.48);
+  frontFeedFrontCheek.position.set(3.54, 2.75, 0.53);
   barrelFrontCutawayGroup.add(frontFeedFrontCheek);
 
+  // Water-Cooled Grooved Feed Zone (`Zone froide · Eau · Rainures longitudinales`) around Hopper at x = 2.86!
+  const coldJacketMat = createPartMat('barrel_hopper', {
+    color: 0x0284c7,
+    roughness: 0.34,
+    metalness: 0.68,
+    side: THREE.DoubleSide,
+  });
+  const racleurSealMat = createPartMat('barrel_hopper', {
+    color: 0x16a34a,
+    roughness: 0.45,
+    metalness: 0.2,
+  });
+  const coldJacketRearGeo = trackGeo(
+    tracker,
+    new THREE.CylinderGeometry(0.255, 0.255, 0.52, 24, 1, true, Math.PI / 2, Math.PI),
+  );
+  coldJacketRearGeo.rotateZ(Math.PI / 2);
+  const coldJacketRear = makeMesh('barrel_hopper', coldJacketRearGeo, coldJacketMat, false);
+  coldJacketRear.position.set(D.hopperCenterX, D.axisY, 0);
+  barrelGroup.add(coldJacketRear);
+
+  const coldJacketFrontGeo = trackGeo(
+    tracker,
+    new THREE.CylinderGeometry(0.255, 0.255, 0.52, 24, 1, true, -Math.PI / 2, Math.PI),
+  );
+  coldJacketFrontGeo.rotateZ(Math.PI / 2);
+  const coldJacketFront = makeMesh('barrel_hopper', coldJacketFrontGeo, coldJacketMat, false);
+  coldJacketFront.position.set(D.hopperCenterX, D.axisY, 0);
+  barrelFrontCutawayGroup.add(coldJacketFront);
+
+  // Machined Longitudinal Grooves (`Rainures`) on inner rear bore under Hopper for Differential Friction!
+  const grooveGeo = trackGeo(tracker, new THREE.BoxGeometry(0.54, 0.018, 0.02));
+  for (const ga of [Math.PI * 0.72, Math.PI * 0.88, Math.PI * 1.12, Math.PI * 1.28]) {
+    const groove = makeMesh('barrel_hopper', grooveGeo, carrSteelMat, false);
+    groove.position.set(D.hopperCenterX, D.axisY + Math.cos(ga) * 0.16, Math.sin(ga) * 0.16);
+    barrelGroup.add(groove);
+  }
+
+  // Brass Cold-Water Inlet/Outlet Hex Ports on rear flank of Zone Froide Jacket (`x = 2.72, 3.00; z = -0.26`)
+  const coldPortGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.034, 0.034, 0.09, 6));
+  coldPortGeo.rotateX(Math.PI / 2);
+  for (const wx of [D.hopperCenterX - 0.14, D.hopperCenterX + 0.14]) {
+    const wp = makeMesh('barrel_hopper', coldPortGeo, brassFittingMat, false);
+    wp.position.set(wx, D.axisY + 0.14, -0.255);
+    barrelGroup.add(wp);
+  }
+
+  // Twin Rear Scraper Seals (`Racleurs`) at x = 3.84..3.88 riding strictly on smooth rear shaft
+  const racleurGeo = trackGeo(tracker, new THREE.TorusGeometry(0.11, 0.022, 10, 22));
+  racleurGeo.rotateY(Math.PI / 2);
+  for (const rx of [3.84, 3.89]) {
+    const seal = makeMesh('barrel_hopper', racleurGeo, racleurSealMat, false);
+    seal.position.set(rx, D.axisY, 0);
+    barrelGroup.add(seal);
+  }
+
+  // Copper Hot-Oil Coils strictly ahead of the Cold Feed Zone (`1.18 .. 2.46`)
   const barrelCoilXs = [
     1.18, 1.32, 1.46, 1.6,
-    1.84, 1.98, 2.12, 2.26,
-    2.5, 2.64, 2.78, 2.92, 3.06,
+    1.84, 1.98, 2.12, 2.26, 2.4,
   ];
   for (const cx of barrelCoilXs) {
     const rearRing = makeMesh('barrel_hopper', barrelCoilRearGeo, copperOilTubeMat);
@@ -3269,9 +3662,8 @@ export function buildBillionMachine(
     barrelFrontCutawayGroup.add(frontRing);
   }
 
-  // Bare Exposed Tapered Steel Nozzle (`Buse`) — NO copper coils covering the nozzle cone so it stays clean for mold entry!
-  // Twin Rear/Top Copper Supply (Aller) & Return (Retour) Oil Distribution Headers strictly along the cylindrical Barrel (x = 1.13 .. 3.07)
-  const jacketCentersX = [1.46, 2.22, 2.94];
+  // Twin Rear/Top Copper Supply (Aller) & Return (Retour) Oil Distribution Headers behind hopper clearance (`z=-0.28/-0.36`) to x=3.06
+  const jacketCentersX = [1.46, 1.98, 2.36];
   const oilHeaderGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.03, 0.03, 1.94, 12));
   oilHeaderGeo.rotateZ(Math.PI / 2);
   const supplyHeader = makeMesh('barrel_hopper', oilHeaderGeo, copperOilTubeMat, false);
@@ -3322,20 +3714,20 @@ export function buildBillionMachine(
   });
   const troughPowderGeo = trackGeo(
     tracker,
-    new THREE.CylinderGeometry(0.155, 0.155, 0.85, 18, 1, true, Math.PI / 2, Math.PI),
+    new THREE.CylinderGeometry(0.155, 0.155, 0.72, 18, 1, true, Math.PI / 2, Math.PI),
   );
   troughPowderGeo.rotateZ(Math.PI / 2);
   const troughPowderMesh = makeMesh('barrel_hopper', troughPowderGeo, barrelPowderMat, false);
-  troughPowderMesh.position.set(3.22, D.axisY, 0);
+  troughPowderMesh.position.set(D.hopperCenterX, D.axisY, 0);
   barrelGroup.add(troughPowderMesh);
 
   const troughMeltGeo = trackGeo(
     tracker,
-    new THREE.CylinderGeometry(0.155, 0.155, 1.35, 18, 1, true, Math.PI / 2, Math.PI),
+    new THREE.CylinderGeometry(0.155, 0.155, 1.28, 18, 1, true, Math.PI / 2, Math.PI),
   );
   troughMeltGeo.rotateZ(Math.PI / 2);
   const troughMeltMesh = makeMesh('barrel_hopper', troughMeltGeo, barrelMeltMat, false);
-  troughMeltMesh.position.set(2.12, D.axisY, 0);
+  troughMeltMesh.position.set(1.86, D.axisY, 0);
   barrelGroup.add(troughMeltMesh);
 
   const cushionGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.15, 0.15, 1.0, 20));
@@ -3551,26 +3943,94 @@ export function buildBillionMachine(
   lidHandle.position.set(0, 1.66, 0);
   hopperGroup.add(lidHandle);
 
-  // Flush sight-glass window on front of hopper cone showing dark Bakelite phenolic powder
+  // Recessed Graduated Sight-Glass Window (`Fenêtre de niveau`) mounted FLUSH along the cone slope (+atan2(dr, dy))
+  const hopperSlopeRad = Math.atan2(0.56 - 0.16, 1.32 - 0.42);
+  const sightMidY = 0.88;
+  const sightConeR = 0.16 + 0.4 * ((sightMidY - 0.42) / 0.9);
+  const hopperSightGroup = new THREE.Group();
+  hopperSightGroup.position.set(0, sightMidY, sightConeR + 0.018);
+  hopperSightGroup.rotation.x = hopperSlopeRad;
+  hopperGroup.add(hopperSightGroup);
+
   const hopperWindowFrame = makeMesh(
     'barrel_hopper',
-    trackGeo(tracker, new THREE.BoxGeometry(0.17, 0.38, 0.035)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.21, 0.52, 0.032)),
     barrelSteelMat,
     false,
   );
-  hopperWindowFrame.position.set(0, 0.94, 0.38);
-  hopperWindowFrame.rotation.x = -0.41;
-  hopperGroup.add(hopperWindowFrame);
+  hopperSightGroup.add(hopperWindowFrame);
 
-  const hopperWindow = makeMesh(
+  // Dark recessed empty chamber behind the dynamic Bakelite powder column
+  const hopperSightBack = makeMesh(
     'barrel_hopper',
-    trackGeo(tracker, new THREE.BoxGeometry(0.11, 0.31, 0.042)),
-    hopperGlassMat,
+    trackGeo(tracker, new THREE.BoxGeometry(0.14, 0.44, 0.035)),
+    trackMat(
+      tracker,
+      new THREE.MeshStandardMaterial({
+        color: 0x0b1018,
+        roughness: 0.9,
+        metalness: 0.1,
+      }),
+    ),
     false,
   );
-  hopperWindow.position.set(0, 0.94, 0.385);
-  hopperWindow.rotation.x = -0.41;
-  hopperGroup.add(hopperWindow);
+  hopperSightBack.position.set(0, 0, 0.005);
+  hopperSightGroup.add(hopperSightBack);
+
+  // Live Depleting Bakelite Phenolic Powder Column (pivot anchored cleanly at bottom edge `y = -0.215`!)
+  const powderFillGeo = trackGeo(tracker, new THREE.BoxGeometry(0.132, 0.43, 0.032));
+  powderFillGeo.translate(0, 0.215, 0);
+  const hopperPowderFillMesh = makeMesh(
+    'barrel_hopper',
+    powderFillGeo,
+    trackMat(
+      tracker,
+      new THREE.MeshStandardMaterial({
+        color: 0x6b3a1f,
+        emissive: 0x2b1307,
+        emissiveIntensity: 0.22,
+        roughness: 0.82,
+        metalness: 0.04,
+      }),
+    ),
+    false,
+  );
+  hopperPowderFillMesh.position.set(0, -0.215, 0.012);
+  hopperPowderFillMesh.scale.y = 0.86;
+  hopperSightGroup.add(hopperPowderFillMesh);
+
+  // Graduated Level Tick Marks (25%, 50%, 75%, 100%)
+  const sightTickMat = trackMat(
+    tracker,
+    new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }),
+  );
+  const sightTickGeo = trackGeo(tracker, new THREE.BoxGeometry(0.038, 0.008, 0.004));
+  for (const frac of [0.25, 0.5, 0.75, 1.0]) {
+    const tick = new THREE.Mesh(sightTickGeo, sightTickMat);
+    tick.position.set(0.048, -0.215 + frac * 0.42, 0.032);
+    hopperSightGroup.add(tick);
+  }
+
+  // Translucent Acrylic Sight Glass Pane
+  const clearSightGlassMat = trackMat(
+    tracker,
+    new THREE.MeshStandardMaterial({
+      color: 0xdbeafe,
+      roughness: 0.08,
+      metalness: 0.12,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    }),
+  );
+  const hopperWindow = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.BoxGeometry(0.144, 0.445, 0.008)),
+    clearSightGlassMat,
+    false,
+  );
+  hopperWindow.position.set(0, 0, 0.028);
+  hopperSightGroup.add(hopperWindow);
 
   // --- 3C. Helical Bakelite Screw (Vis) & Coaxial Rear Hydraulic Drive Motor ---
   const screwGroup = new THREE.Group();
@@ -3589,16 +4049,15 @@ export function buildBillionMachine(
     metalness: 0.88,
   });
 
-  // Solid screw core shaft spanning from barrel compression shoulder (2.74) directly into Moving Radial Motor shaft hub (5.34)
-  // Note: With screwMaxStrokeX = 1.12, Pointe tip sits at local x = 2.26 ->
-  //   * Full forward Injection (screwShiftX = -1.12): Pointe tip at 1.14 (STRICTLY inside barrelStartX = 1.05!)
-  //   * Full retracted Dosage (screwShiftX = 0.00): Pointe tip at 2.26 (~mid-barrel 1.05..3.74!)
+  // Low-Compression Bakelite Screw (~1.16:1 ratio!) spanning into Moving Radial Motor shaft (5.34)
+  // With screwMaxStrokeX = 0.82 and D.hopperCenterX = 2.86:
+  //   * Full forward Injection (screwShiftX = -0.82): Pointe tip at 1.14 (> 1.05), flights 1.58..3.02 STILL cover Hopper!
+  //   * Full retracted Dosage (screwShiftX = 0.00): Pointe tip at 1.96, flights 2.40..3.84 (~3.8 turns ahead of Hopper, tail before Racleurs 3.84!)
   const screwRootProfile = [
-    new THREE.Vector2(0.108, 2.74),
-    new THREE.Vector2(0.108, 3.12),
-    new THREE.Vector2(0.068, 3.64),
-    new THREE.Vector2(0.068, 4.25),
-    new THREE.Vector2(0.088, 4.3),
+    new THREE.Vector2(0.102, 2.38),
+    new THREE.Vector2(0.102, 2.74),
+    new THREE.Vector2(0.088, 3.1),
+    new THREE.Vector2(0.088, 3.84),
     new THREE.Vector2(0.088, 5.34),
   ];
   const screwCoreGeo = trackGeo(tracker, new THREE.LatheGeometry(screwRootProfile, 22));
@@ -3606,7 +4065,7 @@ export function buildBillionMachine(
   const screwCore = makeMesh('screw_hyd_motor', screwCoreGeo, screwChromeMat);
   screwGroup.add(screwCore);
 
-  // High-contrast axial drive splines on exposed rear shaft so reverse spin (`Dévissage`) is unmistakable
+  // High-contrast axial drive splines on exposed rear shaft so counter-clockwise spin (`Sens anti-horaire`) is unmistakable
   const splineRibMat = createPartMat('screw_hyd_motor', {
     color: 0xf59e0b,
     roughness: 0.24,
@@ -3626,25 +4085,25 @@ export function buildBillionMachine(
     screwGroup.add(rib);
   }
 
-  // Conical Bakelite screw check tip (Pointe, nose at 2.26, base at 2.48) + wings + stem + Siège + sliding Gold Bague!
-  const screwTipGeo = trackGeo(tracker, new THREE.ConeGeometry(0.122, 0.22, 22));
+  // Short Conical Bakelite Screw Check Tip (`Pointe courte`, nose at 1.96, base at 2.12) + wings + stem + Siège + sliding Gold Bague!
+  const screwTipGeo = trackGeo(tracker, new THREE.ConeGeometry(0.122, 0.16, 22));
   screwTipGeo.rotateZ(Math.PI / 2);
   const screwTip = makeMesh('screw_hyd_motor', screwTipGeo, screwChromeMat);
-  screwTip.position.set(2.37, 0, 0);
+  screwTip.position.set(2.04, 0, 0);
   screwGroup.add(screwTip);
 
-  const wingGeo = trackGeo(tracker, new THREE.BoxGeometry(0.05, 0.24, 0.026));
+  const wingGeo = trackGeo(tracker, new THREE.BoxGeometry(0.048, 0.24, 0.026));
   for (let w = 0; w < 3; w++) {
     const wing = makeMesh('screw_hyd_motor', wingGeo, screwChromeMat, false);
-    wing.position.set(2.5, 0, 0);
+    wing.position.set(2.14, 0, 0);
     wing.rotation.x = (w * Math.PI) / 3;
     screwGroup.add(wing);
   }
 
-  const checkStemGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.06, 0.06, 0.24, 16));
+  const checkStemGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.06, 0.06, 0.22, 16));
   checkStemGeo.rotateZ(Math.PI / 2);
   const checkStem = makeMesh('screw_hyd_motor', checkStemGeo, screwChromeMat, false);
-  checkStem.position.set(2.61, 0, 0);
+  checkStem.position.set(2.25, 0, 0);
   screwGroup.add(checkStem);
 
   const clapetRingMat = createPartMat('screw_hyd_motor', {
@@ -3654,8 +4113,8 @@ export function buildBillionMachine(
   });
   const clapetRingGroup = new THREE.Group();
   clapetRingGroup.name = 'MachineScrewClapetBague';
-  // Sealed center = 2.676 (rear face at 2.720 flush on Siège); Open center = 2.571 (open gap!)
-  clapetRingGroup.position.set(2.676, 0, 0);
+  // Sealed center = 2.316 (rear face at 2.360 flush on Siège); Open center = 2.211 (open gap!)
+  clapetRingGroup.position.set(2.316, 0, 0);
   screwGroup.add(clapetRingGroup);
 
   const clapetRingGeo = trackGeo(
@@ -3676,7 +4135,7 @@ export function buildBillionMachine(
   const clapetSeatGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.132, 0.144, 0.056, 20));
   clapetSeatGeo.rotateZ(Math.PI / 2);
   const clapetSeat = makeMesh('screw_hyd_motor', clapetSeatGeo, carrSteelMat, false);
-  clapetSeat.position.set(2.748, 0, 0); // front face at 2.720
+  clapetSeat.position.set(2.388, 0, 0); // front face at 2.360
   screwGroup.add(clapetSeat);
 
   // Glowing molten Bakelite pass-through annulus inside Clapet when OPEN during Dosage
@@ -3693,15 +4152,15 @@ export function buildBillionMachine(
   const clapetFlowGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.11, 0.11, 0.14, 16));
   clapetFlowGeo.rotateZ(Math.PI / 2);
   const clapetFlowMesh = makeMesh('screw_hyd_motor', clapetFlowGeo, clapetFlowMat, false);
-  clapetFlowMesh.position.set(2.62, 0, 0);
+  clapetFlowMesh.position.set(2.26, 0, 0);
   clapetFlowMesh.visible = false;
   screwGroup.add(clapetFlowMesh);
 
-  // Real 3D helical Bakelite screw flights inside barrel (11 crisp turns)
-  const helixCurve = new ScrewHelixCurve(2.78, 1.04, 0.142, 11);
+  // Long 3D helical Bakelite screw flights (`2.40 .. 3.84`, 12 turns — ALWAYS under Hopper!)
+  const helixCurve = new ScrewHelixCurve(2.4, 1.44, 0.142, 12);
   const helixGeo = trackGeo(
     tracker,
-    new THREE.TubeGeometry(helixCurve, 190, 0.032, 8, false),
+    new THREE.TubeGeometry(helixCurve, 210, 0.03, 8, false),
   );
   const helixMesh = makeMesh('screw_hyd_motor', helixGeo, screwFlightMat);
   screwGroup.add(helixMesh);
@@ -3835,6 +4294,9 @@ export function buildBillionMachine(
     vToggleApproachAssembly,
     movingMoldGroup,
     fixedMoldGroup,
+    moldEjectorBatteryGroup,
+    moldReturnSpringMeshes,
+    ejectedBakelitePartGroup,
     ejectorGroup,
     carriageGroup,
     barrelGroup,
@@ -3844,6 +4306,7 @@ export function buildBillionMachine(
     clapetFlowMesh,
     meltCushionMesh,
     hopperGroup,
+    hopperPowderFillMesh,
     injectionMotorSledGroup,
     hydMotorGroup,
     manifoldGroup,

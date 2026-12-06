@@ -3,8 +3,6 @@ import {
   AlertTriangle,
   Box,
   Camera,
-  ChevronDown,
-  ChevronUp,
   Crosshair,
   Gauge,
   Image as ImageIcon,
@@ -16,6 +14,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { UnifiedControlDock } from './UnifiedControlDock';
 import {
   INITIAL_RADIAL_MOTOR_STATE,
   RADIAL_MOTOR_PARTS,
@@ -479,46 +478,32 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
         </aside>
       )}
 
-      {/* Bottom Interactive Hydraulic Test Bench Dock */}
-      <div className="fixed bottom-3 inset-x-3 z-20 pointer-events-none flex justify-center">
-        <div className="pointer-events-auto w-full max-w-5xl rounded-xl bg-[#0f1622]/96 border border-slate-700/90 shadow-2xl overflow-hidden">
-          <div className="px-3 py-1.5 bg-[#131d2c] border-b border-slate-800 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3 text-[11px] flex-wrap">
-              <span className="inline-flex items-center gap-1.5 font-bold text-sky-300">
-                <Gauge className="w-3.5 h-3.5" />
-                <span>مختبر محرك الفيس النجمي 5×72° (INTERMOT 485 cc)</span>
-              </span>
-              <span className="font-mono text-amber-300" dir="ltr">
-                {telemetry.torqueNm.toFixed(0)} N·m · {telemetry.rpm.toFixed(1)} RPM ·{' '}
-                {telemetry.supplyPressureBar.toFixed(0)} Bar
-              </span>
-              <span
-                className={`font-mono ${
-                  drainDanger ? 'text-rose-300 font-bold' : 'text-emerald-300'
-                }`}
-                dir="ltr"
-              >
-                DRAIN: {telemetry.carterDrainBar.toFixed(1)} Bar
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setDockCollapsed((v) => !v)}
-              aria-label={dockCollapsed ? 'إظهار لوحة التحكم' : 'طي لوحة التحكم'}
-              className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-100 cursor-pointer"
+      {/* Unified Bottom Interactive Hydraulic Test Bench Dock */}
+      <UnifiedControlDock
+        title="مختبر محرك الفيس النجمي 5×72° (INTERMOT 485 cc)"
+        icon={<Gauge className="w-3.5 h-3.5" />}
+        accentClass="text-sky-300"
+        collapsed={dockCollapsed}
+        onToggleCollapsed={() => setDockCollapsed((v) => !v)}
+        dockTestId="radial-control-dock"
+        toggleTestId="radial-dock-toggle"
+        telemetry={
+          <>
+            <span className="font-mono text-amber-300" dir="ltr">
+              {telemetry.torqueNm.toFixed(0)} N·m · {telemetry.rpm.toFixed(1)} RPM ·{' '}
+              {telemetry.supplyPressureBar.toFixed(0)} Bar
+            </span>
+            <span
+              className={`font-mono ${
+                drainDanger ? 'text-rose-300 font-bold' : 'text-emerald-300'
+              }`}
+              dir="ltr"
             >
-              <span>{dockCollapsed ? 'توسيع' : 'طي'}</span>
-              {dockCollapsed ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
-              )}
-            </button>
-          </div>
-
-          {!dockCollapsed && (
-            <div className="p-2.5 space-y-2">
+              DRAIN: {telemetry.carterDrainBar.toFixed(1)} Bar
+            </span>
+          </>
+        }
+      >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {/* Primary Hydraulic Controls */}
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -654,10 +639,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
                   {flowValvePct}%
                 </span>
               </div>
-            </div>
-          )}
-        </div>
-      </div>
+      </UnifiedControlDock>
 
       {/* Reference Photo Lightbox Modal */}
       {activeModalAsset && (

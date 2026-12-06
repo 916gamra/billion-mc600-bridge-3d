@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Camera,
-  ChevronDown,
-  ChevronUp,
   Crosshair,
   Droplets,
   Gauge,
@@ -18,6 +16,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { UnifiedControlDock } from './UnifiedControlDock';
 import {
   HYDRAULIC_CENTRAL_PARTS,
   HYDRAULIC_CENTRAL_REFERENCE_ASSETS,
@@ -743,21 +742,80 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
         </aside>
       )}
 
-      {/* Compact Bottom Control Bar */}
-      <div className="fixed bottom-3 inset-x-0 z-10 flex justify-center px-3 pointer-events-none">
-        {dockCollapsed ? (
-          <button
-            type="button"
-            onClick={() => setDockCollapsed(false)}
-            className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#101722]/95 border border-slate-700 text-xs font-semibold text-slate-200 shadow-2xl cursor-pointer"
-          >
-            <ChevronUp className="w-4 h-4 text-blue-400" />
-            <span>
-              إظهار لوحة المضخة والآزوت ({telemetry.systemPressureBar} Bar)
-            </span>
-          </button>
-        ) : (
-          <div className="pointer-events-auto max-w-[1180px] w-full rounded-xl bg-[#101722]/95 border border-slate-700/90 p-2.5 shadow-2xl space-y-2">
+      {/* Unified Bottom Hydraulic Central Control Dock */}
+      <UnifiedControlDock
+        title="المركزية الهيدروليكية (مضخة الريش + قارورة الآزوت N2)"
+        icon={<Gauge className="w-3.5 h-3.5" />}
+        accentClass="text-blue-300"
+        collapsed={dockCollapsed}
+        onToggleCollapsed={() => setDockCollapsed((v) => !v)}
+        dockTestId="hydraulic-control-dock"
+        toggleTestId="hydraulic-dock-toggle"
+        telemetry={
+          <>
+            <div
+              className="inline-flex items-center gap-2 px-2 py-0.5 rounded-md bg-[#0c121c] border border-slate-800 text-[11px] font-mono"
+              dir="ltr"
+            >
+              <span className="text-amber-300 font-bold">
+                P0:{telemetry.pumpHeaderPressureBar}B
+              </span>
+              <span className="text-slate-600">|</span>
+              <span className="text-blue-300 font-bold">
+                Acc:{telemetry.accumPressureBar}B
+              </span>
+              <span className="text-slate-600">|</span>
+              <span
+                className={
+                  telemetry.checkValveOpen
+                    ? 'text-emerald-300 font-bold'
+                    : 'text-amber-300 font-bold'
+                }
+              >
+                Clapet:{telemetry.checkValveOpen ? 'OPEN' : 'LOCK'}
+              </span>
+              <span className="text-slate-600">|</span>
+              <span
+                className={
+                  telemetry.unloadingValveOpen
+                    ? 'text-cyan-300 font-bold'
+                    : 'text-slate-400'
+                }
+              >
+                Vide:{telemetry.unloadingValveOpen ? 'ON' : 'OFF'}
+              </span>
+              <span className="text-slate-600">|</span>
+              <span
+                className={
+                  telemetry.floatContactState === 'NC'
+                    ? 'text-rose-400 font-bold'
+                    : 'text-emerald-300'
+                }
+              >
+                Lvl:{telemetry.floatContactState}
+              </span>
+              <span className="text-slate-600">|</span>
+              <span
+                className={
+                  telemetry.highTempWarning
+                    ? 'text-rose-400 font-bold'
+                    : 'text-emerald-300'
+                }
+              >
+                <Thermometer className="w-3 h-3 inline mr-0.5" />
+                {Math.round(telemetry.oilTempC)}°C
+              </span>
+            </div>
+
+            {telemetry.cavitationActive && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-950/70 border border-amber-500/70 text-[11px] text-amber-200">
+                <AlertTriangle className="w-3 h-3" />
+                <span>تكهّف!</span>
+              </span>
+            )}
+          </>
+        }
+      >
             {/* Row 1: Live Power, Suction FC Lockout, Purge Safety, Cycle Demand & Cutaways */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -957,81 +1015,8 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                 ))}
               </div>
 
-              <div className="flex items-center gap-2">
-                <div
-                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#151e2c] border border-slate-800 text-[11px] font-mono"
-                  dir="ltr"
-                >
-                  <span className="text-amber-300 font-bold">
-                    P0:{telemetry.pumpHeaderPressureBar}B
-                  </span>
-                  <span className="text-slate-600">|</span>
-                  <span className="text-blue-300 font-bold">
-                    Acc:{telemetry.accumPressureBar}B
-                  </span>
-                  <span className="text-slate-600">|</span>
-                  <span
-                    className={
-                      telemetry.checkValveOpen
-                        ? 'text-emerald-300 font-bold'
-                        : 'text-amber-300 font-bold'
-                    }
-                  >
-                    Clapet:{telemetry.checkValveOpen ? 'OPEN' : 'LOCK'}
-                  </span>
-                  <span className="text-slate-600">|</span>
-                  <span
-                    className={
-                      telemetry.unloadingValveOpen
-                        ? 'text-cyan-300 font-bold'
-                        : 'text-slate-400'
-                    }
-                  >
-                    Vide:{telemetry.unloadingValveOpen ? 'ON' : 'OFF'}
-                  </span>
-                  <span className="text-slate-600">|</span>
-                  <span
-                    className={
-                      telemetry.floatContactState === 'NC'
-                        ? 'text-rose-400 font-bold'
-                        : 'text-emerald-300'
-                    }
-                  >
-                    Lvl:{telemetry.floatContactState}
-                  </span>
-                  <span className="text-slate-600">|</span>
-                  <span
-                    className={
-                      telemetry.highTempWarning
-                        ? 'text-rose-400 font-bold'
-                        : 'text-emerald-300'
-                    }
-                  >
-                    <Thermometer className="w-3 h-3 inline mr-0.5" />
-                    {Math.round(telemetry.oilTempC)}°C
-                  </span>
-                </div>
-
-                {telemetry.cavitationActive && (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-950/70 border border-amber-500/70 text-[11px] text-amber-200">
-                    <AlertTriangle className="w-3 h-3" />
-                    <span>تكهّف!</span>
-                  </span>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setDockCollapsed(true)}
-                  aria-label="إخفاء الشريط"
-                  className="p-1 rounded-md bg-[#162030] border border-slate-700 text-slate-400 hover:text-slate-100 cursor-pointer"
-                >
-                  <ChevronDown className="w-4 h-4" />
-                </button>
-              </div>
             </div>
-          </div>
-        )}
-      </div>
+      </UnifiedControlDock>
 
       {/* Reference Asset Modal */}
       {activeModalAsset && activeModalAsset.path && (

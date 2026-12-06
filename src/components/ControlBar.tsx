@@ -1,8 +1,6 @@
 import React from 'react';
 import {
   Box,
-  ChevronDown,
-  ChevronUp,
   Cpu,
   Eye,
   EyeOff,
@@ -16,6 +14,7 @@ import {
   Tag,
   Wrench,
 } from 'lucide-react';
+import { UnifiedControlDock } from './UnifiedControlDock';
 import { SignalCategory } from '../data/cabinetSchema';
 import {
   CYCLE_PHASES,
@@ -86,36 +85,28 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   const isRunning = simulationStatus === 'RUNNING';
 
   return (
-    <div
-      data-testid="control-dock"
-      className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(1260px,97vw)] flex flex-col items-center pointer-events-none"
+    <UnifiedControlDock
+      title="خزانة التحكم الكهربائية 3D (MC600AM · EK112T · VFD-VJ)"
+      icon={<Cpu className="w-3.5 h-3.5" />}
+      accentClass="text-amber-300"
+      collapsed={collapsed}
+      onToggleCollapsed={onToggleCollapsed}
+      shortcutHint="H"
+      dockTestId="control-dock"
+      toggleTestId="cabinet-dock-toggle"
+      telemetry={
+        <>
+          <span className="text-slate-200 font-medium truncate max-w-[260px]">
+            {phase.titleAr}
+          </span>
+          <span className="font-mono text-amber-300 tabular-nums" dir="ltr">
+            {phase.keySignals.join(' · ')}
+          </span>
+        </>
+      }
     >
-      {/* Collapse / Expand Tab (Cinema / Zen Mode) */}
-      <button
-        type="button"
-        onClick={onToggleCollapsed}
-        aria-expanded={!collapsed}
-        aria-label={collapsed ? 'إظهار شريط التحكم' : 'إخفاء شريط التحكم'}
-        className="pointer-events-auto mb-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-t-lg rounded-b-sm bg-[#121924] border border-slate-700/80 text-xs text-slate-300 hover:text-slate-100 hover:border-slate-500 transition-colors cursor-pointer whitespace-nowrap"
-      >
-        {collapsed ? (
-          <>
-            <ChevronUp className="w-3.5 h-3.5 text-amber-400" />
-            <span>إظهار أدوات التحكم (H)</span>
-          </>
-        ) : (
-          <>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-            <span>إخفاء الشريط (H)</span>
-          </>
-        )}
-      </button>
-
-      {/* Main Dock Container (Solid surface, no backdrop-filter over WebGL) */}
-      {!collapsed && (
-        <div className="pointer-events-auto w-full bg-[#111822]/96 border border-slate-700/85 rounded-xl shadow-2xl px-4 py-3 space-y-2.5">
-          {/* Row 1: Bakelite Cycle Simulation Deck */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-slate-800/90">
+      {/* Row 1: Bakelite Cycle Simulation Deck */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-slate-800/90">
             {/* Transport Controls */}
             <div className="flex items-center gap-1.5 shrink-0">
               <button
@@ -390,10 +381,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                   الكل
                 </button>
               </div>
-            </div>
-          </div>
         </div>
-      )}
-    </div>
+      </div>
+    </UnifiedControlDock>
   );
 };

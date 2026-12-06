@@ -126,6 +126,10 @@ export interface MachineKinematicSnapshot {
   bakeliteWarningArabic: string | null;
   /** 0 = ejector retracted, 1 = ejector pins advanced */
   ejectorProgress: number;
+  /** 0 = cured Bakelite part seated on core, 0..1 = part physically dropping under gravity into catch chute */
+  ejectedPartDropNorm: number;
+  /** Live Bakelite phenolic powder column level inside Hopper sight-glass [0.22 .. 0.92] */
+  hopperPowderNorm: number;
   /** Current Bakelite mold temperature in °C */
   barrelTempC: number;
   /** Live hydraulic system pressure in Bar */
@@ -183,6 +187,8 @@ export const INITIAL_MACHINE_SNAPSHOT: MachineKinematicSnapshot = {
   bakeliteWarningCode: 'NONE',
   bakeliteWarningArabic: null,
   ejectorProgress: 0,
+  ejectedPartDropNorm: 0,
+  hopperPowderNorm: 0.86,
   barrelTempC: 175,
   systemPressureBar: 18,
   degassingVentActive: false,
@@ -669,6 +675,8 @@ export function stepMachineSimulation(
           targetDosage,
           dt * injPreview.effectiveChargeRate,
         );
+        // Live Bakelite powder depletion inside Hopper sight-glass during Dosage (`CHARGING`)
+        snap.hopperPowderNorm = Math.max(0.2, snap.hopperPowderNorm - dt * 0.14);
         snap.liveBackPressureBar = ctrl.injectionTuning.backPressureBar;
         solenoids.push('YV11');
         pressureBar = Math.max(
@@ -715,6 +723,24 @@ export function stepMachineSimulation(
     }
   } else if (interlock.reasonArabic) {
     statusArabic = interlock.reasonArabic;
+  }
+
+  // 4E. Pneumatic Hopper Auto-Refill when powder drops below 24% & not actively charging
+  if (snap.hopperPowderNorm <= 0.24 && !solenoids.includes('YV11')) {
+    snap.hopperPowderNorm = 0.88;
+  }
+
+  // 4F. Molded Bakelite Part Gravity Drop Physics:
+  //  - Once mold is open and ejector pins push past 70% stroke, the Bakelite part detaches off the core
+  //    and falls smoothly under gravity (`0 -> 1`) into the lower catch chute.
+  //  - Closing the mold resets the next cured Bakelite part cleanly inside the cavity (`0`).
+  if (snap.toggleProgress >= 0.65) {
+    snap.ejectedPartDropNorm = 0;
+  } else if (
+    snap.ejectedPartDropNorm > 0 ||
+    (snap.toggleProgress < 0.25 && snap.ejectorProgress >= 0.7)
+  ) {
+    snap.ejectedPartDropNorm = Math.min(1, snap.ejectedPartDropNorm + dt * 1.45);
   }
 
   // 5. Derive physical hydro-mechanical sensors, tonnage, seal state & backward-compat scalars
@@ -854,6 +880,7 @@ export function stepMachineSimulation(
   const moving =
     Math.abs(snap.doorProgress - targetDoor) > 0.002 ||
     Math.abs(snap.barrelTempC - targetTemp) > 0.2 ||
+    (snap.ejectedPartDropNorm > 0 && snap.ejectedPartDropNorm < 0.999) ||
     ctrl.degassingPhase !== 'IDLE' ||
     ctrl.autoCycleActive ||
     (interlock.ok &&

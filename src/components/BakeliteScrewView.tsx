@@ -3,8 +3,6 @@ import {
   AlertTriangle,
   Box,
   Camera,
-  ChevronDown,
-  ChevronUp,
   Crosshair,
   Flame,
   Image as ImageIcon,
@@ -15,6 +13,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { UnifiedControlDock } from './UnifiedControlDock';
 import {
   BAKELITE_SCREW_PARTS,
   BAKELITE_SCREW_REFERENCE_ASSETS,
@@ -49,6 +48,8 @@ const PHASE_LABELS: Record<BakeliteScrewPhase, string> = {
   INJECTION: 'حقن داخل القالب (Injection)',
   MAINTIEN: 'ضغط مستمر (Maintien)',
   CURE_HOLD: 'تصلّب داخل القالب 175°C',
+  PURGE_AIR: 'تفريغ في الهواء (Purge à l’air)',
+  EJECTION: 'قذف بالطاردة والروسورات (Éjection)',
 };
 
 export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
@@ -62,6 +63,9 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
   const [autoCycle, setAutoCycle] = useState(false);
   const [cutawayOpen, setCutawayOpen] = useState(true);
   const [slowMotion, setSlowMotion] = useState(false);
+  const [nozzleRetracted, setNozzleRetracted] = useState(true);
+  const [idleSpinFault, setIdleSpinFault] = useState(false);
+  const [cooldown50Mode, setCooldown50Mode] = useState(false);
   const [oilTempSetpointC, setOilTempSetpointC] = useState(90);
   const [backPressureBar, setBackPressureBar] = useState(16);
   const [wornClapetFault, setWornClapetFault] = useState(false);
@@ -91,6 +95,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
     onStateUpdate: (st: BakeliteScrewState) => {
       setTelemetry(st);
       setPhase(st.phase);
+      setNozzleRetracted(st.nozzleRetracted);
     },
     onWebglError: (msg: string) => setWebglError(msg),
   });
@@ -100,6 +105,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
     onStateUpdate: (st: BakeliteScrewState) => {
       setTelemetry(st);
       setPhase(st.phase);
+      setNozzleRetracted(st.nozzleRetracted);
     },
     onWebglError: (msg: string) => setWebglError(msg),
   };
@@ -138,6 +144,9 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
       autoCycle,
       cutawayOpen,
       slowMotion,
+      nozzleRetracted,
+      idleSpinFault,
+      cooldown50Mode,
       oilTempSetpointC,
       backPressureBar,
       wornClapetFault,
@@ -148,6 +157,9 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
     autoCycle,
     cutawayOpen,
     slowMotion,
+    nozzleRetracted,
+    idleSpinFault,
+    cooldown50Mode,
     oilTempSetpointC,
     backPressureBar,
     wornClapetFault,
@@ -161,9 +173,22 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
 
   const handleSetPhase = useCallback((next: BakeliteScrewPhase) => {
     setAutoCycle(false);
+    setIdleSpinFault(false);
     setPhase(next);
+    if (next === 'INJECTION' || next === 'MAINTIEN') {
+      setNozzleRetracted(false);
+    }
+    if (next === 'PURGE_AIR' || next === 'EJECTION' || next === 'CURE_HOLD') {
+      setNozzleRetracted(true);
+    }
     if (next === 'INJECTION') {
       setSelectedPartId('check_ring_clapet');
+    } else if (next === 'EJECTION') {
+      setSelectedPartId(null);
+      setActivePreset('ISOMETRIC');
+      controllerRef.current?.focusPreset('ISOMETRIC');
+    } else if (next === 'PURGE_AIR') {
+      setSelectedPartId(null);
     }
   }, []);
 
@@ -183,11 +208,13 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
   const oilBandStatus =
     telemetry.thermalCureSeizure
       ? 'خطر التصلّب النهائي (ALM-CURE)'
-      : oilTempSetpointC < BAKELITE_THERMAL_LIMITS.minSafeOilC
-        ? 'بارد (< 80°C · عجن صعب)'
-        : oilTempSetpointC > BAKELITE_THERMAL_LIMITS.maxSafeOilC
-          ? 'حار (> 100°C · خطر التصلّب)'
-          : 'مثالي للباكيليت (80–100°C)';
+      : cooldown50Mode
+        ? 'وضع التبريد الآمن للتوقف (50°C)'
+        : oilTempSetpointC < BAKELITE_THERMAL_LIMITS.minSafeOilC
+          ? 'بارد (< 80°C · عجن صعب)'
+          : oilTempSetpointC > BAKELITE_THERMAL_LIMITS.maxSafeOilC
+            ? 'حار (> 100°C · خطر التصلّب)'
+            : 'مثالي للباكيليت (80–100°C)';
 
   const clapetStatusArabic =
     telemetry.clapetState === 'OPEN_DOSAGE'
@@ -203,9 +230,13 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
       data-clapet-state={telemetry.clapetState}
       data-worn-clapet={wornClapetFault ? 'true' : 'false'}
       data-cure-seizure={telemetry.thermalCureSeizure ? 'true' : 'false'}
+      data-nozzle-retracted={telemetry.nozzleRetracted ? 'true' : 'false'}
+      data-ejector-pct={Math.round(telemetry.ejectorNorm * 100)}
       data-mold-fill-pct={Math.round(telemetry.moldFillNorm * 100)}
       data-oil-flow-lpm={telemetry.oilFlowLpm.toFixed(1)}
       data-motor-rpm={telemetry.screwMotorRpm}
+      data-hopper-powder-pct={Math.round(telemetry.hopperPowderNorm * 100)}
+      data-part-drop={telemetry.partDropNorm.toFixed(2)}
       className="relative w-full h-full bg-[#0d1219]"
     >
       {/* Full-viewport 3D Canvas */}
@@ -363,13 +394,30 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                         : `${telemetry.screwMotorRpm} REV`}
                     </span>
                   </div>
+                  <div className="rounded-lg px-2.5 py-1.5 bg-[#0d1420] border border-slate-800 flex items-center justify-between">
+                    <span className="text-slate-400">RECUL BUSE</span>
+                    <span
+                      className={`font-bold ${
+                        telemetry.nozzleRetracted ? 'text-emerald-300' : 'text-amber-300'
+                      }`}
+                    >
+                      {telemetry.nozzleRetracted ? 'معزول (ISOLÉ)' : 'ملتصق (175°C)'}
+                    </span>
+                  </div>
+                  <div className="rounded-lg px-2.5 py-1.5 bg-[#0d1420] border border-slate-800 flex items-center justify-between">
+                    <span className="text-slate-400">ÉJECTION</span>
+                    <span className="text-sky-300 font-bold">
+                      {Math.round(telemetry.ejectorNorm * 100)}%
+                    </span>
+                  </div>
                 </div>
               </div>
 
               {telemetry.thermalCureSeizure && (
                 <div className="rounded-lg bg-rose-950/70 border border-rose-500 px-2.5 py-2 text-[11px] text-rose-100 leading-relaxed">
                   إنذار حرج (ALM-CURE): تجاوزت عجينة الباكيليت 116°C فتصلّبت كيميائياً
-                  داخل الأنبوب! اخفض حرارة مسخّن الزيت إلى نطاق 80–100°C لتحرير اللولب.
+                  داخل الأنبوب! أوقف التدوير في المكان نفسه، فعّل التبريد 50°C واخفض حرارة
+                  الزيت إلى 80–100°C مع إجراء Purge à l’air.
                 </div>
               )}
 
@@ -513,43 +561,30 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
         </aside>
       )}
 
-      {/* Bottom Interactive Bakelite Plasticizing Control Dock */}
-      <div className="fixed bottom-3 inset-x-3 z-20 pointer-events-none flex justify-center">
-        <div className="pointer-events-auto w-full max-w-5xl rounded-xl bg-[#0f1622]/96 border border-slate-700/90 shadow-2xl overflow-hidden">
-          <div className="px-3 py-1.5 bg-[#131d2c] border-b border-slate-800 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3 text-[11px] flex-wrap">
-              <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
-                <Flame className="w-3.5 h-3.5" />
-                <span>مختبر لولب الباكيليت والكلابيط (Vis + Clapet)</span>
-              </span>
-              <span className="font-mono text-slate-200" dir="ltr">
-                OIL {oilTempSetpointC}°C ({telemetry.oilFlowLpm.toFixed(1)} L/m) → MELT{' '}
-                {telemetry.meltTempC.toFixed(1)}°C
-              </span>
-              <span className="font-mono text-sky-300" dir="ltr">
-                VIS: {telemetry.screwMotorRpm === 0 ? '0 RPM' : `${telemetry.screwMotorRpm} RPM (عكسي)`} · MATELAS:{' '}
-                {Math.round(telemetry.meltCushionNorm * 120)}mm · MOULE:{' '}
-                {Math.round(telemetry.moldFillNorm * 100)}%
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setDockCollapsed((v) => !v)}
-              aria-label={dockCollapsed ? 'إظهار لوحة التحكم' : 'طي لوحة التحكم'}
-              className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-100 cursor-pointer"
-            >
-              <span>{dockCollapsed ? 'توسيع' : 'طي'}</span>
-              {dockCollapsed ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
-              )}
-            </button>
-          </div>
-
-          {!dockCollapsed && (
-            <div className="p-2.5 space-y-2">
+      {/* Unified Bottom Interactive Bakelite Plasticizing Control Dock */}
+      <UnifiedControlDock
+        title="مختبر لولب الباكيليت والكلابيط (Vis + Clapet)"
+        icon={<Flame className="w-3.5 h-3.5" />}
+        accentClass="text-amber-300"
+        collapsed={dockCollapsed}
+        onToggleCollapsed={() => setDockCollapsed((v) => !v)}
+        dockTestId="screw-control-dock"
+        toggleTestId="screw-dock-toggle"
+        telemetry={
+          <>
+            <span className="font-mono text-slate-200" dir="ltr">
+              OIL {oilTempSetpointC}°C ({telemetry.oilFlowLpm.toFixed(1)} L/m) → MELT{' '}
+              {telemetry.meltTempC.toFixed(1)}°C
+            </span>
+            <span className="font-mono text-sky-300" dir="ltr">
+              VIS: {telemetry.screwMotorRpm === 0 ? '0 RPM' : `${telemetry.screwMotorRpm} RPM (عكسي)`} · MATELAS:{' '}
+              {Math.round(telemetry.meltCushionNorm * 120)}mm · MOULE:{' '}
+              {Math.round(telemetry.moldFillNorm * 100)}% · TRÉMIE:{' '}
+              {Math.round(telemetry.hopperPowderNorm * 100)}%
+            </span>
+          </>
+        }
+      >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {/* Process Phase Buttons + Auto Cycle + Fault Simulation */}
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -597,9 +632,38 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
 
                   <button
                     type="button"
+                    data-testid="screw-phase-purge"
+                    aria-pressed={phase === 'PURGE_AIR'}
+                    onClick={() => handleSetPhase('PURGE_AIR')}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                      phase === 'PURGE_AIR'
+                        ? 'bg-rose-600/35 border-rose-400 text-rose-100'
+                        : 'bg-[#172233] border-slate-700 text-slate-200 hover:bg-[#1f2e45]'
+                    }`}
+                  >
+                    4. تفريغ (Purge à l’air)
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="screw-phase-ejection"
+                    aria-pressed={phase === 'EJECTION'}
+                    onClick={() => handleSetPhase('EJECTION')}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                      phase === 'EJECTION'
+                        ? 'bg-teal-600/35 border-teal-400 text-teal-100'
+                        : 'bg-[#172233] border-slate-700 text-slate-200 hover:bg-[#1f2e45]'
+                    }`}
+                  >
+                    5. قذف + روسورات (Éjection)
+                  </button>
+
+                  <button
+                    type="button"
                     data-testid="screw-auto-cycle-btn"
                     aria-pressed={autoCycle}
                     onClick={() => {
+                      setIdleSpinFault(false);
                       setAutoCycle((v) => {
                         const next = !v;
                         if (next && phase === 'IDLE') setPhase('DOSAGE');
@@ -614,6 +678,20 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                   >
                     <Play className="w-3.5 h-3.5" />
                     <span>{autoCycle ? 'دورة أوتو ON' : 'دورة كاملة'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="screw-recul-buse-btn"
+                    aria-pressed={nozzleRetracted}
+                    onClick={() => setNozzleRetracted((v) => !v)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      nozzleRetracted
+                        ? 'bg-emerald-700/30 border-emerald-400 text-emerald-100'
+                        : 'bg-[#172233] border-slate-700 text-slate-300 hover:bg-[#1f2e45]'
+                    }`}
+                  >
+                    {nozzleRetracted ? 'Recul Buse: معزولة' : 'Recul Buse: ملتصقة'}
                   </button>
 
                   <button
@@ -661,6 +739,55 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                       {wornClapetFault ? 'استبدال الكلابيط' : 'اختبار تآكل الكلابيط'}
                     </span>
                   </button>
+
+                  <button
+                    type="button"
+                    data-testid="screw-idle-spin-btn"
+                    aria-pressed={idleSpinFault}
+                    onClick={() => {
+                      setAutoCycle(false);
+                      setIdleSpinFault((v) => {
+                        const next = !v;
+                        if (next) {
+                          setCooldown50Mode(false);
+                          setPhase('IDLE');
+                        }
+                        return next;
+                      });
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      idleSpinFault
+                        ? 'bg-rose-700/45 border-rose-400 text-rose-100'
+                        : 'bg-[#172233] border-slate-700 text-slate-300 hover:bg-[#1f2e45]'
+                    }`}
+                  >
+                    {idleSpinFault ? 'إيقاف تدوير الخطر!' : 'تدوير في مكانه (خطر!)'}
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="screw-cooldown-50-btn"
+                    aria-pressed={cooldown50Mode}
+                    onClick={() => {
+                      setCooldown50Mode((v) => {
+                        const next = !v;
+                        if (next) {
+                          setIdleSpinFault(false);
+                          setOilTempSetpointC(50);
+                        } else {
+                          setOilTempSetpointC(90);
+                        }
+                        return next;
+                      });
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      cooldown50Mode
+                        ? 'bg-sky-600/35 border-sky-400 text-sky-100'
+                        : 'bg-[#172233] border-slate-700 text-slate-300 hover:bg-[#1f2e45]'
+                    }`}
+                  >
+                    {cooldown50Mode ? 'تبريد التوقف: 50°C' : 'تبريد 50°C'}
+                  </button>
                 </div>
 
                 {/* Camera Presets */}
@@ -695,17 +822,21 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                     className="inline-flex items-center gap-1 text-slate-300 shrink-0"
                   >
                     <Thermometer className="w-3.5 h-3.5 text-orange-400" />
-                    <span>حرارة الزيت (80–100°C):</span>
+                    <span>حرارة الزيت (50°C توقف · 80–100°C):</span>
                   </label>
                   <input
                     id="screw-oil-temp-slider"
                     data-testid="screw-oil-temp-slider"
                     type="range"
-                    min={65}
+                    min={50}
                     max={125}
                     step={1}
                     value={oilTempSetpointC}
-                    onChange={(e) => setOilTempSetpointC(Number(e.target.value))}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setCooldown50Mode(val <= 55);
+                      setOilTempSetpointC(val);
+                    }}
                     className="flex-1 accent-orange-400 cursor-pointer"
                   />
                   <span
@@ -746,10 +877,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                   </span>
                 </div>
               </div>
-            </div>
-          )}
-        </div>
-      </div>
+      </UnifiedControlDock>
 
       {/* Reference Photo Lightbox Modal */}
       {activeModalAsset && (

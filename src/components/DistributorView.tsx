@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
-  ChevronDown,
-  ChevronUp,
   Crosshair,
   GitBranch,
   Hand,
@@ -16,6 +14,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { UnifiedControlDock } from './UnifiedControlDock';
 import {
   BANK_STATION_SPECS,
   CenterSpoolType,
@@ -469,44 +468,29 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
         </div>
       )}
 
-      {/* Bottom Interactive Collapsible Control Dock */}
-      <div
-        data-testid="distributor-bottom-dock"
-        className="fixed bottom-3 inset-x-3 z-20 mx-auto max-w-5xl rounded-xl bg-[#101722]/96 border border-slate-700/85 shadow-2xl overflow-hidden"
-      >
-        <div className="px-3 py-2 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-          {/* Live Telemetry Banner */}
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <span className="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-[11px] font-mono font-bold text-cyan-200 shrink-0" dir="ltr">
+      {/* Unified Bottom Interactive Collapsible Control Dock */}
+      <UnifiedControlDock
+        title="مختبر الموزعات الهيدروليكية 4/2 · 4/3 · Bloc 6"
+        icon={<GitBranch className="w-3.5 h-3.5" />}
+        accentClass="text-cyan-300"
+        collapsed={dockCollapsed}
+        onToggleCollapsed={() => setDockCollapsed((v) => !v)}
+        dockTestId="distributor-bottom-dock"
+        toggleTestId="distributor-toggle-dock-btn"
+        telemetry={
+          <>
+            <span
+              className="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-[11px] font-mono font-bold text-cyan-200 shrink-0"
+              dir="ltr"
+            >
               {telemetry.linePressureBar} Bar
             </span>
-            <span className="text-xs text-slate-100 truncate">
+            <span className="text-xs text-slate-200 truncate max-w-[340px]">
               {telemetry.statusArabic}
             </span>
-          </div>
-
-          <button
-            type="button"
-            data-testid="distributor-toggle-dock-btn"
-            onClick={() => setDockCollapsed((v) => !v)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#192434] hover:bg-[#233247] border border-slate-700 text-[11px] text-slate-200 shrink-0 cursor-pointer"
-          >
-            {dockCollapsed ? (
-              <>
-                <ChevronUp className="w-3.5 h-3.5" />
-                <span>إظهار أدوات الموزع</span>
-              </>
-            ) : (
-              <>
-                <ChevronDown className="w-3.5 h-3.5" />
-                <span>طي اللوحة</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        {!dockCollapsed && (
-          <div className="p-3 space-y-2.5">
+          </>
+        }
+      >
             {/* Row 1: Mode Switcher + Camera Presets + Cutaway */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="inline-flex items-center rounded-lg bg-[#0b111a] border border-slate-800 p-0.5 gap-0.5">
@@ -821,9 +805,7 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
                 </div>
               </div>
             )}
-          </div>
-        )}
-      </div>
+      </UnifiedControlDock>
     </div>
   );
 };

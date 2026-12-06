@@ -3,8 +3,6 @@ import {
   AlertTriangle,
   BookOpen,
   Camera,
-  ChevronDown,
-  ChevronUp,
   Cpu,
   Crosshair,
   DoorOpen,
@@ -23,6 +21,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { UnifiedControlDock } from './UnifiedControlDock';
 import {
   MACHINE_GROUPS,
   MACHINE_MANUAL_DIAGRAM_PATH,
@@ -467,6 +466,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
       data-bakelite-warning={telemetry.bakeliteWarningCode}
       data-alarm-code={telemetry.alarmCode ?? 'none'}
       data-active-solenoids={telemetry.activeSolenoids.join(',') || 'none'}
+      data-hopper-powder-pct={String(Math.round(telemetry.hopperPowderNorm * 100))}
+      data-part-drop={telemetry.ejectedPartDropNorm.toFixed(2)}
       className="relative w-full h-full overflow-hidden bg-[#0d1219]"
     >
       {/* Dedicated WebGL Canvas Container */}
@@ -1212,44 +1213,95 @@ export const MachineView: React.FC<MachineViewProps> = ({
         </aside>
       )}
 
-      {/* Collapsible Two-Section Bottom Engineering Console (PLC Panel + Mechanical Actuators) */}
-      <div
-        className={`fixed bottom-3 right-0 z-20 flex justify-center px-3 pointer-events-none transition-all ${
-          inspectorOpen ? 'left-[390px]' : 'left-0'
-        }`}
-      >
-        {dockCollapsed ? (
-          <button
-            type="button"
-            onClick={() => setDockCollapsed(false)}
-            className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#101722] border border-slate-700/90 text-xs font-semibold text-slate-100 shadow-2xl hover:bg-[#172233] cursor-pointer"
-          >
-            <ChevronUp className="w-4 h-4 text-amber-400" />
-            <span>إظهار لوحة التحكم PLC والآلة BILLION H 485/140</span>
-          </button>
-        ) : (
-          <div className="pointer-events-auto max-w-[1260px] w-full rounded-xl bg-[#0f1621] border border-slate-700/90 shadow-2xl px-3 py-2 space-y-2">
-            {/* Safety Interlock Banner (only shown when an operator command hits a PLC safety condition) */}
-            {safetyAlert && (
-              <div
-                role="alert"
-                className="px-2.5 py-1 rounded-lg bg-rose-950/90 border border-rose-500/70 text-xs text-rose-200 flex items-center justify-between gap-2"
+      {/* Unified Bottom Engineering Console (PLC Panel + Mechanical Actuators) */}
+      <UnifiedControlDock
+        title="لوحة التحكم PLC والآلة BILLION H 485/140"
+        icon={<Cpu className="w-3.5 h-3.5" />}
+        accentClass="text-amber-300"
+        collapsed={dockCollapsed}
+        onToggleCollapsed={() => setDockCollapsed((v) => !v)}
+        shortcutHint="H"
+        positionClass={inspectorOpen ? 'left-[390px] right-0 px-3' : 'inset-x-3'}
+        dockTestId="machine-control-dock"
+        toggleTestId="machine-dock-toggle"
+        telemetry={
+          <>
+            <div
+              data-testid="machine-hydro-telemetry-bar"
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#0c121c] border border-slate-800 text-[11px] font-mono"
+              dir="ltr"
+            >
+              <span
+                className={
+                  telemetry.fc1ToggleStraight
+                    ? 'text-emerald-300 font-bold'
+                    : 'text-slate-400'
+                }
               >
-                <span className="flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                  <span>{safetyAlert}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSafetyAlert(null)}
-                  className="text-rose-300 hover:text-white cursor-pointer"
-                  aria-label="إغلاق التنبيه"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
+                FC1:{telemetry.fc1ToggleStraight ? 'ON' : 'OFF'}
+              </span>
+              <span className="text-slate-600">|</span>
+              <span
+                className={
+                  telemetry.bp03PressureReached
+                    ? 'text-emerald-300 font-bold'
+                    : 'text-amber-300'
+                }
+              >
+                BP03:{telemetry.plungerPressureBar}B/{telemetry.clampingTonnageT}T
+              </span>
+              <span className="text-slate-600">|</span>
+              <span
+                className={
+                  telemetry.pilotCheckValveLocked
+                    ? 'text-cyan-300 font-bold'
+                    : 'text-slate-400'
+                }
+              >
+                Clapet:{telemetry.pilotCheckValveLocked ? 'LOCK' : 'OPEN'}
+              </span>
+              <span className="text-slate-600">|</span>
+              <span
+                className={
+                  telemetry.fc2PlungerMaxLimit
+                    ? 'text-rose-400 font-bold'
+                    : 'text-emerald-400'
+                }
+              >
+                FC2:{telemetry.fc2PlungerMaxLimit ? 'ALARM' : 'OK'}
+              </span>
+              <span className="text-slate-600">|</span>
+              <span className="text-amber-200">
+                TRÉMIE:{Math.round(telemetry.hopperPowderNorm * 100)}%
+              </span>
+            </div>
+            <span className="text-[11px] text-slate-300 max-w-[240px] truncate">
+              {telemetry.statusArabic}
+            </span>
+          </>
+        }
+        alertBanner={
+          safetyAlert ? (
+            <div
+              role="alert"
+              className="px-2.5 py-1 rounded-lg bg-rose-950/90 border border-rose-500/70 text-xs text-rose-200 flex items-center justify-between gap-2"
+            >
+              <span className="flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                <span>{safetyAlert}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setSafetyAlert(null)}
+                className="text-rose-300 hover:text-white cursor-pointer"
+                aria-label="إغلاق التنبيه"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : undefined
+        }
+      >
             {/* Row 1: PLC Control Panel (MS/MC Manual) + Mechanical Motion Buttons */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               {/* Section 1: PLC Panel (Mode, Motor ON/OFF, Heater ON/OFF) */}
@@ -1516,57 +1568,6 @@ export const MachineView: React.FC<MachineViewProps> = ({
               </div>
 
               <div className="flex items-center gap-1.5 flex-wrap">
-                {/* Compact Live Hydro-Mechanical Status Readouts */}
-                <div
-                  data-testid="machine-hydro-telemetry-bar"
-                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#151e2c] border border-slate-800 text-[11px] font-mono"
-                  dir="ltr"
-                >
-                  <span
-                    className={
-                      telemetry.fc1ToggleStraight
-                        ? 'text-emerald-300 font-bold'
-                        : 'text-slate-400'
-                    }
-                  >
-                    FC1:{telemetry.fc1ToggleStraight ? 'ON' : 'OFF'}
-                  </span>
-                  <span className="text-slate-600">|</span>
-                  <span
-                    className={
-                      telemetry.bp03PressureReached
-                        ? 'text-emerald-300 font-bold'
-                        : 'text-amber-300'
-                    }
-                  >
-                    BP03:{telemetry.plungerPressureBar}B/{telemetry.clampingTonnageT}T
-                  </span>
-                  <span className="text-slate-600">|</span>
-                  <span
-                    className={
-                      telemetry.pilotCheckValveLocked
-                        ? 'text-cyan-300 font-bold'
-                        : 'text-slate-400'
-                    }
-                  >
-                    Clapet:{telemetry.pilotCheckValveLocked ? 'LOCK' : 'OPEN'}
-                  </span>
-                  <span className="text-slate-600">|</span>
-                  <span
-                    className={
-                      telemetry.fc2PlungerMaxLimit
-                        ? 'text-rose-400 font-bold'
-                        : 'text-emerald-400'
-                    }
-                  >
-                    FC2:{telemetry.fc2PlungerMaxLimit ? 'ALARM' : 'OK'}
-                  </span>
-                </div>
-
-                <span className="text-[11px] text-slate-300 bg-[#151e2c] border border-slate-800 rounded-md px-2 py-1 max-w-[260px] truncate">
-                  {telemetry.statusArabic}
-                </span>
-
                 {/* Hide/Show Safety Door Cage for inspecting Single V-Toggle */}
                 <button
                   type="button"
@@ -1619,21 +1620,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   <BookOpen className="w-3.5 h-3.5 text-amber-400" />
                   <span>دليل 5–18</span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => setDockCollapsed(true)}
-                  title="إخفاء الشريط (H)"
-                  aria-label="إخفاء الشريط"
-                  className="p-1 rounded-md bg-[#162030] hover:bg-[#1e2c42] border border-slate-700/80 text-slate-400 hover:text-slate-100 cursor-pointer"
-                >
-                  <ChevronDown className="w-4 h-4" />
-                </button>
               </div>
             </div>
-          </div>
-        )}
-      </div>
+      </UnifiedControlDock>
 
       {/* Authentic BILLION Manual Sheet 5-18 Reference Lightbox */}
       {manualModalOpen && (

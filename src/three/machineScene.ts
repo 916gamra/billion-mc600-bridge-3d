@@ -425,8 +425,31 @@ export class MachineSceneController {
       this.machine.degasVentGroup.scale.set(1, pulse, pulse);
     }
 
-    // 4. Hydraulic Ejector linear stroke inside Moving Platen
-    this.machine.ejectorGroup.position.x = -0.22 + snapshot.ejectorProgress * 0.26;
+    // 4. Hydraulic Ejector linear stroke: ONLY chrome rods + crosshead advance (+X); cylinder barrel stays FIXED!
+    const ejectorTravel = snapshot.ejectorProgress * 0.16;
+    this.machine.ejectorGroup.position.x = ejectorTravel;
+    this.machine.moldEjectorBatteryGroup.position.x = ejectorTravel;
+    const springScaleX = Math.max(0.24, 1 - snapshot.ejectorProgress * 0.76);
+    for (const spr of this.machine.moldReturnSpringMeshes) {
+      spr.scale.x = springScaleX;
+    }
+
+    // Cured 3D Bakelite Part: sits on core, gets pushed off by 4 chrome pins, then physically falls into lower catch chute!
+    const drop = snapshot.ejectedPartDropNorm;
+    const partVisible = snapshot.toggleProgress < 0.85;
+    this.machine.ejectedBakelitePartGroup.visible = partVisible;
+    if (partVisible) {
+      const pushX = drop > 0 ? Math.max(ejectorTravel, 0.14) + drop * 0.18 : ejectorTravel;
+      const fallY = -drop * drop * 0.96;
+      this.machine.ejectedBakelitePartGroup.position.set(0.775 + pushX, fallY, drop * 0.08);
+      this.machine.ejectedBakelitePartGroup.rotation.set(drop * 0.42, 0, -drop * 0.92);
+    }
+
+    // Live Hopper Sight-Glass Bakelite Powder Column Depletion
+    this.machine.hopperPowderFillMesh.scale.y = Math.max(
+      0.08,
+      Math.min(1, snapshot.hopperPowderNorm),
+    );
 
     // 5. Injection Carriage (Nozzle Advance/Return), Bakelite Screw, Hydraulic Valves & Dual Réglettes (FC_INJ/FC_DOS & X06/X07)
     const injSol = solveInjectionUnitKinematics(
@@ -445,12 +468,12 @@ export class MachineSceneController {
         ? targetClapetOpen
         : this.clapetOpenNorm +
           (targetClapetOpen - this.clapetOpenNorm) * Math.min(1, dt * 12);
-    // Sealed center = 2.676 (flush on Siège at 2.720); Open center = 2.571 (open passage!)
-    this.machine.clapetRingGroup.position.x = 2.676 - this.clapetOpenNorm * 0.105;
+    // Sealed center = 2.316 (flush on Siège at 2.360); Open center = 2.211 (open passage!)
+    this.machine.clapetRingGroup.position.x = 2.316 - this.clapetOpenNorm * 0.105;
     this.machine.clapetFlowMesh.visible = this.clapetOpenNorm > 0.25;
 
-    // Live Melt Cushion (`Matelas`) inside barrel between D.barrelStartX (1.05) and Pointe tip (2.26 + screwShiftX)
-    const cushionEndX = 2.26 + injSol.screwShiftX;
+    // Live Melt Cushion (`Matelas`) inside barrel between D.barrelStartX (1.05) and Pointe tip (1.96 + screwShiftX)
+    const cushionEndX = 1.96 + injSol.screwShiftX;
     const cushionLen = Math.max(0.06, cushionEndX - D.barrelStartX);
     this.machine.meltCushionMesh.scale.set(cushionLen, 1, 1);
     this.machine.meltCushionMesh.position.x = D.barrelStartX + cushionLen * 0.5;

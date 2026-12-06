@@ -36,8 +36,8 @@ const SCREW_CAMERA_PRESETS: Record<
   BakeliteScrewCameraPresetId,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  ISOMETRIC: { pos: [0.65, 2.05, 5.45], target: [0.68, 0.62, -0.08] },
-  ZONES_SIDE: { pos: [0.15, 0.96, 4.75], target: [0.18, 0.68, 0.0] },
+  ISOMETRIC: { pos: [0.42, 2.55, 7.25], target: [0.45, 0.58, -0.06] },
+  ZONES_SIDE: { pos: [0.18, 0.96, 4.95], target: [0.22, 0.68, 0.0] },
   CLAPET_CLOSEUP: { pos: [-0.28, 0.92, 1.85], target: [-0.28, 0.72, 0.0] },
   OIL_JACKET: { pos: [1.95, 1.62, -2.95], target: [0.85, 0.62, -0.32] },
 };
@@ -152,7 +152,7 @@ export class BakeliteScrewSceneController {
     this.controls.enableDamping = !this.isSoftwareGl;
     this.controls.dampingFactor = 0.08;
     this.controls.minDistance = 0.7;
-    this.controls.maxDistance = 9.0;
+    this.controls.maxDistance = 12.0;
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.screenSpacePanning = true;
     this.controls.addEventListener('start', () => {
@@ -186,8 +186,8 @@ export class BakeliteScrewSceneController {
     rearFill.position.set(-1.5, 1.8, -2.8);
     this.scene.add(rearFill);
 
-    // Machined dark steel test bench deck
-    const benchGeo = new THREE.BoxGeometry(6.1, 0.06, 1.95);
+    // Machined dark steel test bench deck (wide enough for open split mold + Recul Buse carriage travel)
+    const benchGeo = new THREE.BoxGeometry(7.35, 0.06, 1.95);
     const benchMat = new THREE.MeshStandardMaterial({
       color: 0x161f2c,
       roughness: 0.55,
@@ -196,12 +196,12 @@ export class BakeliteScrewSceneController {
     this.studioGeos.push(benchGeo);
     this.studioMats.push(benchMat);
     const bench = new THREE.Mesh(benchGeo, benchMat);
-    bench.position.set(0.75, -0.03, -0.08);
+    bench.position.set(0.48, -0.03, -0.08);
     bench.receiveShadow = true;
     this.scene.add(bench);
 
-    const grid = new THREE.GridHelper(9.5, 36, 0x1e293b, 0x131b26);
-    grid.position.set(0.75, -0.061, -0.05);
+    const grid = new THREE.GridHelper(11.0, 42, 0x1e293b, 0x131b26);
+    grid.position.set(0.48, -0.061, -0.05);
     this.scene.add(grid);
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
@@ -224,6 +224,9 @@ export class BakeliteScrewSceneController {
     autoCycle?: boolean;
     cutawayOpen?: boolean;
     slowMotion?: boolean;
+    nozzleRetracted?: boolean;
+    idleSpinFault?: boolean;
+    cooldown50Mode?: boolean;
     oilTempSetpointC?: number;
     backPressureBar?: number;
     wornClapetFault?: boolean;
@@ -241,10 +244,30 @@ export class BakeliteScrewSceneController {
         this.state.screwRetractNorm = 0.16;
         this.state.meltCushionNorm = 0.16;
       }
+      if (patch.phase === 'PURGE_AIR') {
+        this.state.nozzleRetracted = true;
+        if (this.state.screwRetractNorm < 0.55) {
+          this.state.screwRetractNorm = 0.78;
+          this.state.meltCushionNorm = 0.78;
+        }
+      }
+      if (patch.phase === 'EJECTION') {
+        this.state.nozzleRetracted = true;
+        this.state.moldFillNorm = Math.max(0.85, this.state.moldFillNorm);
+      }
     }
     if (patch.autoCycle !== undefined) this.state.autoCycle = patch.autoCycle;
     if (patch.cutawayOpen !== undefined) this.state.cutawayOpen = patch.cutawayOpen;
     if (patch.slowMotion !== undefined) this.state.slowMotion = patch.slowMotion;
+    if (patch.nozzleRetracted !== undefined) {
+      this.state.nozzleRetracted = patch.nozzleRetracted;
+    }
+    if (patch.idleSpinFault !== undefined) {
+      this.state.idleSpinFault = patch.idleSpinFault;
+    }
+    if (patch.cooldown50Mode !== undefined) {
+      this.state.cooldown50Mode = patch.cooldown50Mode;
+    }
     if (patch.oilTempSetpointC !== undefined) {
       this.state.oilTempSetpointC = patch.oilTempSetpointC;
     }
@@ -426,6 +449,8 @@ export class BakeliteScrewSceneController {
     const prevRing = this.state.clapetRingOpenNorm;
     const prevTemp = this.state.meltTempC;
     const prevPhase = this.state.phase;
+    const prevEjector = this.state.ejectorNorm;
+    const prevMoldOpen = this.state.moldOpenNorm;
 
     this.state = stepBakeliteScrew(this.state, dt);
     this.assembly.update(this.state);
@@ -434,10 +459,16 @@ export class BakeliteScrewSceneController {
       Math.abs(this.state.screwRetractNorm - prevRetract) > 0.0005 ||
       Math.abs(this.state.clapetRingOpenNorm - prevRing) > 0.005 ||
       Math.abs(this.state.meltTempC - prevTemp) > 0.05 ||
+      Math.abs(this.state.ejectorNorm - prevEjector) > 0.004 ||
+      Math.abs(this.state.moldOpenNorm - prevMoldOpen) > 0.004 ||
       this.state.phase !== prevPhase ||
       (!this.isSoftwareGl &&
         !this.state.thermalCureSeizure &&
-        (this.state.phase === 'DOSAGE' || this.state.autoCycle));
+        (this.state.phase === 'DOSAGE' ||
+          this.state.phase === 'PURGE_AIR' ||
+          this.state.phase === 'EJECTION' ||
+          this.state.idleSpinFault ||
+          this.state.autoCycle));
 
     if (physicsChanging && now - this.lastEmitMs >= 140) {
       this.lastEmitMs = now;

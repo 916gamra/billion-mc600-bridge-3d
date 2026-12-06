@@ -3,8 +3,6 @@ import {
   AlertTriangle,
   Box,
   Camera,
-  ChevronDown,
-  ChevronUp,
   Crosshair,
   Droplets,
   Gauge,
@@ -14,6 +12,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { UnifiedControlDock } from './UnifiedControlDock';
 import {
   INITIAL_LUBE_PUMP_STATE,
   LUBE_PUMP_PARTS,
@@ -394,46 +393,33 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
         </aside>
       )}
 
-      {/* Bottom Interactive Control Dock (Clean Industrial Slate, No backdrop-blur) */}
-      <div className="fixed bottom-3 inset-x-3 z-20 pointer-events-none flex justify-center">
-        <div className="pointer-events-auto w-full max-w-4xl rounded-xl bg-[#0f1622]/96 border border-slate-700/90 shadow-2xl overflow-hidden">
-          <div className="px-3 py-1.5 bg-[#131d2c] border-b border-slate-800 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3 text-[11px] flex-wrap">
-              <span className="inline-flex items-center gap-1.5 font-bold text-emerald-300">
-                <Droplets className="w-3.5 h-3.5" />
-                <span>مختبر مضخة التشحيم 3L · 220V AC</span>
-              </span>
-              <span className="font-mono text-slate-300" dir="ltr">
-                <Gauge className="w-3 h-3 inline mr-1 text-sky-400" />
-                {telemetry.pressureKgCm2.toFixed(1)} kg/cm² ({(telemetry.pressureKgCm2 * 0.1).toFixed(2)} MPa)
-              </span>
-              <span
-                className={`font-mono ${
-                  telemetry.x10LowOilActive ? 'text-rose-300 font-bold' : 'text-emerald-300'
-                }`}
-                dir="ltr"
-              >
-                OIL: {Math.round(telemetry.oilLevelNorm * 100)}%
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setDockCollapsed((v) => !v)}
-              aria-label={dockCollapsed ? 'إظهار لوحة التحكم' : 'طي لوحة التحكم'}
-              className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-100 cursor-pointer"
+      {/* Unified Bottom Control Dock */}
+      <UnifiedControlDock
+        title="مختبر مضخة التشحيم 3L · 220V AC"
+        icon={<Droplets className="w-3.5 h-3.5" />}
+        accentClass="text-emerald-300"
+        collapsed={dockCollapsed}
+        onToggleCollapsed={() => setDockCollapsed((v) => !v)}
+        dockTestId="lube-control-dock"
+        toggleTestId="lube-dock-toggle"
+        telemetry={
+          <>
+            <span className="font-mono text-slate-300" dir="ltr">
+              <Gauge className="w-3 h-3 inline mr-1 text-sky-400" />
+              {telemetry.pressureKgCm2.toFixed(1)} kg/cm² ({(telemetry.pressureKgCm2 * 0.1).toFixed(2)} MPa)
+            </span>
+            <span
+              className={`font-mono ${
+                telemetry.x10LowOilActive ? 'text-rose-300 font-bold' : 'text-emerald-300'
+              }`}
+              dir="ltr"
             >
-              <span>{dockCollapsed ? 'توسيع' : 'طي'}</span>
-              {dockCollapsed ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
-              )}
-            </button>
-          </div>
-
-          {!dockCollapsed && (
-            <div className="p-2.5 flex flex-wrap items-center justify-between gap-2">
+              OIL: {Math.round(telemetry.oilLevelNorm * 100)}%
+            </span>
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
               {/* Primary Simulation Toggles */}
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
@@ -512,10 +498,8 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
                   </button>
                 ))}
               </div>
-            </div>
-          )}
         </div>
-      </div>
+      </UnifiedControlDock>
 
       {/* Reference Photo Lightbox Modal */}
       {activeModalAsset && (

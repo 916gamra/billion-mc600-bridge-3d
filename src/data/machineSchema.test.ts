@@ -475,3 +475,40 @@ test('Rear Ejector Fin de course (X14) interlock blocks mold closing with ALM-EJ
   assert.ok(snap.activeInputs.includes('X14'));
   assert.ok(snap.toggleProgress > 0.1, 'Mold closing resumes cleanly once X14 confirms ejector retraction');
 });
+
+test('Main machine CHARGING depletes Hopper Bakelite powder sight-glass and Ejection drops cured part under gravity', () => {
+  let ctrl: MachineControlState = {
+    ...INITIAL_MACHINE_CONTROL_STATE,
+    screwTarget: 'CHARGING',
+  };
+  let snap: MachineKinematicSnapshot = {
+    ...INITIAL_MACHINE_SNAPSHOT,
+    injectProgress: 0.98,
+    hopperPowderNorm: 0.86,
+  };
+
+  for (let i = 0; i < 18; i++) {
+    const res = stepMachineSimulation(ctrl, snap, 0.08);
+    ctrl = res.control;
+    snap = res.snapshot;
+  }
+  assert.ok(
+    snap.hopperPowderNorm < 0.78,
+    `Expected Hopper powder sight-glass to deplete during CHARGING, got ${snap.hopperPowderNorm}`,
+  );
+
+  // Trigger Hydraulic Ejector with Mold OPEN -> part detaches past 70% stroke and drops to 1.0 under gravity
+  ctrl = { ...INITIAL_MACHINE_CONTROL_STATE, clampTarget: 'OPEN', ejectorTarget: 'ADVANCED' };
+  snap = { ...INITIAL_MACHINE_SNAPSHOT, toggleProgress: 0, ejectorProgress: 0, ejectedPartDropNorm: 0 };
+  for (let i = 0; i < 24; i++) {
+    const res = stepMachineSimulation(ctrl, snap, 0.08);
+    ctrl = res.control;
+    snap = res.snapshot;
+  }
+  assert.equal(snap.ejectorProgress, 1);
+  assert.ok(
+    snap.ejectedPartDropNorm >= 0.95,
+    `Expected cured Bakelite part to drop under gravity after ejection, got ${snap.ejectedPartDropNorm}`,
+  );
+});
+

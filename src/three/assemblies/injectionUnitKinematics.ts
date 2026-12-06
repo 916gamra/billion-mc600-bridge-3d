@@ -23,8 +23,8 @@ import { MACHINE_DIMENSIONS as D } from '../../data/machineSchema';
  *    FC_BUSE_AR (X07). Every LED activates ONLY upon true geometric contact!
  */
 export const INJECTION_UNIT_CONSTANTS = {
-  /** Max linear axial stroke of the Bakelite Screw relative to the carriage (~half the barrel!) */
-  screwMaxStrokeX: 1.12,
+  /** Max linear axial stroke of the Bakelite Screw relative to the carriage (~32% of barrel, authentic 3.5D Bakelite stroke) */
+  screwMaxStrokeX: 0.82,
   /** Max linear advance/retract stroke of the whole Injection Carriage (Ponton/Buse) */
   carriageMaxStrokeX: 0.36,
   /** Screw Réglette rail reference X in InjectionCarriageGroup local space (front of stroke = full injection) */
