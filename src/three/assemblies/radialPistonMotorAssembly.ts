@@ -278,6 +278,32 @@ export function buildRadialPistonMotorAssembly(
   );
   flangeRing.position.set(0.14, 0, 0);
 
+  if (!standaloneMode) {
+    // Permanent front crankcase manifold block & twin brass SAE ports (never hidden in cutaway mode!)
+    const sidePortBlock = addMesh(
+      rootGroup,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.BoxGeometry(0.11, 0.22, 0.11)),
+      distributorBlockMat,
+    );
+    sidePortBlock.position.set(0.16, -0.22, 0.28);
+
+    const sideFittingGeo = trackGeo(new THREE.CylinderGeometry(0.03, 0.032, 0.06, 6));
+    sideFittingGeo.rotateX(Math.PI / 2);
+    for (const py of [-0.16, -0.28]) {
+      const sf = addMesh(
+        rootGroup,
+        motorPart,
+        'rotary_distributor',
+        sideFittingGeo,
+        brassPortMat,
+        false,
+      );
+      sf.position.set(0.16, py, 0.34);
+    }
+  }
+
   const crankcaseBackGeo = trackGeo(new THREE.CylinderGeometry(0.25, 0.25, 0.18, 10));
   crankcaseBackGeo.rotateZ(Math.PI / 2);
   const crankcaseBack = addMesh(

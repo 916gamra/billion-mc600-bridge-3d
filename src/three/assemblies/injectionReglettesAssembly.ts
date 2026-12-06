@@ -187,7 +187,7 @@ export function buildInjectionReglettesAssembly(
   const screwRailY = D.axisY + 0.38; // 3.12 — clearly above front injection cylinder (top = 2.95)
   const screwRailZ = 0.72;
   const screwRailCenterX = 4.62;
-  const screwRailLen = 1.18; // spans 4.03..5.21 cleanly between Front Yoke & Rear Yoke
+  const screwRailLen = 1.34; // spans 3.95..5.29 cleanly between Front Yoke & Rear Yoke
 
   // Main slotted stainless steel graduated Réglette beam (cleanly below ZCY45 body bottoms)
   const screwRailBar = addMesh(
@@ -229,7 +229,7 @@ export function buildInjectionReglettesAssembly(
 
   // Twin rigid mounting stanchions anchoring the Screw Réglette straight down onto Front & Rear Yokes (ZERO floating!)
   const yokeMountGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.24, 0.24));
-  for (const mx of [3.96, 5.28]) {
+  for (const mx of [3.91, 5.33]) {
     const stanchion = addMesh(screwRegletteGroup, partId, yokeMountGeo, darkBracketMat);
     stanchion.position.set(mx, screwRailY - 0.12, screwRailZ - 0.08);
   }
@@ -312,7 +312,7 @@ export function buildInjectionReglettesAssembly(
   );
 
   // End pillars supporting the overhead cam guide rail straight onto Front & Rear Yokes
-  for (const px of [3.96, 5.28]) {
+  for (const px of [3.91, 5.33]) {
     const pillar = addMesh(
       screwRegletteGroup,
       partId,

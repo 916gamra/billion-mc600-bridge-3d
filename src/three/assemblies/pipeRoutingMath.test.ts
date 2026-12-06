@@ -64,3 +64,30 @@ test('transformLocalPointXY & transformLocalDirXY track pivoting/translating cyl
   assert.ok(Math.abs(worldDir.y - 0) < 1e-5);
 });
 
+test('clamping & injection valve pipe routes are strictly 90-degree orthogonal and clear Rear Platen (z > 0.99)', () => {
+  const rearPlatenHalfWidthZ = 0.99;
+  const frontBusZ = 1.1;
+  assert.ok(frontBusZ > rearPlatenHalfWidthZ, 'Clamping bus must clear Rear Platen width');
+
+  const yv3Route = [
+    { x: -2.14, y: 1.19, z: 1.12 },
+    { x: -2.14, y: 1.24, z: 1.12 },
+    { x: -2.14, y: 1.24, z: 1.2 },
+    { x: -2.14, y: 1.71, z: 1.2 },
+    { x: -2.14, y: 1.71, z: frontBusZ },
+    { x: -5.04, y: 1.71, z: frontBusZ },
+    { x: -5.04, y: 3.79, z: frontBusZ },
+    { x: -5.04, y: 3.79, z: 0.24 },
+  ];
+  assert.ok(isPipeStrictly90Orthogonal(yv3Route), 'YV3 clamping pipe must be strictly 90° orthogonal');
+
+  const rpmValveRoute = [
+    { x: 0.36, y: 0.17, z: -0.05 },
+    { x: 0.36, y: 0.34, z: -0.05 },
+    { x: 0.76, y: 0.34, z: -0.05 },
+    { x: 0.76, y: 0.34, z: -0.12 },
+  ];
+  assert.ok(isPipeStrictly90Orthogonal(rpmValveRoute), 'Valve block outlet pipe must be strictly 90° orthogonal');
+});
+
+

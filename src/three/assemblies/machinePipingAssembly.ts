@@ -496,51 +496,71 @@ export function buildMachinePipingAssembly(
   };
 
   // =========================================================================
-  // 1. STRICT 90° PARALLEL STEEL CLAMPING PIPES
-  //    - YV4 & YV18 -> Stationary 140T Rear Plunger Cylinder Housing
-  //    - YV3 & YV10 -> Fixed Clamping Bulkhead -> LIVE Dynamic Braided Flexibles to Moving V-Toggle Cylinder!
+  // 1. STRICT 90° PARALLEL STEEL CLAMPING PIPES (COMPLETELY OUTSIDE REAR PLATEN & V-TOGGLE)
+  //    - frontBusZ = 1.10 sits cleanly OUTSIDE Rear Platen (z = ±0.99) & AD1 ruler (z <= 1.005)
+  //      and runs ABOVE base top deck (y = 1.56) while staying INSIDE safety door (z = 1.32)!
+  //    - YV4 & YV18 -> Stationary 140T Rear Plunger Cylinder port bosses (-6.26 / -5.32, 2.94, 0.34)
+  //    - YV3 & YV10 -> Overhead Rear Platen Bulkhead (-4.95, 3.79, 0.14) -> LIVE Dynamic Flexibles
+  //      arched clearly ABOVE toggle arms & INSIDE tie-bars to moving Approach Cylinder ports!
   // =========================================================================
-  const frontBusZ = 0.96;
+  const frontBusZ = 1.1;
+  const deckClearZ = 1.2; // clears topDeck outer edge (1.16) cleanly before climbing above y = 1.56
 
-  // Line 1 (YV4): Side Manifold -> 140T Plunger Lock Rear Cap (-6.18, 2.98, 0.28)
+  // Machined steel port bosses welded onto 140T Rear Plunger Cylinder front wall (+Z)
+  const cylPortBossGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.11, 0.12));
+  for (const bx of [-6.26, -5.32]) {
+    const boss = addMesh('toggle_mechanism', cylPortBossGeo, stauffPlateMat, true);
+    boss.position.set(bx, 2.94, 0.31);
+  }
+
+  // Line 1 (YV4): Side Manifold -> 140T Plunger Lock Rear Port (-6.26, 2.94, 0.34)
   addRigid90Pipe(
     'hydraulic_manifold',
     [
-      { x: -2.62, y: 1.19, z: frontBusZ },
-      { x: -2.62, y: 1.56, z: frontBusZ },
-      { x: -6.18, y: 1.56, z: frontBusZ },
-      { x: -6.18, y: 2.98, z: frontBusZ },
-      { x: -6.18, y: 2.98, z: 0.28 },
+      { x: -2.62, y: 1.19, z: 1.12 },
+      { x: -2.62, y: 1.28, z: 1.12 },
+      { x: -2.62, y: 1.28, z: deckClearZ },
+      { x: -2.62, y: 1.85, z: deckClearZ },
+      { x: -2.62, y: 1.85, z: frontBusZ },
+      { x: -6.26, y: 1.85, z: frontBusZ },
+      { x: -6.26, y: 2.94, z: frontBusZ },
+      { x: -6.26, y: 2.94, z: 0.34 },
     ],
     0.02,
     rigidSteelPipeMat,
     0.055,
   );
 
-  // Line 2 (YV18): Side Manifold -> 140T Plunger Unlock Front Gland (-5.34, 2.98, 0.28)
+  // Line 2 (YV18): Side Manifold -> 140T Plunger Unlock Front Port (-5.32, 2.94, 0.34)
   addRigid90Pipe(
     'hydraulic_manifold',
     [
-      { x: -2.44, y: 1.19, z: frontBusZ },
-      { x: -2.44, y: 1.48, z: frontBusZ },
-      { x: -5.34, y: 1.48, z: frontBusZ },
-      { x: -5.34, y: 2.98, z: frontBusZ },
-      { x: -5.34, y: 2.98, z: 0.28 },
+      { x: -2.44, y: 1.19, z: 1.12 },
+      { x: -2.44, y: 1.26, z: 1.12 },
+      { x: -2.44, y: 1.26, z: deckClearZ },
+      { x: -2.44, y: 1.78, z: deckClearZ },
+      { x: -2.44, y: 1.78, z: frontBusZ },
+      { x: -5.32, y: 1.78, z: frontBusZ },
+      { x: -5.32, y: 2.94, z: frontBusZ },
+      { x: -5.32, y: 2.94, z: 0.34 },
     ],
     0.02,
     rigidSteelPipeMat,
     0.055,
   );
 
-  // Line 3 (YV3) & Line 4 (YV10): Rigid 90° Steel pipes -> Fixed V-Toggle Clamping Bulkhead (-3.96/-3.74, 1.66, 0.62)
+  // Line 3 (YV3) & Line 4 (YV10): Climb outside Rear Platen flank (z = 1.10 > 0.99) and turn across top (y = 3.79 > 3.73)
   addRigid90Pipe(
     'hydraulic_manifold',
     [
-      { x: -2.14, y: 1.19, z: frontBusZ },
-      { x: -2.14, y: 1.4, z: frontBusZ },
-      { x: -3.96, y: 1.4, z: frontBusZ },
-      { x: -3.96, y: 1.66, z: frontBusZ },
-      { x: -3.96, y: 1.66, z: 0.62 },
+      { x: -2.14, y: 1.19, z: 1.12 },
+      { x: -2.14, y: 1.24, z: 1.12 },
+      { x: -2.14, y: 1.24, z: deckClearZ },
+      { x: -2.14, y: 1.71, z: deckClearZ },
+      { x: -2.14, y: 1.71, z: frontBusZ },
+      { x: -5.04, y: 1.71, z: frontBusZ },
+      { x: -5.04, y: 3.79, z: frontBusZ },
+      { x: -5.04, y: 3.79, z: 0.24 },
     ],
     0.018,
     rigidSteelPipeMat,
@@ -549,30 +569,35 @@ export function buildMachinePipingAssembly(
   addRigid90Pipe(
     'hydraulic_manifold',
     [
-      { x: -1.96, y: 1.19, z: frontBusZ },
-      { x: -1.96, y: 1.32, z: frontBusZ },
-      { x: -3.74, y: 1.32, z: frontBusZ },
-      { x: -3.74, y: 1.66, z: frontBusZ },
-      { x: -3.74, y: 1.66, z: 0.62 },
+      { x: -1.96, y: 1.19, z: 1.12 },
+      { x: -1.96, y: 1.22, z: 1.12 },
+      { x: -1.96, y: 1.22, z: deckClearZ },
+      { x: -1.96, y: 1.64, z: deckClearZ },
+      { x: -1.96, y: 1.64, z: frontBusZ },
+      { x: -4.86, y: 1.64, z: frontBusZ },
+      { x: -4.86, y: 3.79, z: frontBusZ },
+      { x: -4.86, y: 3.79, z: 0.24 },
     ],
     0.018,
     rigidSteelPipeMat,
     0.05,
   );
 
-  // Clamping Bulkhead Block anchoring rigid 90° pipes before flexible transition to V-Toggle cylinder
+  // Overhead Bulkhead Block bolted flush atop Rear Platen (y = 3.73..3.84), well above tie-bars & V-Toggle!
   const clampBulkhead = addMesh(
     'toggle_mechanism',
-    trackGeo(new THREE.BoxGeometry(0.42, 0.11, 0.16)),
+    trackGeo(new THREE.BoxGeometry(0.36, 0.11, 0.24)),
     stauffPlateMat,
     true,
   );
-  clampBulkhead.position.set(-3.85, 1.66, 0.56);
+  clampBulkhead.position.set(-4.95, 3.785, 0.14);
 
-  // Green Stauff 4-pipe clamps holding the parallel clamping bus tightly along the frame
-  for (const cx of [-2.85, -3.45, -4.65]) {
-    addStauffClamp('hydraulic_manifold', cx, 1.44, frontBusZ, 0.075, 0.34, 0.085);
+  // Green Stauff 4-pipe clamps holding the horizontal bus cleanly on base deck (y = 1.56..1.90, z = 1.10)
+  for (const cx of [-2.95, -3.65, -4.45]) {
+    addStauffClamp('hydraulic_manifold', cx, 1.74, frontBusZ, 0.08, 0.34, 0.09);
   }
+  // Vertical green Stauff twin-pipe clamp anchoring YV3 & YV10 riser lines to Rear Platen outer flank
+  addStauffClamp('hydraulic_manifold', -4.95, 2.74, frontBusZ, 0.24, 0.08, 0.09);
 
   // =========================================================================
   // 2. STRICT 90° PARALLEL MAIN HYDRAULIC BUS (Power Pack Filter & Accumulator <-> Manifold <-> Tank)
@@ -733,42 +758,47 @@ export function buildMachinePipingAssembly(
   const initPivot = { x: C.rearLugBaseX + C.approachPivotOffsetX, y: C.lugY + C.approachPivotOffsetY };
   const initAngle = -0.35;
 
-  // D1 & D2: V-Toggle Approach Cylinder (YV3/YV10) — tracks translating & pivoting cylinder ports!
+  // D1 & D2: Overhead Rear Platen Bulkhead -> Moving & Pivoting V-Toggle Approach Cylinder (YV3/YV10)
+  // Negative sagY (-0.06) + small positive bulgeZ cleanly arches hoses OVER trunnion arms & INSIDE tie-bars!
+  const toggleYv3Anchor = { x: -5.04, y: 3.84, z: 0.12 };
+  const toggleYv10Anchor = { x: -4.86, y: 3.84, z: 0.16 };
+  const toggleBulkheadOutDir = { x: 0.65, y: 0.76, z: 0.05 };
+
   const toggleFlexYv3 = addDynamicBraidedFlexible(
     'toggle_mechanism',
     0.018,
     braidedHydHoseMat,
-    0.16,
+    -0.06,
     0.22,
-    { x: -3.96, y: 1.7, z: 0.56 },
-    transformLocalPointXY(initPivot.x, initPivot.y, initAngle, 0.14, 0.18, 0),
-    { x: 0, y: 1, z: 0 },
+    toggleYv3Anchor,
+    transformLocalPointXY(initPivot.x, initPivot.y, initAngle, 0.14, 0.19, 0),
+    toggleBulkheadOutDir,
     transformLocalDirXY(initAngle, 0, 1, 0),
   );
   const toggleFlexYv10 = addDynamicBraidedFlexible(
     'toggle_mechanism',
     0.018,
     braidedHydHoseMat,
-    0.14,
-    0.18,
-    { x: -3.74, y: 1.7, z: 0.56 },
+    -0.06,
+    0.28,
+    toggleYv10Anchor,
     transformLocalPointXY(
       initPivot.x,
       initPivot.y,
       initAngle,
       C.approachBarrelLen - 0.12,
-      0.18,
+      0.19,
       0,
     ),
-    { x: 0, y: 1, z: 0 },
+    toggleBulkheadOutDir,
     transformLocalDirXY(initAngle, 0, 1, 0),
   );
 
-  // D3–D5: Fixed Bed Bulkhead -> Moving Injection Valve Block (tracks carriageShiftX!)
+  // D3–D5: Fixed Bed Bulkhead -> Moving Injection Valve Block bottom brass raccords (tracks carriageShiftX!)
   const carriageValveHoseSpecs = [
-    { start: { x: 3.54, y: 1.5, z: 0.94 }, endBase: { x: 4.38, y: 2.02, z: 0.86 }, sag: 0.28, bulgeZ: 0.16 },
-    { start: { x: 3.68, y: 1.5, z: 0.94 }, endBase: { x: 4.58, y: 2.02, z: 0.86 }, sag: 0.26, bulgeZ: 0.12 },
-    { start: { x: 3.82, y: 1.5, z: 0.94 }, endBase: { x: 4.78, y: 2.02, z: 0.86 }, sag: 0.24, bulgeZ: 0.08 },
+    { start: { x: 3.54, y: 1.5, z: 0.94 }, endBase: { x: 4.38, y: 2.01, z: 0.86 }, sag: 0.28, bulgeZ: 0.16 },
+    { start: { x: 3.68, y: 1.5, z: 0.94 }, endBase: { x: 4.58, y: 2.01, z: 0.86 }, sag: 0.26, bulgeZ: 0.12 },
+    { start: { x: 3.82, y: 1.5, z: 0.94 }, endBase: { x: 4.78, y: 2.01, z: 0.86 }, sag: 0.24, bulgeZ: 0.08 },
   ];
   const carriageValveHoses = carriageValveHoseSpecs.map((spec) => ({
     spec,
@@ -785,28 +815,29 @@ export function buildMachinePipingAssembly(
     ),
   }));
 
-  // D6 & D7: Moving Injection Valve Block -> Moving 5-Star Radial Motor (both translate by carriageShiftX!)
+  // D6 & D7: Moving Injection Valve Block right brass raccords (5.20, 2.26/2.14, 0.80)
+  //          -> Permanent Motor Crankcase Flange brass ports (5.76, 2.58/2.46, 0.34)
   const motorHoseA = addDynamicBraidedFlexible(
     'screw_hyd_motor',
     0.024,
     braidedHydHoseMat,
     0.14,
-    0.16,
-    { x: 4.98, y: 2.26, z: 0.78 },
-    { x: 5.98, y: D.axisY - 0.1, z: 0.34 },
-    { x: 0.85, y: 0.2, z: -0.15 },
-    { x: -0.7, y: -0.1, z: 0.45 },
+    0.14,
+    { x: 5.2, y: 2.26, z: 0.8 },
+    { x: 5.76, y: D.axisY - 0.16, z: 0.34 },
+    { x: 0.96, y: 0.2, z: -0.18 },
+    { x: -0.22, y: -0.35, z: 0.91 },
   );
   const motorHoseB = addDynamicBraidedFlexible(
     'screw_hyd_motor',
     0.024,
     braidedHydHoseMat,
     0.18,
-    0.2,
-    { x: 4.98, y: 2.14, z: 0.78 },
-    { x: 6.08, y: D.axisY - 0.22, z: 0.32 },
-    { x: 0.85, y: 0.12, z: -0.15 },
-    { x: -0.7, y: -0.15, z: 0.45 },
+    0.18,
+    { x: 5.2, y: 2.14, z: 0.8 },
+    { x: 5.76, y: D.axisY - 0.28, z: 0.34 },
+    { x: 0.96, y: 0.12, z: -0.18 },
+    { x: -0.22, y: -0.35, z: 0.91 },
   );
 
   // D8 & D9: Fixed Rear Copper Bulkhead -> Moving Hot-Oil Barrel Headers (tracks carriageShiftX!)
@@ -839,29 +870,29 @@ export function buildMachinePipingAssembly(
     // 1. Update pivoting + translating V-Toggle Approach Cylinder braided hoses (YV3 / YV10)
     const portDir = transformLocalDirXY(approachCylAngle, 0, 1, 0);
     toggleFlexYv3.updateEndpoints(
-      { x: -3.96, y: 1.7, z: 0.56 },
+      toggleYv3Anchor,
       transformLocalPointXY(
         approachCylPivot.x,
         approachCylPivot.y,
         approachCylAngle,
         0.14,
-        0.18,
+        0.19,
         0,
       ),
-      { x: 0, y: 1, z: 0 },
+      toggleBulkheadOutDir,
       portDir,
     );
     toggleFlexYv10.updateEndpoints(
-      { x: -3.74, y: 1.7, z: 0.56 },
+      toggleYv10Anchor,
       transformLocalPointXY(
         approachCylPivot.x,
         approachCylPivot.y,
         approachCylAngle,
         C.approachBarrelLen - 0.12,
-        0.18,
+        0.19,
         0,
       ),
-      { x: 0, y: 1, z: 0 },
+      toggleBulkheadOutDir,
       portDir,
     );
 
@@ -881,16 +912,16 @@ export function buildMachinePipingAssembly(
 
     // 3. Update Moving Injection Valve Block -> Moving 5-Star Radial Motor flexibles
     motorHoseA.updateEndpoints(
-      { x: 4.98 + carriageShiftX, y: 2.26, z: 0.78 },
-      { x: 5.98 + carriageShiftX, y: D.axisY - 0.1, z: 0.34 },
-      { x: 0.85, y: 0.2, z: -0.15 },
-      { x: -0.7, y: -0.1, z: 0.45 },
+      { x: 5.2 + carriageShiftX, y: 2.26, z: 0.8 },
+      { x: 5.76 + carriageShiftX, y: D.axisY - 0.16, z: 0.34 },
+      { x: 0.96, y: 0.2, z: -0.18 },
+      { x: -0.22, y: -0.35, z: 0.91 },
     );
     motorHoseB.updateEndpoints(
-      { x: 4.98 + carriageShiftX, y: 2.14, z: 0.78 },
-      { x: 6.08 + carriageShiftX, y: D.axisY - 0.22, z: 0.32 },
-      { x: 0.85, y: 0.12, z: -0.15 },
-      { x: -0.7, y: -0.15, z: 0.45 },
+      { x: 5.2 + carriageShiftX, y: 2.14, z: 0.8 },
+      { x: 5.76 + carriageShiftX, y: D.axisY - 0.28, z: 0.34 },
+      { x: 0.96, y: 0.12, z: -0.18 },
+      { x: -0.22, y: -0.35, z: 0.91 },
     );
 
     // 4. Update Fixed Rear Copper Bulkhead -> Moving Hot-Oil Barrel Header flexibles

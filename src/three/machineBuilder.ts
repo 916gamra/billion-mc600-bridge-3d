@@ -68,6 +68,8 @@ export interface MachineBuildResult {
   barrelGroup: THREE.Group;
   barrelFrontCutawayGroup: THREE.Group;
   screwGroup: THREE.Group;
+  clapetRingGroup: THREE.Group;
+  clapetFlowMesh: THREE.Mesh;
   hopperGroup: THREE.Group;
   hydMotorGroup: THREE.Group;
   manifoldGroup: THREE.Group;
@@ -93,6 +95,8 @@ export interface MachineBuildResult {
 
 /**
  * Pure parametric helix curve along +X for the Bakelite plasticizing screw flights.
+ * Negative angular pitch matches right-hand mold feed thread so reverse unscrewing
+ * (`screwSpinRad` decreasing) visibly conveys Bakelite forward (`-X`) toward nozzle!
  */
 class ScrewHelixCurve extends THREE.Curve<THREE.Vector3> {
   private readonly startX: number;
@@ -109,7 +113,7 @@ class ScrewHelixCurve extends THREE.Curve<THREE.Vector3> {
   }
 
   getPoint(t: number, optionalTarget = new THREE.Vector3()): THREE.Vector3 {
-    const angle = t * Math.PI * 2 * this.turns;
+    const angle = -t * Math.PI * 2 * this.turns;
     const x = this.startX + t * this.length;
     const y = Math.cos(angle) * this.radius;
     const z = Math.sin(angle) * this.radius;
@@ -1443,7 +1447,7 @@ export function buildBillionMachine(
     trackGeo(tracker, new THREE.BoxGeometry(ad2TrackLen, 0.075, 0.085)),
     rulerTrackMat,
   );
-  ad2Track.position.set(5.01, D.baseTopY + 0.24, 0.94);
+  ad2Track.position.set(4.86, D.baseTopY + 0.24, 0.94);
   baseGroup.add(ad2Track);
 
   const ad2WiperGroup = new THREE.Group();
@@ -2069,42 +2073,30 @@ export function buildBillionMachine(
     barrelFrontCutawayGroup.add(frontRing);
   }
 
-  // Copper Hot-Oil Coils wrapped tightly around the Tapered Nozzle (Buse)
-  for (const [nx, nr] of [
-    [D.nozzleTipX + 0.26, 0.14],
-    [D.nozzleTipX + 0.36, 0.175],
-    [D.nozzleTipX + 0.46, 0.215],
-  ] as const) {
-    const nozCoilGeo = trackGeo(tracker, new THREE.TorusGeometry(nr, 0.024, 10, 22));
-    nozCoilGeo.rotateY(Math.PI / 2);
-    const nozCoil = makeMesh('barrel_hopper', nozCoilGeo, copperOilTubeMat);
-    nozCoil.position.set(nx, D.axisY, 0);
-    barrelGroup.add(nozCoil);
-  }
-
-  // Twin Rear/Top Copper Supply (Aller) & Return (Retour) Oil Distribution Headers along the Barrel + Nozzle
+  // Bare Exposed Tapered Steel Nozzle (`Buse`) — NO copper coils covering the nozzle cone so it stays clean for mold entry!
+  // Twin Rear/Top Copper Supply (Aller) & Return (Retour) Oil Distribution Headers strictly along the cylindrical Barrel (x = 1.18 .. 3.16)
   const jacketCentersX = [1.46, 2.22, 2.94];
-  const oilHeaderGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.03, 0.03, 2.28, 12));
+  const oilHeaderGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.03, 0.03, 2.02, 12));
   oilHeaderGeo.rotateZ(Math.PI / 2);
   const supplyHeader = makeMesh('barrel_hopper', oilHeaderGeo, copperOilTubeMat, false);
-  supplyHeader.position.set(1.94, D.axisY + 0.34, -0.14);
+  supplyHeader.position.set(2.14, D.axisY + 0.34, -0.14);
   barrelGroup.add(supplyHeader);
 
   const returnHeader = makeMesh('barrel_hopper', oilHeaderGeo, copperOilTubeMat, false);
-  returnHeader.position.set(1.94, D.axisY + 0.22, -0.26);
+  returnHeader.position.set(2.14, D.axisY + 0.22, -0.26);
   barrelGroup.add(returnHeader);
 
   const unionGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.04, 0.04, 0.14, 10));
-  for (const jx of [D.nozzleTipX + 0.38, ...jacketCentersX]) {
+  for (const jx of [1.18, ...jacketCentersX]) {
     const riser = makeMesh('barrel_hopper', unionGeo, brassFittingMat, false);
     riser.position.set(jx, D.axisY + 0.26, -0.14);
     barrelGroup.add(riser);
   }
 
-  // K0 / K1 / K2 / K3 Thermocouples monitoring Nozzle & Barrel Oil-Heated Zones
+  // K0 / K1 / K2 / K3 Thermocouples monitoring Barrel Oil-Heated Zones (front flange + 3 barrel zones)
   const tcStemGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.022, 0.022, 0.12, 10));
   const tcHeadGeo = trackGeo(tracker, new THREE.BoxGeometry(0.055, 0.055, 0.055));
-  for (const tcX of [D.nozzleTipX + 0.32, ...jacketCentersX]) {
+  for (const tcX of [1.18, ...jacketCentersX]) {
     const stem = makeMesh('field_sensors', tcStemGeo, sensorMetalMat, false);
     stem.position.set(tcX, D.axisY + 0.26, 0.14);
     barrelGroup.add(stem);
@@ -2346,46 +2338,116 @@ export function buildBillionMachine(
     metalness: 0.88,
   });
 
-  // Solid screw core shaft spanning from barrel tip through rear thrust bearing
-  const screwCoreLen = D.carriageRearX - 0.95;
+  // Solid screw core shaft spanning from barrel compression shoulder (2.74) through rear thrust bearing (5.80)
+  // Note: With screwMaxStrokeX = 1.12, Pointe tip sits at local x = 2.26 ->
+  //   * Full forward Injection (screwShiftX = -1.12): Pointe tip at 1.14 (STRICTLY inside barrelStartX = 1.05!)
+  //   * Full retracted Dosage (screwShiftX = 0.00): Pointe tip at 2.26 (~mid-barrel 1.05..3.72!)
+  const screwCoreLen = 5.8 - 2.74;
   const screwCoreGeo = trackGeo(
     tracker,
-    new THREE.CylinderGeometry(0.085, 0.1, screwCoreLen, 20),
+    new THREE.CylinderGeometry(0.088, 0.104, screwCoreLen, 20),
   );
   screwCoreGeo.rotateZ(Math.PI / 2);
   const screwCore = makeMesh('screw_hyd_motor', screwCoreGeo, screwChromeMat);
-  screwCore.position.set((0.95 + D.carriageRearX) * 0.5, 0, 0);
+  screwCore.position.set((2.74 + 5.8) * 0.5, 0, 0);
   screwGroup.add(screwCore);
 
-  // Conical Bakelite screw check tip (Pointe) + Sliding Gold Check-Ring (Bague) & Seat (Siège)
-  const screwTipGeo = trackGeo(tracker, new THREE.ConeGeometry(0.115, 0.2, 20));
+  // High-contrast axial drive splines on exposed rear shaft so reverse spin (`Dévissage`) is unmistakable
+  const splineRibMat = createPartMat('screw_hyd_motor', {
+    color: 0xf59e0b,
+    roughness: 0.24,
+    metalness: 0.82,
+  });
+  const splineRibGeo = trackGeo(tracker, new THREE.BoxGeometry(1.15, 0.036, 0.028));
+  for (let s = 0; s < 3; s++) {
+    const rib = makeMesh(
+      'screw_hyd_motor',
+      splineRibGeo,
+      s === 0 ? splineRibMat : carrSteelMat,
+      false,
+    );
+    const a = (s * Math.PI * 2) / 3;
+    rib.position.set(4.55, Math.cos(a) * 0.092, Math.sin(a) * 0.092);
+    rib.rotation.x = a;
+    screwGroup.add(rib);
+  }
+
+  // Conical Bakelite screw check tip (Pointe, nose at 2.26, base at 2.48) + wings + stem + Siège + sliding Gold Bague!
+  const screwTipGeo = trackGeo(tracker, new THREE.ConeGeometry(0.122, 0.22, 22));
   screwTipGeo.rotateZ(Math.PI / 2);
   const screwTip = makeMesh('screw_hyd_motor', screwTipGeo, screwChromeMat);
-  screwTip.position.set(0.84, 0, 0);
+  screwTip.position.set(2.37, 0, 0);
   screwGroup.add(screwTip);
+
+  const wingGeo = trackGeo(tracker, new THREE.BoxGeometry(0.05, 0.24, 0.026));
+  for (let w = 0; w < 3; w++) {
+    const wing = makeMesh('screw_hyd_motor', wingGeo, screwChromeMat, false);
+    wing.position.set(2.5, 0, 0);
+    wing.rotation.x = (w * Math.PI) / 3;
+    screwGroup.add(wing);
+  }
+
+  const checkStemGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.06, 0.06, 0.24, 16));
+  checkStemGeo.rotateZ(Math.PI / 2);
+  const checkStem = makeMesh('screw_hyd_motor', checkStemGeo, screwChromeMat, false);
+  checkStem.position.set(2.61, 0, 0);
+  screwGroup.add(checkStem);
 
   const clapetRingMat = createPartMat('screw_hyd_motor', {
     color: 0xf59e0b,
     roughness: 0.2,
     metalness: 0.88,
   });
-  const clapetRingGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.136, 0.136, 0.11, 20));
-  clapetRingGeo.rotateZ(Math.PI / 2);
-  const clapetRing = makeMesh('screw_hyd_motor', clapetRingGeo, clapetRingMat, false);
-  clapetRing.position.set(0.99, 0, 0);
-  screwGroup.add(clapetRing);
+  const clapetRingGroup = new THREE.Group();
+  clapetRingGroup.name = 'MachineScrewClapetBague';
+  // Sealed center = 2.676 (rear face at 2.720 flush on Siège); Open center = 2.571 (open gap!)
+  clapetRingGroup.position.set(2.676, 0, 0);
+  screwGroup.add(clapetRingGroup);
 
-  const clapetSeatGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.128, 0.128, 0.04, 20));
+  const clapetRingGeo = trackGeo(
+    tracker,
+    new THREE.CylinderGeometry(0.142, 0.142, 0.088, 20, 1, true),
+  );
+  clapetRingGeo.rotateZ(Math.PI / 2);
+  clapetRingGroup.add(makeMesh('screw_hyd_motor', clapetRingGeo, clapetRingMat, false));
+
+  const bagueRimGeo = trackGeo(tracker, new THREE.TorusGeometry(0.118, 0.024, 10, 20));
+  bagueRimGeo.rotateY(Math.PI / 2);
+  for (const rx of [-0.032, 0.032]) {
+    const rim = makeMesh('screw_hyd_motor', bagueRimGeo, clapetRingMat, false);
+    rim.position.set(rx, 0, 0);
+    clapetRingGroup.add(rim);
+  }
+
+  const clapetSeatGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.132, 0.144, 0.056, 20));
   clapetSeatGeo.rotateZ(Math.PI / 2);
-  const clapetSeat = makeMesh('screw_hyd_motor', clapetSeatGeo, screwChromeMat, false);
-  clapetSeat.position.set(1.07, 0, 0);
+  const clapetSeat = makeMesh('screw_hyd_motor', clapetSeatGeo, carrSteelMat, false);
+  clapetSeat.position.set(2.748, 0, 0); // front face at 2.720
   screwGroup.add(clapetSeat);
 
-  // Real 3D helical Bakelite screw flights (11 turns inside barrel)
-  const helixCurve = new ScrewHelixCurve(1.06, 2.58, 0.142, 11);
+  // Glowing molten Bakelite pass-through annulus inside Clapet when OPEN during Dosage
+  const clapetFlowMat = trackMat(
+    tracker,
+    new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      emissive: 0xea580c,
+      emissiveIntensity: 0.72,
+      roughness: 0.26,
+      metalness: 0.08,
+    }),
+  );
+  const clapetFlowGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.11, 0.11, 0.14, 16));
+  clapetFlowGeo.rotateZ(Math.PI / 2);
+  const clapetFlowMesh = makeMesh('screw_hyd_motor', clapetFlowGeo, clapetFlowMat, false);
+  clapetFlowMesh.position.set(2.62, 0, 0);
+  clapetFlowMesh.visible = false;
+  screwGroup.add(clapetFlowMesh);
+
+  // Real 3D helical Bakelite screw flights inside barrel (11 crisp turns)
+  const helixCurve = new ScrewHelixCurve(2.78, 1.04, 0.142, 11);
   const helixGeo = trackGeo(
     tracker,
-    new THREE.TubeGeometry(helixCurve, 180, 0.032, 8, false),
+    new THREE.TubeGeometry(helixCurve, 190, 0.032, 8, false),
   );
   const helixMesh = makeMesh('screw_hyd_motor', helixGeo, screwFlightMat);
   screwGroup.add(helixMesh);
@@ -2476,6 +2538,8 @@ export function buildBillionMachine(
     barrelGroup,
     barrelFrontCutawayGroup,
     screwGroup,
+    clapetRingGroup,
+    clapetFlowMesh,
     hopperGroup,
     hydMotorGroup,
     manifoldGroup,

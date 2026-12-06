@@ -431,8 +431,11 @@ export class MachineSceneController {
     this.machine.injectionGroup.position.x = injSol.carriageShiftX;
     this.machine.screwGroup.position.x = injSol.screwShiftX;
     this.machine.screwGroup.rotation.x = snapshot.screwSpinRad;
+    const isDosaging = snapshot.activeSolenoids.includes('YV11');
+    this.machine.clapetRingGroup.position.x = isDosaging ? 2.571 : 2.676;
+    this.machine.clapetFlowMesh.visible = isDosaging;
     this.machine.ad2WiperGroup.position.x =
-      D.carriageRearX + injSol.carriageShiftX + injSol.screwShiftX;
+      D.carriageRearX + injSol.carriageShiftX + injSol.screwShiftX * 0.72;
     this.machine.injectionValvesAssembly.update(injSol, snapshot);
     this.machine.injectionReglettesAssembly.update(injSol, snapshot);
     this.machine.radialPistonMotorAssembly.update(

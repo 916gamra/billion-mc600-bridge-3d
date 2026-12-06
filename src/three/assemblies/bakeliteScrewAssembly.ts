@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  BAKELITE_SCREW_GEO,
   BakeliteScrewPartId,
   BakeliteScrewState,
 } from './bakeliteScrewState';
@@ -19,7 +20,14 @@ export interface BakeliteScrewAssemblyHandle {
   dispose: () => void;
 }
 
-class VariablePitchScrewHelix extends THREE.Curve<THREE.Vector3> {
+/**
+ * Right-hand helix threaded toward `-X` (mold):
+ *  - As `t` increases from `-X` (Clapet) toward `+X` (Hopper), `angle = -2*PI*turns*t`.
+ *  - When the motor spins the screw in REVERSE (`screwAngleRad` decreasing: `Dévissage`),
+ *    any fixed angular crest sweeps LEFT (`-X`), visually augering Bakelite powder forward
+ *    toward the Clapet while the screw itself unscrews and retracts rightward (`+X`)!
+ */
+class ReverseAugerScrewHelix extends THREE.Curve<THREE.Vector3> {
   private readonly xStart: number;
   private readonly xEnd: number;
   private readonly outerRadius: number;
@@ -35,7 +43,7 @@ class VariablePitchScrewHelix extends THREE.Curve<THREE.Vector3> {
 
   getPoint(t: number, optionalTarget = new THREE.Vector3()): THREE.Vector3 {
     const x = this.xStart + (this.xEnd - this.xStart) * t;
-    const angle = t * Math.PI * 2 * this.turns;
+    const angle = -t * Math.PI * 2 * this.turns;
     return optionalTarget.set(
       x,
       Math.cos(angle) * this.outerRadius,
@@ -57,9 +65,27 @@ function createZoneLegendTexture(): THREE.CanvasTexture {
     ctx.strokeRect(4, 4, 1016, 120);
 
     const zones = [
-      { x: 18, w: 230, color: '#ef4444', title: 'ZONE 3 · DOSAGE / MATELAS', sub: 'CLAPET ANTI-RETOUR · 95°C' },
-      { x: 266, w: 340, color: '#f59e0b', title: 'ZONE 2 · COMPRESSION & PLASTIFICATION', sub: 'COEUR CONIQUE · CISAILLEMENT · HUILE 90°C' },
-      { x: 624, w: 382, color: '#38bdf8', title: 'ZONE 1 · ALIMENTATION (TRÉMIE)', sub: 'FILETS PROFONDS · POUDRE BAKÉLITE · 45–70°C' },
+      {
+        x: 18,
+        w: 248,
+        color: '#ef4444',
+        title: 'ZONE 3 · DOSAGE / MATELAS',
+        sub: 'CLAPET ANTI-RETOUR · 95°C',
+      },
+      {
+        x: 284,
+        w: 344,
+        color: '#f59e0b',
+        title: 'ZONE 2 · COMPRESSION & PLASTIFICATION',
+        sub: 'COEUR CONIQUE · CISAILLEMENT · HUILE 90°C',
+      },
+      {
+        x: 646,
+        w: 360,
+        color: '#38bdf8',
+        title: 'ZONE 1 · ALIMENTATION (TRÉMIE)',
+        sub: 'DÉVISSAGE INVERSE · POUDRE BAKÉLITE',
+      },
     ];
     for (const z of zones) {
       ctx.fillStyle = '#1e293b';
@@ -82,8 +108,9 @@ function createZoneLegendTexture(): THREE.CanvasTexture {
 
 /**
  * Dedicated Modular 3D Assembly of the BILLION H 485/140 Bakelite Plasticizing Screw,
- * Copper Oil-Heated Barrel (`Fourreau`), 3-Piece Sliding Check-Ring Valve (`Clapet anti-retour`:
- * `Pointe` + `Bague de retenue` + `Siège`), Conical Hopper (`Trémie`), and Hot Mold Cavity (`175°C`).
+ * Copper Oil-Heated Barrel (`Fourreau`, bare exposed tapered nozzle), 3-Piece Sliding
+ * Check-Ring Valve (`Clapet anti-retour`: `Pointe` + `Bague de retenue` + `Siège`),
+ * Conical Hopper (`Trémie`), and Hot Mold Cavity (`175°C`).
  */
 export function buildBakeliteScrewAssembly(
   maxAnisotropy = 4,
@@ -145,13 +172,20 @@ export function buildBakeliteScrewAssembly(
   const rootGroup = new THREE.Group();
   rootGroup.name = 'BakeliteScrewStandaloneAssembly';
 
-  const axisY = 0.72;
-  const barrelStartX = -1.1;
-  const barrelEndX = 1.28;
-  const barrelLen = barrelEndX - barrelStartX;
-  const barrelMidX = (barrelStartX + barrelEndX) * 0.5;
-  const barrelInnerR = 0.155;
-  const barrelOuterR = 0.21;
+  const {
+    axisY,
+    barrelStartX,
+    barrelEndX,
+    barrelInnerR,
+    barrelOuterR,
+    hopperCenterX,
+    maxScrewStroke,
+    clapetBaseX,
+    pointeNoseLocalX,
+    bagueOpenTravelX,
+  } = BAKELITE_SCREW_GEO;
+  const barrelLen = barrelEndX - barrelStartX; // 2.60
+  const barrelMidX = (barrelStartX + barrelEndX) * 0.5; // +0.20
 
   // Materials
   const barrelSteelMat = makeMat('barrel_cylinder', {
@@ -210,6 +244,11 @@ export function buildBakeliteScrewAssembly(
     roughness: 0.2,
     metalness: 0.86,
   });
+  const screwSplineIndexMat = makeMat('helical_screw', {
+    color: 0xf59e0b,
+    roughness: 0.24,
+    metalness: 0.82,
+  });
   // Distinct 3-piece Clapet Anti-Retour materials (Pointe chrome, Bague bright gold, Siège dark tool-steel)
   const clapetPointeMat = makeMat('check_ring_clapet', {
     color: 0xf1f5f9,
@@ -225,15 +264,15 @@ export function buildBakeliteScrewAssembly(
   });
   const clapetSiegeMat = makeMat('check_ring_clapet', {
     color: 0x1e293b,
-    roughness: 0.28,
-    metalness: 0.88,
+    roughness: 0.26,
+    metalness: 0.9,
   });
   const meltCushionMat = makeMat(
     'melt_cushion_zone',
     {
       color: 0xea580c,
       emissive: 0xc2410c,
-      emissiveIntensity: 0.42,
+      emissiveIntensity: 0.44,
       roughness: 0.34,
       metalness: 0.08,
     },
@@ -250,12 +289,23 @@ export function buildBakeliteScrewAssembly(
     },
     false,
   );
+  const clapetFlowAnnulusMat = makeMat(
+    'melt_cushion_zone',
+    {
+      color: 0xfb923c,
+      emissive: 0xea580c,
+      emissiveIntensity: 0.65,
+      roughness: 0.28,
+      metalness: 0.08,
+    },
+    false,
+  );
   const leakGlowMat = makeMat(
     'check_ring_clapet',
     {
       color: 0xef4444,
       emissive: 0xdc2626,
-      emissiveIntensity: 0.9,
+      emissiveIntensity: 0.95,
       roughness: 0.2,
       metalness: 0.1,
     },
@@ -284,13 +334,13 @@ export function buildBakeliteScrewAssembly(
     false,
   );
 
-  // Front cutaway cover group (hides when cutawayOpen === true!)
+  // Front cutaway cover group (hides when cutawayOpen === true)
   const cutawayCoverGroup = new THREE.Group();
   cutawayCoverGroup.name = 'BakeliteBarrelCutawayCover';
   rootGroup.add(cutawayCoverGroup);
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 1. NITRIDED BARREL (FOURREAU) + SUPPORT PEDESTALS + 3-ZONE LEGEND PLAQUE
+  // 1. NITRIDED BARREL (FOURREAU) + SUPPORT PEDESTALS + REAR DRIVE BEARING + PLAQUE
   // ═══════════════════════════════════════════════════════════════════════════
   const barrelRearGeo = trackGeo(
     new THREE.CylinderGeometry(
@@ -330,13 +380,26 @@ export function buildBakeliteScrewAssembly(
   );
   barrelInnerRear.position.set(barrelMidX, axisY, 0);
 
-  // Top & Bottom machined cutaway wall lips along Z = 0 so the barrel wall thickness looks solid!
+  // Top & Bottom machined cutaway wall lips along Z = 0
   const wallThick = barrelOuterR - barrelInnerR;
   const cutLipGeo = trackGeo(new THREE.BoxGeometry(barrelLen, wallThick, 0.014));
   for (const sy of [-1, 1]) {
     const lip = addMesh(rootGroup, 'barrel_cylinder', cutLipGeo, barrelCutFaceMat, false);
     lip.position.set(barrelMidX, axisY + sy * (barrelInnerR + wallThick * 0.5), 0);
   }
+
+  // Front bolted flange collar at barrelStartX = -1.10 (where copper coils end & bare nozzle starts!)
+  const frontFlangeRingGeo = trackGeo(
+    new THREE.CylinderGeometry(barrelOuterR + 0.045, barrelOuterR + 0.045, 0.06, 24),
+  );
+  frontFlangeRingGeo.rotateZ(Math.PI / 2);
+  const frontFlangeCollar = addMesh(
+    rootGroup,
+    'barrel_cylinder',
+    frontFlangeRingGeo,
+    barrelSteelMat,
+  );
+  frontFlangeCollar.position.set(barrelStartX + 0.025, axisY, 0);
 
   // Front toggleable 180° barrel shell
   const barrelFrontGeo = trackGeo(
@@ -360,30 +423,34 @@ export function buildBakeliteScrewAssembly(
   );
   barrelFront.position.set(barrelMidX, axisY, 0);
 
-  // Machined barrel support saddles anchoring barrel cleanly onto studio pedestal (y = 0)
+  // Machined barrel support saddles anchoring barrel + rear drive bearing cleanly onto studio pedestal (y = 0)
   const saddleGeo = trackGeo(new THREE.BoxGeometry(0.18, axisY - barrelOuterR, 0.44));
-  for (const sx of [-0.95, 1.15]) {
+  for (const sx of [-0.92, 1.38]) {
     const saddle = addMesh(rootGroup, 'barrel_cylinder', saddleGeo, barrelSteelMat);
     saddle.position.set(sx, (axisY - barrelOuterR) * 0.5, 0);
   }
+
+  // Rear Drive Housing Collar at barrelEndX = 1.50 supporting the retracting splined shaft
+  const rearThrustGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.16, 20));
+  rearThrustGeo.rotateZ(Math.PI / 2);
+  const rearThrust = addMesh(rootGroup, 'barrel_cylinder', rearThrustGeo, barrelSteelMat);
+  rearThrust.position.set(barrelEndX + 0.06, axisY, 0);
 
   // Crisp 3-Zone Engineering Legend Plaque mounted along the front bench apron
   const legendTex = createZoneLegendTexture();
   legendTex.anisotropy = Math.min(4, maxAnisotropy);
   textures.add(legendTex);
-  const legendMat = trackMat(
-    new THREE.MeshBasicMaterial({ map: legendTex }),
-  );
+  const legendMat = trackMat(new THREE.MeshBasicMaterial({ map: legendTex }));
   const legendPlaque = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(2.38, 0.3)),
+    trackGeo(new THREE.PlaneGeometry(2.58, 0.3)),
     legendMat,
   );
-  legendPlaque.position.set(0.08, 0.17, 0.38);
+  legendPlaque.position.set(0.18, 0.17, 0.38);
   legendPlaque.rotation.x = -0.35;
   rootGroup.add(legendPlaque);
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 2. COPPER HOT-OIL CIRCULATION COILS + PARALLEL 90° HEADERS & FLEXIBLES
+  // 2. COPPER HOT-OIL CIRCULATION COILS (BARREL ONLY!) + 90° PARALLEL HEADERS
   // ═══════════════════════════════════════════════════════════════════════════
   const coilRearGeo = trackGeo(
     new THREE.TorusGeometry(barrelOuterR + 0.032, 0.024, 12, 24, Math.PI),
@@ -397,9 +464,10 @@ export function buildBakeliteScrewAssembly(
   coilFrontGeo.rotateZ(Math.PI / 2);
   coilFrontGeo.rotateY(Math.PI / 2);
 
-  for (let i = 0; i < 15; i++) {
-    const cx = -0.98 + i * 0.135;
-    if (cx > 0.72) continue; // Keep Hopper feed throat clear
+  // Wrap copper coils strictly around the cylindrical barrel (stopping before Hopper & before Nozzle!)
+  for (let i = 0; i < 16; i++) {
+    const cx = -0.98 + i * 0.125;
+    if (cx > hopperCenterX - 0.28) continue; // Keep Hopper feed throat clear
     const rCoil = addMesh(rootGroup, 'copper_oil_coils', coilRearGeo, copperOilMat);
     rCoil.position.set(cx, axisY, 0);
 
@@ -408,72 +476,98 @@ export function buildBakeliteScrewAssembly(
   }
 
   // Twin strictly 90°-bent parallel Copper Supply (Aller) & Return (Retour) Headers along rear of barrel
-  const buildTubeFromPts = (
+  const buildStrict90TubeFromPts = (
     pts: { x: number; y: number; z: number }[],
     radius: number,
     mat: THREE.Material,
     partId: BakeliteScrewPartId,
   ) => {
-    const vecs = pts.map((p) => new THREE.Vector3(p.x, p.y, p.z));
-    const curve = new THREE.CatmullRomCurve3(vecs, false, 'centripetal', 0.15);
-    const geo = trackGeo(new THREE.TubeGeometry(curve, Math.max(24, vecs.length * 3), radius, 10, false));
+    const poly = buildFilleted90PipePolyline(pts, 0.055, 5);
+    const vecs = poly.map((p) => new THREE.Vector3(p.x, p.y, p.z));
+    const curvePath = new THREE.CurvePath<THREE.Vector3>();
+    for (let i = 0; i < vecs.length - 1; i++) {
+      if (vecs[i].distanceTo(vecs[i + 1]) > 1e-4) {
+        curvePath.add(new THREE.LineCurve3(vecs[i], vecs[i + 1]));
+      }
+    }
+    const geo = trackGeo(
+      new THREE.TubeGeometry(curvePath, Math.max(24, vecs.length * 4), radius, 10, false),
+    );
     addMesh(rootGroup, partId, geo, mat, false);
   };
 
-  const supplyHeaderPts = buildFilleted90PipePolyline(
+  buildStrict90TubeFromPts(
     [
-      { x: -1.16, y: axisY + 0.24, z: -0.2 },
-      { x: -1.16, y: axisY + 0.34, z: -0.2 },
-      { x: 1.42, y: axisY + 0.34, z: -0.2 },
-      { x: 1.42, y: 0.32, z: -0.2 },
-      { x: 1.42, y: 0.32, z: -0.44 },
+      { x: -0.98, y: axisY + 0.24, z: -0.2 },
+      { x: -0.98, y: axisY + 0.34, z: -0.2 },
+      { x: 1.56, y: axisY + 0.34, z: -0.2 },
+      { x: 1.56, y: 0.32, z: -0.2 },
+      { x: 1.56, y: 0.32, z: -0.44 },
     ],
-    0.055,
+    0.024,
+    headerCopperMat,
+    'thermoregulator_headers',
   );
-  const returnHeaderPts = buildFilleted90PipePolyline(
+  buildStrict90TubeFromPts(
     [
-      { x: -1.04, y: axisY + 0.22, z: -0.32 },
-      { x: -1.04, y: axisY + 0.22, z: -0.32 },
-      { x: 1.54, y: axisY + 0.22, z: -0.32 },
-      { x: 1.54, y: 0.22, z: -0.32 },
-      { x: 1.54, y: 0.22, z: -0.44 },
+      { x: -0.84, y: axisY + 0.22, z: -0.32 },
+      { x: 1.68, y: axisY + 0.22, z: -0.32 },
+      { x: 1.68, y: 0.22, z: -0.32 },
+      { x: 1.68, y: 0.22, z: -0.44 },
     ],
-    0.055,
+    0.024,
+    headerCopperMat,
+    'thermoregulator_headers',
   );
-  buildTubeFromPts(supplyHeaderPts, 0.024, headerCopperMat, 'thermoregulator_headers');
-  buildTubeFromPts(returnHeaderPts, 0.024, headerCopperMat, 'thermoregulator_headers');
 
-  // Brass compression unions + parallel Stauff pipe clamps along rear headers
-  const unionGeo = trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.12, 10));
-  for (const ux of [-0.72, -0.06, 0.58]) {
+  // Brass hex compression unions along rear headers
+  const unionGeo = trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.12, 6));
+  for (const ux of [-0.66, 0.04, 0.72]) {
     const u = addMesh(rootGroup, 'thermoregulator_headers', unionGeo, brassFittingMat, false);
     u.position.set(ux, axisY + 0.27, -0.2);
   }
+  const portHexGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.06, 6));
+  portHexGeo.rotateX(Math.PI / 2);
+  for (const [px, py] of [
+    [1.56, 0.32],
+    [1.68, 0.22],
+  ] as const) {
+    const pHex = addMesh(rootGroup, 'thermoregulator_headers', portHexGeo, brassFittingMat, false);
+    pHex.position.set(px, py, -0.44);
+  }
+
   // Twin braided flexible hoses connecting the 90° copper headers to the bench thermal-oil ports
-  const flexSupply = buildFlexibleHosePoints(
-    { x: 1.42, y: 0.32, z: -0.44 },
-    { x: 1.72, y: 0.08, z: -0.58 },
-    { x: 0, y: 0, z: -1 },
-    { x: 0, y: 1, z: 0 },
-    0.08,
-    -0.06,
-  );
-  const flexReturn = buildFlexibleHosePoints(
-    { x: 1.54, y: 0.22, z: -0.44 },
-    { x: 1.84, y: 0.08, z: -0.58 },
-    { x: 0, y: 0, z: -1 },
-    { x: 0, y: 1, z: 0 },
-    0.07,
-    -0.06,
-  );
-  buildTubeFromPts(flexSupply, 0.026, braidedHoseMat, 'thermoregulator_headers');
-  buildTubeFromPts(flexReturn, 0.026, braidedHoseMat, 'thermoregulator_headers');
+  const buildFlexTube = (
+    start: { x: number; y: number; z: number },
+    end: { x: number; y: number; z: number },
+    sagY: number,
+  ) => {
+    const pts = buildFlexibleHosePoints(
+      start,
+      end,
+      { x: 0, y: 0, z: -1 },
+      { x: 0, y: 1, z: 0 },
+      sagY,
+      -0.06,
+      18,
+    );
+    const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p.x, p.y, p.z)));
+    addMesh(
+      rootGroup,
+      'thermoregulator_headers',
+      trackGeo(new THREE.TubeGeometry(curve, 24, 0.026, 10, false)),
+      braidedHoseMat,
+      false,
+    );
+  };
+  buildFlexTube({ x: 1.56, y: 0.32, z: -0.44 }, { x: 1.86, y: 0.08, z: -0.58 }, 0.08);
+  buildFlexTube({ x: 1.68, y: 0.22, z: -0.44 }, { x: 1.98, y: 0.08, z: -0.58 }, 0.07);
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 3. CONICAL BAKELITE FEED HOPPER (`Trémie`) WITH CUTAWAY PHENOLIC POWDER CONE
   // ═══════════════════════════════════════════════════════════════════════════
   const hopperGroup = new THREE.Group();
-  hopperGroup.position.set(0.96, axisY + barrelOuterR, 0);
+  hopperGroup.position.set(hopperCenterX, axisY + barrelOuterR, 0);
   rootGroup.add(hopperGroup);
 
   const hopperRearGeo = trackGeo(
@@ -491,9 +585,8 @@ export function buildBakeliteScrewAssembly(
     hopperFrontGeo,
     hopperSteelMat,
   );
-  hopperFront.position.set(0.96, axisY + barrelOuterR + 0.32, 0);
+  hopperFront.position.set(hopperCenterX, axisY + barrelOuterR + 0.32, 0);
 
-  // Granular dark phenolic Bakelite powder fill inside the Hopper throat
   const powderConeGeo = trackGeo(new THREE.CylinderGeometry(0.31, 0.11, 0.44, 20));
   const powderCone = addMesh(
     hopperGroup,
@@ -518,27 +611,48 @@ export function buildBakeliteScrewAssembly(
   screwTranslateGroup.add(screwSpinGroup);
 
   // Authentic variable-diameter screw root profile (LatheGeometry rotated along +X):
-  // Rear Zone 1 (Feed) = thin root r=0.068 -> deep flights;
-  // Mid Zone 2 (Compression) = tapers up to r=0.112 -> compresses Bakelite tightly!
+  // Forward Zone 2/3 compression root r=0.112 -> Feed Zone 1 r=0.068 -> rear splined shaft to +1.85
   const rootProfile = [
-    new THREE.Vector2(0.112, -0.78), // front shoulder behind Siège
-    new THREE.Vector2(0.112, -0.25), // end of Compression zone (shallow channel)
-    new THREE.Vector2(0.068, 0.52),  // Feed zone under Hopper (deep channel)
-    new THREE.Vector2(0.068, 1.25),  // rear shaft extending to drive coupling
-    new THREE.Vector2(0.082, 1.28),
-    new THREE.Vector2(0.082, 1.56),  // rear splined coupling end
+    new THREE.Vector2(0.112, clapetBaseX), // front shoulder right behind Siège (-0.62)
+    new THREE.Vector2(0.112, -0.05), // Compression zone end
+    new THREE.Vector2(0.068, 0.74), // Feed zone under Hopper (deep flights)
+    new THREE.Vector2(0.068, 1.48), // rear shaft exiting bearing
+    new THREE.Vector2(0.084, 1.52),
+    new THREE.Vector2(0.084, 1.92), // rear splined coupling collar (stays inside bearing at 0, slides out at +1.12!)
   ];
   const screwCoreGeo = trackGeo(new THREE.LatheGeometry(rootProfile, 24));
   screwCoreGeo.rotateZ(-Math.PI / 2);
   addMesh(screwSpinGroup, 'helical_screw', screwCoreGeo, screwChromeMat);
 
-  // Continuous 3D Helical Screw Flights (12 turns from front of Siège back past Hopper)
-  const helixCurve = new VariablePitchScrewHelix(-0.74, 1.18, 0.132, 12);
-  const helixGeo = trackGeo(new THREE.TubeGeometry(helixCurve, 220, 0.021, 8, false));
+  // Continuous 3D Helical Screw Flights with TRUE reverse-auger chirality
+  const helixCurve = new ReverseAugerScrewHelix(clapetBaseX + 0.04, 1.44, 0.134, 13);
+  const helixGeo = trackGeo(new THREE.TubeGeometry(helixCurve, 240, 0.022, 8, false));
   addMesh(screwSpinGroup, 'helical_screw', helixGeo, screwFlightMat);
 
-  // Bakelite material fill inside the screw channels (transitions visually from Powder -> Molten Paste!)
-  const feedFillGeo = trackGeo(new THREE.CylinderGeometry(0.118, 0.122, 0.72, 18));
+  // High-contrast axial drive keyway ribs on rear coupling & shaft so reverse rotation (`Dévissage`) is unmistakable!
+  const keywayBarGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.036, 0.028));
+  for (let k = 0; k < 3; k++) {
+    const keyBar = addMesh(
+      screwSpinGroup,
+      'helical_screw',
+      keywayBarGeo,
+      k === 0 ? screwSplineIndexMat : clapetSiegeMat,
+      false,
+    );
+    const a = (k * Math.PI * 2) / 3;
+    keyBar.position.set(1.72, Math.cos(a) * 0.086, Math.sin(a) * 0.086);
+    keyBar.rotation.x = a;
+  }
+
+  // Dual high-contrast rotational index bands along the screw neck & rear shaft
+  const spinTabGeo = trackGeo(new THREE.BoxGeometry(0.055, 0.21, 0.024));
+  for (const tx of [clapetBaseX + 0.03, 1.56]) {
+    const tab = addMesh(screwSpinGroup, 'helical_screw', spinTabGeo, screwSplineIndexMat, false);
+    tab.position.set(tx, 0, 0);
+  }
+
+  // Bakelite material fill inside the screw channels (Powder in Zone 1 -> Molten Paste in Zone 2)
+  const feedFillGeo = trackGeo(new THREE.CylinderGeometry(0.118, 0.122, 0.78, 18));
   feedFillGeo.rotateZ(Math.PI / 2);
   const feedFill = addMesh(
     screwSpinGroup,
@@ -547,9 +661,9 @@ export function buildBakeliteScrewAssembly(
     bakelitePowderMat,
     false,
   );
-  feedFill.position.set(0.84, 0, 0);
+  feedFill.position.set(1.02, 0, 0);
 
-  const compFillGeo = trackGeo(new THREE.CylinderGeometry(0.126, 0.134, 1.15, 18));
+  const compFillGeo = trackGeo(new THREE.CylinderGeometry(0.124, 0.132, 1.24, 18));
   compFillGeo.rotateZ(Math.PI / 2);
   const compFill = addMesh(
     screwSpinGroup,
@@ -558,13 +672,14 @@ export function buildBakeliteScrewAssembly(
     compressionMeltMat,
     false,
   );
-  compFill.position.set(-0.14, 0, 0);
+  compFill.position.set(0.02, 0, 0);
 
-  // --- 4B. 3-PIECE SLIDING CHECK-RING VALVE (`Clapet Anti-Retour` at x = -1.08..-0.76) ---
-  const clapetBaseX = -0.78;
-
-  // Piece 1: `Siège` (Rear stationary sealing seat ring fixed on screw shoulder at x = -0.78)
-  const siegeGeo = trackGeo(new THREE.CylinderGeometry(0.132, 0.144, 0.055, 22));
+  // --- 4B. 3-PIECE SLIDING CHECK-RING VALVE (`Clapet Anti-Retour`) ---
+  //   At screwRetractNorm = 0: Pointe nose is at pointeNoseLocalX (-1.04),
+  //   safely INSIDE barrelStartX (-1.10)! Never protrudes past the barrel mouth!
+  // Piece 1: `Siège` (Rear stationary sealing seat ring fixed on screw shoulder at clapetBaseX = -0.62)
+  const siegeLen = 0.056;
+  const siegeGeo = trackGeo(new THREE.CylinderGeometry(0.132, 0.146, siegeLen, 24));
   siegeGeo.rotateZ(Math.PI / 2);
   const siegeMesh = addMesh(
     screwSpinGroup,
@@ -572,10 +687,11 @@ export function buildBakeliteScrewAssembly(
     siegeGeo,
     clapetSiegeMat,
   );
-  siegeMesh.position.set(clapetBaseX - 0.025, 0, 0);
+  const siegeCenterX = clapetBaseX - 0.028; // -0.648, front sealing face at -0.676
+  siegeMesh.position.set(siegeCenterX, 0, 0);
 
-  // Reduced-diameter center stem carrying the sliding Bague (x = -0.96 .. -0.80)
-  const stemGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.068, 0.2, 18));
+  // Reduced-diameter center stem carrying the sliding Bague (`r = 0.062`, leaving big radial gap under Bague ID!)
+  const stemGeo = trackGeo(new THREE.CylinderGeometry(0.062, 0.062, 0.25, 18));
   stemGeo.rotateZ(Math.PI / 2);
   const stemMesh = addMesh(
     screwSpinGroup,
@@ -583,10 +699,11 @@ export function buildBakeliteScrewAssembly(
     stemGeo,
     clapetPointeMat,
   );
-  stemMesh.position.set(clapetBaseX - 0.13, 0, 0);
+  stemMesh.position.set(clapetBaseX - 0.155, 0, 0);
 
-  // Piece 2: `Pointe de vis` (Front conical torpedo head with 3 fluted Bakelite pass-through wings)
-  const pointeGeo = trackGeo(new THREE.ConeGeometry(0.136, 0.22, 22));
+  // Piece 2: `Pointe de vis` (Front conical torpedo head: base at -0.84, sharp nose at -1.04!)
+  const pointeHeight = 0.2;
+  const pointeGeo = trackGeo(new THREE.ConeGeometry(0.138, pointeHeight, 24));
   pointeGeo.rotateZ(Math.PI / 2);
   const pointeMesh = addMesh(
     screwSpinGroup,
@@ -594,10 +711,11 @@ export function buildBakeliteScrewAssembly(
     pointeGeo,
     clapetPointeMat,
   );
-  pointeMesh.position.set(clapetBaseX - 0.29, 0, 0);
+  // Center = -0.94 => cone base = -0.84, cone nose = -1.04 (= pointeNoseLocalX!)
+  pointeMesh.position.set(pointeNoseLocalX + pointeHeight * 0.5, 0, 0);
 
-  // 3 radial anti-rotation wings behind Pointe cone that stop the Bague when open
-  const wingGeo = trackGeo(new THREE.BoxGeometry(0.055, 0.25, 0.032));
+  // 3 deep fluted pass-through stop wings behind Pointe cone (stop Bague at x = -0.815 when open!)
+  const wingGeo = trackGeo(new THREE.BoxGeometry(0.055, 0.25, 0.028));
   for (let w = 0; w < 3; w++) {
     const wing = addMesh(
       screwSpinGroup,
@@ -606,30 +724,47 @@ export function buildBakeliteScrewAssembly(
       clapetPointeMat,
       false,
     );
-    wing.position.set(clapetBaseX - 0.195, 0, 0);
+    wing.position.set(clapetBaseX - 0.225, 0, 0);
     wing.rotation.x = (w * Math.PI) / 3;
   }
 
-  // Piece 3: `Bague de retenue` (BRIGHT GOLD sliding check ring — slides cleanly between OPEN and SEALED!)
+  // Piece 3: `Bague de retenue` (BRIGHT GOLD sliding check ring, length = 0.084)
+  //  - SEALED (open=0): center at -0.718 -> rear face (-0.676) sits FLUSH on Siège front (-0.676), ZERO GAP!
+  //  - OPEN (open=1): slides FORWARD by bagueOpenTravelX (0.110) to -0.828 -> opens huge 0.110mm pass-through gap!
+  const bagueLen = 0.084;
+  const bagueSealedCenterX = siegeCenterX - siegeLen * 0.5 - bagueLen * 0.5; // -0.648 - 0.028 - 0.042 = -0.718
   const bagueGroup = new THREE.Group();
   bagueGroup.name = 'ClapetSlidingBagueRing';
-  // Attached to screwTranslateGroup (does not need to spin fast, slides smoothly along local X!)
   screwTranslateGroup.add(bagueGroup);
 
-  const bagueOuterGeo = trackGeo(new THREE.CylinderGeometry(0.149, 0.149, 0.088, 24, 1, true));
+  // Outer sleeve cutaway in Z>0 upper-front? Keep thick full ring + hollow bore rings so flow channel is clear!
+  const bagueOuterGeo = trackGeo(
+    new THREE.CylinderGeometry(0.15, 0.15, bagueLen, 24, 1, true),
+  );
   bagueOuterGeo.rotateZ(Math.PI / 2);
   addMesh(bagueGroup, 'check_ring_clapet', bagueOuterGeo, clapetBagueMat);
 
-  // Thick machined ring faces (using torus caps so inner Bakelite flow annulus is visible!)
-  const bagueLipGeo = trackGeo(new THREE.TorusGeometry(0.125, 0.024, 10, 24));
+  const bagueLipGeo = trackGeo(new THREE.TorusGeometry(0.126, 0.024, 10, 24));
   bagueLipGeo.rotateY(Math.PI / 2);
-  for (const lx of [-0.036, 0.036]) {
+  for (const lx of [-0.032, 0.032]) {
     const cap = addMesh(bagueGroup, 'check_ring_clapet', bagueLipGeo, clapetBagueMat, false);
     cap.position.set(lx, 0, 0);
   }
 
-  // Glowing leakage indicator ring (visible ONLY when wornClapetFault === true during INJECTION/MAINTIEN!)
-  const leakRingGeo = trackGeo(new THREE.TorusGeometry(0.136, 0.018, 10, 24));
+  // Glowing Bakelite melt flow annulus (`Flux de matière`) visible ONLY when Bague is OPEN during DOSAGE!
+  const flowAnnulusGeo = trackGeo(new THREE.CylinderGeometry(0.116, 0.116, 0.14, 20));
+  flowAnnulusGeo.rotateZ(Math.PI / 2);
+  const flowAnnulusMesh = addMesh(
+    screwTranslateGroup,
+    'melt_cushion_zone',
+    flowAnnulusGeo,
+    clapetFlowAnnulusMat,
+    false,
+  );
+  flowAnnulusMesh.position.set(clapetBaseX - 0.12, 0, 0);
+
+  // Glowing red backflow leakage ring (visible ONLY when wornClapetFault === true during INJECTION/MAINTIEN!)
+  const leakRingGeo = trackGeo(new THREE.TorusGeometry(0.136, 0.02, 10, 24));
   leakRingGeo.rotateY(Math.PI / 2);
   const leakRingMesh = addMesh(
     screwTranslateGroup,
@@ -638,11 +773,11 @@ export function buildBakeliteScrewAssembly(
     leakGlowMat,
     false,
   );
-  leakRingMesh.position.set(clapetBaseX - 0.055, 0, 0);
+  leakRingMesh.position.set(siegeCenterX - 0.032, 0, 0);
   leakRingMesh.visible = false;
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 5. LIVE EXPANDING MELT CUSHION (`Matelas`) + TAPERED NOZZLE + HOT MOLD 175°C
+  // 5. LIVE EXPANDING MELT CUSHION (`Matelas`) + BARE TAPERED NOZZLE + HOT MOLD 175°C
   // ═══════════════════════════════════════════════════════════════════════════
   const meltCushionGeo = trackGeo(new THREE.CylinderGeometry(0.146, 0.146, 1.0, 22));
   meltCushionGeo.rotateZ(Math.PI / 2);
@@ -655,7 +790,7 @@ export function buildBakeliteScrewAssembly(
   );
   meltCushionMesh.position.set(-0.95, axisY, 0);
 
-  // Tapered Oil-Heated Nozzle (`Buse`, x = -1.52 .. -1.10)
+  // Tapered Bare Steel Nozzle (`Buse`, x = -1.52 .. -1.10) — NO copper coils covering the nozzle cone!
   const nozzleProfile = [
     new THREE.Vector2(0.036, 0),
     new THREE.Vector2(0.068, 0.08),
@@ -667,19 +802,7 @@ export function buildBakeliteScrewAssembly(
   const nozzleMesh = addMesh(rootGroup, 'nozzle_mold_gate', nozzleGeo, nozzleMat);
   nozzleMesh.position.set(-1.52, axisY, 0);
 
-  // 3 Copper Hot-Oil Coils wrapped around Tapered Nozzle
-  for (const [nx, nr] of [
-    [-1.36, 0.13],
-    [-1.27, 0.162],
-    [-1.18, 0.198],
-  ] as const) {
-    const nCoilGeo = trackGeo(new THREE.TorusGeometry(nr, 0.02, 10, 20));
-    nCoilGeo.rotateY(Math.PI / 2);
-    const nCoil = addMesh(rootGroup, 'copper_oil_coils', nCoilGeo, copperOilMat, false);
-    nCoil.position.set(nx, axisY, 0);
-  }
-
-  // Cutaway Hot Bakelite Mold Block (175°C) showing real mold cavity filling during INJECTION!
+  // Cutaway Hot Bakelite Mold Block (175°C)
   const moldGroup = new THREE.Group();
   moldGroup.position.set(-1.74, axisY, 0);
   rootGroup.add(moldGroup);
@@ -688,7 +811,6 @@ export function buildBakeliteScrewAssembly(
   const moldBack = addMesh(moldGroup, 'nozzle_mold_gate', moldFrameGeo, moldBlockMat);
   moldBack.position.set(0, 0, -0.2);
 
-  // Sprue & Molded Bakelite Part inside the hot cavity (scales dynamically with moldFillNorm!)
   const moldPartGroup = new THREE.Group();
   moldPartGroup.position.set(0.14, 0, 0.02);
   moldGroup.add(moldPartGroup);
@@ -728,24 +850,25 @@ export function buildBakeliteScrewAssembly(
     }
   };
 
-  const maxScrewStroke = 0.52;
-
   const update = (state: BakeliteScrewState) => {
     cutawayCoverGroup.visible = !state.cutawayOpen;
 
-    // 1. Screw axial translation (0 = forward near nozzle, 1 = retracted full dosage) & rotation
+    // 1. Screw axial translation (~half the barrel at full dosage!) & reverse rotation
+    //    Even at screwRetractNorm = 0, pointeNose stays at -1.04 (> barrelStartX = -1.10)!
     const retractOffsetX = state.screwRetractNorm * maxScrewStroke;
     screwTranslateGroup.position.set(retractOffsetX, axisY, 0);
     screwSpinGroup.rotation.x = state.screwAngleRad;
 
     // 2. Sliding Check-Ring (`Bague de retenue`):
-    //    - OPEN_DOSAGE (ringOpen = 1): slides FORWARD to clapetBaseX - 0.145 (clear gap against Siège!)
-    //    - SEALED_INJECTION (ringOpen = 0): snaps BACKWARD to clapetBaseX - 0.088 (flush seal on Siège!)
-    const bagueLocalX =
-      clapetBaseX - 0.088 - state.clapetRingOpenNorm * 0.062;
+    //    - OPEN_DOSAGE (ringOpen = 1): slides FORWARD by 0.110 to open a crisp gap off Siège!
+    //    - SEALED_INJECTION (ringOpen = 0): snaps BACKWARD flush onto Siège (ZERO gap)!
+    const bagueLocalX = bagueSealedCenterX - state.clapetRingOpenNorm * bagueOpenTravelX;
     bagueGroup.position.set(bagueLocalX, 0, 0);
 
-    // Highlight Bague bright emerald when sealed 100%, amber when open, pulsing red when leaking!
+    // Melt flow annulus visible only when Clapet is physically open during Dosage!
+    flowAnnulusMesh.visible = state.clapetRingOpenNorm > 0.22 && !state.thermalCureSeizure;
+    flowAnnulusMesh.scale.set(1, 0.88 + 0.12 * state.clapetRingOpenNorm, 0.88 + 0.12 * state.clapetRingOpenNorm);
+
     if (state.clapetState === 'LEAKING_WORN') {
       clapetBagueMat.color.setHex(0xef4444);
       clapetBagueMat.emissive.setHex(0xb91c1c);
@@ -763,14 +886,14 @@ export function buildBakeliteScrewAssembly(
       leakRingMesh.visible = false;
     }
 
-    // 3. Expanding / Contracting Melt Cushion (`Matelas / Dose`) strictly filling barrel front
-    //    between nozzle rear (`barrelStartX = -1.10`) and screw Pointe cone base (`retractOffsetX - 1.02`)!
-    const cushionEndX = retractOffsetX - 0.99;
-    const cushionLen = Math.max(0.035, cushionEndX - barrelStartX);
+    // 3. Expanding / Contracting Melt Cushion (`Matelas / Dose`) cleanly filling barrel front
+    //    between nozzle rear (`barrelStartX = -1.10`) and screw Pointe base (`retractOffsetX - 0.84`)
+    const cushionEndX = retractOffsetX + (pointeNoseLocalX + pointeHeight);
+    const cushionLen = Math.max(0.06, cushionEndX - barrelStartX);
     meltCushionMesh.scale.set(cushionLen, 1, 1);
     meltCushionMesh.position.set(barrelStartX + cushionLen * 0.5, axisY, 0);
 
-    // 4. Thermal color feedback (cool brown <78°C -> ideal glowing chocolate-amber 80-100°C -> scorched dark crimson >116°C!)
+    // 4. Thermal color feedback
     if (state.thermalCureSeizure) {
       meltCushionMat.color.setHex(0x7f1d1d);
       meltCushionMat.emissive.setHex(0x991b1b);
@@ -788,14 +911,13 @@ export function buildBakeliteScrewAssembly(
     } else {
       meltCushionMat.color.setHex(0xf97316);
       meltCushionMat.emissive.setHex(0xc2410c);
-      meltCushionMat.emissiveIntensity =
-        state.phase === 'INJECTION' ? 0.62 : 0.42;
+      meltCushionMat.emissiveIntensity = state.phase === 'INJECTION' ? 0.62 : 0.42;
       compressionMeltMat.color.setHex(0xc2410c);
       compressionMeltMat.emissive.setHex(0x7c2d12);
       compressionMeltMat.emissiveIntensity = 0.3;
     }
 
-    // 5. Hot Bakelite Mold Cavity Fill (shows full molded part vs incomplete Short-Shot when Clapet leaks!)
+    // 5. Hot Bakelite Mold Cavity Fill
     const fill = Math.max(0.001, state.moldFillNorm);
     moldPartGroup.visible = state.moldFillNorm > 0.02;
     moldPartGroup.scale.set(1, fill, 1);

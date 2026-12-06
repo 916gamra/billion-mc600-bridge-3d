@@ -1,13 +1,11 @@
 import * as THREE from 'three';
-import {
-  MACHINE_DIMENSIONS as D,
-  MachinePartId,
-} from '../../data/machineSchema';
+import { MachinePartId } from '../../data/machineSchema';
 import { MachineKinematicSnapshot } from '../machineKinematics';
 import {
   INJECTION_UNIT_CONSTANTS,
   InjectionUnitKinematicsSolution,
 } from './injectionUnitKinematics';
+import { PipePoint3, buildFilleted90PipePolyline } from './pipeRoutingMath';
 
 export interface InjectionValvesHandle {
   rootGroup: THREE.Group;
@@ -61,15 +59,13 @@ function createBackPressureGaugeTexture(maxAniso: number): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
-  // White industrial glycerin-filled pressure gauge face (0–40 Bar)
   ctx.fillStyle = '#f8fafc';
   ctx.beginPath();
   ctx.arc(128, 128, 120, 0, Math.PI * 2);
   ctx.fill();
 
-  // Bakelite danger arc (> 22 Bar -> red shear-curing warning band)
-  const startAngle = Math.PI * 0.75; // 0 Bar (bottom-left)
-  const sweepAngle = Math.PI * 1.5; // 40 Bar (bottom-right)
+  const startAngle = Math.PI * 0.75;
+  const sweepAngle = Math.PI * 1.5;
   const warnStart = startAngle + (22 / 40) * sweepAngle;
   const warnEnd = startAngle + sweepAngle;
 
@@ -79,7 +75,6 @@ function createBackPressureGaugeTexture(maxAniso: number): THREE.CanvasTexture {
   ctx.arc(128, 128, 92, warnStart, warnEnd);
   ctx.stroke();
 
-  // Safe optimal Bakelite Contre-pression band (6–18 Bar -> green)
   const optStart = startAngle + (6 / 40) * sweepAngle;
   const optEnd = startAngle + (18 / 40) * sweepAngle;
   ctx.strokeStyle = 'rgba(22, 163, 74, 0.28)';
@@ -88,14 +83,12 @@ function createBackPressureGaugeTexture(maxAniso: number): THREE.CanvasTexture {
   ctx.arc(128, 128, 92, optStart, optEnd);
   ctx.stroke();
 
-  // Outer bezel ring
   ctx.strokeStyle = '#1e293b';
   ctx.lineWidth = 10;
   ctx.beginPath();
   ctx.arc(128, 128, 118, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Ticks 0..40 Bar every 5 Bar
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (let bar = 0; bar <= 40; bar += 5) {
@@ -138,15 +131,12 @@ function createBackPressureGaugeTexture(maxAniso: number): THREE.CanvasTexture {
  * Modular 3D Hydraulic Injection Valve Control Block mounted on the operator-facing (+Z)
  * front flank of the Injection Carriage (`injectionGroup`):
  *
- *  1. Soupape de Contre-Pression (Back-Pressure Valve, 0–35 Bar):
- *     Throttles oil return from the injection cylinder during reverse-unscrewing Bakelite
- *     charging to compact dough, expel trapped air out the hopper, and stabilize shot weight.
- *     Features a live rotating knurled brass Molette + live circular 0–40 Bar analog gauge!
- *  2. Régulateur de Débit d'Injection (Injection Speed / Flow Control Valve, 15–100%):
- *     Controls linear forward injection velocity independently of pressure via a rotating
- *     blue/chrome graduated handwheel (`Volant gradué`).
- *  3. Régulateur Vitesse Vis (Screw Hydraulic Motor Flow Valve, 20–100%):
- *     Governs reverse-charging screw motor RPM (`YV11`) via an emerald/chrome throttle knob.
+ *  1. Soupape de Contre-Pression (Back-Pressure Valve, 0–35 Bar)
+ *  2. Régulateur de Débit d'Injection (15–100%)
+ *  3. Régulateur Vitesse Vis (Screw Motor RPM, 20–100%)
+ *
+ * All outlet & cross-feed pipes use strictly 90° horizontal & vertical rigid lines
+ * terminating cleanly into machined port bosses with brass/steel hex raccords!
  */
 export function buildInjectionValvesAssembly(
   initialSolution: InjectionUnitKinematicsSolution,
@@ -201,7 +191,6 @@ export function buildInjectionValvesAssembly(
 
   const partId: MachinePartId = 'injection_valves';
 
-  // Root anchored to front flank of Injection Carriage right between Front Yoke & Rear Yoke
   const rootGroup = new THREE.Group();
   rootGroup.name = 'InjectionHydraulicValvesBlock';
   const blockX = 4.62;
@@ -209,7 +198,6 @@ export function buildInjectionValvesAssembly(
   const blockZ = 0.84;
   rootGroup.position.set(blockX, blockY, blockZ);
 
-  // Authentic hydraulic steel, brass, anodized handwheel & chrome materials
   const bracketMat = registerMat(partId, {
     color: 0x334155,
     roughness: 0.45,
@@ -264,7 +252,52 @@ export function buildInjectionValvesAssembly(
     }),
   );
 
-  // Heavy welded steel support gusset bolting valve manifold solidly to carriage front side beam (y = 1.80, z = 0.62)
+  // Machined hex raccord & port-boss helpers for strict 90° hydraulic connections
+  const raccordHexGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.056, 6));
+  const portBossGeo = trackGeo(new THREE.BoxGeometry(0.085, 0.085, 0.07));
+
+  const placeRaccordAlong = (pos: PipePoint3, dir: PipePoint3) => {
+    const m = addMesh(rootGroup, partId, raccordHexGeo, brassMat, false);
+    m.position.set(pos.x, pos.y, pos.z);
+    const v = new THREE.Vector3(dir.x, dir.y, dir.z);
+    if (v.lengthSq() > 1e-6) {
+      v.normalize();
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v);
+    }
+  };
+
+  const addStrict90ValvePipe = (
+    waypoints: readonly PipePoint3[],
+    radius: number,
+    mat: THREE.Material,
+  ) => {
+    const poly = buildFilleted90PipePolyline(waypoints, 0.042, 5);
+    const vecs = poly.map((p) => new THREE.Vector3(p.x, p.y, p.z));
+    const curvePath = new THREE.CurvePath<THREE.Vector3>();
+    for (let i = 0; i < vecs.length - 1; i++) {
+      if (vecs[i].distanceTo(vecs[i + 1]) > 1e-4) {
+        curvePath.add(new THREE.LineCurve3(vecs[i], vecs[i + 1]));
+      }
+    }
+    addMesh(
+      rootGroup,
+      partId,
+      trackGeo(new THREE.TubeGeometry(curvePath, Math.max(20, vecs.length * 4), radius, 10, false)),
+      mat,
+      false,
+    );
+
+    if (poly.length >= 2) {
+      const s0 = poly[0];
+      const s1 = poly[1];
+      const e0 = poly[poly.length - 2];
+      const e1 = poly[poly.length - 1];
+      placeRaccordAlong(s0, { x: s1.x - s0.x, y: s1.y - s0.y, z: s1.z - s0.z });
+      placeRaccordAlong(e1, { x: e1.x - e0.x, y: e1.y - e0.y, z: e1.z - e0.z });
+    }
+  };
+
+  // Support bracket bolting manifold to carriage side beam
   const subBracket = addMesh(
     rootGroup,
     partId,
@@ -282,13 +315,22 @@ export function buildInjectionValvesAssembly(
   rearStrut.position.set(0, -0.34, -0.2);
 
   // Main CNC-machined 3-station hydraulic valve manifold plate
-  const mainBlock = addMesh(
+  addMesh(
     rootGroup,
     partId,
     trackGeo(new THREE.BoxGeometry(1.14, 0.34, 0.22)),
     manifoldSteelMat,
   );
-  mainBlock.position.set(0, 0, 0);
+
+  // Bottom brass hex inlet raccords receiving the 3 live flexibles from the base bulkhead
+  for (const bx of [-0.24, -0.04, 0.16]) {
+    placeRaccordAlong({ x: bx, y: -0.17, z: 0.02 }, { x: 0, y: 1, z: 0 });
+  }
+
+  // Right-flank brass hex bulkhead raccords feeding the twin motor flexibles (`motorHoseA` / `motorHoseB`)
+  for (const by of [-0.06, 0.06]) {
+    placeRaccordAlong({ x: 0.58, y: by, z: -0.04 }, { x: 1, y: 0, z: 0 });
+  }
 
   // 4 stainless corner socket-head bolts
   const boltGeo = trackGeo(new THREE.CylinderGeometry(0.016, 0.016, 0.02, 8));
@@ -300,7 +342,6 @@ export function buildInjectionValvesAssembly(
     }
   }
 
-  // Helper to build each station's dark machined body + bottom front plaque
   const stationBodyGeo = trackGeo(new THREE.BoxGeometry(0.31, 0.28, 0.07));
   const plaqueGeo = trackGeo(new THREE.PlaneGeometry(0.28, 0.095));
 
@@ -327,7 +368,6 @@ export function buildInjectionValvesAssembly(
   const bpX = -0.36;
   addStationFace(bpX, 'CONTRE-PRESS.', '0–35 BAR', '#f59e0b');
 
-  // Brass valve cartridge collar
   const bpCollar = addMesh(
     rootGroup,
     partId,
@@ -338,7 +378,6 @@ export function buildInjectionValvesAssembly(
   bpCollar.rotation.x = Math.PI / 2;
   bpCollar.position.set(bpX, 0.045, 0.18);
 
-  // Rotating knurled brass Molette (hand adjustment knob)
   const backPressureKnobGroup = new THREE.Group();
   backPressureKnobGroup.name = 'BackPressureBrassKnob';
   backPressureKnobGroup.position.set(bpX, 0.045, 0.235);
@@ -353,7 +392,6 @@ export function buildInjectionValvesAssembly(
   );
   bpKnobDrum.rotation.x = Math.PI / 2;
 
-  // Knurling ribs + red indicator bar so live rotation is visually unmistakable
   const ribGeo = trackGeo(new THREE.BoxGeometry(0.014, 0.142, 0.045));
   for (let r = 0; r < 3; r++) {
     const rib = addMesh(backPressureKnobGroup, partId, ribGeo, brassMat, false);
@@ -368,7 +406,7 @@ export function buildInjectionValvesAssembly(
   );
   bpIndexTick.position.set(0, 0.032, 0.03);
 
-  // Live 0–40 Bar Circular Analog Back-Pressure Manometer mounted cleanly on top of Station 1!
+  // Live 0–40 Bar Circular Analog Back-Pressure Manometer
   const gaugeStem = addMesh(
     rootGroup,
     partId,
@@ -399,7 +437,6 @@ export function buildInjectionValvesAssembly(
   );
   gaugeFace.position.set(bpX, 0.34, 0.086);
 
-  // Real 3D rotating pressure needle mounted on front of dial face
   const gaugeNeedlePivot = new THREE.Group();
   gaugeNeedlePivot.name = 'BackPressureGaugeNeedle';
   gaugeNeedlePivot.position.set(bpX, 0.34, 0.091);
@@ -423,18 +460,17 @@ export function buildInjectionValvesAssembly(
   );
   needleCap.rotation.x = Math.PI / 2;
 
-  // Copper return-oil line from Contre-Pression valve directly into front injection cylinder return port!
-  const bpPipeCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(bpX, 0.17, -0.05),
-    new THREE.Vector3(bpX - 0.08, 0.36, -0.18),
-    new THREE.Vector3(bpX - 0.12, 0.54, -0.34),
-  ]);
-  addMesh(
-    rootGroup,
-    partId,
-    trackGeo(new THREE.TubeGeometry(bpPipeCurve, 16, 0.02, 10, false)),
+  // Machined port boss on Front Injection Cylinder wall (`local y=0.54, z=-0.15`) + strict 90° copper pipe
+  const cylBossBp = addMesh(rootGroup, partId, portBossGeo, manifoldSteelMat, false);
+  cylBossBp.position.set(bpX, 0.54, -0.175);
+  addStrict90ValvePipe(
+    [
+      { x: bpX, y: 0.17, z: -0.05 },
+      { x: bpX, y: 0.54, z: -0.05 },
+      { x: bpX, y: 0.54, z: -0.15 },
+    ],
+    0.02,
     copperPipeMat,
-    false,
   );
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -453,20 +489,18 @@ export function buildInjectionValvesAssembly(
   flowCollar.rotation.x = Math.PI / 2;
   flowCollar.position.set(flowX, 0.045, 0.18);
 
-  // Rotating Blue/Chrome Graduated Handwheel (`Volant gradué`)
   const flowKnobGroup = new THREE.Group();
   flowKnobGroup.name = 'InjectionFlowHandwheel';
   flowKnobGroup.position.set(flowX, 0.045, 0.24);
   rootGroup.add(flowKnobGroup);
 
-  const flowRing = addMesh(
+  addMesh(
     flowKnobGroup,
     partId,
     trackGeo(new THREE.TorusGeometry(0.072, 0.016, 10, 20)),
     flowBlueMat,
     false,
   );
-  flowRing.position.set(0, 0, 0);
 
   const flowHub = addMesh(
     flowKnobGroup,
@@ -491,18 +525,17 @@ export function buildInjectionValvesAssembly(
   );
   flowIndexMarker.position.set(0, 0.068, 0.008);
 
-  // High-pressure steel supply pipe from Injection Flow valve into Front Injection Cylinder cap!
-  const flowPipeCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(flowX, 0.17, -0.05),
-    new THREE.Vector3(flowX, 0.36, -0.18),
-    new THREE.Vector3(flowX, 0.54, -0.34),
-  ]);
-  addMesh(
-    rootGroup,
-    partId,
-    trackGeo(new THREE.TubeGeometry(flowPipeCurve, 16, 0.022, 10, false)),
+  // Machined port boss on Front Injection Cylinder wall + strict 90° steel pipe + hex raccords
+  const cylBossFlow = addMesh(rootGroup, partId, portBossGeo, manifoldSteelMat, false);
+  cylBossFlow.position.set(flowX, 0.54, -0.175);
+  addStrict90ValvePipe(
+    [
+      { x: flowX, y: 0.17, z: -0.05 },
+      { x: flowX, y: 0.54, z: -0.05 },
+      { x: flowX, y: 0.54, z: -0.15 },
+    ],
+    0.022,
     pipeSteelMat,
-    false,
   );
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -544,22 +577,23 @@ export function buildInjectionValvesAssembly(
   );
   rpmBar.position.set(0, 0, 0.014);
 
-  // Steel hydraulic motor line routed neatly back to the Rear Hydraulic Screw Motor
-  const rpmPipeCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(rpmX, 0.17, -0.05),
-    new THREE.Vector3(rpmX + 0.26, 0.34, -0.18),
-    new THREE.Vector3(0.84, 0.42, -0.32),
-    new THREE.Vector3(1.12, 0.56, -0.58),
-  ]);
-  addMesh(
-    rootGroup,
-    partId,
-    trackGeo(new THREE.TubeGeometry(rpmPipeCurve, 20, 0.02, 10, false)),
+  // Machined port boss bolted flush onto front face of Rear Yoke (`x = 5.38 => local +0.76, z = 0.72 => local -0.12`)
+  const yokePortBoss = addMesh(rootGroup, partId, portBossGeo, manifoldSteelMat, false);
+  yokePortBoss.position.set(0.76, 0.34, -0.15);
+
+  // Strictly 90° horizontal & vertical steel line from Station 3 to Rear Yoke motor feed boss + brass raccords
+  addStrict90ValvePipe(
+    [
+      { x: rpmX, y: 0.17, z: -0.05 },
+      { x: rpmX, y: 0.34, z: -0.05 },
+      { x: 0.76, y: 0.34, z: -0.05 },
+      { x: 0.76, y: 0.34, z: -0.12 },
+    ],
+    0.02,
     pipeSteelMat,
-    false,
   );
 
-  // Live update: rotate valve knobs and drive the 0–40 Bar Back-Pressure manometer needle!
+  // Live update: rotate valve knobs and drive the 0–40 Bar Back-Pressure manometer needle
   const update = (
     solution: InjectionUnitKinematicsSolution,
     snapshot: MachineKinematicSnapshot,
@@ -568,8 +602,6 @@ export function buildInjectionValvesAssembly(
     flowKnobGroup.rotation.z = -solution.injectionFlowKnobRad;
     screwRpmKnobGroup.rotation.z = -solution.screwRpmKnobRad;
 
-    // 0 Bar -> +135° (+0.75*PI) on Z, 40 Bar -> -135° (-0.75*PI) on Z (clockwise sweep across top!)
-    // While charging, show exact live hydraulic back-pressure; when idle, show subtle preset pressure reading
     const displayBar =
       snapshot.liveBackPressureBar > 0.1
         ? snapshot.liveBackPressureBar
@@ -581,7 +613,6 @@ export function buildInjectionValvesAssembly(
     gaugeNeedlePivot.rotation.z = needleAngleZ;
   };
 
-  // Initialize poses immediately
   update(initialSolution, {
     liveBackPressureBar: 0,
   } as MachineKinematicSnapshot);
@@ -603,3 +634,4 @@ export function buildInjectionValvesAssembly(
     dispose,
   };
 }
+

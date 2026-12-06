@@ -23,16 +23,16 @@ import { MACHINE_DIMENSIONS as D } from '../../data/machineSchema';
  *    FC_BUSE_AR (X07). Every LED activates ONLY upon true geometric contact!
  */
 export const INJECTION_UNIT_CONSTANTS = {
-  /** Max linear axial stroke of the Bakelite Screw relative to the carriage */
-  screwMaxStrokeX: 0.42,
+  /** Max linear axial stroke of the Bakelite Screw relative to the carriage (~half the barrel!) */
+  screwMaxStrokeX: 1.12,
   /** Max linear advance/retract stroke of the whole Injection Carriage (Ponton/Buse) */
   carriageMaxStrokeX: 0.36,
   /** Screw Réglette rail reference X in InjectionCarriageGroup local space (front of stroke = full injection) */
-  screwRailFrontX: 4.18,
-  /** Screw Réglette rail length (spans full screw travel + margin) */
-  screwRailLen: 0.96,
+  screwRailFrontX: 3.96,
+  /** Screw Réglette rail length (spans full screw travel + margin cleanly between yokes) */
+  screwRailLen: 1.34,
   /** Fixed X of FC_INJ (Forward/End-of-Injection ZCY45 switch) on Screw Réglette */
-  fcInjLocalX: 4.34,
+  fcInjLocalX: 4.06,
   /** World X of FC_BUSE_AV (Nozzle Seated on Hot Mold) on stationary Base Réglette */
   fcBuseAvWorldX: 3.49,
   /** World X of FC_BUSE_AR (Nozzle Retracted / Thermal Isolation) on stationary Base Réglette */
@@ -157,8 +157,8 @@ export function solveInjectionUnitKinematics(
   const carriageShiftX = -nozzleProgress * C.carriageMaxStrokeX;
 
   // Screw translates along -X relative to carriage:
-  //   injectProgress = 1.0 -> fully injected forward (screwShiftX = -screwMaxStrokeX)
-  //   injectProgress = 0.0 -> fully retracted back at 100% shot (screwShiftX = 0)
+  //   injectProgress = 1.0 -> fully injected forward (screwShiftX = -1.12, tip stops safely inside barrel!)
+  //   injectProgress = 0.0 -> fully retracted back at 100% shot (screwShiftX = 0, ~half barrel)
   const screwShiftX = -injectProgress * C.screwMaxStrokeX;
 
   // Dosage cam stop in injectProgress coordinates:
@@ -167,8 +167,8 @@ export function solveInjectionUnitKinematics(
   const dosageTargetInjectProgress = 1 - dosageStopPct / 100;
 
   // Screw Réglette coordinates (in injectionGroup local space):
-  //   When injectProgress = 1.0 (full forward), cam hits fcInjLocalX (4.34)
-  //   When injectProgress = 0.0 (full back 100%), cam reaches 4.34 + 0.42 = 4.76
+  //   When injectProgress = 1.0 (full forward), cam hits fcInjLocalX (4.06)
+  //   When injectProgress = 0.0 (full back 100%), cam reaches 4.06 + 1.12 = 5.18
   const screwCamLocalX = C.fcInjLocalX + (1 - injectProgress) * C.screwMaxStrokeX;
   const fcInjLocalX = C.fcInjLocalX;
   const fcDosLocalX =
