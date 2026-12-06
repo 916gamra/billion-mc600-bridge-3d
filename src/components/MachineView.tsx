@@ -60,6 +60,7 @@ interface MachineViewProps {
   onOpenLubePumpView?: () => void;
   onOpenRadialMotorView?: () => void;
   onOpenBakeliteScrewView?: () => void;
+  onOpenHydraulicCentralView?: () => void;
 }
 
 const CAMERA_PRESET_BUTTONS: { id: MachineCameraPresetId; label: string }[] = [
@@ -68,7 +69,7 @@ const CAMERA_PRESET_BUTTONS: { id: MachineCameraPresetId; label: string }[] = [
   { id: 'CLAMPING', label: 'نظام الغلق الهيدرو-ميكانيكي' },
   { id: 'INJECTION', label: 'وحدة الحقن' },
   { id: 'RADIAL_MOTOR', label: 'محرك الفيس 5 نجوم' },
-  { id: 'HYDRAULIC', label: 'المجمع والـ YV' },
+  { id: 'HYDRAULIC', label: 'المضخة والمجمع والـ YV' },
 ];
 
 export const MachineView: React.FC<MachineViewProps> = ({
@@ -77,6 +78,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
   onOpenLubePumpView,
   onOpenRadialMotorView,
   onOpenBakeliteScrewView,
+  onOpenHydraulicCentralView,
 }) => {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<MachineSceneController | null>(null);
@@ -461,6 +463,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
       data-injection-flow={String(controlState.injectionTuning.injectionFlowPct)}
       data-dosage-stop={String(controlState.injectionTuning.dosageStopPct)}
       data-bakelite-warning={telemetry.bakeliteWarningCode}
+      data-alarm-code={telemetry.alarmCode ?? 'none'}
       data-active-solenoids={telemetry.activeSolenoids.join(',') || 'none'}
       className="relative w-full h-full overflow-hidden bg-[#0d1219]"
     >
@@ -550,6 +553,19 @@ export const MachineView: React.FC<MachineViewProps> = ({
               <div className="text-xs text-slate-200 bg-[#0d1420] border border-slate-800 rounded-lg px-2.5 py-1.5">
                 {telemetry.statusArabic}
               </div>
+
+              {telemetry.alarmCode === 'ALM-EJECT' && (
+                <div
+                  role="alert"
+                  data-testid="alm-eject-alert"
+                  className="rounded-lg bg-rose-950/80 border border-rose-500/80 px-2.5 py-2 text-[11px] text-rose-200 flex items-start gap-2"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                  <span>
+                    إنذار أمان الطاردة X14 (ALM-EJECT): القالب محمي من الانطباق حتى تتراجع الطاردة بالكامل.
+                  </span>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 <div
@@ -1019,6 +1035,19 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     فحص لولب الباكيليت والكلابيط 3D مستقلاً (المناطق الثلاث واختبار التآكل)
                   </button>
                 )}
+
+                {(selectedPart.id === 'hydraulic_power_pack' ||
+                  selectedPart.id === 'hydraulic_oil_tank') &&
+                  onOpenHydraulicCentralView && (
+                    <button
+                      type="button"
+                      data-testid="machine-jump-hydraulic-central"
+                      onClick={onOpenHydraulicCentralView}
+                      className="w-full py-2 px-3 rounded-lg bg-blue-600/25 hover:bg-blue-600/35 border border-blue-400/65 text-xs font-bold text-blue-100 transition-colors cursor-pointer"
+                    >
+                      فتح استوديو المضخة الريشية وقارورة الآزوت 3D (تشريح + N2 + السحب)
+                    </button>
+                  )}
 
                 {selectedPart.id === 'lubrication_unit' && onOpenLubePumpView && (
                   <button

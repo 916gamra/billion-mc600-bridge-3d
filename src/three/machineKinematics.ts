@@ -489,10 +489,19 @@ export function stepMachineSimulation(
         }
       }
     } else if (ctrl.clampTarget === 'CLOSED') {
-      // STRICT TWO-STAGE HYDRO-MECHANICAL CLOSING:
-      // Stage 1: Small Approach Cylinder straightens Single V-Toggle until FC1 === true.
-      // Plunger CANNOT advance while toggleProgress < fc1StraightThreshold!
-      if (snap.toggleProgress < C.fc1StraightThreshold) {
+      // REAR EJECTOR FIN DE COURSE (X14) INTERLOCK:
+      // Mold CANNOT close while hydraulic ejector pins are extended (ejectorProgress > 0.05), protecting mold cores!
+      if (snap.ejectorProgress > 0.05 && snap.toggleProgress < 0.15) {
+        snap.plungerProgress = 0;
+        snap.plungerPressureBar = 0;
+        snap.pilotCheckValveLocked = false;
+        snap.alarmCode = 'ALM-EJECT';
+        statusArabic =
+          'إنترلوك الطاردة X14 (ALM-EJECT): ممنوع غلق القالب قبل تراجع الطاردة بالكامل لحماية القالب';
+      } else if (snap.toggleProgress < C.fc1StraightThreshold) {
+        // STRICT TWO-STAGE HYDRO-MECHANICAL CLOSING:
+        // Stage 1: Small Approach Cylinder straightens Single V-Toggle until FC1 === true.
+        // Plunger CANNOT advance while toggleProgress < fc1StraightThreshold!
         snap.toggleProgress = moveToward(snap.toggleProgress, 1, dt * 1.45);
         snap.plungerProgress = 0;
         snap.plungerPressureBar = 0;
@@ -840,6 +849,8 @@ export function stepMachineSimulation(
     : C.nominalLockPlunger;
   const targetDosage = injSol.dosageTargetInjectProgress;
 
+  const clampCanClose = snap.ejectorProgress <= 0.05 || snap.toggleProgress >= 0.15;
+
   const moving =
     Math.abs(snap.doorProgress - targetDoor) > 0.002 ||
     Math.abs(snap.barrelTempC - targetTemp) > 0.2 ||
@@ -847,6 +858,7 @@ export function stepMachineSimulation(
     ctrl.autoCycleActive ||
     (interlock.ok &&
       ((ctrl.clampTarget === 'CLOSED' &&
+        clampCanClose &&
         (snap.toggleProgress < C.fc1StraightThreshold ||
           Math.abs(snap.plungerProgress - targetPlungerWhenClosed) > 0.005 ||
           (!ctrl.overtravelTestActive && !snap.pilotCheckValveLocked) ||

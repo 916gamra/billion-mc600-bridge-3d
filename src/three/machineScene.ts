@@ -62,7 +62,7 @@ const MACHINE_CAMERA_PRESETS: Record<
   CLAMPING: { pos: [-3.35, 3.45, 7.6], target: [-3.55, 2.55, 0.0] },
   INJECTION: { pos: [4.75, 3.32, 7.8], target: [4.15, 2.55, 0.15] },
   RADIAL_MOTOR: { pos: [7.85, 3.15, 2.85], target: [5.92, 2.74, 0.0] },
-  HYDRAULIC: { pos: [-1.15, 2.05, 8.2], target: [-0.95, 1.02, 0.35] },
+  HYDRAULIC: { pos: [2.35, 2.55, 8.9], target: [1.55, 1.02, 0.05] },
 };
 
 function detectSoftwareWebGL(): boolean {
@@ -103,6 +103,7 @@ export class MachineSceneController {
   private controlState: MachineControlState = { ...INITIAL_MACHINE_CONTROL_STATE };
   private snapshot: MachineKinematicSnapshot = { ...INITIAL_MACHINE_SNAPSHOT };
   private lubeState: LubePumpState = { ...INITIAL_LUBE_PUMP_STATE };
+  private clapetOpenNorm = 1;
 
   private hoveredPartId: MachinePartId | null = null;
   private cameraGoal: CameraGoal | null = null;
@@ -395,12 +396,17 @@ export class MachineSceneController {
     this.controlState = control;
     this.snapshot = snapshot;
 
-    // 1. Safety doors X slide
+    // 1. Safety doors X slide & Redundant Mechanical Cam Hydraulic Safety Valve spool
     if (control.doorsMode !== 'HIDDEN') {
       const doorX = -1.35 + snapshot.doorProgress * D.safetyDoorOpenShiftX;
       this.machine.frontSafetyDoor.position.x = doorX;
       this.machine.rearSafetyDoor.position.x = doorX;
     }
+    const camDepressed = snapshot.doorProgress < 0.08 && control.doorsMode !== 'OPEN';
+    this.machine.doorCamSpoolGroup.position.z = camDepressed ? 0.068 : 0.108;
+    this.machine.doorCamLedMat.color.setHex(camDepressed ? 0x22c55e : 0xef4444);
+    this.machine.doorCamLedMat.emissive.setHex(camDepressed ? 0x22c55e : 0xef4444);
+    this.machine.doorCamLedMat.emissiveIntensity = 0.95;
 
     // 2. Two-Stage Hydro-Mechanical Clamping (Small V-Toggle Approach + Massive 140T Plunger Ram)
     const sol = solveHydroMechanicalClamping(
@@ -432,8 +438,22 @@ export class MachineSceneController {
     this.machine.screwGroup.position.x = injSol.screwShiftX;
     this.machine.screwGroup.rotation.x = snapshot.screwSpinRad;
     const isDosaging = snapshot.activeSolenoids.includes('YV11');
-    this.machine.clapetRingGroup.position.x = isDosaging ? 2.571 : 2.676;
-    this.machine.clapetFlowMesh.visible = isDosaging;
+    const targetClapetOpen = isDosaging ? 1 : 0;
+    this.clapetOpenNorm =
+      dt <= 0
+        ? targetClapetOpen
+        : this.clapetOpenNorm +
+          (targetClapetOpen - this.clapetOpenNorm) * Math.min(1, dt * 12);
+    // Sealed center = 2.676 (flush on Siège at 2.720); Open center = 2.571 (open passage!)
+    this.machine.clapetRingGroup.position.x = 2.676 - this.clapetOpenNorm * 0.105;
+    this.machine.clapetFlowMesh.visible = this.clapetOpenNorm > 0.25;
+
+    // Live Melt Cushion (`Matelas`) inside barrel between D.barrelStartX (1.05) and Pointe tip (2.26 + screwShiftX)
+    const cushionEndX = 2.26 + injSol.screwShiftX;
+    const cushionLen = Math.max(0.06, cushionEndX - D.barrelStartX);
+    this.machine.meltCushionMesh.scale.set(cushionLen, 1, 1);
+    this.machine.meltCushionMesh.position.x = D.barrelStartX + cushionLen * 0.5;
+
     this.machine.ad2WiperGroup.position.x =
       D.carriageRearX + injSol.carriageShiftX + injSol.screwShiftX * 0.72;
     this.machine.injectionValvesAssembly.update(injSol, snapshot);

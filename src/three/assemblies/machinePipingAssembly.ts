@@ -583,14 +583,20 @@ export function buildMachinePipingAssembly(
     0.05,
   );
 
-  // Overhead Bulkhead Block bolted flush atop Rear Platen (y = 3.73..3.84), well above tie-bars & V-Toggle!
+  // Overhead Bulkhead Block bolted flush atop Rear Platen (y = 3.73..3.84) with vertical brass elbows at z = 0.24
   const clampBulkhead = addMesh(
     'toggle_mechanism',
-    trackGeo(new THREE.BoxGeometry(0.36, 0.11, 0.24)),
+    trackGeo(new THREE.BoxGeometry(0.36, 0.11, 0.26)),
     stauffPlateMat,
     true,
   );
-  clampBulkhead.position.set(-4.95, 3.785, 0.14);
+  clampBulkhead.position.set(-4.95, 3.785, 0.16);
+
+  const bulkheadRiserGeo = trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.07, 10));
+  for (const rx of [-5.04, -4.86]) {
+    const riser = addMesh('toggle_mechanism', bulkheadRiserGeo, brassUnionMat, false);
+    riser.position.set(rx, 3.82, 0.24);
+  }
 
   // Green Stauff 4-pipe clamps holding the horizontal bus cleanly on base deck (y = 1.56..1.90, z = 1.10)
   for (const cx of [-2.95, -3.65, -4.45]) {
@@ -618,79 +624,112 @@ export function buildMachinePipingAssembly(
     0.065,
   );
 
+  // Rigid 90° High-Pressure Steel Pipe from Rear Horizontal Blue N2 Accumulator Bloc de sécurité (0.36, 0.97, -1.36)
+  // cleanly through the chassis rear wall grommet (0.97, 1.24, -1.04) into the main power-pack bus (z = 0.96)!
   addRigid90Pipe(
     'hydraulic_power_pack',
     [
-      { x: 0.97, y: 1.14, z: 0.58 },
-      { x: 0.97, y: 1.24, z: 0.58 },
+      { x: 0.36, y: 0.97, z: -1.36 },
+      { x: 0.36, y: 1.24, z: -1.36 },
+      { x: 0.97, y: 1.24, z: -1.36 },
       { x: 0.97, y: 1.24, z: 0.96 },
-    ],
-    0.023,
-    rigidSteelPipeMat,
-    0.05,
-  );
-
-  addRigid90Pipe(
-    'hydraulic_oil_tank',
-    [
-      { x: -1.03, y: 0.84, z: 0.96 },
-      { x: -0.68, y: 0.84, z: 0.96 },
-      { x: -0.68, y: 1.14, z: 0.96 },
-      { x: 5.52, y: 1.14, z: 0.96 },
-      { x: 5.52, y: 1.38, z: 0.96 },
-      { x: 5.52, y: 1.38, z: 0.68 },
-      { x: 5.52, y: 1.28, z: 0.68 },
-    ],
-    0.028,
-    returnSteelPipeMat,
-    0.065,
-  );
-
-  addRigid90Pipe(
-    'injection_valves',
-    [
-      { x: -1.42, y: 1.19, z: 0.96 },
-      { x: -1.42, y: 1.34, z: 0.96 },
-      { x: 3.62, y: 1.34, z: 0.96 },
-      { x: 3.62, y: 1.44, z: 0.96 },
     ],
     0.024,
     rigidSteelPipeMat,
+    0.055,
+  );
+  addStauffClamp('hydraulic_power_pack', 0.97, 1.24, -0.25, 0.085, 0.085, 0.085);
+
+  // Return Bus (Manifold -> Oil Tank front port outside tank wall at z = 1.15 -> 1.03, y = 1.12 < topDeck 1.38)
+  addRigid90Pipe(
+    'hydraulic_oil_tank',
+    [
+      { x: -1.03, y: 0.84, z: 1.06 },
+      { x: -0.78, y: 0.84, z: 1.06 },
+      { x: -0.78, y: 1.12, z: 1.06 },
+      { x: -0.78, y: 1.12, z: 1.15 },
+      { x: 5.52, y: 1.12, z: 1.15 },
+      { x: 5.52, y: 1.12, z: 1.03 },
+    ],
+    0.028,
+    returnSteelPipeMat,
     0.06,
   );
 
-  for (const cx of [-0.15, 1.45, 2.95]) {
-    addStauffClamp('hydraulic_manifold', cx, 1.24, 0.96, 0.08, 0.28, 0.085);
-  }
+  // Machined tank return flange boss at (5.52, 1.12, 1.03)
+  const tankReturnBoss = addMesh(
+    'hydraulic_oil_tank',
+    trackGeo(new THREE.BoxGeometry(0.14, 0.14, 0.06)),
+    stauffPlateMat,
+    false,
+  );
+  tankReturnBoss.position.set(5.52, 1.12, 1.03);
 
+  // Injection Valves Feed Bus: runs parallel at z = 1.15, y = 1.24 (clears oilTank 1.03 & framePillar 1.12),
+  // steps out to z = 1.22 (outside topDeck 1.16) to climb cleanly atop topDeck (y = 1.63) into bulkheadBlock!
+  addRigid90Pipe(
+    'injection_valves',
+    [
+      { x: -1.42, y: 1.19, z: 1.12 },
+      { x: -1.42, y: 1.24, z: 1.12 },
+      { x: -1.42, y: 1.24, z: 1.15 },
+      { x: 3.62, y: 1.24, z: 1.15 },
+      { x: 3.62, y: 1.24, z: 1.22 },
+      { x: 3.62, y: 1.63, z: 1.22 },
+      { x: 3.62, y: 1.63, z: 1.0 },
+    ],
+    0.024,
+    rigidSteelPipeMat,
+    0.055,
+  );
+
+  // Stauff clamps anchored cleanly to both parallel front buses (z = 1.15) and power-pack bus (z = 0.96)
+  for (const cx of [-0.15, 1.45, 3.05]) {
+    addStauffClamp('hydraulic_manifold', cx, 1.18, 1.15, 0.08, 0.2, 0.085);
+  }
+  addStauffClamp('hydraulic_manifold', 0.45, 1.24, 0.96, 0.08, 0.1, 0.085);
+
+  // Bulkhead manifold block bolted flush atop topDeck (y = 1.56..1.70, z = 1.00)
   const bulkheadBlock = addMesh(
     'injection_valves',
     trackGeo(new THREE.BoxGeometry(0.46, 0.14, 0.18)),
     stauffPlateMat,
     true,
   );
-  bulkheadBlock.position.set(3.68, 1.44, 0.92);
+  bulkheadBlock.position.set(3.68, 1.63, 1.0);
 
   // =========================================================================
-  // 3. STATIONARY ANTI-VIBRATION FLEXIBLES (Pump <-> Tank <-> Filter)
+  // 3. STATIONARY SUCTION STUB & ANTI-VIBRATION FLEXIBLES (Tank <-> Ball Valve <-> Vane Pump <-> Filter)
   // =========================================================================
-  addStaticBraidedFlexible(
+  addRigid90Pipe(
     'hydraulic_power_pack',
-    { x: 2.84, y: 0.84, z: 0.14 },
-    { x: 2.54, y: 0.86, z: 0.14 },
-    { x: -1, y: 0, z: 0 },
-    { x: 1, y: 0, z: 0 },
+    [
+      { x: 2.84, y: 0.86, z: 0.14 },
+      { x: 2.79, y: 0.86, z: 0.14 },
+    ],
     0.036,
-    braidedHydHoseMat,
-    0.1,
-    0.1,
+    rigidSteelPipeMat,
+    0.02,
+    false,
   );
 
   addStaticBraidedFlexible(
     'hydraulic_power_pack',
-    { x: 2.41, y: 0.88, z: 0.28 },
+    { x: 2.61, y: 0.86, z: 0.14 },
+    { x: 2.33, y: 0.86, z: 0.305 },
+    { x: -1, y: 0, z: 0 },
+    { x: 0, y: 0, z: -1 },
+    0.036,
+    braidedHydHoseMat,
+    0.09,
+    0.08,
+  );
+
+  addStaticBraidedFlexible(
+    'hydraulic_power_pack',
+    { x: 2.33, y: 0.99, z: 0.14 },
     { x: 2.43, y: 0.88, z: 0.52 },
-    { x: 0, y: 0.2, z: 1 },
+    { x: 0, y: 0.3, z: 1 },
     { x: 0, y: 0.2, z: -1 },
     0.03,
     braidedHydHoseMat,
@@ -758,47 +797,48 @@ export function buildMachinePipingAssembly(
   const initPivot = { x: C.rearLugBaseX + C.approachPivotOffsetX, y: C.lugY + C.approachPivotOffsetY };
   const initAngle = -0.35;
 
-  // D1 & D2: Overhead Rear Platen Bulkhead -> Moving & Pivoting V-Toggle Approach Cylinder (YV3/YV10)
-  // Negative sagY (-0.06) + small positive bulgeZ cleanly arches hoses OVER trunnion arms & INSIDE tie-bars!
-  const toggleYv3Anchor = { x: -5.04, y: 3.84, z: 0.12 };
-  const toggleYv10Anchor = { x: -4.86, y: 3.84, z: 0.16 };
-  const toggleBulkheadOutDir = { x: 0.65, y: 0.76, z: 0.05 };
+  // D1 & D2: Overhead Rear Platen Bulkhead (z = 0.24, y = 3.85) -> Moving & Pivoting V-Toggle Approach Cylinder (YV3/YV10)
+  // Negative sagY (-0.09) + outward bulgeZ cleanly routes hoses through front open channel (z ∈ [0.24, 0.46]),
+  // 100% clear of V-arms, trunnion cheeks, RearPlaten, and front tie-bars (z = 0.68)!
+  const toggleYv3Anchor = { x: -5.04, y: 3.85, z: 0.24 };
+  const toggleYv10Anchor = { x: -4.86, y: 3.85, z: 0.24 };
+  const toggleBulkheadOutDir = { x: 0.6, y: 0.65, z: 0.46 };
 
   const toggleFlexYv3 = addDynamicBraidedFlexible(
     'toggle_mechanism',
     0.018,
     braidedHydHoseMat,
-    -0.06,
+    -0.09,
     0.22,
     toggleYv3Anchor,
-    transformLocalPointXY(initPivot.x, initPivot.y, initAngle, 0.14, 0.19, 0),
+    transformLocalPointXY(initPivot.x, initPivot.y, initAngle, 0.14, 0.135, 0.135),
     toggleBulkheadOutDir,
-    transformLocalDirXY(initAngle, 0, 1, 0),
+    transformLocalDirXY(initAngle, 0, 0.78, 0.62),
   );
   const toggleFlexYv10 = addDynamicBraidedFlexible(
     'toggle_mechanism',
     0.018,
     braidedHydHoseMat,
-    -0.06,
-    0.28,
+    -0.09,
+    0.3,
     toggleYv10Anchor,
     transformLocalPointXY(
       initPivot.x,
       initPivot.y,
       initAngle,
       C.approachBarrelLen - 0.12,
-      0.19,
-      0,
+      0.135,
+      0.135,
     ),
     toggleBulkheadOutDir,
-    transformLocalDirXY(initAngle, 0, 1, 0),
+    transformLocalDirXY(initAngle, 0, 0.78, 0.62),
   );
 
-  // D3–D5: Fixed Bed Bulkhead -> Moving Injection Valve Block bottom brass raccords (tracks carriageShiftX!)
+  // D3–D5: Fixed Bed Bulkhead atop topDeck -> Moving Injection Valve Block bottom brass raccords (tracks carriageShiftX!)
   const carriageValveHoseSpecs = [
-    { start: { x: 3.54, y: 1.5, z: 0.94 }, endBase: { x: 4.38, y: 2.01, z: 0.86 }, sag: 0.28, bulgeZ: 0.16 },
-    { start: { x: 3.68, y: 1.5, z: 0.94 }, endBase: { x: 4.58, y: 2.01, z: 0.86 }, sag: 0.26, bulgeZ: 0.12 },
-    { start: { x: 3.82, y: 1.5, z: 0.94 }, endBase: { x: 4.78, y: 2.01, z: 0.86 }, sag: 0.24, bulgeZ: 0.08 },
+    { start: { x: 3.54, y: 1.7, z: 1.0 }, endBase: { x: 4.38, y: 2.01, z: 0.86 }, sag: 0.22, bulgeZ: 0.14 },
+    { start: { x: 3.68, y: 1.7, z: 1.0 }, endBase: { x: 4.58, y: 2.01, z: 0.86 }, sag: 0.2, bulgeZ: 0.1 },
+    { start: { x: 3.82, y: 1.7, z: 1.0 }, endBase: { x: 4.78, y: 2.01, z: 0.86 }, sag: 0.18, bulgeZ: 0.06 },
   ];
   const carriageValveHoses = carriageValveHoseSpecs.map((spec) => ({
     spec,
@@ -868,7 +908,7 @@ export function buildMachinePipingAssembly(
     const { carriageShiftX, approachCylPivot, approachCylAngle } = kinematics;
 
     // 1. Update pivoting + translating V-Toggle Approach Cylinder braided hoses (YV3 / YV10)
-    const portDir = transformLocalDirXY(approachCylAngle, 0, 1, 0);
+    const portDir = transformLocalDirXY(approachCylAngle, 0, 0.78, 0.62);
     toggleFlexYv3.updateEndpoints(
       toggleYv3Anchor,
       transformLocalPointXY(
@@ -876,8 +916,8 @@ export function buildMachinePipingAssembly(
         approachCylPivot.y,
         approachCylAngle,
         0.14,
-        0.19,
-        0,
+        0.135,
+        0.135,
       ),
       toggleBulkheadOutDir,
       portDir,
@@ -889,8 +929,8 @@ export function buildMachinePipingAssembly(
         approachCylPivot.y,
         approachCylAngle,
         C.approachBarrelLen - 0.12,
-        0.19,
-        0,
+        0.135,
+        0.135,
       ),
       toggleBulkheadOutDir,
       portDir,

@@ -36,10 +36,10 @@ const SCREW_CAMERA_PRESETS: Record<
   BakeliteScrewCameraPresetId,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  ISOMETRIC: { pos: [-0.38, 1.66, 4.35], target: [-0.22, 0.62, 0.0] },
-  ZONES_SIDE: { pos: [-0.15, 0.9, 4.32], target: [-0.15, 0.62, 0.0] },
-  CLAPET_CLOSEUP: { pos: [-0.72, 0.86, 1.48], target: [-0.74, 0.72, 0.0] },
-  OIL_JACKET: { pos: [1.35, 1.48, -2.65], target: [0.18, 0.68, -0.15] },
+  ISOMETRIC: { pos: [0.65, 2.05, 5.45], target: [0.68, 0.62, -0.08] },
+  ZONES_SIDE: { pos: [0.15, 0.96, 4.75], target: [0.18, 0.68, 0.0] },
+  CLAPET_CLOSEUP: { pos: [-0.28, 0.92, 1.85], target: [-0.28, 0.72, 0.0] },
+  OIL_JACKET: { pos: [1.95, 1.62, -2.95], target: [0.85, 0.62, -0.32] },
 };
 
 function detectSoftwareWebGL(): boolean {
@@ -152,7 +152,7 @@ export class BakeliteScrewSceneController {
     this.controls.enableDamping = !this.isSoftwareGl;
     this.controls.dampingFactor = 0.08;
     this.controls.minDistance = 0.7;
-    this.controls.maxDistance = 7.0;
+    this.controls.maxDistance = 9.0;
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.screenSpacePanning = true;
     this.controls.addEventListener('start', () => {
@@ -173,11 +173,11 @@ export class BakeliteScrewSceneController {
       key.castShadow = true;
       key.shadow.mapSize.set(1024, 1024);
       key.shadow.camera.near = 0.5;
-      key.shadow.camera.far = 10;
-      key.shadow.camera.left = -2.6;
-      key.shadow.camera.right = 2.6;
-      key.shadow.camera.top = 2.0;
-      key.shadow.camera.bottom = -2.0;
+      key.shadow.camera.far = 12;
+      key.shadow.camera.left = -3.4;
+      key.shadow.camera.right = 4.0;
+      key.shadow.camera.top = 2.5;
+      key.shadow.camera.bottom = -2.5;
       key.shadow.bias = -0.0005;
     }
     this.scene.add(key);
@@ -187,7 +187,7 @@ export class BakeliteScrewSceneController {
     this.scene.add(rearFill);
 
     // Machined dark steel test bench deck
-    const benchGeo = new THREE.BoxGeometry(4.4, 0.06, 1.65);
+    const benchGeo = new THREE.BoxGeometry(6.1, 0.06, 1.95);
     const benchMat = new THREE.MeshStandardMaterial({
       color: 0x161f2c,
       roughness: 0.55,
@@ -196,12 +196,12 @@ export class BakeliteScrewSceneController {
     this.studioGeos.push(benchGeo);
     this.studioMats.push(benchMat);
     const bench = new THREE.Mesh(benchGeo, benchMat);
-    bench.position.set(0.05, -0.03, -0.05);
+    bench.position.set(0.75, -0.03, -0.08);
     bench.receiveShadow = true;
     this.scene.add(bench);
 
-    const grid = new THREE.GridHelper(6.5, 28, 0x1e293b, 0x131b26);
-    grid.position.y = -0.061;
+    const grid = new THREE.GridHelper(9.5, 36, 0x1e293b, 0x131b26);
+    grid.position.set(0.75, -0.061, -0.05);
     this.scene.add(grid);
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();

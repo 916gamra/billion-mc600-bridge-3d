@@ -260,11 +260,20 @@ export function buildVToggleApproachAssembly(
     approachCylGroup.add(cap);
   }
 
-  // Twin mini hydraulic port fittings (YV3 / YV10) on top of the small blue approach cylinder
-  const portGeo = trackGeo(bag, new THREE.CylinderGeometry(0.028, 0.028, 0.08, 10));
+  // Twin angled brass swivel port blocks (YV3 / YV10) on the front-top chamfer of the blue approach cylinder
+  // (`local y = +0.135, z = +0.135`) so live flexibles sweep cleanly outside trunnion cheeks & V-toggle arms!
+  const portBlockGeo = trackGeo(bag, new THREE.BoxGeometry(0.06, 0.055, 0.06));
+  const portGeo = trackGeo(bag, new THREE.CylinderGeometry(0.026, 0.026, 0.075, 10));
+  const portDir = new THREE.Vector3(0, 0.78, 0.62).normalize();
+  const upVec = new THREE.Vector3(0, 1, 0);
   for (const px of [0.14, C.approachBarrelLen - 0.12]) {
+    const block = makeMesh('toggle_mechanism', portBlockGeo, castHubMat, false);
+    block.position.set(px, 0.095, 0.095);
+    approachCylGroup.add(block);
+
     const port = makeMesh('toggle_mechanism', portGeo, bronzePinMat, false);
-    port.position.set(px, 0.15, 0);
+    port.position.set(px, 0.115, 0.115);
+    port.quaternion.setFromUnitVectors(upVec, portDir);
     approachCylGroup.add(port);
   }
 

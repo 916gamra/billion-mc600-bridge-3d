@@ -444,3 +444,34 @@ test('authentic BILLION sheet 5-18 diagram path, offline Telemecanique & radial 
   assert.match(allLubricants, /MOBIL VACTRA 3/);
   assert.match(allLubricants, /MOBIL DTE 25/);
 });
+
+test('Rear Ejector Fin de course (X14) interlock blocks mold closing with ALM-EJECT while ejector pins are extended', () => {
+  const blockedCtrl: MachineControlState = {
+    ...INITIAL_MACHINE_CONTROL_STATE,
+    clampTarget: 'CLOSED',
+    ejectorTarget: 'ADVANCED',
+  };
+  const extendedSnap: MachineKinematicSnapshot = {
+    ...INITIAL_MACHINE_SNAPSHOT,
+    ejectorProgress: 0.92,
+  };
+  const res = stepMachineSimulation(blockedCtrl, extendedSnap, 0.08);
+  assert.equal(res.snapshot.alarmCode, 'ALM-EJECT');
+  assert.equal(res.snapshot.toggleProgress, 0, 'Toggle MUST remain open while ejector is extended');
+  assert.equal(res.snapshot.activeSolenoids.includes('YV3'), false);
+  assert.equal(res.snapshot.activeSolenoids.includes('YV4'), false);
+  assert.equal(res.snapshot.activeInputs.includes('X14'), false);
+
+  // Retract ejector back to X14 -> closing proceeds automatically
+  let ctrl: MachineControlState = { ...res.control, ejectorTarget: 'RETRACTED' };
+  let snap: MachineKinematicSnapshot = res.snapshot;
+  for (let i = 0; i < 30; i++) {
+    const stepRes = stepMachineSimulation(ctrl, snap, 0.08);
+    ctrl = stepRes.control;
+    snap = stepRes.snapshot;
+    if (snap.ejectorProgress <= 0.01 && snap.toggleProgress > 0.1) break;
+  }
+  assert.ok(snap.ejectorProgress <= 0.02);
+  assert.ok(snap.activeInputs.includes('X14'));
+  assert.ok(snap.toggleProgress > 0.1, 'Mold closing resumes cleanly once X14 confirms ejector retraction');
+});

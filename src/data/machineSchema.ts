@@ -196,13 +196,13 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     frenchName: 'Moteur 18.5 kW, Pompe & Accumulateur',
     englishName: '18.5 kW Electric Motor, Servo Pump & Pressure Accumulator',
     accent: '#3b82f6',
-    spec: 'محرك 18.5 kW ثلاثي الطور (مُقاد بـ DELTA VFD-VJ) · مضخة هيدروليكية · مركم ضغط آزوتي · مصفاة خط ضغط',
+    spec: 'محرك 18.5 kW + قارنة مرنة (Accouplement) وحاضنة مخروطية (Lanterne) · مضخة ريشية (Pompe à palettes) · صمام سحب كروي بمفتاح أمان (Fin de course Sectoriel OPEN/CLOSED) · مركم آزوت أفقي أزرق طويل خلفي (Accumulateur à vessie N2) + Bloc de sécurité (عزل + Purge + مانومتر) · محدد ضغط رئيسي (Limiteur de pression 160–200 Bar)',
     bakeliteRole:
-      'يولّد التدفق والضغط الهيدروليكي المتناسب (P1 / F1) اللازمين لحركة الغلق والحقن السريع للباكيليت قبل بدء التفاعل الحراري (التصلب) داخل القالب.',
-    kinematicRole: 'مجموعة ثابتة داخل تجويف الشاسيه المركزي.',
+      'المضخة الريشية تولّد الضغط المستمر بينما يخزّن المركم الآزوتي الخلفي الطويل الزيت المضغوط عبر ضغط كيس غاز النيتروجين (N2 فقط — ممنوع O2!) ليُطلق دفعة التدفق الخارقة لحظة حقن الباكيليت وغلق الركبة ويمتص الضربات الهيدروليكية. إغلاق صمام السحب يفصل المحرك فوراً عبر Fin de course لحماية الريش من الاحتراق الجاف.',
+    kinematicRole: 'المحرك والمضخة والـ Lanterne وصمام السحب داخل التجويف المركزي، مع تمدد قارورة الآزوت الزرقاء الأفقية الطويلة على الواجهة الخلفية للشاسيه.',
     cameraPreset: 'HYDRAULIC',
     phase2ReadyNote:
-      'سترتبط قراءة الضغط والسرعة بمؤشرات P1 و F1 القادمة من بطاقة MC600AM ومغيّر السرعة VFD-VJ.',
+      'يمكنك فتح استوديو «المضخة والآزوت» المستقل لتشريح المضخة الريشية وقارورة الآزوت واختبار انخفاض شحن N2 وإغلاق صمام السحب وتفريغ Purge.',
     maintenancePoints: [
       {
         code: '21',
@@ -233,13 +233,13 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     frenchName: 'Réservoir d’Huile Hydraulique ISO HM 46',
     englishName: 'Hydraulic Oil Reservoir (Mobil DTE 25 / ISO HM 46)',
     accent: '#eab308',
-    spec: 'سعة مدمجة بالشاسيه الأيمن · زيت ISO L HM 46 (Mobil DTE 25) · مؤشر مستوى بصري · فلتر رجوع ومصفاة سحب',
+    spec: 'خزان مدمج بالشاسيه الأيمن بزيت ISO HM 46 (Mobil DTE 25) · مؤشر مستوى وحرارة SG-127 مع ترمومتر قرصي (40–55°C مثالي) · عوامة مغناطيسية (Flotteur <35%) · مبرد أنبوبي ماء/زيت نحاسي (Échangeur eau/huile) · مؤشر انسداد الفلتر ΔP (Indicateur de colmatage)',
     bakeliteRole:
-      'تخزين وتبريد وترسيب الزيت الهيدروليكي لضمان استقرار اللزوجة ودقة الضغط طوال دورات إنتاج الباكيليت المستمرة.',
-    kinematicRole: 'خزان ثابت مدمج في النصف الأيمن من الشاسيه.',
+      'يحافظ على لزوجة زيت الهيدروليك في المجال المثالي (40–55°C)؛ تجاوز 60°C يُرقّق الزيت ويسبّب تسريبات داخلية تضعف الغلق وسرعة الحقن، بينما يمنع حساس العوامة تشغيل المضخة على الفراغ (Cavitation) التي قد تخدع حساس ΔP للفلتر.',
+    kinematicRole: 'خزان ثابت مدمج في النصف الأيمن من الشاسيه مع مبرد ماء/زيت ومؤشر SG-127.',
     cameraPreset: 'HYDRAULIC',
     phase2ReadyNote:
-      'يحتوي على مؤشر مستوى بصري ومكان حساس حرارة ومستوى الزيت للمرحلة الثالثة.',
+      'مرتبط بدائرة الأمان الحراري ومفتاح مستوى العوامة المغناطيسية ومؤشر Colmatage على الرجوع.',
     maintenancePoints: [
       {
         code: '36',
@@ -411,13 +411,13 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     frenchName: 'Portes de Sécurité Coulissantes (BILLION Rouge)',
     englishName: 'BILLION Red Sliding Safety Doors with Polycarbonate Glazing',
     accent: '#dc2626',
-    spec: 'إطار فولاذي مطلي بأحمر BILLION الصناعي · نوافذ بولي كربونات شفافة مقاومة للصدمات · قضبان انزلاق علوية وسفلية',
+    spec: 'إطار فولاذي بأحمر BILLION · نوافذ بولي كربونات · أمان مزدوج: قواطع كهربائية LS1–LS4 (X00/X01/X15/X16) + صمام أمان هيدروليكي ميكانيكي بالكامة (Distributeur à came) مباشرة على سكة الباب الأمامي',
     bakeliteRole:
-      'تحمي المشغّل من منطقة انطباق القالب الساخن (160–185°C) وحركة الركبة العنيفة، وتمنع أي حركة هيدروليكية إذا فُتح الباب.',
-    kinematicRole: 'مجموعة فرعية قابلة للانزلاق/الإخفاء داخل baseGroup لتسهيل الفحص.',
+      'أمان مزدوج مستقل (Redundant Safety): حتى لو تعطل الـ PLC أو التحمت ملامسات الكهرباء، فتح الباب يحرّر كامة Distributeur à came فتُسقط ضغط الزيت للخزان وتمنع حركة القالب فوراً.',
+    kinematicRole: 'مجموعة قابلة للانزلاق/الإخفاء مع ضغط فيزيائي فعلي لـ Distributeur à came عند انغلاق الباب الأمامي.',
     cameraPreset: 'ISOMETRIC',
     phase2ReadyNote:
-      'المرحلة الثالثة: سيتم تثبيت حساسات أمان الباب الأمامي (X00/X01) والخلفي (X15/X16) وسقاطة الأمان الهيدروليكي.',
+      'يعمل مع قاطعي X00/X01 (الباب الأمامي) و X15/X16 (الباب الخلفي) وصمام الكامة الهيدروليكي الميكانيكي.',
     maintenancePoints: [
       {
         code: 'SAFE',
@@ -458,14 +458,14 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     frenchName: 'Fermeture Hydro-Mécanique: Vérin Plongeur 140T, Genouillère V & Clapet Piloté',
     englishName: 'BILLION Hydro-Mechanical Clamping (Approach Cylinder + 140T Plunger Ram + Pilot Check Valve)',
     accent: '#fb923c',
-    spec: 'أسطوانة صغيرة سريعة (Vérin d’approche · YV3/YV10) لفرد ركبة V حتى FC1 · فيران خلفي عملاق (Vérin plongeur 140T · ساق كروم مصمتة كـ Cric بدون مصد داخلي + جوانات برونزية) · صمام إحكام هيدروليكي (Clapet anti-retour piloté) · حساس ضغط BP03 (160 Bar) · قاطع أمان FC2',
+    spec: 'أسطوانة صغيرة سريعة (Vérin d’approche · YV3/YV10) لفرد ركبة V حتى FC1 · فيران خلفي عملاق (Vérin plongeur 140T) مزوّد بمسامير تنفيس هواء نحاسية (Purgeurs d’air) في أعلى قمة الأسطوانة لطرد جيوب الهواء المسببة للرعشة (Broutage) · صمام Clapet piloté · BP03 (160 Bar) · FC2',
     bakeliteRole:
-      'بعد استقامة ركبة V بالكامل وتحوّلها لكتلة فولاذية صلبة (Calage mécanique) وتفعيل FC1، يدفع الفيران Plongeur كامل الركبة والبلاتو للأمام حتى يبلغ الضغط 160 Bar (140 طن) على BP03 فيُغلق صمام Clapet بإحكام تام يمنع القالب من التنفس أو تسريب الرايش (Bavures) أثناء حقن الباكيليت.',
+      'بعد استقامة ركبة V وتفعيل FC1، يدفع الفيران Plongeur حتى 160 Bar (140 طن) فيُغلق صمام Clapet لمنع تنفس القالب. تنفيس الهواء عبر Purgeurs d’air في أعلى نقطة يضمن حركة ناعمة خالية من الاهتزاز.',
     kinematicRole:
-      'مبني كوحدتين معياريتين مستقلتين (plungerLockCylinderAssembly + vToggleApproachAssembly): تسلسل صارم YV3→FC1→YV4→BP03/Clapet عند الغلق، و YV18→YV10 عند الفتح، مع حماية FC2 ضد خروج الفيران بدون قالب.',
+      'وحدتان معياريتان (plungerLockCylinderAssembly + vToggleApproachAssembly): تسلسل YV3→FC1→YV4→BP03/Clapet عند الغلق، وإنترلوك X14 لحماية الطاردة.',
     cameraPreset: 'CLAMPING',
     phase2ReadyNote:
-      'يدعم اختبار أمان FC2 (بدون قالب) لإظهار توقف الفيران Plongeur فور ملامسة الحد الأقصى قبل خروج الجوانات.',
+      'يدعم اختبار أمان FC2 (بدون قالب) وحماية التداخل الميكانيكي عبر X14.',
     maintenancePoints: [
       {
         code: '6, 8–10',
@@ -505,13 +505,13 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     frenchName: 'Système d’Éjection Hydraulique',
     englishName: 'Central Hydraulic Ejector Cylinder & Plate',
     accent: '#facc15',
-    spec: 'أسطوانة طرد هيدروليكية خلف الصفيحة المتحركة · قضيب دفع مركزي · دليلا توجيه متوازيان',
+    spec: 'أسطوانة طرد هيدروليكية (YV14/YV15) · جلبة وصل سريع ميكانيكي للربط مع القالب (Accouplement rapide) · قاطع نهاية التراجع الخلفي Fin de course X14',
     bakeliteRole:
-      'تدفع قطع الباكيليت المتصلبة خارج تجويف القالب المتحرك فور فتح القالب بنعومة لتفادي كسر القطع الهشة.',
-    kinematicRole: 'مجموعة فرعية (ejectorGroup) تتحرك مع الصفيحة المتحركة ولها شوط دفع مستقل.',
+      'تدفع قطع الباكيليت المتصلبة خارج تجويف القالب بنعومة، بينما يمنع قاطع النهاية الخلفي X14 غلق القالب تماماً (ALM-EJECT) ما لم تتراجع الطاردة بالكامل لتجنب سحق المسامير والقالب.',
+    kinematicRole: 'تتحرك مع الصفيحة المتحركة؛ خروجها يُفقد إشارة X14 ويمنع أوامر الغلق حتى التراجع التام.',
     cameraPreset: 'CLAMPING',
     phase2ReadyNote:
-      'المرحلة الثانية/الثالثة: سيتحرك شوط الطاردة للأمام والخلف بإشارتي الصمامين YV07/YV10 وحساسي النهاية X13/X14.',
+      'مربوطة مباشرة بإنترلوك الخطر ALM-EJECT في المحاكاة وبصمامي YV14/YV15 وحساسَي X13/X14.',
     maintenancePoints: [
       {
         code: '11–12, 16',
@@ -530,7 +530,7 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     frenchName: 'Chariot d’Injection, Vérins d’Injection & Vérin de Ponton (YV8/YV9)',
     englishName: 'Sliding Injection Carriage, Twin Injection Cylinders & Nozzle Pullback Cylinders',
     accent: '#38bdf8',
-    spec: 'عربة منزلقة على زلاجات أفقية · أسطوانتا حقن هيدروليكيتان متناظرتان (YV5/YV27) · أسطوانتا تحريك الفوهة والعربة (Vérins de ponton · YV8 Avance / YV9 Recul) · محمل دفعي خلفي',
+    spec: 'عربة منزلقة · أسطوانتا حقن هيدروليكيتان متناظرتان (YV5/YV27) مجهّزتان بمسامير تنفيس الهواء النحاسية (Purgeurs d’air) في أعلى قمتهما · أسطوانتا تحريك الفوهة (Vérins de ponton · YV8/YV9)',
     bakeliteRole:
       'تقرّب الفوهة نحو القالب عند الحقن (YV8) ثم تسحب العربة للخلف فوراً (Recul buse · YV9) لعزل الفوهة الدافئة بالزيت عن القالب الساخن جداً (175°C) ومنع تصلّب الباكيليت داخل رأس الفوهة وانسدادها.',
     kinematicRole:

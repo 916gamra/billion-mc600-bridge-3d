@@ -6,6 +6,7 @@ import {
   Disc3,
   Droplets,
   Flame,
+  Gauge,
   GitBranch,
   PanelLeftOpen,
   Search,
@@ -40,6 +41,7 @@ import { MachineView } from './components/MachineView';
 import { LubricationPumpView } from './components/LubricationPumpView';
 import { RadialMotorView } from './components/RadialMotorView';
 import { BakeliteScrewView } from './components/BakeliteScrewView';
+import { HydraulicCentralView } from './components/HydraulicCentralView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 
 type WorkspaceMode =
@@ -47,7 +49,8 @@ type WorkspaceMode =
   | 'MACHINE'
   | 'LUBE_PUMP'
   | 'RADIAL_MOTOR'
-  | 'BAKELITE_SCREW';
+  | 'BAKELITE_SCREW'
+  | 'HYDRAULIC_CENTRAL';
 
 interface SearchResultItem {
   key: string;
@@ -65,6 +68,7 @@ export default function App() {
   const [lubeInspectorOpen, setLubeInspectorOpen] = useState(false);
   const [radialMotorInspectorOpen, setRadialMotorInspectorOpen] = useState(false);
   const [bakeliteScrewInspectorOpen, setBakeliteScrewInspectorOpen] = useState(false);
+  const [hydraulicCentralInspectorOpen, setHydraulicCentralInspectorOpen] = useState(false);
 
   const [cycleState, dispatchCycle] = useReducer(
     cycleReducer,
@@ -398,6 +402,7 @@ export default function App() {
             onOpenLubePumpView={() => setActiveWorkspace('LUBE_PUMP')}
             onOpenRadialMotorView={() => setActiveWorkspace('RADIAL_MOTOR')}
             onOpenBakeliteScrewView={() => setActiveWorkspace('BAKELITE_SCREW')}
+            onOpenHydraulicCentralView={() => setActiveWorkspace('HYDRAULIC_CENTRAL')}
           />
         </div>
       ) : activeWorkspace === 'LUBE_PUMP' ? (
@@ -414,11 +419,18 @@ export default function App() {
             onInspectorOpenChange={setRadialMotorInspectorOpen}
           />
         </div>
-      ) : (
+      ) : activeWorkspace === 'BAKELITE_SCREW' ? (
         <div className="absolute inset-0 w-full h-full">
           <BakeliteScrewView
             inspectorOpen={bakeliteScrewInspectorOpen}
             onInspectorOpenChange={setBakeliteScrewInspectorOpen}
+          />
+        </div>
+      ) : (
+        <div className="absolute inset-0 w-full h-full">
+          <HydraulicCentralView
+            inspectorOpen={hydraulicCentralInspectorOpen}
+            onInspectorOpenChange={setHydraulicCentralInspectorOpen}
           />
         </div>
       )}
@@ -508,6 +520,20 @@ export default function App() {
               <Flame className="w-3.5 h-3.5" />
               <span>لولب الحقن</span>
             </button>
+            <button
+              type="button"
+              data-testid="workspace-tab-hydraulic-central"
+              aria-pressed={activeWorkspace === 'HYDRAULIC_CENTRAL'}
+              onClick={() => setActiveWorkspace('HYDRAULIC_CENTRAL')}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                activeWorkspace === 'HYDRAULIC_CENTRAL'
+                  ? 'bg-blue-600/25 text-blue-200 border border-blue-400/65'
+                  : 'text-slate-300 hover:text-slate-100 border border-transparent'
+              }`}
+            >
+              <Gauge className="w-3.5 h-3.5" />
+              <span>المضخة والآزوت</span>
+            </button>
           </nav>
         </div>
 
@@ -594,12 +620,19 @@ export default function App() {
           >
             <span>INTERMOT 5×72° · 485 cc/tr · YV11 (Y03) · B5 (X05)</span>
           </div>
-        ) : (
+        ) : activeWorkspace === 'BAKELITE_SCREW' ? (
           <div
             className="hidden xl:flex items-center gap-1.5 text-[11px] text-orange-300/90 whitespace-nowrap font-mono min-w-0 truncate"
             dir="ltr"
           >
             <span>Vis Bakélite · Huile 80–100°C · Clapet Bague/Siège</span>
+          </div>
+        ) : (
+          <div
+            className="hidden xl:flex items-center gap-1.5 text-[11px] text-blue-300/90 whitespace-nowrap font-mono min-w-0 truncate"
+            dir="ltr"
+          >
+            <span>Pompe Palettes · Accum. N2 · Robinet FC · SG-127</span>
           </div>
         )}
 
@@ -682,7 +715,7 @@ export default function App() {
                 {radialMotorInspectorOpen ? 'إخفاء المفتش' : 'أجزاء المحرك · القياسات'}
               </span>
             </button>
-          ) : (
+          ) : activeWorkspace === 'BAKELITE_SCREW' ? (
             <button
               type="button"
               data-testid="toggle-screw-inspector-btn"
@@ -693,6 +726,19 @@ export default function App() {
               <PanelLeftOpen className="w-3.5 h-3.5 text-orange-400" />
               <span>
                 {bakeliteScrewInspectorOpen ? 'إخفاء المفتش' : 'المناطق · الكلابيط · الصور'}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="toggle-hydraulic-central-inspector-btn"
+              onClick={() => setHydraulicCentralInspectorOpen((v) => !v)}
+              aria-expanded={hydraulicCentralInspectorOpen}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#192434] hover:bg-[#223147] border border-slate-700 text-xs font-semibold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <PanelLeftOpen className="w-3.5 h-3.5 text-blue-400" />
+              <span>
+                {hydraulicCentralInspectorOpen ? 'إخفاء المفتش' : 'المضخة · الآزوت · الخزان'}
               </span>
             </button>
           )}

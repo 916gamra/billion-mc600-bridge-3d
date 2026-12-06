@@ -90,4 +90,39 @@ test('clamping & injection valve pipe routes are strictly 90-degree orthogonal a
   assert.ok(isPipeStrictly90Orthogonal(rpmValveRoute), 'Valve block outlet pipe must be strictly 90° orthogonal');
 });
 
+test('injection_valves and hydraulic_oil_tank buses stay 90° orthogonal and clear OilTank & topDeck', () => {
+  const oilTankMaxZ = 1.03;
+  const topDeckMaxZ = 1.16;
+  const topDeckMinY = 1.38;
+  const topDeckMaxY = 1.56;
+
+  const tankReturnRoute = [
+    { x: -1.03, y: 0.84, z: 1.06 },
+    { x: -0.78, y: 0.84, z: 1.06 },
+    { x: -0.78, y: 1.12, z: 1.06 },
+    { x: -0.78, y: 1.12, z: 1.15 },
+    { x: 5.52, y: 1.12, z: 1.15 },
+    { x: 5.52, y: 1.12, z: 1.03 },
+  ];
+  assert.ok(isPipeStrictly90Orthogonal(tankReturnRoute), 'Tank return bus must be strictly 90° orthogonal');
+  // Check longitudinal run clears OilTank front wall (z = 1.03) and stays below topDeck (y < 1.38)
+  assert.ok(tankReturnRoute[4].z > oilTankMaxZ && tankReturnRoute[4].y < topDeckMinY);
+
+  const injValvesRoute = [
+    { x: -1.42, y: 1.19, z: 1.12 },
+    { x: -1.42, y: 1.24, z: 1.12 },
+    { x: -1.42, y: 1.24, z: 1.15 },
+    { x: 3.62, y: 1.24, z: 1.15 },
+    { x: 3.62, y: 1.24, z: 1.22 },
+    { x: 3.62, y: 1.63, z: 1.22 },
+    { x: 3.62, y: 1.63, z: 1.0 },
+  ];
+  assert.ok(isPipeStrictly90Orthogonal(injValvesRoute), 'Injection valves bus must be strictly 90° orthogonal');
+  // Vertical riser past topDeck (y = 1.24 -> 1.63) must step outside topDeckMaxZ (1.16)
+  assert.ok(injValvesRoute[4].z > topDeckMaxZ);
+  // Bulkhead entry must sit cleanly above topDeckMaxY (1.56)
+  assert.ok(injValvesRoute[6].y > topDeckMaxY);
+});
+
+
 

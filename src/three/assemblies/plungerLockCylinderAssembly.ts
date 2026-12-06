@@ -314,6 +314,25 @@ export function buildPlungerLockCylinderAssembly(
     }
   }
 
+  // Twin Brass Cylinder Air Bleeders (Purgeurs d'air) at highest crest (z = 0, y = D.axisY + 0.36)
+  // Positioned at rear & front pressure chambers to purge trapped air pockets causing Broutage
+  const purgeSeatGeo = trackGeo(bag, new THREE.CylinderGeometry(0.032, 0.038, 0.05, 6));
+  const purgeCapGeo = trackGeo(bag, new THREE.CylinderGeometry(0.024, 0.024, 0.045, 12));
+  const purgeNippleGeo = trackGeo(bag, new THREE.CylinderGeometry(0.011, 0.014, 0.03, 10));
+  for (const px of [-6.26, -5.32]) {
+    const seat = makeMesh('toggle_mechanism', purgeSeatGeo, brassFittingMat, false);
+    seat.position.set(px, D.axisY + 0.385, 0);
+    housingGroup.add(seat);
+
+    const cap = makeMesh('toggle_mechanism', purgeCapGeo, chromeRamMat, false);
+    cap.position.set(px, D.axisY + 0.425, 0);
+    housingGroup.add(cap);
+
+    const nipple = makeMesh('toggle_mechanism', purgeNippleGeo, brassFittingMat, false);
+    nipple.position.set(px, D.axisY + 0.46, 0);
+    housingGroup.add(nipple);
+  }
+
   // ─── 2. High-Pressure Bronze Seal Gland (Joints Plongeur) on Front Face of Rear Platen ───
   const glandCenterX = C.sealGlandFrontX - 0.05; // -4.71 (protrudes cleanly from Rear Platen front -4.76 to -4.66)
   const glandFlangeGeo = trackGeo(

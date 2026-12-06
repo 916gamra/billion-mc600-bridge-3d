@@ -204,6 +204,8 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
       data-worn-clapet={wornClapetFault ? 'true' : 'false'}
       data-cure-seizure={telemetry.thermalCureSeizure ? 'true' : 'false'}
       data-mold-fill-pct={Math.round(telemetry.moldFillNorm * 100)}
+      data-oil-flow-lpm={telemetry.oilFlowLpm.toFixed(1)}
+      data-motor-rpm={telemetry.screwMotorRpm}
       className="relative w-full h-full bg-[#0d1219]"
     >
       {/* Full-viewport 3D Canvas */}
@@ -338,6 +340,29 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                 >
                   <span className="text-slate-400">زيت التسخين:</span>
                   <span>{oilBandStatus}</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]" dir="ltr">
+                  <div className="rounded-lg px-2.5 py-1.5 bg-[#0d1420] border border-slate-800 flex items-center justify-between">
+                    <span className="text-slate-400">POMPE</span>
+                    <span className="text-orange-300 font-bold">
+                      {telemetry.oilFlowLpm.toFixed(1)} L/m
+                    </span>
+                  </div>
+                  <div className="rounded-lg px-2.5 py-1.5 bg-[#0d1420] border border-slate-800 flex items-center justify-between">
+                    <span className="text-slate-400">VIS RPM</span>
+                    <span
+                      className={`font-bold ${
+                        telemetry.screwMotorRpm < 0
+                          ? 'text-sky-300'
+                          : 'text-slate-400'
+                      }`}
+                    >
+                      {telemetry.screwMotorRpm === 0
+                        ? '0 (ARRÊT)'
+                        : `${telemetry.screwMotorRpm} REV`}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -498,10 +523,12 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                 <span>مختبر لولب الباكيليت والكلابيط (Vis + Clapet)</span>
               </span>
               <span className="font-mono text-slate-200" dir="ltr">
-                OIL {oilTempSetpointC}°C → MELT {telemetry.meltTempC.toFixed(1)}°C
+                OIL {oilTempSetpointC}°C ({telemetry.oilFlowLpm.toFixed(1)} L/m) → MELT{' '}
+                {telemetry.meltTempC.toFixed(1)}°C
               </span>
               <span className="font-mono text-sky-300" dir="ltr">
-                MATELAS: {Math.round(telemetry.meltCushionNorm * 120)}mm · MOULE:{' '}
+                VIS: {telemetry.screwMotorRpm === 0 ? '0 RPM' : `${telemetry.screwMotorRpm} RPM (عكسي)`} · MATELAS:{' '}
+                {Math.round(telemetry.meltCushionNorm * 120)}mm · MOULE:{' '}
                 {Math.round(telemetry.moldFillNorm * 100)}%
               </span>
             </div>

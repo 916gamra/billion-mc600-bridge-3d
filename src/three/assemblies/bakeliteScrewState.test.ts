@@ -116,8 +116,8 @@ test('Bakelite screw retracts roughly half the barrel and never passes barrel mo
   );
 });
 
-test('Bakelite screw catalog exposes all 8 sub-parts and 4 local offline reference assets', () => {
-  assert.equal(BAKELITE_SCREW_PARTS.length, 8);
+test('Bakelite screw catalog exposes all 10 sub-parts and 4 local offline reference assets', () => {
+  assert.equal(BAKELITE_SCREW_PARTS.length, 10);
   assert.equal(BAKELITE_SCREW_REFERENCE_ASSETS.length, 4);
   for (const part of BAKELITE_SCREW_PARTS) {
     assert.equal(findBakeliteScrewPartById(part.id)?.id, part.id);
@@ -125,5 +125,29 @@ test('Bakelite screw catalog exposes all 8 sub-parts and 4 local offline referen
   for (const asset of BAKELITE_SCREW_REFERENCE_ASSETS) {
     assert.ok(asset.path.startsWith('/assets/aistudio/'));
   }
+});
+
+test('Oil thermoregulator pump circulates continuously while hydraulic screw motor spins reverse only in DOSAGE', () => {
+  const dosageStep = stepBakeliteScrew(
+    { ...INITIAL_BAKELITE_SCREW_STATE, phase: 'DOSAGE', screwRetractNorm: 0.25 },
+    0.1,
+  );
+  assert.ok(dosageStep.oilFlowLpm > 25, 'Oil circulation flow must stay active');
+  assert.ok(dosageStep.oilPumpAngleRad > 0, 'Oil pump impeller must rotate');
+  assert.ok(dosageStep.screwMotorRpm < 0, 'Screw motor must spin in reverse (negative RPM) during Dosage');
+
+  const injStep = stepBakeliteScrew(
+    { ...dosageStep, phase: 'INJECTION' },
+    0.1,
+  );
+  assert.equal(injStep.screwMotorRpm, 0, 'Screw motor must stop rotating (0 RPM) during Injection');
+
+  const seizedStep = stepBakeliteScrew(
+    { ...INITIAL_BAKELITE_SCREW_STATE, phase: 'DOSAGE', oilTempSetpointC: 125, meltTempC: 118 },
+    0.1,
+  );
+  assert.equal(seizedStep.thermalCureSeizure, true);
+  assert.equal(seizedStep.screwMotorRpm, 0, 'Screw motor must stall to 0 RPM upon thermal cure seizure');
+  assert.ok(seizedStep.oilFlowLpm > 25, 'Oil pump keeps circulating to attempt cooling');
 });
 

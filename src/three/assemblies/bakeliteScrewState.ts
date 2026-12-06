@@ -3,6 +3,8 @@ export type BakeliteScrewPartId =
   | 'barrel_cylinder'
   | 'copper_oil_coils'
   | 'thermoregulator_headers'
+  | 'oil_pump_unit'
+  | 'hydraulic_screw_drive'
   | 'helical_screw'
   | 'check_ring_clapet'
   | 'melt_cushion_zone'
@@ -58,6 +60,12 @@ export interface BakeliteScrewState {
   moldFillNorm: number;
   /** Live hydraulic injection/holding pressure in Bar */
   hydraulicPressureBar: number;
+  /** Live thermal-oil pump impeller rotation angle in radians */
+  oilPumpAngleRad: number;
+  /** Live thermal-oil circulation flow rate in L/min driven by Thermorégulateur pump */
+  oilFlowLpm: number;
+  /** Live hydraulic screw motor rotational speed in RPM (negative = reverse Dévissage during Dosage) */
+  screwMotorRpm: number;
   /** Phase dwell timer in seconds */
   phaseTimerSec: number;
 }
@@ -103,7 +111,7 @@ export const BAKELITE_SCREW_GEO = {
   barrelEndX: 1.5,
   barrelInnerR: 0.155,
   barrelOuterR: 0.21,
-  hopperCenterX: 1.18,
+  hopperCenterX: 0.92,
   /** Axial travel of screw between full-forward (0) and 100% dosage (1) (~half the barrel!) */
   maxScrewStroke: 1.12,
   /** Base X of Siège shoulder in translating screw local space */
@@ -125,13 +133,16 @@ export const INITIAL_BAKELITE_SCREW_STATE: BakeliteScrewState = {
   dosageTargetPct: 82,
   wornClapetFault: false,
   thermalCureSeizure: false,
-  screwRetractNorm: 0.65,
+  screwRetractNorm: 0.36,
   screwAngleRad: 0.5,
   clapetRingOpenNorm: 1.0,
   clapetState: 'OPEN_DOSAGE',
-  meltCushionNorm: 0.65,
+  meltCushionNorm: 0.36,
   moldFillNorm: 0.0,
   hydraulicPressureBar: 16,
+  oilPumpAngleRad: 0.0,
+  oilFlowLpm: 28.4,
+  screwMotorRpm: -69,
   phaseTimerSec: 0,
 };
 
@@ -165,6 +176,14 @@ export function stepBakeliteScrew(
 
   const thermalCureSeizure = nextMeltTemp >= BAKELITE_THERMAL_LIMITS.curingSeizureTempC;
 
+  // Continuous thermal-oil circulation pump (absorbs excess shear heat & stabilizes barrel 80..100°C)
+  const oilPumpAngleRad =
+    ((state.oilPumpAngleRad + dt * 11.5) % (Math.PI * 2) + Math.PI * 2) %
+    (Math.PI * 2);
+  const oilFlowLpm = Number(
+    (26.0 + Math.max(0, (state.oilTempSetpointC - 65) * 0.08)).toFixed(1),
+  );
+
   // When Bakelite cures inside the barrel (>116°C), mechanical motion stalls immediately!
   if (thermalCureSeizure) {
     return {
@@ -172,6 +191,9 @@ export function stepBakeliteScrew(
       meltTempC: Number(nextMeltTemp.toFixed(1)),
       thermalCureSeizure: true,
       hydraulicPressureBar: state.phase === 'INJECTION' ? 145 : state.backPressureBar,
+      oilPumpAngleRad,
+      oilFlowLpm,
+      screwMotorRpm: 0,
     };
   }
 
@@ -184,6 +206,7 @@ export function stepBakeliteScrew(
   let nextMoldFill = state.moldFillNorm;
   let nextPressure = state.hydraulicPressureBar;
   let nextTimer = state.phaseTimerSec;
+  let nextMotorRpm = 0;
 
   const twoPi = Math.PI * 2;
 
@@ -195,7 +218,9 @@ export function stepBakeliteScrew(
 
     case 'DOSAGE': {
       // Screw rotates in reverse (Dévissage, opposite mold feed direction), pulling powder from Hopper & building Melt Cushion
-      nextAngle = ((nextAngle - simDt * 7.2) % twoPi + twoPi) % twoPi;
+      const reverseOmega = 7.2;
+      nextAngle = ((nextAngle - simDt * reverseOmega) % twoPi + twoPi) % twoPi;
+      nextMotorRpm = -Math.round((reverseOmega / twoPi) * 60);
       // Forward melt flow pushes Bague de retenue FORWARD -> OPEN passage
       nextRingOpen = Math.min(1.0, nextRingOpen + simDt * 5.0);
       nextPressure = state.backPressureBar;
@@ -209,6 +234,9 @@ export function stepBakeliteScrew(
       if (nextRetract >= targetDosageNorm - 0.002) {
         nextRetract = targetDosageNorm;
         nextCushion = targetDosageNorm;
+        if (!state.autoCycle) {
+          nextMotorRpm = 0;
+        }
         if (state.autoCycle) {
           nextPhase = 'INJECTION';
           nextTimer = 0;
@@ -313,6 +341,9 @@ export function stepBakeliteScrew(
     meltCushionNorm: Number(nextCushion.toFixed(4)),
     moldFillNorm: Number(nextMoldFill.toFixed(4)),
     hydraulicPressureBar: Number(nextPressure.toFixed(1)),
+    oilPumpAngleRad,
+    oilFlowLpm,
+    screwMotorRpm: nextMotorRpm,
     phaseTimerSec: Number(nextTimer.toFixed(2)),
   };
 }
@@ -361,10 +392,34 @@ export const BAKELITE_SCREW_PARTS: readonly BakeliteScrewPartSpec[] = [
     englishName: 'Parallel 90° Oil Distribution Headers & Braided Hoses',
     accent: '#b45309',
     cameraPreset: 'OIL_JACKET',
-    thermalMechanicalRole: 'ربط منظّم بـ 90° بين مسخّن الزيت واللفائف النحاسية',
-    spec: 'أنابيب توزيع نحاسية متوازية بانحناءات 90° مثبّتة بمشابك وموصولة عبر خراطيم مرنة مضفّرة (Flexibles) تسمح بحركة عربة الحقن ذهاباً وإياباً بأمان.',
+    thermalMechanicalRole: 'ربط منظّم بـ 90° بين مضخة الزيت واللفائف النحاسية',
+    spec: 'أنابيب توزيع نحاسية متوازية بانحناءات 90° مثبّتة بمشابك وراكوردات نحاسية، وموصولة عبر خراطيم مرنة مضفّرة (Flexibles) تسمح بحركة عربة الحقن ذهاباً وإياباً بأمان.',
     maintenanceNote:
-      'تحقق من عدم انسداد المجمّع وتفريغ الهواء من الدائرة الحرارية لضمان تجانس الحرارة بين الخلف والأمام.',
+      'تحقق من إحكام راكوردات الربط وعدم تسرب الزيت وتفريغ الهواء من الدائرة الحرارية لضمان تجانس الحرارة بين الخلف والأمام.',
+  },
+  {
+    id: 'oil_pump_unit',
+    arabicTitle: 'مضخة ومسخّن الزيت الحراري (Thermorégulateur)',
+    frenchName: 'Groupe Moto-Pompe & Chaudière Huile Thermique (80–100°C)',
+    englishName: 'Thermal-Oil Heating Boiler & Centrifugal Circulation Pump',
+    accent: '#ea580c',
+    cameraPreset: 'OIL_JACKET',
+    thermalMechanicalRole: 'تدوير الزيت الساخن باستمرار لامتصاص حرارة الاحتكاك وتثبيت درجة اللولب',
+    spec: 'وحدة تسخين وتبريد بالزيت الحراري مزوّدة بمضخة طرد مركزي، صمامات عزل وموازنة، ومقياس حرارة، تضخ الزيت عبر الأنابيب المرنة لتغذية لفائف أسطوانة الباكيليت دون نقاط ساخنة.',
+    maintenanceNote:
+      'راقب ضغط تدفق مضخة الزيت ومستوى الزيت الحراري في الخزان؛ توقف المضخة يرفع حرارة القص داخل الأنبوب بسرعة ويسبب تصلّب الباكيليت.',
+  },
+  {
+    id: 'hydraulic_screw_drive',
+    arabicTitle: 'المحرك الهيدروليكي وأسطوانة الدفع (Moteur Vis & Vérin)',
+    frenchName: 'Moteur Hydraulique de Rotation & Vérin d’Injection + Contre-Pression',
+    englishName: 'Hydraulic Screw Rotation Motor & Injection Thrust Assembly',
+    accent: '#0284c7',
+    cameraPreset: 'ISOMETRIC',
+    thermalMechanicalRole: 'تدوير اللولب عكسياً أثناء التعمار ثم دفعه كـ مكبس إبرة وقت الحقن',
+    spec: 'محرك هيدروليكي خلفي يدير اللولب بعزم عالٍ في الاتجاه المعاكس للـ Dosage، يتكامل مع أسطوانة الدفع الهيدروليكية وصمام Contre-pression لضبط جودة وكثافة جرعة الباكيليت.',
+    maintenanceNote:
+      'افحص مانعات تسرب المحرك ومثبّت عمود الدوران المخدّد (Arbre cannelé)، واضبط صمام Contre-pression بين 10 و 20 Bar لتفادي سخونة القص الزائدة.',
   },
   {
     id: 'helical_screw',
