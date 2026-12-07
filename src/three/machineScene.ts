@@ -11,6 +11,12 @@ import {
 } from '../data/machineSchema';
 import { MachineBuildResult, buildBillionMachine } from './machineBuilder';
 import {
+  BoundedWorkshopBayHandle,
+  WORLD_BOUNDS_CONFIGS,
+  applyPrecisionOrbitControls,
+  buildBoundedWorkshopBay,
+} from './worldBounds';
+import {
   INITIAL_MACHINE_CONTROL_STATE,
   INITIAL_MACHINE_SNAPSHOT,
   MachineControlState,
@@ -94,6 +100,7 @@ export class MachineSceneController {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
   private readonly envTexture: THREE.Texture;
+  private readonly studioBay: BoundedWorkshopBayHandle;
   private readonly machine: MachineBuildResult;
 
   private readonly raycaster = new THREE.Raycaster();
@@ -165,7 +172,11 @@ export class MachineSceneController {
     // Industrial Studio Scene + RoomEnvironment IBL
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0d1219);
-    this.scene.fog = new THREE.FogExp2(0x0d1219, 0.014);
+    this.scene.fog = new THREE.Fog(
+      0x0d1219,
+      WORLD_BOUNDS_CONFIGS.MACHINE.fogNear,
+      WORLD_BOUNDS_CONFIGS.MACHINE.fogFar,
+    );
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
@@ -174,25 +185,22 @@ export class MachineSceneController {
     roomEnv.dispose();
     pmrem.dispose();
 
-    // Camera & OrbitControls
+    // Camera & Calibrated Bounded OrbitControls
     const iso = MACHINE_CAMERA_PRESETS.ISOMETRIC;
     this.camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 120);
     this.camera.position.set(iso.pos[0], iso.pos[1], iso.pos[2]);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(iso.target[0], iso.target[1], iso.target[2]);
-    this.controls.enableDamping = !this.isSoftwareGl;
-    this.controls.dampingFactor = 0.07;
-    this.controls.minDistance = 4.2;
-    this.controls.maxDistance = 28;
-    this.controls.maxPolarAngle = Math.PI * 0.495;
-    this.controls.minPolarAngle = 0.14;
-    this.controls.screenSpacePanning = true;
+    applyPrecisionOrbitControls(
+      this.controls,
+      this.camera,
+      WORLD_BOUNDS_CONFIGS.MACHINE,
+      this.isSoftwareGl,
+      () => this.requestRender(),
+    );
     this.controls.addEventListener('start', () => {
       this.cameraGoal = null;
-    });
-    this.controls.addEventListener('change', () => {
-      this.requestRender();
     });
     this.controls.update();
 
@@ -219,6 +227,14 @@ export class MachineSceneController {
     const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.62);
     rimLight.position.set(-9.5, 5.0, -8.5);
     this.scene.add(rimLight);
+
+    // Bounded Architectural Workshop Enclosure (preserves textured machine floor on top)
+    this.studioBay = buildBoundedWorkshopBay(WORLD_BOUNDS_CONFIGS.MACHINE, {
+      enableShadows: !this.isSoftwareGl,
+      includeInnerFloor: false,
+      includeFloorGrid: false,
+    });
+    this.scene.add(this.studioBay.group);
 
     // Build complete BILLION H 485/140 3D Machine
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
@@ -746,6 +762,7 @@ export class MachineSceneController {
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
 
     this.controls.dispose();
+    this.studioBay.dispose();
     this.machine.dispose();
     this.envTexture.dispose();
     this.renderer.dispose();

@@ -1,0 +1,223 @@
+import React from 'react';
+import { X } from 'lucide-react';
+
+export interface InspectorTabDef {
+  id: string;
+  label: string;
+  count?: number;
+  testId?: string;
+}
+
+export interface InspectorDrawerShellProps {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  icon: React.ReactNode;
+  iconToneClass?: string;
+  tabs?: readonly InspectorTabDef[];
+  activeTab?: string;
+  onTabChange?: (tabId: string) => void;
+  widthClass?: string;
+  testId?: string;
+  ariaLabel: string;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+/**
+ * Unified Samsung One UI 8 frosted glass side inspector drawer shared across all 7 workspaces.
+ * Uses soft 28px squircle rounding, circular icon badges, a uniform white-capsule segmented tab track,
+ * and spacious translucent content trays.
+ */
+export const InspectorDrawerShell: React.FC<InspectorDrawerShellProps> = ({
+  open,
+  onClose,
+  title,
+  subtitle,
+  icon,
+  iconToneClass = 'bg-sky-500/15 text-sky-300 border-sky-400/25',
+  tabs,
+  activeTab,
+  onTabChange,
+  widthClass = 'w-[412px]',
+  testId,
+  ariaLabel,
+  footer,
+  children,
+}) => {
+  if (!open) return null;
+
+  return (
+    <aside
+      aria-label={ariaLabel}
+      data-testid={testId}
+      className={`fixed top-[78px] left-4 bottom-4 z-20 ${widthClass} max-w-[calc(100vw-2rem)] flex flex-col oneui-floating-drawer rounded-[28px] overflow-hidden text-slate-100`}
+    >
+      {/* Soft Frosted Header */}
+      <div className="flex items-center justify-between gap-3 px-4 pt-3.5 pb-3 border-b border-white/[0.07] bg-white/[0.025] shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-9 h-9 rounded-2xl border flex items-center justify-center shrink-0 ${iconToneClass}`}
+            aria-hidden="true"
+          >
+            {icon}
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-[13.5px] font-bold text-slate-50 truncate leading-snug">
+              {title}
+            </h2>
+            {subtitle && (
+              <p
+                className="text-[10.5px] font-mono text-slate-400 truncate mt-0.5"
+                dir="ltr"
+              >
+                {subtitle}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={`إغلاق ${title}`}
+          className="w-8 h-8 rounded-full bg-white/[0.07] hover:bg-white/[0.15] border border-white/[0.1] text-slate-300 hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Unified One UI 8 Capsule Segmented Tab Track */}
+      {tabs && tabs.length > 0 && onTabChange && (
+        <div className="px-3.5 pt-2.5 pb-2 border-b border-white/[0.06] bg-black/[0.14] shrink-0">
+          <div
+            role="tablist"
+            aria-label={`أقسام ${title}`}
+            className="oneui-capsule-track rounded-full p-1 flex items-center gap-1"
+          >
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  data-testid={tab.testId}
+                  onClick={() => onTabChange(tab.id)}
+                  className={`flex-1 min-w-0 h-8 px-2 rounded-full inline-flex items-center justify-center gap-1 text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap tabular-nums ${
+                    isActive
+                      ? 'oneui-active-capsule'
+                      : 'text-slate-300 hover:text-white hover:bg-white/[0.07]'
+                  }`}
+                >
+                  <span className="truncate">{tab.label}</span>
+                  {typeof tab.count === 'number' && (
+                    <span
+                      className={`text-[10px] font-mono ${
+                        isActive ? 'text-slate-600' : 'text-slate-400'
+                      }`}
+                    >
+                      ({tab.count})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Scrollable Body */}
+      <div className="flex-1 overflow-y-auto tech-scroll p-4 space-y-3.5 text-xs">
+        {children}
+      </div>
+
+      {/* Optional Soft Footer */}
+      {footer && (
+        <div className="px-4 py-2.5 border-t border-white/[0.07] bg-white/[0.025] shrink-0">
+          {footer}
+        </div>
+      )}
+    </aside>
+  );
+};
+
+export interface InspectorSectionProps {
+  title?: string;
+  meta?: string;
+  icon?: React.ReactNode;
+  action?: React.ReactNode;
+  tone?: 'neutral' | 'amber' | 'rose' | 'emerald' | 'sky' | 'cyan';
+  testId?: string;
+  children: React.ReactNode;
+}
+
+const SECTION_TONE_CLASSES: Record<NonNullable<InspectorSectionProps['tone']>, string> = {
+  neutral: 'oneui-soft-card',
+  amber: 'bg-amber-500/[0.075] border border-amber-400/25',
+  rose: 'bg-rose-500/[0.08] border border-rose-400/28',
+  emerald: 'bg-emerald-500/[0.075] border border-emerald-400/25',
+  sky: 'bg-sky-500/[0.075] border border-sky-400/25',
+  cyan: 'bg-cyan-500/[0.075] border border-cyan-400/25',
+};
+
+export const InspectorSection: React.FC<InspectorSectionProps> = ({
+  title,
+  meta,
+  icon,
+  action,
+  tone = 'neutral',
+  testId,
+  children,
+}) => (
+  <section
+    data-testid={testId}
+    className={`rounded-[22px] p-3.5 space-y-2.5 ${SECTION_TONE_CLASSES[tone]}`}
+  >
+    {(title || action) && (
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {icon}
+          {title && (
+            <h3 className="text-[11.5px] font-bold text-slate-100 truncate">
+              {title}
+            </h3>
+          )}
+          {meta && (
+            <span className="text-[10px] font-mono text-slate-400 shrink-0" dir="ltr">
+              {meta}
+            </span>
+          )}
+        </div>
+        {action}
+      </div>
+    )}
+    {children}
+  </section>
+);
+
+export interface InspectorMetricCellProps {
+  label: string;
+  value: React.ReactNode;
+  valueClass?: string;
+  ltr?: boolean;
+}
+
+export const InspectorMetricCell: React.FC<InspectorMetricCellProps> = ({
+  label,
+  value,
+  valueClass = 'text-slate-50',
+  ltr = true,
+}) => (
+  <div className="rounded-2xl bg-black/[0.26] border border-white/[0.07] px-3 py-2.5">
+    <div className="text-[10px] text-slate-400 truncate">{label}</div>
+    <div
+      className={`text-[13px] font-bold font-mono tabular-nums mt-0.5 truncate ${valueClass}`}
+      dir={ltr ? 'ltr' : undefined}
+    >
+      {value}
+    </div>
+  </div>
+);

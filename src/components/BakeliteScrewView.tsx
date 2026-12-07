@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Box,
-  Camera,
   Crosshair,
   Flame,
   Image as ImageIcon,
@@ -13,7 +12,17 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { UnifiedControlDock } from './UnifiedControlDock';
+import {
+  DockButton,
+  DockCameraRail,
+  DockSection,
+  UnifiedControlDock,
+} from './UnifiedControlDock';
+import {
+  InspectorDrawerShell,
+  InspectorMetricCell,
+  InspectorSection,
+} from './InspectorShell';
 import {
   BAKELITE_SCREW_PARTS,
   BAKELITE_SCREW_REFERENCE_ASSETS,
@@ -76,6 +85,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
   const [hoverInfo, setHoverInfo] = useState<BakeliteScrewHoverInfo | null>(null);
   const [activePreset, setActivePreset] = useState<BakeliteScrewCameraPresetId>('ISOMETRIC');
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'INSPECT' | 'PARTS' | 'PHOTOS'>('INSPECT');
   const [modalAssetPath, setModalAssetPath] = useState<string | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
 
@@ -83,6 +93,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
     (partId: BakeliteScrewPartId | null) => {
       setSelectedPartId(partId);
       if (partId) {
+        setDrawerTab('INSPECT');
         onInspectorOpenChange(true);
       }
     },
@@ -263,7 +274,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
           className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[300px]"
           style={{
             left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 310),
-            top: Math.max(64, hoverInfo.screenY - 46),
+            top: Math.max(82, hoverInfo.screenY - 46),
           }}
         >
           <div className="flex items-center gap-2">
@@ -281,81 +292,62 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
         </div>
       )}
 
-      {/* Collapsible Slide-Out Engineering Inspector Drawer */}
-      {inspectorOpen && (
-        <aside
-          data-testid="bakelite-screw-inspector"
-          aria-label="مفتش لولب التلدين والكلابيط المانع للرجوع"
-          className="fixed top-14 left-0 bottom-0 z-20 w-[405px] max-w-[92vw] bg-[#101722] border-r border-slate-800 flex flex-col shadow-2xl"
-        >
-          <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-[#131c2a]">
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold text-slate-100 truncate">
-                لولب الحقن والكلابيط (Vis de Plastification)
-              </h2>
-              <p className="text-[11px] text-amber-300 font-mono truncate" dir="ltr">
-                Bakélite Thermodur · Huile 80–100°C · Clapet Bague/Siège
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onInspectorOpenChange(false)}
-              aria-label="إغلاق مفتش لولب الحقن"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 cursor-pointer"
+      {/* Organized One UI 8 Slide-Out Engineering Inspector Drawer */}
+      <InspectorDrawerShell
+        open={inspectorOpen}
+        onClose={() => onInspectorOpenChange(false)}
+        testId="bakelite-screw-inspector"
+        ariaLabel="مفتش لولب التلدين والكلابيط المانع للرجوع"
+        widthClass="w-[412px]"
+        title="لولب الحقن والكلابيط"
+        subtitle="Bakélite Thermodur · Huile 80–100°C · Clapet Bague/Siège"
+        icon={<Flame className="w-4 h-4" />}
+        iconToneClass="bg-orange-500/15 text-orange-300 border-orange-400/25"
+        activeTab={drawerTab}
+        onTabChange={(id) => setDrawerTab(id as 'INSPECT' | 'PARTS' | 'PHOTOS')}
+        tabs={[
+          { id: 'INSPECT', label: 'الحرارة والفحص', testId: 'screw-tab-inspect' },
+          { id: 'PARTS', label: 'المكونات', count: BAKELITE_SCREW_PARTS.length, testId: 'screw-tab-parts' },
+          { id: 'PHOTOS', label: 'المخططات', count: BAKELITE_SCREW_REFERENCE_ASSETS.length, testId: 'screw-tab-photos' },
+        ]}
+      >
+        {drawerTab === 'INSPECT' && (
+          <>
+            <InspectorSection
+              title={PHASE_LABELS[telemetry.phase]}
+              meta={`${telemetry.meltTempC.toFixed(1)}°C`}
+              icon={<Flame className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {/* Live Bakelite Thermal & Clapet Telemetry Card */}
-            <div className="rounded-xl bg-[#141d2c] border border-slate-700/80 p-3 space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-bold text-amber-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <Flame className="w-3.5 h-3.5" />
-                  <span>{PHASE_LABELS[telemetry.phase]}</span>
-                </span>
-                <span className="font-mono text-slate-200" dir="ltr">
-                  {telemetry.meltTempC.toFixed(1)}°C
-                </span>
+              <div className="grid grid-cols-3 gap-2">
+                <InspectorMetricCell
+                  label="الوسادة Matelas"
+                  value={`${Math.round(telemetry.meltCushionNorm * 120)} mm`}
+                  valueClass="text-amber-300"
+                />
+                <InspectorMetricCell
+                  label="القالب 175°C"
+                  value={`${Math.round(telemetry.moldFillNorm * 100)}%`}
+                  valueClass={
+                    wornClapetFault && telemetry.moldFillNorm > 0.1
+                      ? 'text-rose-300'
+                      : 'text-emerald-300'
+                  }
+                />
+                <InspectorMetricCell
+                  label="الضغط"
+                  value={`${telemetry.hydraulicPressureBar.toFixed(0)} Bar`}
+                  valueClass="text-sky-300"
+                />
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5 text-[11px] font-mono" dir="ltr">
-                <div className="px-2 py-1.5 rounded-md bg-[#0d1420] border border-slate-800 text-center">
-                  <div className="text-[10px] text-slate-400">MATELAS</div>
-                  <div className="text-amber-300 font-bold">
-                    {Math.round(telemetry.meltCushionNorm * 120)} mm
-                  </div>
-                </div>
-                <div className="px-2 py-1.5 rounded-md bg-[#0d1420] border border-slate-800 text-center">
-                  <div className="text-[10px] text-slate-400">MOULE 175°C</div>
-                  <div
-                    className={`font-bold ${
-                      wornClapetFault && telemetry.moldFillNorm > 0.1
-                        ? 'text-rose-300'
-                        : 'text-emerald-300'
-                    }`}
-                  >
-                    {Math.round(telemetry.moldFillNorm * 100)}%
-                  </div>
-                </div>
-                <div className="px-2 py-1.5 rounded-md bg-[#0d1420] border border-slate-800 text-center">
-                  <div className="text-[10px] text-slate-400">PRESSION</div>
-                  <div className="text-sky-300 font-bold">
-                    {telemetry.hydraulicPressureBar.toFixed(0)} Bar
-                  </div>
-                </div>
-              </div>
-
-              {/* Clapet Valve & Thermal Band Readouts */}
               <div className="space-y-1.5 text-[11px]">
                 <div
-                  className={`rounded-lg px-2.5 py-1.5 border flex items-center justify-between gap-2 ${
+                  className={`rounded-2xl px-3 py-2 border flex items-center justify-between gap-2 ${
                     telemetry.clapetState === 'LEAKING_WORN'
-                      ? 'bg-rose-950/60 border-rose-500 text-rose-100'
+                      ? 'bg-rose-500/15 border-rose-400/50 text-rose-100'
                       : telemetry.clapetState === 'SEALED_INJECTION'
-                        ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-100'
-                        : 'bg-amber-950/40 border-amber-500/50 text-amber-100'
+                        ? 'bg-emerald-500/14 border-emerald-400/40 text-emerald-100'
+                        : 'bg-amber-500/12 border-amber-400/35 text-amber-100'
                   }`}
                 >
                   <span className="font-semibold">الكلابيط (Clapet):</span>
@@ -363,58 +355,47 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                 </div>
 
                 <div
-                  className={`rounded-lg px-2.5 py-1.5 border flex items-center justify-between gap-2 ${
+                  className={`rounded-2xl px-3 py-2 border flex items-center justify-between gap-2 ${
                     telemetry.thermalCureSeizure
-                      ? 'bg-rose-950/75 border-rose-500 text-rose-100 font-bold'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-200'
+                      ? 'bg-rose-500/20 border-rose-400 text-rose-100 font-bold'
+                      : 'bg-black/25 border-white/[0.07] text-slate-200'
                   }`}
                 >
                   <span className="text-slate-400">زيت التسخين:</span>
                   <span>{oilBandStatus}</span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]" dir="ltr">
-                  <div className="rounded-lg px-2.5 py-1.5 bg-[#0d1420] border border-slate-800 flex items-center justify-between">
-                    <span className="text-slate-400">POMPE</span>
-                    <span className="text-orange-300 font-bold">
-                      {telemetry.oilFlowLpm.toFixed(1)} L/m
-                    </span>
-                  </div>
-                  <div className="rounded-lg px-2.5 py-1.5 bg-[#0d1420] border border-slate-800 flex items-center justify-between">
-                    <span className="text-slate-400">VIS RPM</span>
-                    <span
-                      className={`font-bold ${
-                        telemetry.screwMotorRpm < 0
-                          ? 'text-sky-300'
-                          : 'text-slate-400'
-                      }`}
-                    >
-                      {telemetry.screwMotorRpm === 0
+                <div className="grid grid-cols-2 gap-2">
+                  <InspectorMetricCell
+                    label="مضخة الزيت"
+                    value={`${telemetry.oilFlowLpm.toFixed(1)} L/m`}
+                    valueClass="text-orange-300"
+                  />
+                  <InspectorMetricCell
+                    label="دوران اللولب"
+                    value={
+                      telemetry.screwMotorRpm === 0
                         ? '0 (ARRÊT)'
-                        : `${telemetry.screwMotorRpm} REV`}
-                    </span>
-                  </div>
-                  <div className="rounded-lg px-2.5 py-1.5 bg-[#0d1420] border border-slate-800 flex items-center justify-between">
-                    <span className="text-slate-400">RECUL BUSE</span>
-                    <span
-                      className={`font-bold ${
-                        telemetry.nozzleRetracted ? 'text-emerald-300' : 'text-amber-300'
-                      }`}
-                    >
-                      {telemetry.nozzleRetracted ? 'معزول (ISOLÉ)' : 'ملتصق (175°C)'}
-                    </span>
-                  </div>
-                  <div className="rounded-lg px-2.5 py-1.5 bg-[#0d1420] border border-slate-800 flex items-center justify-between">
-                    <span className="text-slate-400">ÉJECTION</span>
-                    <span className="text-sky-300 font-bold">
-                      {Math.round(telemetry.ejectorNorm * 100)}%
-                    </span>
-                  </div>
+                        : `${telemetry.screwMotorRpm} REV`
+                    }
+                    valueClass={telemetry.screwMotorRpm < 0 ? 'text-sky-300' : 'text-slate-400'}
+                  />
+                  <InspectorMetricCell
+                    label="فصل الفوهة"
+                    value={telemetry.nozzleRetracted ? 'معزول' : 'ملتصق 175°'}
+                    valueClass={telemetry.nozzleRetracted ? 'text-emerald-300' : 'text-amber-300'}
+                    ltr={false}
+                  />
+                  <InspectorMetricCell
+                    label="الطاردة Éjection"
+                    value={`${Math.round(telemetry.ejectorNorm * 100)}%`}
+                    valueClass="text-sky-300"
+                  />
                 </div>
               </div>
 
               {telemetry.thermalCureSeizure && (
-                <div className="rounded-lg bg-rose-950/70 border border-rose-500 px-2.5 py-2 text-[11px] text-rose-100 leading-relaxed">
+                <div className="rounded-2xl bg-rose-500/18 border border-rose-400/55 px-3 py-2 text-[11px] text-rose-100 leading-relaxed">
                   إنذار حرج (ALM-CURE): تجاوزت عجينة الباكيليت 116°C فتصلّبت كيميائياً
                   داخل الأنبوب! أوقف التدوير في المكان نفسه، فعّل التبريد 50°C واخفض حرارة
                   الزيت إلى 80–100°C مع إجراء Purge à l’air.
@@ -422,144 +403,137 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
               )}
 
               {wornClapetFault && (
-                <div className="rounded-lg bg-amber-950/55 border border-amber-500/70 px-2.5 py-2 text-[11px] text-amber-100 leading-relaxed">
+                <div className="rounded-2xl bg-amber-500/15 border border-amber-400/50 px-3 py-2 text-[11px] text-amber-100 leading-relaxed">
                   عطل الكلابيط نشط: لاحظ تسريب المادة للخلف بين الـ Bague والـ Siège،
                   وهبوط الوسادة (Matelas) حتى الصفر مع خروج القطعة ناقصة (Short-Shot ≈ 66%)!
                 </div>
               )}
-            </div>
+            </InspectorSection>
 
-            {/* Selected Sub-Part Engineering Details */}
             {selectedPart ? (
-              <div className="rounded-xl bg-[#151f2e] border border-slate-700/80 p-3.5 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="w-2.5 h-2.5 rounded-xs shrink-0"
-                        style={{ backgroundColor: selectedPart.accent }}
-                      />
-                      <h3 className="text-sm font-bold text-slate-100 leading-snug">
-                        {selectedPart.arabicTitle}
-                      </h3>
-                    </div>
-                    <p className="text-[11px] text-amber-300 font-mono mt-1" dir="ltr">
-                      {selectedPart.frenchName}
-                    </p>
-                  </div>
+              <InspectorSection
+                title={selectedPart.arabicTitle}
+                action={
                   <button
                     type="button"
                     onClick={() => handleFocusPreset(selectedPart.cameraPreset)}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#1d2a3d] hover:bg-[#263750] border border-slate-700 text-[11px] text-sky-300 shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.1] text-[11px] text-sky-300 shrink-0 cursor-pointer"
                   >
                     <Crosshair className="w-3.5 h-3.5" />
                     <span>تركيز</span>
                   </button>
-                </div>
-
-                <div className="px-2.5 py-1.5 rounded-lg bg-[#0d1420] border border-slate-800 text-[11px]">
+                }
+              >
+                <p className="text-[11px] text-amber-300 font-mono" dir="ltr">
+                  {selectedPart.frenchName}
+                </p>
+                <div className="px-3 py-2 rounded-2xl bg-black/25 border border-white/[0.07] text-[11px]">
                   <span className="text-slate-400">الدور الحراري والميكانيكي: </span>
                   <span className="text-amber-200">{selectedPart.thermalMechanicalRole}</span>
                 </div>
-
                 <p className="text-xs text-slate-200 leading-relaxed">{selectedPart.spec}</p>
-
-                <div className="p-2.5 rounded-lg bg-amber-950/30 border border-amber-800/50 text-xs text-amber-100/90 leading-relaxed">
+                <div className="p-3 rounded-2xl bg-amber-500/[0.08] border border-amber-400/25 text-xs text-amber-100/90 leading-relaxed">
                   <div className="flex items-center gap-1.5 font-semibold text-amber-300 mb-1">
                     <Wrench className="w-3.5 h-3.5" />
                     <span>توصية التشغيل والصيانة</span>
                   </div>
                   {selectedPart.maintenanceNote}
                 </div>
-              </div>
+              </InspectorSection>
             ) : (
-              <div className="rounded-xl bg-[#141d2b] border border-slate-800 p-3 text-xs text-slate-300 leading-relaxed">
-                انقر على أي جزء في المجسم ثلاثي الأبعاد (القمع، الأنبوب، لفائف النحاس،
-                اللولب، الكلابيط الذهبي، غرفة الوسادة، أو القالب الساخن) لعرض شرحه الهندسي.
-              </div>
+              <InspectorSection>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  انقر على أي جزء في المجسم ثلاثي الأبعاد (القمع، الأنبوب، لفائف النحاس،
+                  اللولب، الكلابيط الذهبي، أو القالب الساخن) لعرض شرحه الهندسي.
+                </p>
+              </InspectorSection>
             )}
+          </>
+        )}
 
-            {/* Sub-Parts Interactive Catalog */}
-            <div className="space-y-2">
-              <div className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                <Box className="w-3.5 h-3.5 text-amber-400" />
-                <span>المكونات المعيارية للولب ({BAKELITE_SCREW_PARTS.length} أجزاء)</span>
-              </div>
-              <div className="rounded-xl bg-[#131b27] border border-slate-800 divide-y divide-slate-800/70 overflow-hidden">
-                {BAKELITE_SCREW_PARTS.map((part) => {
-                  const active = selectedPartId === part.id;
-                  return (
-                    <button
-                      key={part.id}
-                      type="button"
-                      data-testid={`screw-part-btn-${part.id}`}
-                      onClick={() => {
-                        setSelectedPartId(part.id);
-                        if (
-                          part.id === 'check_ring_clapet' ||
-                          part.id === 'helical_screw' ||
-                          part.id === 'melt_cushion_zone'
-                        ) {
-                          setCutawayOpen(true);
-                        }
-                        handleFocusPreset(part.cameraPreset);
-                      }}
-                      className={`w-full px-3 py-2 text-right flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#1c2a3f] text-amber-200'
-                          : 'hover:bg-[#182233] text-slate-200'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium truncate">
-                          {part.arabicTitle}
-                        </div>
-                        <div
-                          className="text-[10px] font-mono text-slate-400 truncate"
-                          dir="ltr"
-                        >
-                          {part.englishName}
-                        </div>
-                      </div>
-                      <span
-                        className="w-2 h-2 rounded-xs shrink-0"
-                        style={{ backgroundColor: part.accent }}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Offline Technical Reference Diagrams */}
-            <div data-testid="screw-reference-photos" className="space-y-2">
-              <div className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5 text-sky-400" />
-                <span>المخططات المرجعية المحلية (4 صور Offline)</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {BAKELITE_SCREW_REFERENCE_ASSETS.map((asset) => (
+        {drawerTab === 'PARTS' && (
+          <InspectorSection
+            title={`المكونات المعيارية للولب (${BAKELITE_SCREW_PARTS.length} أجزاء)`}
+            icon={<Box className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+          >
+            <div className="space-y-1.5">
+              {BAKELITE_SCREW_PARTS.map((part) => {
+                const active = selectedPartId === part.id;
+                return (
                   <button
-                    key={asset.id}
+                    key={part.id}
                     type="button"
-                    onClick={() => setModalAssetPath(asset.path)}
-                    className="group rounded-lg bg-[#141d2b] border border-slate-800 hover:border-amber-400/60 overflow-hidden text-right cursor-pointer"
+                    data-testid={`screw-part-btn-${part.id}`}
+                    onClick={() => {
+                      setSelectedPartId(part.id);
+                      if (
+                        part.id === 'check_ring_clapet' ||
+                        part.id === 'helical_screw' ||
+                        part.id === 'melt_cushion_zone'
+                      ) {
+                        setCutawayOpen(true);
+                      }
+                      handleFocusPreset(part.cameraPreset);
+                      setDrawerTab('INSPECT');
+                    }}
+                    className={`w-full px-3 py-2.5 rounded-2xl text-right flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-orange-500/18 border border-orange-400/50 text-orange-100'
+                        : 'oneui-soft-row text-slate-200'
+                    }`}
                   >
-                    <img
-                      src={asset.path}
-                      alt={asset.titleAr}
-                      className={`w-full h-28 object-contain p-1 ${asset.objectPositionClass} bg-white`}
-                    />
-                    <div className="p-2 text-[11px] text-slate-200 leading-snug line-clamp-2">
-                      {asset.titleAr}
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">
+                        {part.arabicTitle}
+                      </div>
+                      <div
+                        className="text-[10px] font-mono text-slate-400 truncate mt-0.5"
+                        dir="ltr"
+                      >
+                        {part.englishName}
+                      </div>
                     </div>
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: part.accent }}
+                    />
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
-          </div>
-        </aside>
-      )}
+          </InspectorSection>
+        )}
+
+        {drawerTab === 'PHOTOS' && (
+          <InspectorSection
+            testId="screw-reference-photos"
+            title="المخططات المرجعية المحلية (Offline)"
+            icon={<ImageIcon className="w-3.5 h-3.5 text-sky-400 shrink-0" />}
+          >
+            <div className="grid grid-cols-2 gap-2.5">
+              {BAKELITE_SCREW_REFERENCE_ASSETS.map((asset) => (
+                <button
+                  key={asset.id}
+                  type="button"
+                  onClick={() => setModalAssetPath(asset.path)}
+                  className="group rounded-2xl bg-black/30 border border-white/[0.08] hover:border-orange-400/50 overflow-hidden text-right cursor-pointer transition-colors"
+                >
+                  <img
+                    src={asset.path}
+                    alt={asset.titleAr}
+                    loading="lazy"
+                    decoding="async"
+                    className={`w-full h-28 object-contain p-1 ${asset.objectPositionClass} bg-white`}
+                  />
+                  <div className="p-2 text-[11px] text-slate-200 leading-snug line-clamp-2">
+                    {asset.titleAr}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </InspectorSection>
+        )}
+      </InspectorDrawerShell>
 
       {/* Unified Bottom Interactive Bakelite Plasticizing Control Dock */}
       <UnifiedControlDock
@@ -568,6 +542,9 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
         accentClass="text-amber-300"
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
+        positionClass={
+          inspectorOpen ? 'right-4 left-4 lg:left-[440px]' : 'inset-x-3 lg:inset-x-5'
+        }
         dockTestId="screw-control-dock"
         toggleTestId="screw-dock-toggle"
         telemetry={
@@ -585,298 +562,233 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
           </>
         }
       >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {/* Process Phase Buttons + Auto Cycle + Fault Simulation */}
-                <div className="flex flex-wrap items-center gap-1.5">
+        {/* Row 1: Injection Phases & Cycle | Cutaways & Fault Lab */}
+        <div className="flex flex-wrap items-stretch gap-2">
+          <DockSection
+            label="مراحل الحقن والمحاكاة"
+            icon={<Play className="w-3.5 h-3.5" />}
+            accentClass="text-amber-300"
+            className="flex-1 min-w-[440px]"
+          >
+            <DockButton
+              data-testid="screw-auto-cycle-btn"
+              aria-pressed={autoCycle}
+              variant={autoCycle ? 'success' : 'primary'}
+              onClick={() => {
+                setIdleSpinFault(false);
+                setAutoCycle((v) => {
+                  const next = !v;
+                  if (next && phase === 'IDLE') setPhase('DOSAGE');
+                  return next;
+                });
+              }}
+            >
+              <Play className="w-3.5 h-3.5" />
+              <span>{autoCycle ? 'دورة أوتو ON' : 'دورة كاملة'}</span>
+            </DockButton>
+
+            <div
+              role="group"
+              aria-label="مراحل لولب الباكيليت"
+              className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5 flex-wrap max-w-full"
+            >
+              {(
+                [
+                  { id: 'DOSAGE', testId: 'screw-phase-dosage', label: '1. تعمار' },
+                  { id: 'INJECTION', testId: 'screw-phase-injection', label: '2. حقن' },
+                  { id: 'MAINTIEN', testId: 'screw-phase-maintien', label: '3. ضغط' },
+                  { id: 'PURGE_AIR', testId: 'screw-phase-purge', label: '4. تفريغ' },
+                  { id: 'EJECTION', testId: 'screw-phase-ejection', label: '5. قذف' },
+                ] as const
+              ).map((step) => {
+                const active = phase === step.id;
+                return (
                   <button
+                    key={step.id}
                     type="button"
-                    data-testid="screw-phase-dosage"
-                    aria-pressed={phase === 'DOSAGE'}
-                    onClick={() => handleSetPhase('DOSAGE')}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                      phase === 'DOSAGE'
-                        ? 'bg-sky-600/30 border-sky-400 text-sky-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-200 hover:bg-[#1f2e45]'
+                    data-testid={step.testId}
+                    aria-pressed={active}
+                    onClick={() => handleSetPhase(step.id)}
+                    className={`h-7 px-2.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'oneui-active-capsule'
+                        : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
                     }`}
                   >
-                    1. تعمار (Dosage)
+                    {step.label}
                   </button>
+                );
+              })}
+            </div>
 
-                  <button
-                    type="button"
-                    data-testid="screw-phase-injection"
-                    aria-pressed={phase === 'INJECTION'}
-                    onClick={() => handleSetPhase('INJECTION')}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                      phase === 'INJECTION'
-                        ? 'bg-orange-600/35 border-orange-400 text-orange-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-200 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    2. حقن (Injection)
-                  </button>
+            <DockButton
+              data-testid="screw-recul-buse-btn"
+              aria-pressed={nozzleRetracted}
+              variant={nozzleRetracted ? 'success' : 'default'}
+              onClick={() => setNozzleRetracted((v) => !v)}
+            >
+              <span>{nozzleRetracted ? 'Recul Buse: معزولة' : 'Recul Buse: ملتصقة'}</span>
+            </DockButton>
+          </DockSection>
 
-                  <button
-                    type="button"
-                    data-testid="screw-phase-maintien"
-                    aria-pressed={phase === 'MAINTIEN'}
-                    onClick={() => handleSetPhase('MAINTIEN')}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                      phase === 'MAINTIEN'
-                        ? 'bg-amber-600/30 border-amber-400 text-amber-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-200 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    3. ضغط مستمر (Maintien)
-                  </button>
+          <DockSection
+            label="المقاطع والأعطال"
+            icon={<Scissors className="w-3.5 h-3.5" />}
+            accentClass="text-sky-300"
+          >
+            <DockButton
+              data-testid="screw-cutaway-btn"
+              aria-pressed={cutawayOpen}
+              variant={cutawayOpen ? 'cutaway' : 'default'}
+              onClick={() => setCutawayOpen((v) => !v)}
+            >
+              <Scissors className="w-3.5 h-3.5" />
+              <span>{cutawayOpen ? 'مقطع مفتوح' : 'مغلق'}</span>
+            </DockButton>
 
-                  <button
-                    type="button"
-                    data-testid="screw-phase-purge"
-                    aria-pressed={phase === 'PURGE_AIR'}
-                    onClick={() => handleSetPhase('PURGE_AIR')}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                      phase === 'PURGE_AIR'
-                        ? 'bg-rose-600/35 border-rose-400 text-rose-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-200 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    4. تفريغ (Purge à l’air)
-                  </button>
+            <DockButton
+              data-testid="screw-slowmo-btn"
+              aria-pressed={slowMotion}
+              variant={slowMotion ? 'active' : 'default'}
+              onClick={() => setSlowMotion((v) => !v)}
+            >
+              <span>0.25×</span>
+            </DockButton>
 
-                  <button
-                    type="button"
-                    data-testid="screw-phase-ejection"
-                    aria-pressed={phase === 'EJECTION'}
-                    onClick={() => handleSetPhase('EJECTION')}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                      phase === 'EJECTION'
-                        ? 'bg-teal-600/35 border-teal-400 text-teal-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-200 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    5. قذف + روسورات (Éjection)
-                  </button>
+            <DockButton
+              data-testid="screw-cooldown-50-btn"
+              aria-pressed={cooldown50Mode}
+              variant={cooldown50Mode ? 'active' : 'default'}
+              onClick={() => {
+                setCooldown50Mode((v) => {
+                  const next = !v;
+                  if (next) {
+                    setIdleSpinFault(false);
+                    setOilTempSetpointC(50);
+                  } else {
+                    setOilTempSetpointC(90);
+                  }
+                  return next;
+                });
+              }}
+            >
+              <span>{cooldown50Mode ? 'تبريد 50°C ON' : 'تبريد 50°C'}</span>
+            </DockButton>
 
-                  <button
-                    type="button"
-                    data-testid="screw-auto-cycle-btn"
-                    aria-pressed={autoCycle}
-                    onClick={() => {
-                      setIdleSpinFault(false);
-                      setAutoCycle((v) => {
-                        const next = !v;
-                        if (next && phase === 'IDLE') setPhase('DOSAGE');
-                        return next;
-                      });
-                    }}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                      autoCycle
-                        ? 'bg-emerald-600/30 border-emerald-400 text-emerald-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-200 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    <span>{autoCycle ? 'دورة أوتو ON' : 'دورة كاملة'}</span>
-                  </button>
+            <DockButton
+              data-testid="screw-worn-clapet-btn"
+              aria-pressed={wornClapetFault}
+              variant={wornClapetFault ? 'danger' : 'default'}
+              onClick={() => setWornClapetFault((v) => !v)}
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              <span>{wornClapetFault ? 'استبدال الكلابيط' : 'تآكل الكلابيط'}</span>
+            </DockButton>
 
-                  <button
-                    type="button"
-                    data-testid="screw-recul-buse-btn"
-                    aria-pressed={nozzleRetracted}
-                    onClick={() => setNozzleRetracted((v) => !v)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                      nozzleRetracted
-                        ? 'bg-emerald-700/30 border-emerald-400 text-emerald-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-300 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    {nozzleRetracted ? 'Recul Buse: معزولة' : 'Recul Buse: ملتصقة'}
-                  </button>
+            <DockButton
+              data-testid="screw-idle-spin-btn"
+              aria-pressed={idleSpinFault}
+              variant={idleSpinFault ? 'danger' : 'default'}
+              onClick={() => {
+                setAutoCycle(false);
+                setIdleSpinFault((v) => {
+                  const next = !v;
+                  if (next) {
+                    setCooldown50Mode(false);
+                    setPhase('IDLE');
+                  }
+                  return next;
+                });
+              }}
+            >
+              <span>{idleSpinFault ? 'إيقاف الخطر!' : 'تدوير في مكانه'}</span>
+            </DockButton>
+          </DockSection>
+        </div>
 
-                  <button
-                    type="button"
-                    data-testid="screw-cutaway-btn"
-                    aria-pressed={cutawayOpen}
-                    onClick={() => setCutawayOpen((v) => !v)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                      cutawayOpen
-                        ? 'bg-cyan-600/25 border-cyan-400 text-cyan-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-300 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    <Scissors className="w-3.5 h-3.5" />
-                    <span>{cutawayOpen ? 'مقطع مفتوح' : 'مغلق'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid="screw-slowmo-btn"
-                    aria-pressed={slowMotion}
-                    onClick={() => setSlowMotion((v) => !v)}
-                    className={`px-2 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                      slowMotion
-                        ? 'bg-amber-500/25 border-amber-400 text-amber-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-300 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    0.25×
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid="screw-worn-clapet-btn"
-                    aria-pressed={wornClapetFault}
-                    onClick={() => setWornClapetFault((v) => !v)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                      wornClapetFault
-                        ? 'bg-rose-600/35 border-rose-400 text-rose-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-300 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>
-                      {wornClapetFault ? 'استبدال الكلابيط' : 'اختبار تآكل الكلابيط'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid="screw-idle-spin-btn"
-                    aria-pressed={idleSpinFault}
-                    onClick={() => {
-                      setAutoCycle(false);
-                      setIdleSpinFault((v) => {
-                        const next = !v;
-                        if (next) {
-                          setCooldown50Mode(false);
-                          setPhase('IDLE');
-                        }
-                        return next;
-                      });
-                    }}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                      idleSpinFault
-                        ? 'bg-rose-700/45 border-rose-400 text-rose-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-300 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    {idleSpinFault ? 'إيقاف تدوير الخطر!' : 'تدوير في مكانه (خطر!)'}
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid="screw-cooldown-50-btn"
-                    aria-pressed={cooldown50Mode}
-                    onClick={() => {
-                      setCooldown50Mode((v) => {
-                        const next = !v;
-                        if (next) {
-                          setIdleSpinFault(false);
-                          setOilTempSetpointC(50);
-                        } else {
-                          setOilTempSetpointC(90);
-                        }
-                        return next;
-                      });
-                    }}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                      cooldown50Mode
-                        ? 'bg-sky-600/35 border-sky-400 text-sky-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-300 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    {cooldown50Mode ? 'تبريد التوقف: 50°C' : 'تبريد 50°C'}
-                  </button>
-                </div>
-
-                {/* Camera Presets */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
-                    <Camera className="w-3.5 h-3.5 text-amber-400" />
-                    <span>الزاوية:</span>
-                  </span>
-                  {PRESET_BUTTONS.map((btn) => (
-                    <button
-                      key={btn.id}
-                      type="button"
-                      data-testid={`screw-preset-${btn.id}`}
-                      onClick={() => handleFocusPreset(btn.id)}
-                      className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
-                        activePreset === btn.id
-                          ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
-                          : 'bg-[#162030] border-slate-700/80 text-slate-300 hover:bg-[#1d2a3d]'
-                      }`}
-                    >
-                      {btn.label}
-                    </button>
-                  ))}
-                </div>
+        {/* Row 2: Thermal & Back-Pressure Sliders | Standardized Camera Rail */}
+        <div className="flex flex-wrap items-stretch gap-2">
+          <DockSection
+            label="ضبط الحرارة والضغط المعاكس"
+            icon={<Sliders className="w-3.5 h-3.5" />}
+            accentClass="text-orange-300"
+            className="flex-1 min-w-[360px]"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full px-1 py-0.5 text-[11px]">
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="screw-oil-temp-slider"
+                  className="inline-flex items-center gap-1 text-slate-300 shrink-0"
+                >
+                  <Thermometer className="w-3.5 h-3.5 text-orange-400" />
+                  <span>الزيت (80–100°C):</span>
+                </label>
+                <input
+                  id="screw-oil-temp-slider"
+                  data-testid="screw-oil-temp-slider"
+                  type="range"
+                  min={50}
+                  max={125}
+                  step={1}
+                  value={oilTempSetpointC}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setCooldown50Mode(val <= 55);
+                    setOilTempSetpointC(val);
+                  }}
+                  className="flex-1 accent-orange-400 cursor-pointer"
+                />
+                <span
+                  className={`font-mono w-10 text-left font-bold ${
+                    oilTempSetpointC >= 112
+                      ? 'text-rose-300'
+                      : oilTempSetpointC >= 80 && oilTempSetpointC <= 100
+                        ? 'text-emerald-300'
+                        : 'text-amber-300'
+                  }`}
+                  dir="ltr"
+                >
+                  {oilTempSetpointC}°C
+                </span>
               </div>
 
-              {/* Dual Thermal Oil Temperature & Contre-Pression Tuning Sliders */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1 border-t border-slate-800/80 text-[11px]">
-                <div className="flex items-center gap-2">
-                  <label
-                    htmlFor="screw-oil-temp-slider"
-                    className="inline-flex items-center gap-1 text-slate-300 shrink-0"
-                  >
-                    <Thermometer className="w-3.5 h-3.5 text-orange-400" />
-                    <span>حرارة الزيت (50°C توقف · 80–100°C):</span>
-                  </label>
-                  <input
-                    id="screw-oil-temp-slider"
-                    data-testid="screw-oil-temp-slider"
-                    type="range"
-                    min={50}
-                    max={125}
-                    step={1}
-                    value={oilTempSetpointC}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      setCooldown50Mode(val <= 55);
-                      setOilTempSetpointC(val);
-                    }}
-                    className="flex-1 accent-orange-400 cursor-pointer"
-                  />
-                  <span
-                    className={`font-mono w-12 text-left font-bold ${
-                      oilTempSetpointC >= 112
-                        ? 'text-rose-300'
-                        : oilTempSetpointC >= 80 && oilTempSetpointC <= 100
-                          ? 'text-emerald-300'
-                          : 'text-amber-300'
-                    }`}
-                    dir="ltr"
-                  >
-                    {oilTempSetpointC}°C
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <label
-                    htmlFor="screw-backpressure-slider"
-                    className="inline-flex items-center gap-1 text-slate-300 shrink-0"
-                  >
-                    <Sliders className="w-3.5 h-3.5 text-sky-400" />
-                    <span>الضغط المعاكس (Contre-pression):</span>
-                  </label>
-                  <input
-                    id="screw-backpressure-slider"
-                    data-testid="screw-backpressure-slider"
-                    type="range"
-                    min={5}
-                    max={35}
-                    step={1}
-                    value={backPressureBar}
-                    onChange={(e) => setBackPressureBar(Number(e.target.value))}
-                    className="flex-1 accent-sky-400 cursor-pointer"
-                  />
-                  <span className="font-mono text-sky-300 w-14 text-left" dir="ltr">
-                    {backPressureBar} Bar
-                  </span>
-                </div>
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="screw-backpressure-slider"
+                  className="inline-flex items-center gap-1 text-slate-300 shrink-0"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-sky-400" />
+                  <span>الضغط المعاكس:</span>
+                </label>
+                <input
+                  id="screw-backpressure-slider"
+                  data-testid="screw-backpressure-slider"
+                  type="range"
+                  min={5}
+                  max={35}
+                  step={1}
+                  value={backPressureBar}
+                  onChange={(e) => setBackPressureBar(Number(e.target.value))}
+                  className="flex-1 accent-sky-400 cursor-pointer"
+                />
+                <span className="font-mono font-bold text-sky-300 w-12 text-left" dir="ltr">
+                  {backPressureBar} Bar
+                </span>
               </div>
+            </div>
+          </DockSection>
+
+          <DockCameraRail
+            options={PRESET_BUTTONS.map((btn) => ({
+              id: btn.id,
+              label: btn.label,
+              testId: `screw-preset-${btn.id}`,
+            }))}
+            activeId={activePreset}
+            onSelect={handleFocusPreset}
+            accentClass="text-amber-300"
+          />
+        </div>
       </UnifiedControlDock>
 
       {/* Reference Photo Lightbox Modal */}

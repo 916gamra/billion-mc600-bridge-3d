@@ -12,6 +12,12 @@ import {
   INITIAL_HYDRAULIC_CENTRAL_STATE,
   stepHydraulicCentral,
 } from './assemblies/hydraulicCentralState';
+import {
+  BoundedWorkshopBayHandle,
+  WORLD_BOUNDS_CONFIGS,
+  applyPrecisionOrbitControls,
+  buildBoundedWorkshopBay,
+} from './worldBounds';
 
 export interface HydraulicCentralHoverInfo {
   partId: HydraulicCentralPartId;
@@ -72,6 +78,7 @@ export class HydraulicCentralSceneController {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
   private readonly envTexture: THREE.Texture;
+  private readonly studioBay: BoundedWorkshopBayHandle;
   private readonly assembly: HydraulicCentralAssemblyHandle;
   private readonly studioGeos: THREE.BufferGeometry[] = [];
   private readonly studioMats: THREE.Material[] = [];
@@ -136,6 +143,11 @@ export class HydraulicCentralSceneController {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0d1219);
+    this.scene.fog = new THREE.Fog(
+      0x0d1219,
+      WORLD_BOUNDS_CONFIGS.HYDRAULIC_CENTRAL.fogNear,
+      WORLD_BOUNDS_CONFIGS.HYDRAULIC_CENTRAL.fogFar,
+    );
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
@@ -150,17 +162,15 @@ export class HydraulicCentralSceneController {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(iso.target[0], iso.target[1], iso.target[2]);
-    this.controls.enableDamping = !this.isSoftwareGl;
-    this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 0.8;
-    this.controls.maxDistance = 8.5;
-    this.controls.maxPolarAngle = Math.PI * 0.49;
-    this.controls.screenSpacePanning = true;
+    applyPrecisionOrbitControls(
+      this.controls,
+      this.camera,
+      WORLD_BOUNDS_CONFIGS.HYDRAULIC_CENTRAL,
+      this.isSoftwareGl,
+      () => this.requestRender(),
+    );
     this.controls.addEventListener('start', () => {
       this.cameraGoal = null;
-    });
-    this.controls.addEventListener('change', () => {
-      this.requestRender();
     });
     this.controls.update();
 
@@ -200,9 +210,12 @@ export class HydraulicCentralSceneController {
     bench.receiveShadow = true;
     this.scene.add(bench);
 
-    const grid = new THREE.GridHelper(9.0, 24, 0x1e293b, 0x131b26);
-    grid.position.y = -0.061;
-    this.scene.add(grid);
+    this.studioBay = buildBoundedWorkshopBay(WORLD_BOUNDS_CONFIGS.HYDRAULIC_CENTRAL, {
+      enableShadows: !this.isSoftwareGl,
+      includeInnerFloor: true,
+      includeFloorGrid: true,
+    });
+    this.scene.add(this.studioBay.group);
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.assembly = buildHydraulicCentralAssembly(maxAniso, !this.isSoftwareGl);
@@ -504,6 +517,7 @@ export class HydraulicCentralSceneController {
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
 
     this.controls.dispose();
+    this.studioBay.dispose();
     this.assembly.dispose();
     for (const g of this.studioGeos) g.dispose();
     for (const m of this.studioMats) m.dispose();

@@ -1,20 +1,28 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Box,
   Cpu,
   Eye,
   EyeOff,
+  Layers,
   Pause,
   Play,
   RotateCcw,
   Shield,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   SquareDashed,
   Tag,
   Wrench,
 } from 'lucide-react';
-import { UnifiedControlDock } from './UnifiedControlDock';
+import {
+  DockButton,
+  DockCameraOption,
+  DockCameraRail,
+  DockSection,
+  UnifiedControlDock,
+} from './UnifiedControlDock';
 import { SignalCategory } from '../data/cabinetSchema';
 import {
   CYCLE_PHASES,
@@ -25,6 +33,7 @@ import { CameraMode, CameraPresetId } from '../three/cabinetScene';
 
 interface ControlBarProps {
   collapsed: boolean;
+  inspectorOpen?: boolean;
   onToggleCollapsed: () => void;
   simulationStatus: SimulationStatus;
   currentStep: CycleStepId;
@@ -57,8 +66,17 @@ const FILTER_OPTIONS: { id: SignalCategory | 'ALL'; label: string }[] = [
   { id: 'PROP_POWER', label: 'تناسبي وقدرة' },
 ];
 
+const CABINET_CAMERA_OPTIONS: readonly DockCameraOption<CameraPresetId>[] = [
+  { id: 'OVERVIEW', label: 'الكل', testId: 'focus-overview-btn' },
+  { id: 'FIELD', label: 'LRS / KM', testId: 'focus-lrs-btn' },
+  { id: 'CONTROL', label: 'MC600AM', testId: 'focus-cpu-btn' },
+  { id: 'RELAY', label: 'EK112T', testId: 'focus-ek-btn' },
+  { id: 'STRONG', label: 'VFD-VJ', testId: 'focus-vfd-btn' },
+];
+
 export const ControlBar: React.FC<ControlBarProps> = ({
   collapsed,
+  inspectorOpen = false,
   onToggleCollapsed,
   simulationStatus,
   currentStep,
@@ -81,6 +99,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   onCategoryFilterChange,
   onFocusPreset,
 }) => {
+  const [activePreset, setActivePreset] = useState<CameraPresetId>('OVERVIEW');
   const phase = CYCLE_PHASES[currentStep];
   const isRunning = simulationStatus === 'RUNNING';
 
@@ -92,296 +111,230 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       collapsed={collapsed}
       onToggleCollapsed={onToggleCollapsed}
       shortcutHint="H"
+      positionClass={
+        inspectorOpen ? 'right-4 left-4 lg:left-[432px]' : 'inset-x-3 lg:inset-x-5'
+      }
       dockTestId="control-dock"
       toggleTestId="cabinet-dock-toggle"
       telemetry={
         <>
-          <span className="text-slate-200 font-medium truncate max-w-[260px]">
+          <span className="text-slate-100 font-semibold whitespace-nowrap">
             {phase.titleAr}
           </span>
-          <span className="font-mono text-amber-300 tabular-nums" dir="ltr">
+          <span aria-hidden="true" className="text-slate-600">
+            ·
+          </span>
+          <span
+            className="font-mono text-amber-300 tabular-nums whitespace-nowrap"
+            dir="ltr"
+          >
             {phase.keySignals.join(' · ')}
           </span>
         </>
       }
     >
-      {/* Row 1: Bakelite Cycle Simulation Deck */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-slate-800/90">
-            {/* Transport Controls */}
-            <div className="flex items-center gap-1.5 shrink-0">
+      {/* Unified Modular Row 1: Simulation Deck + Signal Filters */}
+      <div className="grid grid-cols-1 xl:grid-cols-[1.25fr_1fr] gap-2">
+        <DockSection
+          label="المحاكاة ومراحل الدورة"
+          icon={<Play className="w-3.5 h-3.5" />}
+          accentClass="text-amber-300"
+        >
+          <DockButton
+            variant={isRunning ? 'cutaway' : 'primary'}
+            onClick={onPlayPause}
+            aria-label={isRunning ? 'إيقاف مؤقت للمحاكاة' : 'تشغيل محاكاة الدورة'}
+          >
+            {isRunning ? (
+              <>
+                <Pause className="w-3.5 h-3.5" />
+                <span>إيقاف مؤقت</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-3.5 h-3.5" />
+                <span>تشغيل الدورة</span>
+              </>
+            )}
+          </DockButton>
+
+          <DockButton
+            iconOnly
+            onClick={onStepPrev}
+            aria-label="الخطوة السابقة"
+            title="الخطوة السابقة"
+          >
+            <SkipForward className="w-3.5 h-3.5" />
+          </DockButton>
+
+          <DockButton
+            iconOnly
+            onClick={onStepNext}
+            aria-label="الخطوة التالية"
+            title="الخطوة التالية"
+          >
+            <SkipBack className="w-3.5 h-3.5" />
+          </DockButton>
+
+          <DockButton
+            iconOnly
+            onClick={onResetCycle}
+            aria-label="إعادة تعيين المحاكاة"
+            title="إعادة تعيين"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </DockButton>
+
+          <div
+            className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5"
+            role="group"
+            aria-label="مراحل دورة الحقن"
+          >
+            {([1, 2, 3, 4, 5, 6] as CycleStepId[]).map((s) => (
               <button
+                key={s}
                 type="button"
-                onClick={onPlayPause}
-                aria-label={isRunning ? 'إيقاف مؤقت للمحاكاة' : 'تشغيل محاكاة الدورة'}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  isRunning
-                    ? 'bg-amber-400 text-slate-950 hover:bg-amber-300'
-                    : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                onClick={() => onJumpStep(s)}
+                aria-label={`المرحلة ${s}`}
+                aria-pressed={currentStep === s}
+                className={`w-7 h-7 rounded-full font-mono text-xs font-bold tabular-nums transition-all duration-150 cursor-pointer ${
+                  currentStep === s
+                    ? 'oneui-active-capsule'
+                    : 'text-slate-400 hover:text-white hover:bg-white/[0.08]'
                 }`}
               >
-                {isRunning ? (
-                  <>
-                    <Pause className="w-3.5 h-3.5" />
-                    <span>إيقاف مؤقت</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="w-3.5 h-3.5" />
-                    <span>تشغيل الدورة</span>
-                  </>
-                )}
+                {s}
               </button>
-
-              <button
-                type="button"
-                onClick={onStepPrev}
-                aria-label="الخطوة السابقة"
-                title="الخطوة السابقة"
-                className="p-2 rounded-lg bg-[#192332] hover:bg-[#223045] border border-slate-700/70 text-slate-200 transition-colors cursor-pointer"
-              >
-                <SkipForward className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={onStepNext}
-                aria-label="الخطوة التالية"
-                title="الخطوة التالية"
-                className="p-2 rounded-lg bg-[#192332] hover:bg-[#223045] border border-slate-700/70 text-slate-200 transition-colors cursor-pointer"
-              >
-                <SkipBack className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={onResetCycle}
-                aria-label="إعادة تعيين المحاكاة"
-                title="إعادة تعيين"
-                className="p-2 rounded-lg bg-[#192332] hover:bg-[#223045] border border-slate-700/70 text-slate-300 hover:text-slate-100 transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {/* Active Phase Readout */}
-            <div className="flex-1 min-w-[220px] flex items-center justify-between gap-3 px-3 py-1.5 rounded-lg bg-[#0c1118] border border-slate-800">
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-slate-100 truncate">
-                  {phase.titleAr}
-                </div>
-                <div className="text-[11px] text-slate-400 truncate">
-                  {phase.subtitleAr}
-                </div>
-              </div>
-              <div
-                className="font-mono text-[11px] text-amber-300 shrink-0 tabular-nums"
-                dir="ltr"
-              >
-                {phase.keySignals.join(' · ')}
-              </div>
-            </div>
-
-            {/* Step Selector 1-6 */}
-            <div
-              className="flex items-center gap-1 p-1 rounded-lg bg-[#0c1118] border border-slate-800 shrink-0"
-              role="group"
-              aria-label="مراحل دورة الحقن"
-            >
-              {([1, 2, 3, 4, 5, 6] as CycleStepId[]).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => onJumpStep(s)}
-                  aria-label={`المرحلة ${s}`}
-                  aria-pressed={currentStep === s}
-                  className={`w-7 h-7 rounded-md font-mono text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
-                    currentStep === s
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800'
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
+            ))}
           </div>
 
-          {/* Row 2: View Mode, Layer Toggles, Camera Presets & Signal Category Filter */}
-          <div className="flex items-center justify-between gap-2 overflow-x-auto">
-            {/* Signal Category Filter */}
-            <div
-              className="flex items-center gap-0.5 p-1 rounded-lg bg-[#0c1118] border border-slate-800 shrink-0"
-              role="group"
-              aria-label="تصفية الإشارات"
+          <span className="text-[11px] text-slate-300 truncate max-w-[230px] hidden sm:inline">
+            {phase.subtitleAr}
+          </span>
+        </DockSection>
+
+        <DockSection
+          label="تصفية الإشارات"
+          icon={<SlidersHorizontal className="w-3.5 h-3.5" />}
+          accentClass="text-sky-300"
+        >
+          <div
+            className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5 flex-wrap"
+            role="group"
+            aria-label="تصفية الإشارات"
+          >
+            {FILTER_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onCategoryFilterChange(opt.id)}
+                aria-pressed={categoryFilter === opt.id}
+                className={`h-7 px-2.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap ${
+                  categoryFilter === opt.id
+                    ? 'oneui-active-capsule'
+                    : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </DockSection>
+      </div>
+
+      {/* Unified Modular Row 2: Cutaway & Layers | Standardized Camera Rail */}
+      <div className="grid grid-cols-1 xl:grid-cols-[1.25fr_1fr] gap-2">
+        <DockSection
+          label="المقاطع والطبقات والعرض"
+          icon={<Layers className="w-3.5 h-3.5" />}
+          accentClass="text-emerald-300"
+        >
+          <div
+            className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5"
+            role="group"
+            aria-label="نمط العرض الهندسي"
+          >
+            <button
+              type="button"
+              onClick={() => onCameraModeChange('3D')}
+              aria-pressed={cameraMode === '3D'}
+              className={`h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                cameraMode === '3D'
+                  ? 'oneui-active-capsule'
+                  : 'text-slate-300 hover:text-white'
+              }`}
             >
-              {FILTER_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onCategoryFilterChange(opt.id)}
-                  aria-pressed={categoryFilter === opt.id}
-                  className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    categoryFilter === opt.id
-                      ? 'bg-sky-500/20 text-sky-200 border border-sky-400/40'
-                      : 'text-slate-400 hover:text-slate-100 border border-transparent'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+              <Box className="w-3.5 h-3.5" />
+              <span>3D</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onCameraModeChange('DRAFTING')}
+              aria-pressed={cameraMode === 'DRAFTING'}
+              className={`h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                cameraMode === 'DRAFTING'
+                  ? 'oneui-active-capsule'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              <SquareDashed className="w-3.5 h-3.5" />
+              <span>Drafting</span>
+            </button>
+          </div>
 
-            {/* 3D / Drafting Mode + Layer Toggles + CPU Focus */}
-            <div className="flex items-center gap-1 shrink-0">
-              {/* 3D vs Orthographic Drafting */}
-              <div
-                className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#0c1118] border border-slate-800"
-                role="group"
-                aria-label="نمط العرض الهندسي"
-              >
-                <button
-                  type="button"
-                  onClick={() => onCameraModeChange('3D')}
-                  aria-pressed={cameraMode === '3D'}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    cameraMode === '3D'
-                      ? 'bg-slate-700 text-slate-50'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Box className="w-3.5 h-3.5" />
-                  <span>3D</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onCameraModeChange('DRAFTING')}
-                  aria-pressed={cameraMode === 'DRAFTING'}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                    cameraMode === 'DRAFTING'
-                      ? 'bg-slate-700 text-slate-50'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <SquareDashed className="w-3.5 h-3.5" />
-                  <span>Drafting</span>
-                </button>
-              </div>
+          <DockButton
+            variant={showDucts ? 'active' : 'default'}
+            onClick={onToggleDucts}
+            aria-pressed={showDucts}
+          >
+            {showDucts ? (
+              <Eye className="w-3.5 h-3.5" />
+            ) : (
+              <EyeOff className="w-3.5 h-3.5" />
+            )}
+            <span>المجاري</span>
+          </DockButton>
 
-              {/* Cable Ducts Toggle */}
-              <button
-                type="button"
-                onClick={onToggleDucts}
-                aria-pressed={showDucts}
-                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  showDucts
-                    ? 'bg-[#192434] border-slate-600 text-slate-100'
-                    : 'bg-[#0c1118] border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {showDucts ? (
-                  <Eye className="w-3.5 h-3.5 text-sky-400" />
-                ) : (
-                  <EyeOff className="w-3.5 h-3.5" />
-                )}
-                <span>المجاري</span>
-              </button>
+          <DockButton
+            variant={showEmcOverlay ? 'success' : 'default'}
+            onClick={onToggleEmcOverlay}
+            aria-pressed={showEmcOverlay}
+          >
+            <Shield className="w-3.5 h-3.5" />
+            <span>EMC</span>
+          </DockButton>
 
-              {/* EMC Separation Zone Toggle */}
-              <button
-                type="button"
-                onClick={onToggleEmcOverlay}
-                aria-pressed={showEmcOverlay}
-                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  showEmcOverlay
-                    ? 'bg-[#192434] border-emerald-500/50 text-emerald-200'
-                    : 'bg-[#0c1118] border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span>EMC</span>
-              </button>
+          <DockButton
+            variant={showPinLabels ? 'active' : 'default'}
+            onClick={onTogglePinLabels}
+            aria-pressed={showPinLabels}
+          >
+            <Tag className="w-3.5 h-3.5" />
+            <span>الأطراف</span>
+          </DockButton>
 
-              {/* Pin Labels Toggle */}
-              <button
-                type="button"
-                onClick={onTogglePinLabels}
-                aria-pressed={showPinLabels}
-                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  showPinLabels
-                    ? 'bg-[#192434] border-slate-600 text-slate-100'
-                    : 'bg-[#0c1118] border-slate-800 text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Tag className="w-3.5 h-3.5" />
-                <span>الأطراف</span>
-              </button>
+          <DockButton
+            data-testid="toggle-vfd-cover-btn"
+            variant={vfdCoverOpen ? 'cutaway' : 'default'}
+            onClick={onToggleVfdCover}
+            aria-pressed={vfdCoverOpen}
+            title="فتح أو إغلاق الغطاء الأمامي لـ DELTA VFD-VJ لمعاينة اللوحة الخضراء 2945487804"
+          >
+            <Wrench className="w-3.5 h-3.5" />
+            <span>{vfdCoverOpen ? 'لوحة VFD' : 'غطاء VFD'}</span>
+          </DockButton>
+        </DockSection>
 
-              {/* DELTA VFD-VJ Open PCB / Closed Cover Toggle */}
-              <button
-                type="button"
-                data-testid="toggle-vfd-cover-btn"
-                onClick={onToggleVfdCover}
-                aria-pressed={vfdCoverOpen}
-                title="فتح أو إغلاق الغطاء الأمامي لـ DELTA VFD-VJ لمعاينة اللوحة الخضراء 2945487804"
-                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  vfdCoverOpen
-                    ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200'
-                    : 'bg-[#0c1118] border-slate-800 text-slate-300 hover:text-slate-100'
-                }`}
-              >
-                <Wrench className="w-3.5 h-3.5" />
-                <span>{vfdCoverOpen ? 'لوحة VFD' : 'غطاء VFD'}</span>
-              </button>
-
-              {/* Compact Segmented Unit Focus Controls (MC600AM · EK112T · VFD-VJ · All) */}
-              <div
-                className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#0c1118] border border-slate-800"
-                role="group"
-                aria-label="التركيز على وحدات الخزانة"
-              >
-                <button
-                  type="button"
-                  data-testid="focus-lrs-btn"
-                  onClick={() => onFocusPreset('FIELD')}
-                  className="px-2 py-1 rounded-md hover:bg-sky-500/20 text-[11px] font-mono font-semibold text-sky-300 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  LRS/KM
-                </button>
-                <button
-                  type="button"
-                  data-testid="focus-cpu-btn"
-                  onClick={() => onFocusPreset('CONTROL')}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-500/18 hover:bg-amber-500/30 text-[11px] font-mono font-semibold text-amber-200 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Cpu className="w-3 h-3 text-amber-300" />
-                  <span>MC600AM</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="focus-ek-btn"
-                  onClick={() => onFocusPreset('RELAY')}
-                  className="px-2 py-1 rounded-md hover:bg-emerald-500/20 text-[11px] font-mono font-semibold text-emerald-300 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  EK112T
-                </button>
-                <button
-                  type="button"
-                  data-testid="focus-vfd-btn"
-                  onClick={() => onFocusPreset('STRONG')}
-                  className="px-2 py-1 rounded-md hover:bg-rose-500/20 text-[11px] font-mono font-semibold text-rose-300 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  VFD-VJ
-                </button>
-                <button
-                  type="button"
-                  data-testid="focus-overview-btn"
-                  onClick={() => onFocusPreset('OVERVIEW')}
-                  className="px-2 py-1 rounded-md hover:bg-slate-800 text-[11px] text-slate-300 hover:text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  الكل
-                </button>
-              </div>
-        </div>
+        <DockCameraRail
+          label="زوايا الكاميرا والوحدات"
+          accentClass="text-amber-300"
+          options={CABINET_CAMERA_OPTIONS}
+          activeId={activePreset}
+          onSelect={(preset) => {
+            setActivePreset(preset);
+            onFocusPreset(preset);
+          }}
+        />
       </div>
     </UnifiedControlDock>
   );

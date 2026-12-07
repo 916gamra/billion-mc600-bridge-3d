@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Box,
-  Camera,
   Crosshair,
   Gauge,
   Image as ImageIcon,
@@ -14,7 +13,17 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { UnifiedControlDock } from './UnifiedControlDock';
+import {
+  DockButton,
+  DockCameraRail,
+  DockSection,
+  UnifiedControlDock,
+} from './UnifiedControlDock';
+import {
+  InspectorDrawerShell,
+  InspectorMetricCell,
+  InspectorSection,
+} from './InspectorShell';
 import {
   INITIAL_RADIAL_MOTOR_STATE,
   RADIAL_MOTOR_PARTS,
@@ -62,6 +71,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
   const [hoverInfo, setHoverInfo] = useState<RadialMotorHoverInfo | null>(null);
   const [activePreset, setActivePreset] = useState<RadialMotorCameraPresetId>('ISOMETRIC');
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'INSPECT' | 'PARTS' | 'PHOTOS'>('INSPECT');
   const [modalAssetPath, setModalAssetPath] = useState<string | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
 
@@ -69,6 +79,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
     (partId: RadialMotorPartId | null) => {
       setSelectedPartId(partId);
       if (partId) {
+        setDrawerTab('INSPECT');
         onInspectorOpenChange(true);
       }
     },
@@ -213,7 +224,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
           className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[290px]"
           style={{
             left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 300),
-            top: Math.max(64, hoverInfo.screenY - 46),
+            top: Math.max(82, hoverInfo.screenY - 46),
           }}
         >
           <div className="flex items-center gap-2">
@@ -231,98 +242,77 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
         </div>
       )}
 
-      {/* Collapsible Slide-Out Engineering Inspector Drawer */}
-      {inspectorOpen && (
-        <aside
-          data-testid="radial-motor-inspector"
-          aria-label="مفتش مكونات محرك الفيس الهيدروليكي النجمي"
-          className="fixed top-14 left-0 bottom-0 z-20 w-[400px] max-w-[92vw] bg-[#101722] border-r border-slate-800 flex flex-col shadow-2xl"
-        >
-          <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-[#131c2a]">
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold text-slate-100 truncate">
-                محرك الفيس النجمي ذو 5 مكابس (INTERMOT)
-              </h2>
-              <p className="text-[11px] text-sky-300 font-mono truncate" dir="ltr">
-                Moteur à pistons radiaux · 485 cc/tr · YV11 (Y03) · B5 (X05)
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onInspectorOpenChange(false)}
-              aria-label="إغلاق مفتش محرك الفيس"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 cursor-pointer"
+      {/* Organized One UI 8 Slide-Out Engineering Inspector Drawer */}
+      <InspectorDrawerShell
+        open={inspectorOpen}
+        onClose={() => onInspectorOpenChange(false)}
+        testId="radial-motor-inspector"
+        ariaLabel="مفتش مكونات محرك الفيس الهيدروليكي النجمي"
+        widthClass="w-[408px]"
+        title="محرك الفيس النجمي 5 مكابس"
+        subtitle="INTERMOT · 485 cc/tr · YV11 (Y03) · B5 (X05)"
+        icon={<Gauge className="w-4 h-4" />}
+        iconToneClass="bg-sky-500/15 text-sky-300 border-sky-400/25"
+        activeTab={drawerTab}
+        onTabChange={(id) => setDrawerTab(id as 'INSPECT' | 'PARTS' | 'PHOTOS')}
+        tabs={[
+          { id: 'INSPECT', label: 'القياسات والأطوار', testId: 'radial-tab-inspect' },
+          { id: 'PARTS', label: 'المكونات', count: RADIAL_MOTOR_PARTS.length, testId: 'radial-tab-parts' },
+          { id: 'PHOTOS', label: 'الصور', count: RADIAL_MOTOR_REFERENCE_ASSETS.length, testId: 'radial-tab-photos' },
+        ]}
+      >
+        {drawerTab === 'INSPECT' && (
+          <>
+            <InspectorSection
+              title="القياسات الهيدروليكية الحية"
+              meta={`${telemetry.torqueNm.toFixed(0)} N·m`}
+              icon={<Zap className="w-3.5 h-3.5 text-sky-300 shrink-0" />}
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {/* Live Hydraulic Telemetry & 5-Cylinder Phase Matrix */}
-            <div className="rounded-xl bg-[#141d2c] border border-slate-700/80 p-3 space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-bold text-sky-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>القياسات الهيدروليكية الحية</span>
-                </span>
-                <span className="font-mono text-amber-300" dir="ltr">
-                  {telemetry.torqueNm.toFixed(0)} N·m
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5 text-[11px] font-mono" dir="ltr">
-                <div className="px-2 py-1.5 rounded-md bg-[#0d1420] border border-slate-800 text-center">
-                  <div className="text-[10px] text-slate-400">PRESSION A/B</div>
-                  <div className="text-rose-300 font-bold">
-                    {telemetry.supplyPressureBar.toFixed(0)} Bar
-                  </div>
-                </div>
-                <div className="px-2 py-1.5 rounded-md bg-[#0d1420] border border-slate-800 text-center">
-                  <div className="text-[10px] text-slate-400">VITESSE VIS</div>
-                  <div className="text-sky-300 font-bold">
-                    {telemetry.rpm.toFixed(1)} RPM
-                  </div>
-                </div>
-                <div
-                  className={`px-2 py-1.5 rounded-md border text-center ${
-                    drainDanger
-                      ? 'bg-rose-500/25 border-rose-400 text-rose-200'
-                      : 'bg-[#0d1420] border-slate-800 text-amber-300'
-                  }`}
-                >
-                  <div className="text-[10px] text-slate-300">DRAIN CARTER</div>
-                  <div className="font-bold">{telemetry.carterDrainBar.toFixed(1)} Bar</div>
-                </div>
+              <div className="grid grid-cols-3 gap-2">
+                <InspectorMetricCell
+                  label="الضغط A/B"
+                  value={`${telemetry.supplyPressureBar.toFixed(0)} Bar`}
+                  valueClass="text-rose-300"
+                />
+                <InspectorMetricCell
+                  label="سرعة الفيس"
+                  value={`${telemetry.rpm.toFixed(1)} RPM`}
+                  valueClass="text-sky-300"
+                />
+                <InspectorMetricCell
+                  label="تصريف Drain"
+                  value={`${telemetry.carterDrainBar.toFixed(1)} Bar`}
+                  valueClass={drainDanger ? 'text-rose-300' : 'text-amber-300'}
+                />
               </div>
 
               {drainDanger && (
-                <div className="rounded-lg bg-rose-950/60 border border-rose-500/70 px-2.5 py-1.5 text-[11px] text-rose-100 leading-snug">
+                <div className="rounded-2xl bg-rose-500/15 border border-rose-400/45 px-3 py-2 text-[11px] text-rose-100 leading-snug">
                   تحذير حرج: ضغط تصريف العلبة تجاوز 3 Bar (انسداد خط Drain) — خطر انفجار
                   مانع التسرب الأمامي (Joint Spy)!
                 </div>
               )}
 
-              {/* Live 5-Cylinder Phase Readout (Matching unilim.fr RED/BLUE color coding) */}
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-[10px] text-slate-400">
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-[10.5px] text-slate-400">
                   <span>طور الأسطوانات الخمس (72°):</span>
-                  <span className="font-mono" dir="ltr">
+                  <span className="font-mono text-slate-300" dir="ltr">
                     B5 (X05): {telemetry.b5PulseActive ? 'PULSE ON' : 'LOW'}
                   </span>
                 </div>
-                <div className="grid grid-cols-5 gap-1 text-[10px] font-mono" dir="ltr">
+                <div className="grid grid-cols-5 gap-1.5 text-[10px] font-mono" dir="ltr">
                   {liveCylinderPhases.map((cyl) => {
                     const isRed = cyl.oilPhase === 'HIGH_PRESSURE';
                     const isBlue = cyl.oilPhase === 'RETURN';
                     return (
                       <div
                         key={cyl.index}
-                        className={`rounded-md py-1 px-1 text-center border ${
+                        className={`rounded-xl py-1.5 px-1 text-center border ${
                           isRed
-                            ? 'bg-rose-600/25 border-rose-400/70 text-rose-200'
+                            ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
                             : isBlue
-                              ? 'bg-sky-600/25 border-sky-400/70 text-sky-200'
-                              : 'bg-amber-600/20 border-amber-400/60 text-amber-200'
+                              ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
+                              : 'bg-amber-500/15 border-amber-400/45 text-amber-200'
                         }`}
                       >
                         <div className="font-bold">C{cyl.index + 1}</div>
@@ -334,149 +324,141 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
                   })}
                 </div>
               </div>
-            </div>
+            </InspectorSection>
 
-            {/* Selected Sub-Part Engineering Details */}
             {selectedPart ? (
-              <div className="rounded-xl bg-[#151f2e] border border-slate-700/80 p-3.5 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="w-2.5 h-2.5 rounded-xs shrink-0"
-                        style={{ backgroundColor: selectedPart.accent }}
-                      />
-                      <h3 className="text-sm font-bold text-slate-100 leading-snug">
-                        {selectedPart.arabicTitle}
-                      </h3>
-                    </div>
-                    <p className="text-[11px] text-amber-300 font-mono mt-1" dir="ltr">
-                      {selectedPart.frenchName}
-                    </p>
-                  </div>
+              <InspectorSection
+                title={selectedPart.arabicTitle}
+                action={
                   <button
                     type="button"
                     onClick={() => handleFocusPreset(selectedPart.cameraPreset)}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#1d2a3d] hover:bg-[#263750] border border-slate-700 text-[11px] text-sky-300 shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.1] text-[11px] text-sky-300 shrink-0 cursor-pointer"
                   >
                     <Crosshair className="w-3.5 h-3.5" />
                     <span>تركيز</span>
                   </button>
-                </div>
-
-                <div className="px-2.5 py-1.5 rounded-lg bg-[#0d1420] border border-slate-800 text-[11px]">
+                }
+              >
+                <p className="text-[11px] text-amber-300 font-mono" dir="ltr">
+                  {selectedPart.frenchName}
+                </p>
+                <div className="px-3 py-2 rounded-2xl bg-black/25 border border-white/[0.07] text-[11px]">
                   <span className="text-slate-400">الدائرة الهيدروليكية/الكهربائية: </span>
                   <span className="text-sky-300 font-medium">
                     {selectedPart.hydraulicCircuit}
                   </span>
                 </div>
-
                 <p className="text-xs text-slate-200 leading-relaxed">{selectedPart.spec}</p>
-
-                <div className="p-2.5 rounded-lg bg-amber-950/30 border border-amber-800/50 text-xs text-amber-100/90 leading-relaxed">
+                <div className="p-3 rounded-2xl bg-amber-500/[0.08] border border-amber-400/25 text-xs text-amber-100/90 leading-relaxed">
                   <div className="flex items-center gap-1.5 font-semibold text-amber-300 mb-1">
                     <Wrench className="w-3.5 h-3.5" />
                     <span>توصية الصيانة والتشخيص</span>
                   </div>
                   {selectedPart.maintenanceNote}
                 </div>
-              </div>
+              </InspectorSection>
             ) : (
-              <div className="rounded-xl bg-[#141d2b] border border-slate-800 p-3 text-xs text-slate-300 leading-relaxed">
-                انقر على أي جزء في المحرك ثلاثي الأبعاد (الأسطوانات الخمس، الموزّع الخلفي،
-                سدادات التنفيس، حساس B5، أو افتح المقطع النجمي للنقر على الكامة والمكابس
-                وغرف الزيت) لعرض مواصفاته الهندسية.
-              </div>
+              <InspectorSection>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  انقر على أي جزء في المحرك ثلاثي الأبعاد (الأسطوانات الخمس، الموزّع الخلفي،
+                  حساس B5، أو افتح المقطع النجمي للكامة والمكابس) لعرض مواصفاته الهندسية.
+                </p>
+              </InspectorSection>
             )}
+          </>
+        )}
 
-            {/* Sub-Parts Interactive Catalog */}
-            <div className="space-y-2">
-              <div className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                <Box className="w-3.5 h-3.5 text-amber-400" />
-                <span>المكونات المعيارية للمحرك ({RADIAL_MOTOR_PARTS.length} أجزاء)</span>
-              </div>
-              <div className="rounded-xl bg-[#131b27] border border-slate-800 divide-y divide-slate-800/70 overflow-hidden">
-                {RADIAL_MOTOR_PARTS.map((part) => {
-                  const active = selectedPartId === part.id;
-                  const needsCutaway =
-                    part.id === 'eccentric_cam' ||
-                    part.id === 'pistons_conrods' ||
-                    part.id === 'oil_chambers';
-                  const needsExterior =
-                    part.id === 'rotary_distributor' ||
-                    part.id === 'b5_rpm_sensor' ||
-                    part.id === 'drain_plugs';
-                  return (
-                    <button
-                      key={part.id}
-                      type="button"
-                      data-testid={`radial-part-btn-${part.id}`}
-                      onClick={() => {
-                        setSelectedPartId(part.id);
-                        if (needsCutaway && !cutawayOpen) setCutawayOpen(true);
-                        if (needsExterior && cutawayOpen) setCutawayOpen(false);
-                        handleFocusPreset(part.cameraPreset);
-                      }}
-                      className={`w-full px-3 py-2 text-right flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#1c2a3f] text-amber-200'
-                          : 'hover:bg-[#182233] text-slate-200'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium truncate">
-                          {part.arabicTitle}
-                        </div>
-                        <div
-                          className="text-[10px] font-mono text-slate-400 truncate"
-                          dir="ltr"
-                        >
-                          {part.englishName}
-                        </div>
-                      </div>
-                      <span
-                        className="w-2 h-2 rounded-xs shrink-0"
-                        style={{ backgroundColor: part.accent }}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Offline Workshop & Technical Reference Photos */}
-            <div data-testid="standalone-motor-reference-photos" className="space-y-2">
-              <div className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5 text-sky-400" />
-                <span>المراجع الهندسية والصور المحلية (3 مراجع Offline)</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {RADIAL_MOTOR_REFERENCE_ASSETS.map((asset, idx) => (
+        {drawerTab === 'PARTS' && (
+          <InspectorSection
+            title={`المكونات المعيارية للمحرك (${RADIAL_MOTOR_PARTS.length} أجزاء)`}
+            icon={<Box className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+          >
+            <div className="space-y-1.5">
+              {RADIAL_MOTOR_PARTS.map((part) => {
+                const active = selectedPartId === part.id;
+                const needsCutaway =
+                  part.id === 'eccentric_cam' ||
+                  part.id === 'pistons_conrods' ||
+                  part.id === 'oil_chambers';
+                const needsExterior =
+                  part.id === 'rotary_distributor' ||
+                  part.id === 'b5_rpm_sensor' ||
+                  part.id === 'drain_plugs';
+                return (
                   <button
-                    key={asset.id}
+                    key={part.id}
                     type="button"
-                    onClick={() => setModalAssetPath(asset.path)}
-                    className={`group rounded-lg bg-[#141d2b] border border-slate-800 hover:border-amber-400/60 overflow-hidden text-right cursor-pointer ${
-                      idx === 2 ? 'col-span-2' : ''
+                    data-testid={`radial-part-btn-${part.id}`}
+                    onClick={() => {
+                      setSelectedPartId(part.id);
+                      if (needsCutaway && !cutawayOpen) setCutawayOpen(true);
+                      if (needsExterior && cutawayOpen) setCutawayOpen(false);
+                      handleFocusPreset(part.cameraPreset);
+                      setDrawerTab('INSPECT');
+                    }}
+                    className={`w-full px-3 py-2.5 rounded-2xl text-right flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-sky-500/18 border border-sky-400/50 text-sky-100'
+                        : 'oneui-soft-row text-slate-200'
                     }`}
                   >
-                    <img
-                      src={asset.path}
-                      alt={asset.titleAr}
-                      className={`w-full ${
-                        idx === 2 ? 'h-40' : 'h-28'
-                      } object-contain p-1 ${asset.objectPositionClass} bg-white`}
-                    />
-                    <div className="p-2 text-[11px] text-slate-200 leading-snug line-clamp-2">
-                      {asset.titleAr}
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">
+                        {part.arabicTitle}
+                      </div>
+                      <div
+                        className="text-[10px] font-mono text-slate-400 truncate mt-0.5"
+                        dir="ltr"
+                      >
+                        {part.englishName}
+                      </div>
                     </div>
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: part.accent }}
+                    />
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
-          </div>
-        </aside>
-      )}
+          </InspectorSection>
+        )}
+
+        {drawerTab === 'PHOTOS' && (
+          <InspectorSection
+            testId="standalone-motor-reference-photos"
+            title="المراجع الهندسية والصور المحلية (Offline)"
+            icon={<ImageIcon className="w-3.5 h-3.5 text-sky-400 shrink-0" />}
+          >
+            <div className="grid grid-cols-2 gap-2.5">
+              {RADIAL_MOTOR_REFERENCE_ASSETS.map((asset, idx) => (
+                <button
+                  key={asset.id}
+                  type="button"
+                  onClick={() => setModalAssetPath(asset.path)}
+                  className={`group rounded-2xl bg-black/30 border border-white/[0.08] hover:border-sky-400/50 overflow-hidden text-right cursor-pointer transition-colors ${
+                    idx === 2 ? 'col-span-2' : ''
+                  }`}
+                >
+                  <img
+                    src={asset.path}
+                    alt={asset.titleAr}
+                    loading="lazy"
+                    decoding="async"
+                    className={`w-full ${
+                      idx === 2 ? 'h-40' : 'h-28'
+                    } object-contain p-1 ${asset.objectPositionClass} bg-white`}
+                  />
+                  <div className="p-2 text-[11px] text-slate-200 leading-snug line-clamp-2">
+                    {asset.titleAr}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </InspectorSection>
+        )}
+      </InspectorDrawerShell>
 
       {/* Unified Bottom Interactive Hydraulic Test Bench Dock */}
       <UnifiedControlDock
@@ -485,6 +467,9 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
         accentClass="text-sky-300"
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
+        positionClass={
+          inspectorOpen ? 'right-4 left-4 lg:left-[436px]' : 'inset-x-3 lg:inset-x-5'
+        }
         dockTestId="radial-control-dock"
         toggleTestId="radial-dock-toggle"
         telemetry={
@@ -504,141 +489,124 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
           </>
         }
       >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                {/* Primary Hydraulic Controls */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    data-testid="radial-run-btn"
-                    aria-pressed={motorRunning}
-                    onClick={() => setMotorRunning((v) => !v)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                      motorRunning
-                        ? 'bg-emerald-600/30 border-emerald-400 text-emerald-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-100 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    <Power className="w-3.5 h-3.5" />
-                    <span>
-                      {motorRunning ? 'إيقاف YV11 (تدوير ON)' : 'تشغيل صمام YV11 (تدوير)'}
-                    </span>
-                  </button>
+        {/* Row 1: Hydraulic Actuation & Cutaway / Faults */}
+        <div className="flex flex-wrap items-stretch gap-2">
+          <DockSection
+            label="التشغيل والمحاكاة"
+            icon={<Power className="w-3.5 h-3.5" />}
+            accentClass="text-emerald-300"
+            className="flex-1 min-w-[340px]"
+          >
+            <DockButton
+              data-testid="radial-run-btn"
+              aria-pressed={motorRunning}
+              variant={motorRunning ? 'success' : 'primary'}
+              onClick={() => setMotorRunning((v) => !v)}
+            >
+              <Power className="w-3.5 h-3.5" />
+              <span>
+                {motorRunning ? 'إيقاف YV11 (تدوير ON)' : 'تشغيل صمام YV11 (تدوير)'}
+              </span>
+            </DockButton>
 
-                  <button
-                    type="button"
-                    data-testid="radial-cutaway-btn"
-                    aria-pressed={cutawayOpen}
-                    onClick={handleToggleCutaway}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                      cutawayOpen
-                        ? 'bg-sky-500/25 border-sky-400 text-sky-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-200 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    <Scissors className="w-3.5 h-3.5" />
-                    <span>
-                      {cutawayOpen ? 'إغلاق المقطع الخارجي' : 'فتح المقطع النجمي 3D'}
-                    </span>
-                  </button>
+            <DockButton
+              data-testid="radial-direction-btn"
+              variant="default"
+              onClick={() =>
+                setDirection((d) =>
+                  d === 'REVERSE_CHARGE' ? 'FORWARD_PURGE' : 'REVERSE_CHARGE',
+                )
+              }
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-amber-300" />
+              <span>
+                {direction === 'REVERSE_CHARGE'
+                  ? 'الاتجاه: تعبئة عكسية ↺'
+                  : 'الاتجاه: تفريغ أمامي ↻'}
+              </span>
+            </DockButton>
 
-                  <button
-                    type="button"
-                    data-testid="radial-direction-btn"
-                    onClick={() =>
-                      setDirection((d) =>
-                        d === 'REVERSE_CHARGE' ? 'FORWARD_PURGE' : 'REVERSE_CHARGE',
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border bg-[#172233] border-slate-700 text-amber-200 hover:bg-[#1f2e45] transition-colors cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>
-                      {direction === 'REVERSE_CHARGE'
-                        ? 'الاتجاه: تعبئة عكسية ↺'
-                        : 'الاتجاه: تفريغ أمامي ↻'}
-                    </span>
-                  </button>
+            <DockButton
+              data-testid="radial-slowmo-btn"
+              aria-pressed={slowMotion}
+              variant={slowMotion ? 'active' : 'default'}
+              onClick={() => setSlowMotion((v) => !v)}
+            >
+              <span>حركة بطيئة 0.25×</span>
+            </DockButton>
+          </DockSection>
 
-                  <button
-                    type="button"
-                    data-testid="radial-slowmo-btn"
-                    aria-pressed={slowMotion}
-                    onClick={() => setSlowMotion((v) => !v)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                      slowMotion
-                        ? 'bg-amber-500/25 border-amber-400 text-amber-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-300 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    <span>حركة بطيئة 0.25×</span>
-                  </button>
+          <DockSection
+            label="المقاطع والأعطال"
+            icon={<Scissors className="w-3.5 h-3.5" />}
+            accentClass="text-amber-300"
+          >
+            <DockButton
+              data-testid="radial-cutaway-btn"
+              aria-pressed={cutawayOpen}
+              variant={cutawayOpen ? 'cutaway' : 'default'}
+              onClick={handleToggleCutaway}
+            >
+              <Scissors className="w-3.5 h-3.5" />
+              <span>
+                {cutawayOpen ? 'إغلاق المقطع الخارجي' : 'فتح المقطع النجمي 3D'}
+              </span>
+            </DockButton>
 
-                  <button
-                    type="button"
-                    data-testid="radial-drain-fault-btn"
-                    aria-pressed={drainBlockedFault}
-                    onClick={() => setDrainBlockedFault((v) => !v)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                      drainBlockedFault
-                        ? 'bg-rose-600/30 border-rose-400 text-rose-100'
-                        : 'bg-[#172233] border-slate-700 text-slate-300 hover:bg-[#1f2e45]'
-                    }`}
-                  >
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    <span>
-                      {drainBlockedFault ? 'إصلاح خط التصريف' : 'اختبار انسداد Drain'}
-                    </span>
-                  </button>
-                </div>
+            <DockButton
+              data-testid="radial-drain-fault-btn"
+              aria-pressed={drainBlockedFault}
+              variant={drainBlockedFault ? 'danger' : 'default'}
+              onClick={() => setDrainBlockedFault((v) => !v)}
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              <span>
+                {drainBlockedFault ? 'إصلاح خط التصريف' : 'اختبار انسداد Drain'}
+              </span>
+            </DockButton>
+          </DockSection>
+        </div>
 
-                {/* Camera Presets */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
-                    <Camera className="w-3.5 h-3.5 text-amber-400" />
-                    <span>الزاوية:</span>
-                  </span>
-                  {PRESET_BUTTONS.map((btn) => (
-                    <button
-                      key={btn.id}
-                      type="button"
-                      data-testid={`radial-preset-${btn.id}`}
-                      onClick={() => handleFocusPreset(btn.id)}
-                      className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
-                        activePreset === btn.id
-                          ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
-                          : 'bg-[#162030] border-slate-700/80 text-slate-300 hover:bg-[#1d2a3d]'
-                      }`}
-                    >
-                      {btn.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+        {/* Row 2: Vitesse Vis Flow Tuning | Standardized Camera Rail */}
+        <div className="flex flex-wrap items-stretch gap-2">
+          <DockSection
+            label="ضبط تدفق سرعة الفيس (Vitesse Vis)"
+            icon={<Sliders className="w-3.5 h-3.5" />}
+            accentClass="text-sky-300"
+            className="flex-1 min-w-[280px]"
+          >
+            <div className="flex items-center gap-3 w-full px-1 py-0.5 text-[11px]">
+              <label htmlFor="radial-flow-slider" className="text-slate-300 shrink-0">
+                نسبة التدفق:
+              </label>
+              <input
+                id="radial-flow-slider"
+                data-testid="radial-flow-slider"
+                type="range"
+                min={20}
+                max={100}
+                step={5}
+                value={flowValvePct}
+                onChange={(e) => setFlowValvePct(Number(e.target.value))}
+                className="flex-1 accent-sky-400 cursor-pointer"
+              />
+              <span className="font-mono font-bold text-sky-300 w-10 text-left" dir="ltr">
+                {flowValvePct}%
+              </span>
+            </div>
+          </DockSection>
 
-              {/* Vitesse Vis Flow Valve Slider */}
-              <div className="flex items-center gap-3 pt-1 border-t border-slate-800/80 text-[11px]">
-                <label
-                  htmlFor="radial-flow-slider"
-                  className="inline-flex items-center gap-1.5 text-slate-300 shrink-0"
-                >
-                  <Sliders className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>صمام تدفق سرعة الفيس (Vitesse Vis):</span>
-                </label>
-                <input
-                  id="radial-flow-slider"
-                  data-testid="radial-flow-slider"
-                  type="range"
-                  min={20}
-                  max={100}
-                  step={5}
-                  value={flowValvePct}
-                  onChange={(e) => setFlowValvePct(Number(e.target.value))}
-                  className="flex-1 accent-sky-400 cursor-pointer"
-                />
-                <span className="font-mono text-sky-300 w-10 text-left" dir="ltr">
-                  {flowValvePct}%
-                </span>
-              </div>
+          <DockCameraRail
+            options={PRESET_BUTTONS.map((btn) => ({
+              id: btn.id,
+              label: btn.label,
+              testId: `radial-preset-${btn.id}`,
+            }))}
+            activeId={activePreset}
+            onSelect={handleFocusPreset}
+            accentClass="text-sky-300"
+          />
+        </div>
       </UnifiedControlDock>
 
       {/* Reference Photo Lightbox Modal */}

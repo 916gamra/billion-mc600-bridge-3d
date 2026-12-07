@@ -2,17 +2,27 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Box,
-  Camera,
   Crosshair,
   Droplets,
   Gauge,
   Image as ImageIcon,
   Power,
+  Scissors,
   Wrench,
   X,
   Zap,
 } from 'lucide-react';
-import { UnifiedControlDock } from './UnifiedControlDock';
+import {
+  DockButton,
+  DockCameraRail,
+  DockSection,
+  UnifiedControlDock,
+} from './UnifiedControlDock';
+import {
+  InspectorDrawerShell,
+  InspectorMetricCell,
+  InspectorSection,
+} from './InspectorShell';
 import {
   INITIAL_LUBE_PUMP_STATE,
   LUBE_PUMP_PARTS,
@@ -54,6 +64,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
   const [hoverInfo, setHoverInfo] = useState<LubePumpHoverInfo | null>(null);
   const [activePreset, setActivePreset] = useState<LubePumpCameraPresetId>('ISOMETRIC');
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'INSPECT' | 'PARTS' | 'PHOTOS'>('INSPECT');
   const [modalAssetPath, setModalAssetPath] = useState<string | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
 
@@ -61,6 +72,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
     (partId: LubePumpPartId | null) => {
       setSelectedPartId(partId);
       if (partId) {
+        setDrawerTab('INSPECT');
         onInspectorOpenChange(true);
       }
     },
@@ -178,7 +190,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
           className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[280px]"
           style={{
             left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 290),
-            top: Math.max(64, hoverInfo.screenY - 46),
+            top: Math.max(82, hoverInfo.screenY - 46),
           }}
         >
           <div className="flex items-center gap-2">
@@ -196,202 +208,172 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
         </div>
       )}
 
-      {/* Collapsible Slide-Out Engineering Inspector Drawer */}
-      {inspectorOpen && (
-        <aside
-          data-testid="lube-pump-inspector"
-          aria-label="مفتش مكونات مضخة التشحيم المركزية 3L"
-          className="fixed top-14 left-0 bottom-0 z-20 w-[390px] max-w-[92vw] bg-[#101722] border-r border-slate-800 flex flex-col shadow-2xl"
-        >
-          <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-[#131c2a]">
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold text-slate-100 truncate">
-                مضخة التشحيم المركزي (Pompe de Graissage 3L)
-              </h2>
-              <p className="text-[11px] text-emerald-300 font-mono truncate" dir="ltr">
-                MC600AM OIL → EK112T X07 → R3 220V AC
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onInspectorOpenChange(false)}
-              aria-label="إغلاق مفتش مضخة التشحيم"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 cursor-pointer"
+      {/* Organized One UI 8 Slide-Out Engineering Inspector Drawer */}
+      <InspectorDrawerShell
+        open={inspectorOpen}
+        onClose={() => onInspectorOpenChange(false)}
+        testId="lube-pump-inspector"
+        ariaLabel="مفتش مكونات مضخة التشحيم المركزية 3L"
+        widthClass="w-[404px]"
+        title="مضخة التشحيم المركزي 3L"
+        subtitle="MC600AM OIL → EK112T X07 → R3 220V AC"
+        icon={<Droplets className="w-4 h-4" />}
+        iconToneClass="bg-emerald-500/15 text-emerald-300 border-emerald-400/25"
+        activeTab={drawerTab}
+        onTabChange={(id) => setDrawerTab(id as 'INSPECT' | 'PARTS' | 'PHOTOS')}
+        tabs={[
+          { id: 'INSPECT', label: 'القياسات والفحص', testId: 'lube-tab-inspect' },
+          { id: 'PARTS', label: 'المكونات', count: LUBE_PUMP_PARTS.length, testId: 'lube-tab-parts' },
+          { id: 'PHOTOS', label: 'الصور', count: LUBE_PUMP_REFERENCE_ASSETS.length, testId: 'lube-tab-photos' },
+        ]}
+      >
+        {drawerTab === 'INSPECT' && (
+          <>
+            <InspectorSection
+              title="سلسلة التغذية والإنذار بالورشة"
+              meta={`${telemetry.pressureKgCm2.toFixed(1)} kg/cm²`}
+              icon={<Zap className="w-3.5 h-3.5 text-emerald-300 shrink-0" />}
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {/* Electrical Path & Live PLC Feedback Banner */}
-            <div className="rounded-xl bg-[#141d2c] border border-slate-700/80 p-3 space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold text-emerald-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>سلسلة التغذية والإنذار بالورشة</span>
-                </span>
-                <span className="font-mono text-slate-200" dir="ltr">
-                  {telemetry.pressureKgCm2.toFixed(1)} kg/cm²
-                </span>
-              </div>
               <div
-                className="text-[11px] font-mono text-amber-200 bg-[#0d1420] border border-slate-800 rounded-lg px-2.5 py-1.5"
+                className="text-[11px] font-mono text-amber-200 bg-black/30 border border-white/[0.07] rounded-2xl px-3 py-2"
                 dir="ltr"
               >
                 MC600AM OIL → EK112T X07 → EK112T R3 (220V AC) → Domino 5P
               </div>
-              <div className="grid grid-cols-3 gap-1.5 text-[11px] font-mono" dir="ltr">
-                <div
-                  className={`px-2 py-1 rounded-md border text-center ${
-                    pumpRunning
-                      ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-200'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
-                  }`}
-                >
-                  R3: {pumpRunning ? '220V ON' : 'OFF'}
-                </div>
-                <div
-                  className={`px-2 py-1 rounded-md border text-center ${
-                    telemetry.x10LowOilActive
-                      ? 'bg-rose-500/25 border-rose-400 text-rose-200'
-                      : 'bg-[#0d1420] border-slate-800 text-emerald-300'
-                  }`}
-                >
-                  X10: {telemetry.x10LowOilActive ? 'ALARM' : 'OK'}
-                </div>
-                <div
-                  className={`px-2 py-1 rounded-md border text-center ${
-                    telemetry.x11PressureOk
-                      ? 'bg-sky-500/20 border-sky-400 text-sky-200'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
-                  }`}
-                >
-                  X11: {telemetry.x11PressureOk ? 'PRESS OK' : 'LOW'}
-                </div>
+              <div className="grid grid-cols-3 gap-2">
+                <InspectorMetricCell
+                  label="خرج R3"
+                  value={pumpRunning ? '220V ON' : 'OFF'}
+                  valueClass={pumpRunning ? 'text-emerald-300' : 'text-slate-400'}
+                />
+                <InspectorMetricCell
+                  label="عوامة X10"
+                  value={telemetry.x10LowOilActive ? 'ALARM' : 'OK'}
+                  valueClass={telemetry.x10LowOilActive ? 'text-rose-300' : 'text-emerald-300'}
+                />
+                <InspectorMetricCell
+                  label="ضغط X11"
+                  value={telemetry.x11PressureOk ? 'PRESS OK' : 'LOW'}
+                  valueClass={telemetry.x11PressureOk ? 'text-sky-300' : 'text-slate-400'}
+                />
               </div>
-            </div>
+            </InspectorSection>
 
-            {/* Selected Sub-Part Engineering Details */}
             {selectedPart ? (
-              <div className="rounded-xl bg-[#151f2e] border border-slate-700/80 p-3.5 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="w-2.5 h-2.5 rounded-xs shrink-0"
-                        style={{ backgroundColor: selectedPart.accent }}
-                      />
-                      <h3 className="text-sm font-bold text-slate-100 leading-snug">
-                        {selectedPart.arabicTitle}
-                      </h3>
-                    </div>
-                    <p className="text-[11px] text-amber-300 font-mono mt-1" dir="ltr">
-                      {selectedPart.frenchName}
-                    </p>
-                  </div>
+              <InspectorSection
+                title={selectedPart.arabicTitle}
+                action={
                   <button
                     type="button"
                     onClick={() => handleFocusPreset(selectedPart.cameraPreset)}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#1d2a3d] hover:bg-[#263750] border border-slate-700 text-[11px] text-sky-300 shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.1] text-[11px] text-sky-300 shrink-0 cursor-pointer"
                   >
                     <Crosshair className="w-3.5 h-3.5" />
                     <span>تركيز</span>
                   </button>
-                </div>
-
-                <div className="px-2.5 py-1.5 rounded-lg bg-[#0d1420] border border-slate-800 text-[11px]">
+                }
+              >
+                <p className="text-[11px] text-amber-300 font-mono" dir="ltr">
+                  {selectedPart.frenchName}
+                </p>
+                <div className="px-3 py-2 rounded-2xl bg-black/25 border border-white/[0.07] text-[11px]">
                   <span className="text-slate-400">المسار الكهربائي/الميكانيكي: </span>
                   <span className="font-mono text-emerald-300" dir="ltr">
                     {selectedPart.electricalPath}
                   </span>
                 </div>
-
                 <p className="text-xs text-slate-200 leading-relaxed">{selectedPart.spec}</p>
-
-                <div className="p-2.5 rounded-lg bg-amber-950/30 border border-amber-800/50 text-xs text-amber-100/90 leading-relaxed">
+                <div className="p-3 rounded-2xl bg-amber-500/[0.08] border border-amber-400/25 text-xs text-amber-100/90 leading-relaxed">
                   <div className="flex items-center gap-1.5 font-semibold text-amber-300 mb-1">
                     <Wrench className="w-3.5 h-3.5" />
                     <span>توصية الصيانة بالورشة</span>
                   </div>
                   {selectedPart.maintenanceNote}
                 </div>
-              </div>
+              </InspectorSection>
             ) : (
-              <div className="rounded-xl bg-[#141d2b] border border-slate-800 p-3 text-xs text-slate-300 leading-relaxed">
-                انقر على أي جزء في المجسم ثلاثي الأبعاد (الخزان الشفاف، الغطاء الأصفر،
-                المانومتر، العوامة X10، أو علبة التوصيل الداخلية) لعرض مواصفاته الهندسية.
-              </div>
+              <InspectorSection>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  انقر على أي جزء في المجسم ثلاثي الأبعاد (الخزان الشفاف، الغطاء الأصفر،
+                  المانومتر، العوامة X10، أو علبة التوصيل الداخلية) أو اختره من تبويب «المكونات» لعرض مواصفاته الهندسية.
+                </p>
+              </InspectorSection>
             )}
+          </>
+        )}
 
-            {/* Sub-Parts Interactive Catalog */}
-            <div className="space-y-2">
-              <div className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                <Box className="w-3.5 h-3.5 text-amber-400" />
-                <span>المكونات المعيارية للمضخة ({LUBE_PUMP_PARTS.length} أجزاء)</span>
-              </div>
-              <div className="rounded-xl bg-[#131b27] border border-slate-800 divide-y divide-slate-800/70 overflow-hidden">
-                {LUBE_PUMP_PARTS.map((part) => {
-                  const active = selectedPartId === part.id;
-                  return (
-                    <button
-                      key={part.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPartId(part.id);
-                        if (part.id === 'junction_box_internal' && !junctionBoxOpen) {
-                          setJunctionBoxOpen(true);
-                        }
-                        handleFocusPreset(part.cameraPreset);
-                      }}
-                      className={`w-full px-3 py-2 text-right flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                        active ? 'bg-[#1c2a3f] text-amber-200' : 'hover:bg-[#182233] text-slate-200'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium truncate">{part.arabicTitle}</div>
-                        <div className="text-[10px] font-mono text-slate-400 truncate" dir="ltr">
-                          {part.englishName}
-                        </div>
-                      </div>
-                      <span
-                        className="w-2 h-2 rounded-xs shrink-0"
-                        style={{ backgroundColor: part.accent }}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Real Workshop Reference Photos */}
-            <div className="space-y-2">
-              <div className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5 text-sky-400" />
-                <span>صور الورشة المرجعية (4 صور محلية Offline)</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {LUBE_PUMP_REFERENCE_ASSETS.map((asset) => (
+        {drawerTab === 'PARTS' && (
+          <InspectorSection
+            title={`المكونات المعيارية للمضخة (${LUBE_PUMP_PARTS.length} أجزاء)`}
+            icon={<Box className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+          >
+            <div className="space-y-1.5">
+              {LUBE_PUMP_PARTS.map((part) => {
+                const active = selectedPartId === part.id;
+                return (
                   <button
-                    key={asset.id}
+                    key={part.id}
                     type="button"
-                    onClick={() => setModalAssetPath(asset.path)}
-                    className="group rounded-lg bg-[#141d2b] border border-slate-800 hover:border-amber-400/60 overflow-hidden text-right cursor-pointer"
+                    onClick={() => {
+                      setSelectedPartId(part.id);
+                      if (part.id === 'junction_box_internal' && !junctionBoxOpen) {
+                        setJunctionBoxOpen(true);
+                      }
+                      handleFocusPreset(part.cameraPreset);
+                      setDrawerTab('INSPECT');
+                    }}
+                    className={`w-full px-3 py-2.5 rounded-2xl text-right flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-emerald-500/18 border border-emerald-400/50 text-emerald-100'
+                        : 'oneui-soft-row text-slate-200'
+                    }`}
                   >
-                    <img
-                      src={asset.path}
-                      alt={asset.titleAr}
-                      className="w-full h-24 object-cover bg-slate-900"
-                    />
-                    <div className="p-2 text-[11px] text-slate-200 leading-snug line-clamp-2">
-                      {asset.titleAr}
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">{part.arabicTitle}</div>
+                      <div className="text-[10px] font-mono text-slate-400 truncate mt-0.5" dir="ltr">
+                        {part.englishName}
+                      </div>
                     </div>
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: part.accent }}
+                    />
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
-          </div>
-        </aside>
-      )}
+          </InspectorSection>
+        )}
+
+        {drawerTab === 'PHOTOS' && (
+          <InspectorSection
+            title="صور الورشة المرجعية (Offline)"
+            icon={<ImageIcon className="w-3.5 h-3.5 text-sky-400 shrink-0" />}
+          >
+            <div className="grid grid-cols-2 gap-2.5">
+              {LUBE_PUMP_REFERENCE_ASSETS.map((asset) => (
+                <button
+                  key={asset.id}
+                  type="button"
+                  onClick={() => setModalAssetPath(asset.path)}
+                  className="group rounded-2xl bg-black/30 border border-white/[0.08] hover:border-emerald-400/50 overflow-hidden text-right cursor-pointer transition-colors"
+                >
+                  <img
+                    src={asset.path}
+                    alt={asset.titleAr}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-24 object-cover bg-slate-900 group-hover:scale-105 transition-transform duration-200"
+                  />
+                  <div className="p-2 text-[11px] text-slate-200 leading-snug line-clamp-2">
+                    {asset.titleAr}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </InspectorSection>
+        )}
+      </InspectorDrawerShell>
 
       {/* Unified Bottom Control Dock */}
       <UnifiedControlDock
@@ -400,6 +382,9 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
         accentClass="text-emerald-300"
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
+        positionClass={
+          inspectorOpen ? 'right-4 left-4 lg:left-[432px]' : 'inset-x-3 lg:inset-x-5'
+        }
         dockTestId="lube-control-dock"
         toggleTestId="lube-dock-toggle"
         telemetry={
@@ -419,85 +404,71 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
           </>
         }
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-              {/* Primary Simulation Toggles */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  data-testid="lube-pulse-btn"
-                  aria-pressed={pumpRunning}
-                  onClick={() => setPumpRunning((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                    pumpRunning
-                      ? 'bg-emerald-600/30 border-emerald-400 text-emerald-100'
-                      : 'bg-[#172233] border-slate-700 text-slate-100 hover:bg-[#1f2e45]'
-                  }`}
-                >
-                  <Power className="w-3.5 h-3.5" />
-                  <span>
-                    {pumpRunning
-                      ? 'إيقاف نبضة 220V (R3 ON)'
-                      : 'تشغيل نبضة 220V AC (OIL → R3)'}
-                  </span>
-                </button>
+        <div className="flex flex-wrap items-stretch gap-2">
+          {/* Section 1: Simulation & Faults */}
+          <DockSection
+            label="التشغيل والمحاكاة"
+            icon={<Power className="w-3.5 h-3.5" />}
+            accentClass="text-emerald-300"
+            className="flex-1 min-w-[280px]"
+          >
+            <DockButton
+              data-testid="lube-pulse-btn"
+              aria-pressed={pumpRunning}
+              variant={pumpRunning ? 'success' : 'primary'}
+              onClick={() => setPumpRunning((v) => !v)}
+            >
+              <Power className="w-3.5 h-3.5" />
+              <span>
+                {pumpRunning
+                  ? 'إيقاف نبضة 220V (R3 ON)'
+                  : 'تشغيل نبضة 220V AC (OIL → R3)'}
+              </span>
+            </DockButton>
 
-                <button
-                  type="button"
-                  data-testid="lube-junction-btn"
-                  aria-pressed={junctionBoxOpen}
-                  onClick={handleToggleJunctionBox}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                    junctionBoxOpen
-                      ? 'bg-amber-500/25 border-amber-400 text-amber-100'
-                      : 'bg-[#172233] border-slate-700 text-slate-200 hover:bg-[#1f2e45]'
-                  }`}
-                >
-                  <Wrench className="w-3.5 h-3.5" />
-                  <span>
-                    {junctionBoxOpen
-                      ? 'إغلاق علبة التوصيل الداخلية'
-                      : 'فتح علبة التوصيل (Domino / 83106)'}
-                  </span>
-                </button>
+            <DockButton
+              data-testid="lube-low-oil-btn"
+              aria-pressed={lowOilFault}
+              variant={lowOilFault ? 'danger' : 'default'}
+              onClick={() => setLowOilFault((v) => !v)}
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              <span>{lowOilFault ? 'إعادة تعبئة الزيت' : 'اختبار نقص الزيت X10'}</span>
+            </DockButton>
+          </DockSection>
 
-                <button
-                  type="button"
-                  data-testid="lube-low-oil-btn"
-                  aria-pressed={lowOilFault}
-                  onClick={() => setLowOilFault((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
-                    lowOilFault
-                      ? 'bg-rose-600/30 border-rose-400 text-rose-100'
-                      : 'bg-[#172233] border-slate-700 text-slate-300 hover:bg-[#1f2e45]'
-                  }`}
-                >
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  <span>{lowOilFault ? 'إعادة تعبئة الزيت' : 'اختبار نقص الزيت X10'}</span>
-                </button>
-              </div>
+          {/* Section 2: Cutaway & Internal Inspection */}
+          <DockSection
+            label="المقاطع والعلبة الداخلية"
+            icon={<Scissors className="w-3.5 h-3.5" />}
+            accentClass="text-amber-300"
+          >
+            <DockButton
+              data-testid="lube-junction-btn"
+              aria-pressed={junctionBoxOpen}
+              variant={junctionBoxOpen ? 'cutaway' : 'default'}
+              onClick={handleToggleJunctionBox}
+            >
+              <Wrench className="w-3.5 h-3.5" />
+              <span>
+                {junctionBoxOpen
+                  ? 'إغلاق علبة التوصيل الداخلية'
+                  : 'فتح علبة التوصيل (Domino / 83106)'}
+              </span>
+            </DockButton>
+          </DockSection>
 
-              {/* Camera Presets */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
-                  <Camera className="w-3.5 h-3.5 text-amber-400" />
-                  <span>الزاوية:</span>
-                </span>
-                {PRESET_BUTTONS.map((btn) => (
-                  <button
-                    key={btn.id}
-                    type="button"
-                    data-testid={`lube-preset-${btn.id}`}
-                    onClick={() => handleFocusPreset(btn.id)}
-                    className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
-                      activePreset === btn.id
-                        ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
-                        : 'bg-[#162030] border-slate-700/80 text-slate-300 hover:bg-[#1d2a3d]'
-                    }`}
-                  >
-                    {btn.label}
-                  </button>
-                ))}
-              </div>
+          {/* Section 3: Standardized Camera Rail */}
+          <DockCameraRail
+            options={PRESET_BUTTONS.map((btn) => ({
+              id: btn.id,
+              label: btn.label,
+              testId: `lube-preset-${btn.id}`,
+            }))}
+            activeId={activePreset}
+            onSelect={handleFocusPreset}
+            accentClass="text-emerald-300"
+          />
         </div>
       </UnifiedControlDock>
 

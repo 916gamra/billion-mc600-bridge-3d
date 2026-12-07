@@ -12,6 +12,12 @@ import {
   INITIAL_DISTRIBUTOR_STATE,
   stepDistributorState,
 } from './assemblies/distributorState';
+import {
+  BoundedWorkshopBayHandle,
+  WORLD_BOUNDS_CONFIGS,
+  applyPrecisionOrbitControls,
+  buildBoundedWorkshopBay,
+} from './worldBounds';
 
 export interface DistributorHoverInfo {
   partId: DistributorPartId;
@@ -65,6 +71,7 @@ export class DistributorSceneController {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
   private readonly envTexture: THREE.Texture;
+  private readonly studioBay: BoundedWorkshopBayHandle;
   private readonly assembly: DistributorAssemblyHandle;
   private readonly studioGeos: THREE.BufferGeometry[] = [];
   private readonly studioMats: THREE.Material[] = [];
@@ -132,6 +139,11 @@ export class DistributorSceneController {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0d1219);
+    this.scene.fog = new THREE.Fog(
+      0x0d1219,
+      WORLD_BOUNDS_CONFIGS.DISTRIBUTOR.fogNear,
+      WORLD_BOUNDS_CONFIGS.DISTRIBUTOR.fogFar,
+    );
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
@@ -160,31 +172,25 @@ export class DistributorSceneController {
     this.camera.position.set(...DISTRIBUTOR_PRESETS.ISOMETRIC.pos);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.09;
-    this.controls.minDistance = 0.8;
-    this.controls.maxDistance = 8.0;
-    this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.target.set(...DISTRIBUTOR_PRESETS.ISOMETRIC.target);
+    applyPrecisionOrbitControls(
+      this.controls,
+      this.camera,
+      WORLD_BOUNDS_CONFIGS.DISTRIBUTOR,
+      this.isSoftwareGl,
+      () => this.requestRender(),
+    );
+    this.controls.addEventListener('start', () => {
+      this.cameraGoal = null;
+    });
     this.controls.update();
 
-    const floorGeo = new THREE.PlaneGeometry(14, 14);
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x101722,
-      roughness: 0.9,
-      metalness: 0.1,
+    this.studioBay = buildBoundedWorkshopBay(WORLD_BOUNDS_CONFIGS.DISTRIBUTOR, {
+      enableShadows: !this.isSoftwareGl,
+      includeInnerFloor: true,
+      includeFloorGrid: true,
     });
-    this.studioGeos.push(floorGeo);
-    this.studioMats.push(floorMat);
-    const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.125;
-    floor.receiveShadow = !this.isSoftwareGl;
-    this.scene.add(floor);
-
-    const grid = new THREE.GridHelper(10, 20, 0x1e293b, 0x151e2c);
-    grid.position.y = -0.12;
-    this.scene.add(grid);
+    this.scene.add(this.studioBay.group);
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.assembly = buildDistributorAssembly(maxAniso, !this.isSoftwareGl);
@@ -204,7 +210,6 @@ export class DistributorSceneController {
     el.addEventListener('pointermove', this.onPointerMove);
     el.addEventListener('pointerup', this.onPointerUp);
     el.addEventListener('pointerleave', this.onPointerLeave);
-    this.controls.addEventListener('change', this.onControlsChange);
   }
 
   private unbindEvents() {
@@ -213,12 +218,7 @@ export class DistributorSceneController {
     el.removeEventListener('pointermove', this.onPointerMove);
     el.removeEventListener('pointerup', this.onPointerUp);
     el.removeEventListener('pointerleave', this.onPointerLeave);
-    this.controls.removeEventListener('change', this.onControlsChange);
   }
-
-  private onControlsChange = () => {
-    this.requestRender();
-  };
 
   private onPointerDown = (e: PointerEvent) => {
     this.pointerDownPos = { x: e.clientX, y: e.clientY };
@@ -479,6 +479,7 @@ export class DistributorSceneController {
     this.resizeObserver.disconnect();
     this.unbindEvents();
     this.controls.dispose();
+    this.studioBay.dispose();
     this.assembly.dispose();
     for (const g of this.studioGeos) g.dispose();
     for (const m of this.studioMats) m.dispose();

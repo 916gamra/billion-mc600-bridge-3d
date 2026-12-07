@@ -12,6 +12,12 @@ import {
   LubePumpState,
   stepLubricationPump,
 } from './assemblies/lubricationPumpState';
+import {
+  BoundedWorkshopBayHandle,
+  WORLD_BOUNDS_CONFIGS,
+  applyPrecisionOrbitControls,
+  buildBoundedWorkshopBay,
+} from './worldBounds';
 
 export interface LubePumpHoverInfo {
   partId: LubePumpPartId;
@@ -70,6 +76,7 @@ export class LubePumpSceneController {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
   private readonly envTexture: THREE.Texture;
+  private readonly studioBay: BoundedWorkshopBayHandle;
   private readonly pump: LubricationPumpHandle;
   private readonly studioGeos: THREE.BufferGeometry[] = [];
   private readonly studioMats: THREE.Material[] = [];
@@ -135,6 +142,11 @@ export class LubePumpSceneController {
     // Industrial Inspection Bench Scene
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0d1219);
+    this.scene.fog = new THREE.Fog(
+      0x0d1219,
+      WORLD_BOUNDS_CONFIGS.LUBE_PUMP.fogNear,
+      WORLD_BOUNDS_CONFIGS.LUBE_PUMP.fogFar,
+    );
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
@@ -149,17 +161,15 @@ export class LubePumpSceneController {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(iso.target[0], iso.target[1], iso.target[2]);
-    this.controls.enableDamping = !this.isSoftwareGl;
-    this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 0.45;
-    this.controls.maxDistance = 3.6;
-    this.controls.maxPolarAngle = Math.PI * 0.49;
-    this.controls.screenSpacePanning = true;
+    applyPrecisionOrbitControls(
+      this.controls,
+      this.camera,
+      WORLD_BOUNDS_CONFIGS.LUBE_PUMP,
+      this.isSoftwareGl,
+      () => this.requestRender(),
+    );
     this.controls.addEventListener('start', () => {
       this.cameraGoal = null;
-    });
-    this.controls.addEventListener('change', () => {
-      this.requestRender();
     });
     this.controls.update();
 
@@ -213,9 +223,12 @@ export class LubePumpSceneController {
     ring.position.set(0, 0.002, 0);
     this.scene.add(ring);
 
-    const grid = new THREE.GridHelper(3.4, 18, 0x1e293b, 0x131b26);
-    grid.position.y = -0.041;
-    this.scene.add(grid);
+    this.studioBay = buildBoundedWorkshopBay(WORLD_BOUNDS_CONFIGS.LUBE_PUMP, {
+      enableShadows: !this.isSoftwareGl,
+      includeInnerFloor: true,
+      includeFloorGrid: true,
+    });
+    this.scene.add(this.studioBay.group);
 
     // Modular 3L 220V AC Lubrication Pump Assembly
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
@@ -508,6 +521,7 @@ export class LubePumpSceneController {
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
 
     this.controls.dispose();
+    this.studioBay.dispose();
     this.pump.dispose();
     for (const g of this.studioGeos) g.dispose();
     for (const m of this.studioMats) m.dispose();

@@ -27,6 +27,7 @@ import {
 } from '../data/cabinetSchema';
 import { CYCLE_PHASES, CycleStepId } from '../state/cycleMachine';
 import { SelectionTarget } from '../three/cabinetScene';
+import { InspectorDrawerShell } from './InspectorShell';
 
 export type InspectorTab = 'INSPECT' | 'IO_MATRIX' | 'FAULTS' | 'PHOTOS';
 
@@ -71,109 +72,75 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   const hasTrace = tracedWireIds.size > 0;
 
+  const drawerTitle =
+    activeTab === 'IO_MATRIX'
+      ? 'خريطة المداخل والمخارج والمخاطر'
+      : activeTab === 'FAULTS'
+        ? 'محاكاة وتشخيص الأعطال'
+        : activeTab === 'PHOTOS'
+          ? 'الصور المرجعية للخزانة'
+          : selection?.kind === 'wire'
+            ? 'فحص السلك ومسار الإشارة'
+            : selection?.kind === 'pin'
+              ? 'فحص الطرف (Pin Terminal)'
+              : selection?.kind === 'component'
+                ? 'تفاصيل الوحدة الكهربائية'
+                : 'البطاقة التقنية للخزانة';
+
   return (
     <>
-      <aside
-        aria-label="لوحة الفحص والتشخيص"
-        data-testid="inspector-panel"
-        className="fixed top-16 left-4 bottom-[152px] z-20 w-[390px] max-w-[calc(100vw-2rem)] flex flex-col bg-[#111822]/96 border border-slate-700/80 rounded-xl shadow-2xl overflow-hidden text-slate-100"
+      <InspectorDrawerShell
+        open={open}
+        onClose={onClose}
+        testId="inspector-panel"
+        ariaLabel="لوحة الفحص والتشخيص"
+        widthClass="w-[404px]"
+        title={drawerTitle}
+        subtitle="MC600AM · LRS-350-24 · EK112T · VFD-VJ"
+        icon={<Wrench className="w-4 h-4" />}
+        iconToneClass="bg-amber-500/15 text-amber-300 border-amber-400/25"
+        activeTab={activeTab}
+        onTabChange={(id) => onTabChange(id as InspectorTab)}
+        tabs={[
+          { id: 'INSPECT', label: 'الفحص', testId: 'tab-inspect' },
+          { id: 'IO_MATRIX', label: 'خريطة I/O', testId: 'tab-io-matrix' },
+          {
+            id: 'FAULTS',
+            label: 'الأعطال',
+            count: CABINET_SCHEMA.faultScenarios.length,
+            testId: 'tab-faults',
+          },
+          {
+            id: 'PHOTOS',
+            label: 'الصور',
+            count: CABINET_SCHEMA.referenceAssets.length,
+            testId: 'tab-photos',
+          },
+        ]}
+        footer={
+          activeTab === 'INSPECT' && selection ? (
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => onSelect(null)}
+                className="text-xs text-slate-300 hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                العودة إلى بطاقة الآلة العامة
+              </button>
+              {hasTrace && (
+                <button
+                  type="button"
+                  onClick={onClearTrace}
+                  className="text-xs text-amber-300 hover:text-amber-200 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  إلغاء تتبع المسار
+                </button>
+              )}
+            </div>
+          ) : undefined
+        }
       >
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800 bg-[#0d131c]">
-          <div className="flex items-center gap-2 min-w-0">
-            <Wrench className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-slate-100 truncate">
-              {activeTab === 'IO_MATRIX'
-                ? 'خريطة المداخل والمخارج والمخاطر (Manual I/O)'
-                : activeTab === 'FAULTS'
-                  ? 'محاكاة وتشخيص الأعطال (دليل التشغيل)'
-                  : activeTab === 'PHOTOS'
-                    ? 'الصور المرجعية الحقيقية للخزانة'
-                    : selection?.kind === 'wire'
-                      ? 'فحص السلك ومسار الإشارة'
-                      : selection?.kind === 'pin'
-                        ? 'فحص الطرف (Pin Terminal)'
-                        : selection?.kind === 'component'
-                          ? 'تفاصيل الوحدة الكهربائية'
-                          : 'البطاقة التقنية — BILLION H 485/140'}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="إغلاق لوحة الفحص"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Segmented Tabs Bar (4 Clean Tabs) */}
-        <div
-          role="tablist"
-          aria-label="أقسام لوحة الفحص"
-          className="grid grid-cols-4 gap-1 p-2 border-b border-slate-800 bg-[#0b1018]"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'INSPECT'}
-            data-testid="tab-inspect"
-            onClick={() => onTabChange('INSPECT')}
-            className={`px-1.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              activeTab === 'INSPECT'
-                ? 'bg-[#1c2738] text-amber-300 border border-amber-400/35'
-                : 'text-slate-400 hover:text-slate-100 border border-transparent'
-            }`}
-          >
-            الفحص
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'IO_MATRIX'}
-            data-testid="tab-io-matrix"
-            onClick={() => onTabChange('IO_MATRIX')}
-            className={`px-1.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              activeTab === 'IO_MATRIX'
-                ? 'bg-emerald-500/18 text-emerald-200 border border-emerald-400/45'
-                : 'text-slate-400 hover:text-slate-100 border border-transparent'
-            }`}
-          >
-            خريطة I/O
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'FAULTS'}
-            data-testid="tab-faults"
-            onClick={() => onTabChange('FAULTS')}
-            className={`px-1.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
-              activeTab === 'FAULTS'
-                ? 'bg-rose-500/18 text-rose-200 border border-rose-400/45'
-                : 'text-slate-400 hover:text-slate-100 border border-transparent'
-            }`}
-          >
-            الأعطال ({CABINET_SCHEMA.faultScenarios.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'PHOTOS'}
-            data-testid="tab-photos"
-            onClick={() => onTabChange('PHOTOS')}
-            className={`px-1.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
-              activeTab === 'PHOTOS'
-                ? 'bg-sky-500/18 text-sky-200 border border-sky-400/45'
-                : 'text-slate-400 hover:text-slate-100 border border-transparent'
-            }`}
-          >
-            الصور ({CABINET_SCHEMA.referenceAssets.length})
-          </button>
-        </div>
-
-        {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto tech-scroll p-4 space-y-5 text-sm">
+        <div className="space-y-4 text-sm">
           {activeTab === 'IO_MATRIX' ? (
             <FullIoMatrixView
               onSelectPin={(componentId, pinId) => {
@@ -245,29 +212,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </>
           )}
         </div>
-
-        {/* Footer Quick Return */}
-        {activeTab === 'INSPECT' && selection && (
-          <div className="px-4 py-2.5 border-t border-slate-800 bg-[#0d131c] flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => onSelect(null)}
-              className="text-xs text-slate-300 hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              العودة إلى بطاقة الآلة العامة
-            </button>
-            {hasTrace && (
-              <button
-                type="button"
-                onClick={onClearTrace}
-                className="text-xs text-amber-300 hover:text-amber-200 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                إلغاء تتبع المسار
-              </button>
-            )}
-          </div>
-        )}
-      </aside>
+      </InspectorDrawerShell>
 
       {/* Lightbox Modal for Real Hardware Reference Photos */}
       {lightboxAsset && (
@@ -668,7 +613,8 @@ const ReferencePhotosGallery: React.FC<{
                       src={asset.path}
                       alt={asset.titleAr}
                       referrerPolicy="no-referrer"
-                      loading="eager"
+                      loading="lazy"
+                      decoding="async"
                       onError={() =>
                         setFailedIds((prev) => new Set(prev).add(asset.id))
                       }

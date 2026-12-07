@@ -21,10 +21,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'BILLION H 485/140 — MC600AM 3D Armoire Digital Twin',
-          short_name: 'MC600 3D',
+          name: 'BILLION H 485/140 — MC600AM 3D Digital Twin',
+          short_name: 'BILLION 3D',
           description:
-            'توأم رقمي ثلاثي الأبعاد لخزانة التحكم الكهربائية لآلة حقن الباكيليت BILLION H 485/140 (MC600AM · LRS-350-24 · EK112T · KM1/KM2 · DELTA VFD-VJ) يعمل دون إنترنت.',
+            'توأم رقمي ثلاثي الأبعاد لخزانة التحكم الكهربائية والمنظومة الهيدروليكية لآلة حقن الباكيليت BILLION H 485/140 يعمل بالكامل دون إنترنت.',
           theme_color: '#0d1219',
           background_color: '#0d1219',
           display: 'standalone',
@@ -55,41 +55,25 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
           globPatterns: [
             '**/*.{js,css,html,ico,png,svg,webp,woff,woff2}',
-            'assets/aistudio/Screenshot_20261203-025955_Gallery_593d59aa.jpg',
-            'assets/aistudio/Screenshot_20261203-025939_Gallery_dbac58fc.jpg',
-            'assets/aistudio/Screenshot_20261202-205640_Gallery_d38b2624.jpg',
-            'assets/aistudio/ek112t_real_front.jpg',
-            'assets/aistudio/delta_vfd_vj_real.jpg',
-            'assets/aistudio/delta_vfd_vj_open_pcb.jpg',
-            'assets/aistudio/Screenshot_20261202-201942_Gallery_cfb1d266.jpg',
-            'assets/aistudio/Screenshot_20261202-201934_Gallery_24e915a1.jpg',
-            'assets/aistudio/Screenshot_20261202-201924_Gallery_0b140030.jpg',
-            'assets/aistudio/Screenshot_20261202-201918_Gallery_a9085060.jpg',
-            'assets/aistudio/Screenshot_20261202-202212_Google_719228ef.jpg',
-            'assets/aistudio/20261203_155332_197b211d.jpg',
-            'assets/aistudio/Screenshot_20261203-153104_Chrome_Dev_aeedf8f1.jpg',
-            'assets/aistudio/20261203_155306_159d6dea.jpg',
-            'assets/aistudio/Screenshot_20261203-145438_Gallery_f2935830.jpg',
-            'assets/aistudio/billion_outputs_table.jpg',
-            'assets/aistudio/Screenshot_20261205-115000_Google_263d053c.jpg',
-            'assets/aistudio/Screenshot_20261205-114811_Google_c75384dd.jpg',
-            'assets/aistudio/Screenshot_20261205-114931_Google_2a6f9ac5.jpg',
-            'assets/aistudio/lube_pump_junction_box.jpg',
+            'assets/aistudio/*.{jpg,jpeg,png,webp}',
           ],
-          globIgnores: ['**/*.heic', '**/*.pdf'],
+          globIgnores: ['**/*.heic', '**/*.pdf', '**/*.mp4'],
           navigateFallback: '/index.html',
           runtimeCaching: [
             {
               urlPattern: ({url}) => url.pathname.startsWith('/assets/aistudio/'),
               handler: 'CacheFirst',
               options: {
-                cacheName: 'cabinet-reference-media',
+                cacheName: 'billion-reference-media-v2',
                 expiration: {
-                  maxEntries: 30,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                  maxEntries: 120,
+                  maxAgeSeconds: 60 * 60 * 24 * 90,
                 },
                 cacheableResponse: {statuses: [0, 200]},
               },
@@ -120,6 +104,21 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      chunkSizeWarningLimit: 900,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/three')) return 'vendor-three';
+            if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/')) {
+              return 'vendor-react';
+            }
+            if (id.includes('node_modules/lucide-react')) return 'vendor-icons';
+            return undefined;
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

@@ -1,44 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#131c29" />
-      <stop offset="100%" stop-color="#0b1018" />
+    <linearGradient id="bg" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1c2940" />
+      <stop offset="48%" stop-color="#101827" />
+      <stop offset="100%" stop-color="#070b13" />
     </linearGradient>
-    <linearGradient id="plc" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#e5c78a" />
-      <stop offset="100%" stop-color="#c49d4f" />
+    <linearGradient id="rim" x1="64" y1="4" x2="64" y2="124" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34" />
+      <stop offset="35%" stop-color="#94a3b8" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.45" />
+    </linearGradient>
+    <linearGradient id="crimson" x1="20" y1="24" x2="108" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fb7185" />
+      <stop offset="45%" stop-color="#e11d48" />
+      <stop offset="100%" stop-color="#9f1239" />
+    </linearGradient>
+    <linearGradient id="steel" x1="28" y1="24" x2="100" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="52%" stop-color="#dbe4f0" />
+      <stop offset="100%" stop-color="#8fa1b8" />
+    </linearGradient>
+    <linearGradient id="amber" x1="62" y1="54" x2="102" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde68a" />
+      <stop offset="50%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#b45309" />
+    </linearGradient>
+    <linearGradient id="cubeTop" x1="64" y1="16" x2="64" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0.02" />
     </linearGradient>
   </defs>
-
-  <!-- Full-bleed solid industrial background (safe for Android maskable cropping) -->
-  <rect width="512" height="512" fill="url(#bg)" />
-
-  <!-- Safe-zone inner cabinet frame (within central 76% circle) -->
-  <rect x="76" y="76" width="360" height="360" rx="40" fill="#172233" stroke="#334155" stroke-width="8" />
-
-  <!-- Orthogonal wiring traces inside safe zone -->
-  <path d="M126 164 H164 M126 218 H164 M126 272 H164 M126 326 H164" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" />
-  <path d="M348 164 H386 M348 218 H386 M348 272 H386 M348 326 H386" stroke="#f59e0b" stroke-width="8" stroke-linecap="round" />
-  <path d="M208 118 V142 M256 118 V142 M304 118 V142" stroke="#22c55e" stroke-width="8" stroke-linecap="round" />
-  <path d="M208 370 V394 M256 370 V394 M304 370 V394" stroke="#ef4444" stroke-width="8" stroke-linecap="round" />
-
-  <!-- Champagne-gold MC600AM PLC body -->
-  <rect x="166" y="142" width="180" height="228" rx="14" fill="url(#plc)" stroke="#f8fafc" stroke-width="4" stroke-opacity="0.35" />
-
-  <!-- Left & right black terminal barriers -->
-  <rect x="172" y="160" width="16" height="192" rx="3" fill="#111827" />
-  <rect x="324" y="160" width="16" height="192" rx="3" fill="#111827" />
-
-  <!-- Top RS422 port + live status LEDs -->
-  <rect x="220" y="164" width="72" height="28" rx="6" fill="#1e293b" stroke="#64748b" stroke-width="3" />
-  <circle cx="204" cy="178" r="7" fill="#22c55e" />
-  <circle cx="308" cy="178" r="7" fill="#ef4444" />
-
-  <!-- Crisp MC600 industrial badge -->
-  <rect x="198" y="226" width="116" height="58" rx="8" fill="#111827" />
-  <text x="256" y="253" font-family="monospace, sans-serif" font-size="26" font-weight="800" fill="#facc15" text-anchor="middle" dominant-baseline="middle">MC600</text>
-  <text x="256" y="274" font-family="monospace, sans-serif" font-size="14" font-weight="700" fill="#94a3b8" text-anchor="middle" dominant-baseline="middle">BILLION 3D</text>
-
-  <!-- Green bottom thermocouple strip -->
-  <rect x="200" y="346" width="112" height="16" rx="4" fill="#16a34a" />
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#bg)" />
+  <rect x="5" y="5" width="118" height="118" rx="29" fill="none" stroke="url(#rim)" stroke-width="2" />
+  <polygon points="64,16 106,40 64,64 22,40" fill="url(#cubeTop)" />
+  <polygon points="64,16 106,40 106,88 64,112 22,88 22,40" fill="none" stroke="#94a3b8" stroke-opacity="0.34" stroke-width="2.2" stroke-linejoin="round" />
+  <path d="M64 16 L64 42 M22 88 L42 76.5 M106 88 L86 76.5" stroke="#64748b" stroke-opacity="0.28" stroke-width="1.6" stroke-linecap="round" />
+  <path d="M27 83.5 L64 104.5 L101 83.5 L101 75.5 L64 96.5 L27 75.5 Z" fill="url(#crimson)" />
+  <path d="M32 39 L64 21 L96 39 L91 42.5 L64 27.5 L37 42.5 Z" fill="url(#crimson)" opacity="0.92" />
+  <rect x="29" y="51.5" width="70" height="3.2" rx="1.6" fill="#64748b" opacity="0.55" />
+  <rect x="29" y="73.3" width="70" height="3.2" rx="1.6" fill="#64748b" opacity="0.55" />
+  <path d="M41 40.5 H66.5 C76 40.5 82 45.2 82 52.3 C82 57.2 78.9 60.8 73.6 62.2 C80.2 63.7 84.2 68.1 84.2 74.2 C84.2 82.4 77.6 87.5 67.2 87.5 H41 Z M52.2 49.4 V58.6 H64.6 C68.8 58.6 71.2 56.8 71.2 54 C71.2 51.2 68.8 49.4 64.6 49.4 Z M52.2 66.8 V78.4 H66 C70.8 78.4 73.4 76.4 73.4 72.6 C73.4 68.9 70.8 66.8 66 66.8 Z" fill="url(#steel)" />
+  <polygon points="88,58 103,64 88,70 91.5,64" fill="url(#amber)" />
+  <rect x="78" y="62.2" width="12" height="3.6" rx="1.8" fill="url(#amber)" />
+  <circle cx="64" cy="16" r="3" fill="#e2e8f0" />
+  <circle cx="106" cy="40" r="2.6" fill="#fb7185" />
+  <circle cx="22" cy="40" r="2.6" fill="#38bdf8" />
 </svg>

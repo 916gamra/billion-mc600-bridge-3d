@@ -8,6 +8,12 @@ import {
 } from '../data/cabinetSchema';
 import { CablingEngine } from './cablingEngine';
 import { HardwareBuildResult, buildCabinetHardware } from './hardwareBuilders';
+import {
+  BoundedWorkshopBayHandle,
+  WORLD_BOUNDS_CONFIGS,
+  applyPrecisionOrbitControls,
+  buildBoundedWorkshopBay,
+} from './worldBounds';
 
 export type SelectionTarget =
   | { kind: 'component'; componentId: string }
@@ -101,6 +107,7 @@ export class CabinetSceneController {
 
   private readonly hardware: HardwareBuildResult;
   private readonly cabling: CablingEngine;
+  private readonly studioBay: BoundedWorkshopBayHandle;
   private readonly envTexture: THREE.Texture;
 
   private readonly raycaster = new THREE.Raycaster();
@@ -168,7 +175,11 @@ export class CabinetSceneController {
     // Scene & Studio Environment Map
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0d1219);
-    this.scene.fog = new THREE.FogExp2(0x0d1219, 0.011);
+    this.scene.fog = new THREE.Fog(
+      0x0d1219,
+      WORLD_BOUNDS_CONFIGS.ARMOIRE.fogNear,
+      WORLD_BOUNDS_CONFIGS.ARMOIRE.fogFar,
+    );
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
@@ -226,6 +237,14 @@ export class CabinetSceneController {
     rimLight.position.set(-8.5, -2.5, -5.0);
     this.scene.add(rimLight);
 
+    // Bounded Architectural Studio Bay & Hardware
+    this.studioBay = buildBoundedWorkshopBay(WORLD_BOUNDS_CONFIGS.ARMOIRE, {
+      enableShadows: !this.isSoftwareGl,
+      includeInnerFloor: true,
+      includeFloorGrid: true,
+    });
+    this.scene.add(this.studioBay.group);
+
     // Build Procedural Hardware & 90° Orthogonal Cabling Engine
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.hardware = buildCabinetHardware(this.schema, maxAniso);
@@ -257,22 +276,19 @@ export class CabinetSceneController {
     const ov = PRESET_GOALS.OVERVIEW;
     const ctrl = new OrbitControls(camera, this.renderer.domElement);
     ctrl.target.set(ov.target[0], ov.target[1], ov.target[2]);
-    ctrl.enableDamping = !this.isSoftwareGl;
-    ctrl.dampingFactor = 0.07;
-    ctrl.minDistance = 3.5;
-    ctrl.maxDistance = 34;
+    applyPrecisionOrbitControls(
+      ctrl,
+      camera,
+      WORLD_BOUNDS_CONFIGS.ARMOIRE,
+      this.isSoftwareGl,
+      () => this.requestRender(),
+    );
     ctrl.minZoom = 0.6;
     ctrl.maxZoom = 3.4;
     ctrl.enableRotate = camera === this.perspCamera;
-    ctrl.screenSpacePanning = true;
-    ctrl.maxPolarAngle = Math.PI * 0.78;
-    ctrl.minPolarAngle = Math.PI * 0.22;
 
     ctrl.addEventListener('start', () => {
       this.cameraGoal = null;
-    });
-    ctrl.addEventListener('change', () => {
-      this.requestRender();
     });
     ctrl.update();
     return ctrl;
@@ -854,6 +870,7 @@ export class CabinetSceneController {
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
 
     this.controls.dispose();
+    this.studioBay.dispose();
     this.cabling.dispose();
     this.hardware.dispose();
     this.envTexture.dispose();

@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   BookOpen,
-  Camera,
   Cpu,
   Crosshair,
   DoorOpen,
@@ -21,7 +20,16 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { UnifiedControlDock } from './UnifiedControlDock';
+import {
+  DockButton,
+  DockCameraRail,
+  DockSection,
+  UnifiedControlDock,
+} from './UnifiedControlDock';
+import {
+  InspectorDrawerShell,
+  InspectorSection,
+} from './InspectorShell';
 import {
   MACHINE_GROUPS,
   MACHINE_MANUAL_DIAGRAM_PATH,
@@ -90,6 +98,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
   const [highlightGroup, setHighlightGroup] = useState<MachineAssemblyGroupId | 'ALL'>('ALL');
   const [activePreset, setActivePreset] = useState<MachineCameraPresetId>('ISOMETRIC');
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'TELEMETRY' | 'PART' | 'TREE'>('TELEMETRY');
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
 
@@ -105,6 +114,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
     (partId: MachinePartId | null) => {
       setSelectedPartId(partId);
       if (partId) {
+        setDrawerTab('PART');
         onInspectorOpenChange(true);
       }
     },
@@ -413,6 +423,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
   const handleSelectFromTree = (partId: MachinePartId) => {
     setSelectedPartId(partId);
+    setDrawerTab('PART');
     const part = findMachinePartById(partId);
     if (part) {
       setActivePreset(part.cameraPreset);
@@ -513,45 +524,33 @@ export const MachineView: React.FC<MachineViewProps> = ({
         </div>
       )}
 
-      {/* Contextual Machine Part Inspector & Live Telemetry Drawer (Left Side in RTL) */}
-      {inspectorOpen && (
-        <aside
-          data-testid="machine-inspector-panel"
-          aria-label="مفتش أجزاء آلة BILLION H 485/140"
-          className="fixed top-14 left-0 bottom-0 z-20 w-[390px] max-w-[92vw] bg-[#101722] border-r border-slate-800 flex flex-col shadow-2xl"
-        >
-          {/* Drawer Header */}
-          <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-[#131c2a]">
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold text-slate-100 truncate">
-                هندسة وحركة BILLION H 485/140
-              </h2>
-              <p className="text-[11px] text-slate-400 font-mono" dir="ltr">
-                Hydro-Mechanical · Plongeur 140T · {MACHINE_PARTS.length} Assemblies
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onInspectorOpenChange(false)}
-              aria-label="إغلاق المفتش"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      {/* Organized One UI 8 Contextual Machine Inspector Drawer */}
+      <InspectorDrawerShell
+        open={inspectorOpen}
+        onClose={() => onInspectorOpenChange(false)}
+        testId="machine-inspector-panel"
+        ariaLabel="مفتش أجزاء آلة BILLION H 485/140"
+        widthClass="w-[412px]"
+        title="آلة BILLION H 485/140"
+        subtitle={`Hydro-Mechanical · Plongeur 140T · ${MACHINE_PARTS.length} Assemblies`}
+        icon={<Cpu className="w-4 h-4" />}
+        iconToneClass="bg-rose-500/15 text-rose-300 border-rose-400/25"
+        activeTab={drawerTab}
+        onTabChange={(id) => setDrawerTab(id as 'TELEMETRY' | 'PART' | 'TREE')}
+        tabs={[
+          { id: 'TELEMETRY', label: 'PLC والضبط', testId: 'machine-tab-telemetry' },
+          { id: 'PART', label: 'فحص الجزء', testId: 'machine-tab-part' },
+          { id: 'TREE', label: 'الأجزاء', count: MACHINE_PARTS.length, testId: 'machine-tab-tree' },
+        ]}
+      >
+        {drawerTab === 'TELEMETRY' && (
+          <>
             {/* Live PLC I/O & Hydraulic Telemetry Card */}
-            <div className="rounded-xl bg-[#141d2c] border border-slate-700/80 p-3 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-                  <Cpu className="w-3.5 h-3.5" />
-                  <span>حالة PLC المباشرة (MC600AM)</span>
-                </span>
-                <span className="text-[11px] font-mono text-slate-300" dir="ltr">
-                  {Math.round(telemetry.barrelTempC)}°C · {telemetry.systemPressureBar} Bar
-                </span>
-              </div>
+            <InspectorSection
+              title="حالة PLC المباشرة (MC600AM)"
+              meta={`${Math.round(telemetry.barrelTempC)}°C · ${telemetry.systemPressureBar} Bar`}
+              icon={<Cpu className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+            >
 
               <div className="text-xs text-slate-200 bg-[#0d1420] border border-slate-800 rounded-lg px-2.5 py-1.5">
                 {telemetry.statusArabic}
@@ -646,22 +645,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   </div>
                 </div>
               </div>
-            </div>
+            </InspectorSection>
 
             {/* Interactive Bakelite Injection Valves & Mechanical Réglettes Tuning Card */}
-            <div
-              data-testid="bakelite-injection-tuning-card"
-              className="rounded-xl bg-[#141d2c] border border-slate-700/80 p-3 space-y-2.5"
+            <InspectorSection
+              testId="bakelite-injection-tuning-card"
+              title="ضبط صمامات الحقن والمساطر (Bakelite)"
+              meta={`${Math.round((controlState.injectionTuning.dosageStopPct / 100) * 485)} cm³`}
+              icon={<SlidersHorizontal className="w-3.5 h-3.5 text-sky-300 shrink-0" />}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>ضبط صمامات الحقن والمساطر (Bakelite)</span>
-                </span>
-                <span className="text-[10px] font-mono text-amber-300" dir="ltr">
-                  {Math.round((controlState.injectionTuning.dosageStopPct / 100) * 485)} cm³
-                </span>
-              </div>
 
               {/* 4 Live Physical Contact Badges (Telemecanique ZCY45 on Screw & Carriage Réglettes) */}
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
@@ -847,11 +839,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   <span>{telemetry.bakeliteWarningArabic}</span>
                 </div>
               )}
-            </div>
+            </InspectorSection>
+          </>
+        )}
 
+        {drawerTab === 'PART' && (
+          <>
             {/* Selected Part Engineering Card */}
             {selectedPart ? (
-              <div className="rounded-xl bg-[#151f2e] border border-slate-700/80 p-3.5 space-y-3">
+              <div className="rounded-[22px] oneui-soft-card p-3.5 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -931,6 +927,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         <img
                           src={TELEMECANIQUE_ZCP21_PHOTO_PATH}
                           alt="Telemecanique ZCP21 Poussoir à roulette"
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-32 object-contain p-1 bg-white"
                         />
                         <figcaption className="p-1.5 text-[10px] leading-snug">
@@ -946,6 +944,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         <img
                           src={TELEMECANIQUE_ZCY45_PHOTO_PATH}
                           alt="Telemecanique ZCY45 Levier à roulette réglable"
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-32 object-contain p-1 bg-white"
                         />
                         <figcaption className="p-1.5 text-[10px] leading-snug">
@@ -974,6 +974,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         <img
                           src={RADIAL_MOTOR_EXTERIOR_PHOTO_PATH}
                           alt="Moteur hydraulique à pistons radiaux INTERMOT 5 cylindres"
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-28 object-contain p-1 bg-white"
                         />
                         <figcaption className="p-1.5 text-[10px] leading-snug">
@@ -989,6 +991,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         <img
                           src={RADIAL_MOTOR_CUTAWAY_PHOTO_PATH}
                           alt="Coupe moteur à pistons radiaux: Admission rouge et Refoulement bleu"
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-28 object-contain p-1 bg-white"
                         />
                         <figcaption className="p-1.5 text-[10px] leading-snug">
@@ -1005,6 +1009,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       <img
                         src={RADIAL_MOTOR_DIAGRAM_PHOTO_PATH}
                         alt="Schéma Came excentrique, Bielle et Boisseau cylindrique"
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-40 object-contain p-1 bg-white"
                       />
                       <figcaption className="px-2 py-1 text-[10px] text-slate-300 flex items-center justify-between">
@@ -1115,29 +1121,34 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 )}
               </div>
             ) : (
-              <div className="rounded-xl bg-[#141d2b] border border-slate-800 p-3.5 text-xs text-slate-300 leading-relaxed">
-                انقر على أي كتلة أو حساس أو بوبينة YV في النموذج ثلاثي الأبعاد أو اخترها
-                من الشجرة أدناه لعرض مواصفاتها الهندسية.
-              </div>
+              <InspectorSection>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  انقر على أي كتلة أو حساس أو بوبينة YV في النموذج ثلاثي الأبعاد أو اخترها
+                  من تبويب «الأجزاء» لعرض مواصفاتها الهندسية ونقاط الصيانة.
+                </p>
+              </InspectorSection>
             )}
+          </>
+        )}
 
+        {drawerTab === 'TREE' && (
+          <div className="space-y-3">
             {/* Kinematic Group Filter & Interactive Sub-Assembly Tree */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5 text-amber-400" />
-                  <span>هيكل المجموعات المستقلة ({MACHINE_PARTS.length} جزءاً)</span>
-                </span>
-                {highlightGroup !== 'ALL' && (
-                  <button
-                    type="button"
-                    onClick={() => setHighlightGroup('ALL')}
-                    className="text-[11px] text-amber-300 hover:underline cursor-pointer"
-                  >
-                    إظهار الكل
-                  </button>
-                )}
-              </div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-amber-400" />
+                <span>هيكل المجموعات المستقلة ({MACHINE_PARTS.length} جزءاً)</span>
+              </span>
+              {highlightGroup !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setHighlightGroup('ALL')}
+                  className="text-[11px] text-amber-300 hover:underline cursor-pointer"
+                >
+                  إظهار الكل
+                </button>
+              )}
+            </div>
 
               {MACHINE_GROUPS.map((group) => {
                 const groupParts = MACHINE_PARTS.filter((p) => p.groupId === group.id);
@@ -1208,10 +1219,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   </div>
                 );
               })}
-            </div>
           </div>
-        </aside>
-      )}
+        )}
+      </InspectorDrawerShell>
 
       {/* Unified Bottom Engineering Console (PLC Panel + Mechanical Actuators) */}
       <UnifiedControlDock
@@ -1221,14 +1231,16 @@ export const MachineView: React.FC<MachineViewProps> = ({
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         shortcutHint="H"
-        positionClass={inspectorOpen ? 'left-[390px] right-0 px-3' : 'inset-x-3'}
+        positionClass={
+          inspectorOpen ? 'right-4 left-4 lg:left-[440px]' : 'inset-x-3 lg:inset-x-5'
+        }
         dockTestId="machine-control-dock"
         toggleTestId="machine-dock-toggle"
         telemetry={
           <>
             <div
               data-testid="machine-hydro-telemetry-bar"
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#0c121c] border border-slate-800 text-[11px] font-mono"
+              className="inline-flex items-center gap-1.5 text-[11px] font-mono whitespace-nowrap"
               dir="ltr"
             >
               <span
@@ -1302,326 +1314,251 @@ export const MachineView: React.FC<MachineViewProps> = ({
           ) : undefined
         }
       >
-            {/* Row 1: PLC Control Panel (MS/MC Manual) + Mechanical Motion Buttons */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              {/* Section 1: PLC Panel (Mode, Motor ON/OFF, Heater ON/OFF) */}
-              <div
-                aria-label="لوحة تحكم PLC"
-                className="flex flex-wrap items-center gap-1.5 px-2 py-1 rounded-lg bg-[#151e2c] border border-slate-700/80"
+        {/* Row 1: PLC & Power | Mechanical Simulation Actuators */}
+        <div className="grid grid-cols-1 xl:grid-cols-[auto_1fr] gap-2">
+          <DockSection
+            label="لوحة PLC والطاقة"
+            icon={<Cpu className="w-3.5 h-3.5" />}
+            accentClass="text-amber-300"
+          >
+            <div className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5">
+              {(
+                [
+                  { id: 'MANUAL', label: 'يدوي' },
+                  { id: 'SEMI_AUTO', label: 'نصف أوتو' },
+                  { id: 'AUTO', label: 'أوتو' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  data-testid={`machine-plc-mode-${m.id}`}
+                  aria-pressed={controlState.plcMode === m.id}
+                  onClick={() => handleSetPlcMode(m.id)}
+                  className={`h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer transition-all whitespace-nowrap ${
+                    controlState.plcMode === m.id
+                      ? 'oneui-active-capsule'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {controlState.plcMode !== 'MANUAL' && (
+              <DockButton
+                data-testid="machine-cycle-run-btn"
+                variant={controlState.autoCycleActive ? 'danger' : 'primary'}
+                onClick={handleToggleAutoCycle}
               >
-                <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1 ml-1">
-                  <Cpu className="w-3.5 h-3.5" />
-                  <span>PLC:</span>
-                </span>
-
-                <div className="inline-flex rounded-md bg-[#0d131d] border border-slate-700 p-0.5">
-                  {(
-                    [
-                      { id: 'MANUAL', label: 'يدوي' },
-                      { id: 'SEMI_AUTO', label: 'نصف أوتو' },
-                      { id: 'AUTO', label: 'أوتو' },
-                    ] as const
-                  ).map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      data-testid={`machine-plc-mode-${m.id}`}
-                      onClick={() => handleSetPlcMode(m.id)}
-                      className={`px-2 py-1 rounded-sm text-[11px] font-medium cursor-pointer transition-colors ${
-                        controlState.plcMode === m.id
-                          ? 'bg-amber-500/25 text-amber-200'
-                          : 'text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-
-                {controlState.plcMode !== 'MANUAL' && (
-                  <button
-                    type="button"
-                    data-testid="machine-cycle-run-btn"
-                    onClick={handleToggleAutoCycle}
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors ${
-                      controlState.autoCycleActive
-                        ? 'bg-rose-600/80 border-rose-400 text-white'
-                        : 'bg-emerald-600/80 border-emerald-400 text-white'
-                    }`}
-                  >
-                    {controlState.autoCycleActive ? (
-                      <>
-                        <Square className="w-3 h-3" />
-                        <span>إيقاف الدورة</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3 h-3" />
-                        <span>تشغيل الدورة</span>
-                      </>
-                    )}
-                  </button>
+                {controlState.autoCycleActive ? (
+                  <>
+                    <Square className="w-3.5 h-3.5" />
+                    <span>إيقاف الدورة</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5" />
+                    <span>تشغيل الدورة</span>
+                  </>
                 )}
+              </DockButton>
+            )}
 
-                <button
-                  type="button"
-                  data-testid="machine-motor-btn"
-                  aria-pressed={controlState.motorOn}
-                  onClick={handleToggleMotor}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors ${
-                    controlState.motorOn
-                      ? 'bg-emerald-600/25 border-emerald-400/70 text-emerald-200'
-                      : 'bg-[#1a2232] border-slate-700 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  <Power className="w-3 h-3" />
-                  <span>محرك 18.5kW {controlState.motorOn ? 'ON' : 'OFF'}</span>
-                </button>
+            <DockButton
+              data-testid="machine-motor-btn"
+              aria-pressed={controlState.motorOn}
+              variant={controlState.motorOn ? 'success' : 'default'}
+              onClick={handleToggleMotor}
+            >
+              <Power className="w-3.5 h-3.5" />
+              <span>محرك 18.5kW {controlState.motorOn ? 'ON' : 'OFF'}</span>
+            </DockButton>
 
-                <button
-                  type="button"
-                  data-testid="machine-heater-btn"
-                  aria-pressed={controlState.heaterOn}
-                  onClick={handleToggleHeater}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors ${
-                    controlState.heaterOn
-                      ? 'bg-orange-600/25 border-orange-400/70 text-orange-200'
-                      : 'bg-[#1a2232] border-slate-700 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  <Flame className="w-3 h-3" />
-                  <span>سخانات القالب ★ {Math.round(telemetry.barrelTempC)}°C</span>
-                </button>
-              </div>
+            <DockButton
+              data-testid="machine-heater-btn"
+              aria-pressed={controlState.heaterOn}
+              variant={controlState.heaterOn ? 'cutaway' : 'default'}
+              onClick={handleToggleHeater}
+            >
+              <Flame className="w-3.5 h-3.5" />
+              <span>سخانات {Math.round(telemetry.barrelTempC)}°C</span>
+            </DockButton>
+          </DockSection>
 
-              {/* Section 2: Mechanical Actuators (Door, Mold Open/Close, DEGASSING, Nozzle, Inject, Charge, Eject) */}
-              <div
-                aria-label="أزرار التشغيل الميكانيكي"
-                className="flex flex-wrap items-center gap-1.5"
+          <DockSection
+            label="المحاكاة والتشغيل الميكانيكي"
+            icon={<Play className="w-3.5 h-3.5" />}
+            accentClass="text-emerald-300"
+          >
+            <DockButton
+              data-testid="machine-door-toggle"
+              variant={controlState.doorsMode === 'OPEN' ? 'danger' : 'default'}
+              onClick={() =>
+                handleSetDoorsMode(
+                  controlState.doorsMode === 'OPEN' ? 'CLOSED' : 'OPEN',
+                )
+              }
+            >
+              <DoorOpen className="w-3.5 h-3.5" />
+              <span>
+                {controlState.doorsMode === 'OPEN' ? 'غلق الباب' : 'فتح الباب'}
+              </span>
+            </DockButton>
+
+            <div className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5">
+              <button
+                type="button"
+                data-testid="machine-mold-close"
+                onClick={() => handleMoldCommand('CLOSE')}
+                className={`h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer transition-all whitespace-nowrap ${
+                  controlState.clampTarget === 'CLOSED' &&
+                  !controlState.overtravelTestActive &&
+                  controlState.degassingPhase === 'IDLE'
+                    ? 'oneui-active-capsule'
+                    : 'text-slate-300 hover:text-white'
+                }`}
               >
-                {/* Safety Door Open / Close */}
-                <button
-                  type="button"
-                  data-testid="machine-door-toggle"
-                  onClick={() =>
-                    handleSetDoorsMode(
-                      controlState.doorsMode === 'OPEN' ? 'CLOSED' : 'OPEN',
-                    )
-                  }
-                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
-                    controlState.doorsMode === 'OPEN'
-                      ? 'bg-red-600/85 border-red-400 text-white'
-                      : 'bg-[#162030] border-slate-700 text-slate-200 hover:bg-[#1e2b40]'
-                  }`}
-                >
-                  <DoorOpen className="w-3.5 h-3.5" />
-                  <span>
-                    {controlState.doorsMode === 'OPEN' ? 'غلق الباب' : 'فتح الباب'}
-                  </span>
-                </button>
-
-                {/* Mold Close / Mold Open */}
-                <div className="inline-flex rounded-lg bg-[#162030] border border-slate-700 p-0.5">
-                  <button
-                    type="button"
-                    data-testid="machine-mold-close"
-                    onClick={() => handleMoldCommand('CLOSE')}
-                    className={`px-2 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors ${
-                      controlState.clampTarget === 'CLOSED' &&
-                      !controlState.overtravelTestActive &&
-                      controlState.degassingPhase === 'IDLE'
-                        ? 'bg-amber-500/25 text-amber-200'
-                        : 'text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    إغلاق القالب
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="machine-mold-open"
-                    onClick={() => handleMoldCommand('OPEN')}
-                    className={`px-2 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors ${
-                      controlState.clampTarget === 'OPEN'
-                        ? 'bg-sky-500/25 text-sky-200'
-                        : 'text-slate-300 hover:bg-slate-800'
-                    }`}
-                  >
-                    فتح القالب
-                  </button>
-                </div>
-
-                {/* FC2 Over-Travel Safety Test (No Mold Mounted) */}
-                <button
-                  type="button"
-                  data-testid="machine-fc2-test-btn"
-                  onClick={handleTriggerFc2SafetyTest}
-                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
-                    telemetry.fc2PlungerMaxLimit || controlState.overtravelTestActive
-                      ? 'bg-rose-600/80 border-rose-400 text-white'
-                      : 'bg-rose-950/40 border-rose-500/60 text-rose-200 hover:bg-rose-900/50'
-                  }`}
-                >
-                  <ShieldAlert className="w-3.5 h-3.5" />
-                  <span>اختبار أمان FC2</span>
-                </button>
-
-                {/* Controlled Manual Bakelite DEGASSING (Optional Post-Fill Vent) */}
-                <button
-                  type="button"
-                  data-testid="machine-degassing-btn"
-                  onClick={handleTriggerDegassing}
-                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
-                    controlState.degassingPhase !== 'IDLE'
-                      ? 'bg-cyan-500/30 border-cyan-300 text-cyan-100'
-                      : 'bg-[#162030] border-slate-700 text-slate-200 hover:bg-[#1e2b40]'
-                  }`}
-                >
-                  <Wind className="w-3.5 h-3.5" />
-                  <span>تنفيس يدوي</span>
-                </button>
-
-                {/* Nozzle Advance / Return */}
-                <button
-                  type="button"
-                  data-testid="machine-nozzle-toggle"
-                  onClick={handleNozzleToggle}
-                  className={`px-2 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
-                    controlState.nozzleTarget === 'ADVANCED'
-                      ? 'bg-sky-500/25 border-sky-400/70 text-sky-200'
-                      : 'bg-[#162030] border-slate-700 text-slate-200 hover:bg-[#1e2b40]'
-                  }`}
-                >
-                  {controlState.nozzleTarget === 'ADVANCED'
-                    ? 'تراجع الفوهة'
-                    : 'تقدم الفوهة'}
-                </button>
-
-                {/* Inject */}
-                <button
-                  type="button"
-                  data-testid="machine-inject-btn"
-                  onClick={handleInject}
-                  className={`px-2 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
-                    controlState.screwTarget === 'INJECTED'
-                      ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                      : 'bg-[#162030] border-slate-700 text-slate-200 hover:bg-[#1e2b40]'
-                  }`}
-                >
-                  حقن (Inject)
-                </button>
-
-                {/* Charge / Feed */}
-                <button
-                  type="button"
-                  data-testid="machine-charge-btn"
-                  onClick={handleCharge}
-                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
-                    controlState.screwTarget === 'CHARGING'
-                      ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
-                      : 'bg-[#162030] border-slate-700 text-slate-200 hover:bg-[#1e2b40]'
-                  }`}
-                >
-                  <RotateCw className="w-3 h-3" />
-                  <span>تعبئة (Charge)</span>
-                </button>
-
-                {/* Ejector Advance / Return */}
-                <button
-                  type="button"
-                  data-testid="machine-eject-toggle"
-                  onClick={handleEjectToggle}
-                  className={`px-2 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer transition-colors ${
-                    controlState.ejectorTarget === 'ADVANCED'
-                      ? 'bg-yellow-500/25 border-yellow-400 text-yellow-200'
-                      : 'bg-[#162030] border-slate-700 text-slate-200 hover:bg-[#1e2b40]'
-                  }`}
-                >
-                  {controlState.ejectorTarget === 'ADVANCED'
-                    ? 'تراجع القاذف'
-                    : 'قذف (Eject)'}
-                </button>
-              </div>
+                إغلاق القالب
+              </button>
+              <button
+                type="button"
+                data-testid="machine-mold-open"
+                onClick={() => handleMoldCommand('OPEN')}
+                className={`h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer transition-all whitespace-nowrap ${
+                  controlState.clampTarget === 'OPEN'
+                    ? 'oneui-active-capsule'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                فتح القالب
+              </button>
             </div>
 
-            {/* Row 2: Camera Angles, Door Visibility, Cutaway, Manual & Live Status */}
-            <div className="pt-1.5 border-t border-slate-800/85 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 ml-1">
-                  <Camera className="w-3.5 h-3.5 text-amber-400" />
-                  <span>الزاوية:</span>
-                </span>
-                {CAMERA_PRESET_BUTTONS.map((btn) => (
-                  <button
-                    key={btn.id}
-                    type="button"
-                    data-testid={`machine-preset-${btn.id}`}
-                    onClick={() => handleFocusPreset(btn.id)}
-                    className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
-                      activePreset === btn.id
-                        ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
-                        : 'bg-[#162030] border-slate-700/80 text-slate-300 hover:bg-[#1d2a3d]'
-                    }`}
-                  >
-                    {btn.label}
-                  </button>
-                ))}
-              </div>
+            <DockButton
+              data-testid="machine-nozzle-toggle"
+              variant={controlState.nozzleTarget === 'ADVANCED' ? 'active' : 'default'}
+              onClick={handleNozzleToggle}
+            >
+              <span>
+                {controlState.nozzleTarget === 'ADVANCED'
+                  ? 'تراجع الفوهة'
+                  : 'تقدم الفوهة'}
+              </span>
+            </DockButton>
 
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {/* Hide/Show Safety Door Cage for inspecting Single V-Toggle */}
-                <button
-                  type="button"
-                  data-testid="machine-doors-HIDDEN"
-                  onClick={() =>
-                    handleSetDoorsMode(
-                      controlState.doorsMode === 'HIDDEN' ? 'CLOSED' : 'HIDDEN',
-                    )
-                  }
-                  aria-pressed={controlState.doorsMode === 'HIDDEN'}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
-                    controlState.doorsMode === 'HIDDEN'
-                      ? 'bg-red-500/25 border-red-400/70 text-red-200'
-                      : 'bg-[#162030] border-slate-700/80 text-slate-300 hover:bg-[#1d2a3d]'
-                  }`}
-                >
-                  {controlState.doorsMode === 'HIDDEN' ? (
-                    <Eye className="w-3.5 h-3.5" />
-                  ) : (
-                    <EyeOff className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {controlState.doorsMode === 'HIDDEN'
-                      ? 'إظهار الباب'
-                      : 'إخفاء الباب'}
-                  </span>
-                </button>
+            <DockButton
+              data-testid="machine-inject-btn"
+              variant={controlState.screwTarget === 'INJECTED' ? 'cutaway' : 'default'}
+              onClick={handleInject}
+            >
+              <span>حقن (Inject)</span>
+            </DockButton>
 
-                <button
-                  type="button"
-                  data-testid="machine-toggle-cutaway"
-                  onClick={() => setBarrelCutaway((v) => !v)}
-                  aria-pressed={barrelCutaway}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
-                    barrelCutaway
-                      ? 'bg-sky-500/20 border-sky-400/70 text-sky-200'
-                      : 'bg-[#162030] border-slate-700/80 text-slate-300 hover:bg-[#1d2a3d]'
-                  }`}
-                >
-                  <Scissors className="w-3.5 h-3.5" />
-                  <span>مقطع البريمة</span>
-                </button>
+            <DockButton
+              data-testid="machine-charge-btn"
+              variant={controlState.screwTarget === 'CHARGING' ? 'success' : 'default'}
+              onClick={handleCharge}
+            >
+              <RotateCw className="w-3.5 h-3.5" />
+              <span>تعبئة (Charge)</span>
+            </DockButton>
 
-                <button
-                  type="button"
-                  data-testid="machine-open-manual"
-                  onClick={() => setManualModalOpen(true)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#162030] hover:bg-[#1e2c42] border border-slate-700/80 text-[11px] font-medium text-amber-200 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                  <span>دليل 5–18</span>
-                </button>
-              </div>
-            </div>
+            <DockButton
+              data-testid="machine-eject-toggle"
+              variant={controlState.ejectorTarget === 'ADVANCED' ? 'cutaway' : 'default'}
+              onClick={handleEjectToggle}
+            >
+              <span>
+                {controlState.ejectorTarget === 'ADVANCED'
+                  ? 'تراجع القاذف'
+                  : 'قذف (Eject)'}
+              </span>
+            </DockButton>
+
+            <DockButton
+              data-testid="machine-degassing-btn"
+              variant={controlState.degassingPhase !== 'IDLE' ? 'active' : 'default'}
+              onClick={handleTriggerDegassing}
+            >
+              <Wind className="w-3.5 h-3.5" />
+              <span>تنفيس يدوي</span>
+            </DockButton>
+          </DockSection>
+        </div>
+
+        {/* Row 2: Cutaway & Safety | Standardized Camera Rail */}
+        <div className="grid grid-cols-1 xl:grid-cols-[auto_1fr] gap-2">
+          <DockSection
+            label="المقاطع والأمان"
+            icon={<Scissors className="w-3.5 h-3.5" />}
+            accentClass="text-sky-300"
+          >
+            <DockButton
+              data-testid="machine-toggle-cutaway"
+              variant={barrelCutaway ? 'cutaway' : 'default'}
+              aria-pressed={barrelCutaway}
+              onClick={() => setBarrelCutaway((v) => !v)}
+            >
+              <Scissors className="w-3.5 h-3.5" />
+              <span>مقطع البريمة</span>
+            </DockButton>
+
+            <DockButton
+              data-testid="machine-doors-HIDDEN"
+              variant={controlState.doorsMode === 'HIDDEN' ? 'active' : 'default'}
+              aria-pressed={controlState.doorsMode === 'HIDDEN'}
+              onClick={() =>
+                handleSetDoorsMode(
+                  controlState.doorsMode === 'HIDDEN' ? 'CLOSED' : 'HIDDEN',
+                )
+              }
+            >
+              {controlState.doorsMode === 'HIDDEN' ? (
+                <Eye className="w-3.5 h-3.5" />
+              ) : (
+                <EyeOff className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {controlState.doorsMode === 'HIDDEN' ? 'إظهار الباب' : 'إخفاء الباب'}
+              </span>
+            </DockButton>
+
+            <DockButton
+              data-testid="machine-fc2-test-btn"
+              variant={
+                telemetry.fc2PlungerMaxLimit || controlState.overtravelTestActive
+                  ? 'danger'
+                  : 'default'
+              }
+              onClick={handleTriggerFc2SafetyTest}
+            >
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-300" />
+              <span>اختبار أمان FC2</span>
+            </DockButton>
+
+            <DockButton
+              data-testid="machine-open-manual"
+              onClick={() => setManualModalOpen(true)}
+            >
+              <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+              <span>دليل 5–18</span>
+            </DockButton>
+          </DockSection>
+
+          <DockCameraRail
+            label="زوايا الكاميرا"
+            accentClass="text-amber-300"
+            options={CAMERA_PRESET_BUTTONS.map((btn) => ({
+              id: btn.id,
+              label: btn.label,
+              testId: `machine-preset-${btn.id}`,
+            }))}
+            activeId={activePreset}
+            onSelect={handleFocusPreset}
+          />
+        </div>
       </UnifiedControlDock>
 
       {/* Authentic BILLION Manual Sheet 5-18 Reference Lightbox */}

@@ -1,17 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  Cog,
-  Cpu,
-  Disc3,
-  Droplets,
-  Flame,
-  Gauge,
-  GitBranch,
-  PanelLeftOpen,
-  Search,
-  X,
-} from 'lucide-react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   CABINET_SCHEMA,
   SignalCategory,
@@ -37,22 +24,48 @@ import {
 } from './three/cabinetScene';
 import { ControlBar } from './components/ControlBar';
 import { InspectorPanel, InspectorTab } from './components/InspectorPanel';
-import { MachineView } from './components/MachineView';
-import { LubricationPumpView } from './components/LubricationPumpView';
-import { RadialMotorView } from './components/RadialMotorView';
-import { BakeliteScrewView } from './components/BakeliteScrewView';
-import { HydraulicCentralView } from './components/HydraulicCentralView';
-import { DistributorView } from './components/DistributorView';
-import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
+import { OfflineIndicator } from './components/PWAControls';
+import { TopWorkspaceBar, WorkspaceMode } from './components/TopWorkspaceBar';
+import { SplashScreen } from './components/SplashScreen';
+import { BillionBrandIcon } from './components/BillionBrandIcon';
+import { scheduleIdleWorkspacePrefetch, shouldSkipSplash } from './utils/offlinePreload';
 
-type WorkspaceMode =
-  | 'ARMOIRE'
-  | 'MACHINE'
-  | 'LUBE_PUMP'
-  | 'RADIAL_MOTOR'
-  | 'BAKELITE_SCREW'
-  | 'HYDRAULIC_CENTRAL'
-  | 'DISTRIBUTOR';
+const loadMachineView = () => import('./components/MachineView');
+const loadLubricationPumpView = () => import('./components/LubricationPumpView');
+const loadRadialMotorView = () => import('./components/RadialMotorView');
+const loadBakeliteScrewView = () => import('./components/BakeliteScrewView');
+const loadHydraulicCentralView = () => import('./components/HydraulicCentralView');
+const loadDistributorView = () => import('./components/DistributorView');
+
+const MachineView = lazy(() =>
+  loadMachineView().then((m) => ({ default: m.MachineView })),
+);
+const LubricationPumpView = lazy(() =>
+  loadLubricationPumpView().then((m) => ({ default: m.LubricationPumpView })),
+);
+const RadialMotorView = lazy(() =>
+  loadRadialMotorView().then((m) => ({ default: m.RadialMotorView })),
+);
+const BakeliteScrewView = lazy(() =>
+  loadBakeliteScrewView().then((m) => ({ default: m.BakeliteScrewView })),
+);
+const HydraulicCentralView = lazy(() =>
+  loadHydraulicCentralView().then((m) => ({ default: m.HydraulicCentralView })),
+);
+const DistributorView = lazy(() =>
+  loadDistributorView().then((m) => ({ default: m.DistributorView })),
+);
+
+const WorkspaceSuspenseFallback: React.FC = () => (
+  <div className="w-full h-full flex items-center justify-center bg-[#0d1219]">
+    <div className="oneui-floating-bar rounded-full px-5 py-3 inline-flex items-center gap-3">
+      <BillionBrandIcon size={28} className="w-7 h-7 shrink-0" />
+      <span className="text-xs font-semibold text-slate-200">
+        جارٍ تحضير المشهد ثلاثي الأبعاد...
+      </span>
+    </div>
+  </div>
+);
 
 interface SearchResultItem {
   key: string;
@@ -64,6 +77,12 @@ interface SearchResultItem {
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<CabinetSceneController | null>(null);
+
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return !shouldSkipSplash(window.location.search);
+  });
+  const [webglReady, setWebglReady] = useState(false);
 
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceMode>('ARMOIRE');
   const [machineInspectorOpen, setMachineInspectorOpen] = useState(false);
@@ -91,7 +110,6 @@ export default function App() {
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchFocused, setSearchFocused] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
 
   const activeStepWireIds = useMemo(
@@ -186,16 +204,31 @@ export default function App() {
         CABINET_SCHEMA,
       );
       controllerRef.current = controller;
+      setWebglReady(true);
 
       return () => {
         controller.dispose();
         controllerRef.current = null;
       };
     } catch {
+      setWebglReady(true);
       setWebglError('تعذّر تهيئة بيئة العرض ثلاثي الأبعاد WebGL على هذا الجهاز.');
       return undefined;
     }
   }, [activeWorkspace]);
+
+  // Quietly prefetch lazy-loaded secondary 3D workspace bundles during idle browser slices
+  useEffect(() => {
+    if (showSplash) return undefined;
+    return scheduleIdleWorkspacePrefetch([
+      loadMachineView,
+      loadDistributorView,
+      loadHydraulicCentralView,
+      loadBakeliteScrewView,
+      loadRadialMotorView,
+      loadLubricationPumpView,
+    ]);
+  }, [showSplash]);
 
   // Push reactive UI state into the Three.js controller without recreating canvas
   useEffect(() => {
@@ -225,7 +258,6 @@ export default function App() {
       } else if (e.key === 'Escape') {
         setTracedWireIds(new Set());
         setActiveFaultId(null);
-        setSearchFocused(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -319,11 +351,51 @@ export default function App() {
     setInspectorTab('INSPECT');
     setInspectorOpen(true);
     setSearchQuery('');
-    setSearchFocused(false);
     if (item.target) {
       setTracedWireIds(traceSignalPath(item.target));
     }
   };
+
+  const activeInspectorOpen =
+    activeWorkspace === 'ARMOIRE'
+      ? inspectorOpen
+      : activeWorkspace === 'MACHINE'
+        ? machineInspectorOpen
+        : activeWorkspace === 'LUBE_PUMP'
+          ? lubeInspectorOpen
+          : activeWorkspace === 'RADIAL_MOTOR'
+            ? radialMotorInspectorOpen
+            : activeWorkspace === 'BAKELITE_SCREW'
+              ? bakeliteScrewInspectorOpen
+              : activeWorkspace === 'HYDRAULIC_CENTRAL'
+                ? hydraulicCentralInspectorOpen
+                : distributorInspectorOpen;
+
+  const handleToggleActiveInspector = useCallback(() => {
+    switch (activeWorkspace) {
+      case 'ARMOIRE':
+        setInspectorOpen((v) => !v);
+        break;
+      case 'MACHINE':
+        setMachineInspectorOpen((v) => !v);
+        break;
+      case 'LUBE_PUMP':
+        setLubeInspectorOpen((v) => !v);
+        break;
+      case 'RADIAL_MOTOR':
+        setRadialMotorInspectorOpen((v) => !v);
+        break;
+      case 'BAKELITE_SCREW':
+        setBakeliteScrewInspectorOpen((v) => !v);
+        break;
+      case 'HYDRAULIC_CENTRAL':
+        setHydraulicCentralInspectorOpen((v) => !v);
+        break;
+      case 'DISTRIBUTOR':
+        setDistributorInspectorOpen((v) => !v);
+        break;
+    }
+  }, [activeWorkspace]);
 
   const handleFocusPreset = (preset: CameraPresetId) => {
     controllerRef.current?.focusPreset(preset);
@@ -397,398 +469,81 @@ export default function App() {
             </div>
           )}
         </>
-      ) : activeWorkspace === 'MACHINE' ? (
-        <div className="absolute inset-0 w-full h-full">
-          <MachineView
-            inspectorOpen={machineInspectorOpen}
-            onInspectorOpenChange={setMachineInspectorOpen}
-            onOpenLubePumpView={() => setActiveWorkspace('LUBE_PUMP')}
-            onOpenRadialMotorView={() => setActiveWorkspace('RADIAL_MOTOR')}
-            onOpenBakeliteScrewView={() => setActiveWorkspace('BAKELITE_SCREW')}
-            onOpenHydraulicCentralView={() => setActiveWorkspace('HYDRAULIC_CENTRAL')}
-            onOpenDistributorView={() => setActiveWorkspace('DISTRIBUTOR')}
-          />
-        </div>
-      ) : activeWorkspace === 'LUBE_PUMP' ? (
-        <div className="absolute inset-0 w-full h-full">
-          <LubricationPumpView
-            inspectorOpen={lubeInspectorOpen}
-            onInspectorOpenChange={setLubeInspectorOpen}
-          />
-        </div>
-      ) : activeWorkspace === 'RADIAL_MOTOR' ? (
-        <div className="absolute inset-0 w-full h-full">
-          <RadialMotorView
-            inspectorOpen={radialMotorInspectorOpen}
-            onInspectorOpenChange={setRadialMotorInspectorOpen}
-          />
-        </div>
-      ) : activeWorkspace === 'BAKELITE_SCREW' ? (
-        <div className="absolute inset-0 w-full h-full">
-          <BakeliteScrewView
-            inspectorOpen={bakeliteScrewInspectorOpen}
-            onInspectorOpenChange={setBakeliteScrewInspectorOpen}
-          />
-        </div>
-      ) : activeWorkspace === 'HYDRAULIC_CENTRAL' ? (
-        <div className="absolute inset-0 w-full h-full">
-          <HydraulicCentralView
-            inspectorOpen={hydraulicCentralInspectorOpen}
-            onInspectorOpenChange={setHydraulicCentralInspectorOpen}
-          />
-        </div>
       ) : (
-        <div className="absolute inset-0 w-full h-full">
-          <DistributorView
-            inspectorOpen={distributorInspectorOpen}
-            onInspectorOpenChange={setDistributorInspectorOpen}
-          />
-        </div>
+        <Suspense fallback={<WorkspaceSuspenseFallback />}>
+          {activeWorkspace === 'MACHINE' ? (
+            <div className="absolute inset-0 w-full h-full">
+              <MachineView
+                inspectorOpen={machineInspectorOpen}
+                onInspectorOpenChange={setMachineInspectorOpen}
+                onOpenLubePumpView={() => setActiveWorkspace('LUBE_PUMP')}
+                onOpenRadialMotorView={() => setActiveWorkspace('RADIAL_MOTOR')}
+                onOpenBakeliteScrewView={() => setActiveWorkspace('BAKELITE_SCREW')}
+                onOpenHydraulicCentralView={() => setActiveWorkspace('HYDRAULIC_CENTRAL')}
+                onOpenDistributorView={() => setActiveWorkspace('DISTRIBUTOR')}
+              />
+            </div>
+          ) : activeWorkspace === 'LUBE_PUMP' ? (
+            <div className="absolute inset-0 w-full h-full">
+              <LubricationPumpView
+                inspectorOpen={lubeInspectorOpen}
+                onInspectorOpenChange={setLubeInspectorOpen}
+              />
+            </div>
+          ) : activeWorkspace === 'RADIAL_MOTOR' ? (
+            <div className="absolute inset-0 w-full h-full">
+              <RadialMotorView
+                inspectorOpen={radialMotorInspectorOpen}
+                onInspectorOpenChange={setRadialMotorInspectorOpen}
+              />
+            </div>
+          ) : activeWorkspace === 'BAKELITE_SCREW' ? (
+            <div className="absolute inset-0 w-full h-full">
+              <BakeliteScrewView
+                inspectorOpen={bakeliteScrewInspectorOpen}
+                onInspectorOpenChange={setBakeliteScrewInspectorOpen}
+              />
+            </div>
+          ) : activeWorkspace === 'HYDRAULIC_CENTRAL' ? (
+            <div className="absolute inset-0 w-full h-full">
+              <HydraulicCentralView
+                inspectorOpen={hydraulicCentralInspectorOpen}
+                onInspectorOpenChange={setHydraulicCentralInspectorOpen}
+              />
+            </div>
+          ) : (
+            <div className="absolute inset-0 w-full h-full">
+              <DistributorView
+                inspectorOpen={distributorInspectorOpen}
+                onInspectorOpenChange={setDistributorInspectorOpen}
+              />
+            </div>
+          )}
+        </Suspense>
       )}
 
-      {/* Minimal Top Bar (Single Row, Non-Obstructive, Clean Workspace Switcher) */}
-      <header className="fixed top-0 inset-x-0 z-20 h-14 px-3 flex items-center justify-between gap-2 bg-[#0d1219]/95 border-b border-slate-800/85">
-        {/* Zone 1: Brand + Primary Workspace Tabs (Armoire 3D vs Machine 3D) */}
-        <div className="flex items-center gap-3 min-w-0 shrink-0">
-          <h1
-            className="text-sm md:text-base font-bold text-slate-100 whitespace-nowrap shrink-0 font-mono"
-            dir="ltr"
-          >
-            BILLION H 485/140
-          </h1>
-
-          <nav
-            aria-label="التبديل بين مساحات العمل ثلاثية الأبعاد"
-            className="inline-flex items-center rounded-lg bg-[#141c28] border border-slate-700/85 p-0.5 shrink-0"
-          >
-            <button
-              type="button"
-              data-testid="workspace-tab-armoire"
-              aria-pressed={activeWorkspace === 'ARMOIRE'}
-              onClick={() => setActiveWorkspace('ARMOIRE')}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                activeWorkspace === 'ARMOIRE'
-                  ? 'bg-amber-500/20 text-amber-200 border border-amber-400/60'
-                  : 'text-slate-300 hover:text-slate-100 border border-transparent'
-              }`}
-            >
-              <Cpu className="w-3.5 h-3.5" />
-              <span>الخزانة 3D</span>
-            </button>
-            <button
-              type="button"
-              data-testid="workspace-tab-machine"
-              aria-pressed={activeWorkspace === 'MACHINE'}
-              onClick={() => setActiveWorkspace('MACHINE')}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                activeWorkspace === 'MACHINE'
-                  ? 'bg-red-600/25 text-red-200 border border-red-400/60'
-                  : 'text-slate-300 hover:text-slate-100 border border-transparent'
-              }`}
-            >
-              <Cog className="w-3.5 h-3.5" />
-              <span>الآلة 3D</span>
-            </button>
-            <button
-              type="button"
-              data-testid="workspace-tab-lube-pump"
-              aria-pressed={activeWorkspace === 'LUBE_PUMP'}
-              onClick={() => setActiveWorkspace('LUBE_PUMP')}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                activeWorkspace === 'LUBE_PUMP'
-                  ? 'bg-emerald-600/25 text-emerald-200 border border-emerald-400/60'
-                  : 'text-slate-300 hover:text-slate-100 border border-transparent'
-              }`}
-            >
-              <Droplets className="w-3.5 h-3.5" />
-              <span>مضخة التشحيم</span>
-            </button>
-            <button
-              type="button"
-              data-testid="workspace-tab-radial-motor"
-              aria-pressed={activeWorkspace === 'RADIAL_MOTOR'}
-              onClick={() => setActiveWorkspace('RADIAL_MOTOR')}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                activeWorkspace === 'RADIAL_MOTOR'
-                  ? 'bg-sky-600/25 text-sky-200 border border-sky-400/60'
-                  : 'text-slate-300 hover:text-slate-100 border border-transparent'
-              }`}
-            >
-              <Disc3 className="w-3.5 h-3.5" />
-              <span>محرك الفيس</span>
-            </button>
-            <button
-              type="button"
-              data-testid="workspace-tab-bakelite-screw"
-              aria-pressed={activeWorkspace === 'BAKELITE_SCREW'}
-              onClick={() => setActiveWorkspace('BAKELITE_SCREW')}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                activeWorkspace === 'BAKELITE_SCREW'
-                  ? 'bg-orange-600/25 text-orange-200 border border-orange-400/65'
-                  : 'text-slate-300 hover:text-slate-100 border border-transparent'
-              }`}
-            >
-              <Flame className="w-3.5 h-3.5" />
-              <span>لولب الحقن</span>
-            </button>
-            <button
-              type="button"
-              data-testid="workspace-tab-hydraulic-central"
-              aria-pressed={activeWorkspace === 'HYDRAULIC_CENTRAL'}
-              onClick={() => setActiveWorkspace('HYDRAULIC_CENTRAL')}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                activeWorkspace === 'HYDRAULIC_CENTRAL'
-                  ? 'bg-blue-600/25 text-blue-200 border border-blue-400/65'
-                  : 'text-slate-300 hover:text-slate-100 border border-transparent'
-              }`}
-            >
-              <Gauge className="w-3.5 h-3.5" />
-              <span>المضخة والآزوت</span>
-            </button>
-            <button
-              type="button"
-              data-testid="workspace-tab-distributor"
-              aria-pressed={activeWorkspace === 'DISTRIBUTOR'}
-              onClick={() => setActiveWorkspace('DISTRIBUTOR')}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                activeWorkspace === 'DISTRIBUTOR'
-                  ? 'bg-cyan-600/25 text-cyan-200 border border-cyan-400/65'
-                  : 'text-slate-300 hover:text-slate-100 border border-transparent'
-              }`}
-            >
-              <GitBranch className="w-3.5 h-3.5" />
-              <span>الموزعات 4/2 و 4/3</span>
-            </button>
-          </nav>
-        </div>
-
-        {/* Zone 2: Contextual Center — Search in Armoire OR Quiet Spec Line in Machine */}
-        {activeWorkspace === 'ARMOIRE' ? (
-          <div className="relative flex-1 max-w-xs">
-            <label htmlFor="io-search-input" className="sr-only">
-              بحث عن سلك أو نقطة إدخال/إخراج
-            </label>
-            <Search
-              className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              id="io-search-input"
-              type="text"
-              value={searchQuery}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ابحث عن LRS-350، KM1، X05، YV02، P2، CAN..."
-              className="w-full pr-9 pl-8 py-1.5 rounded-lg bg-[#141c28] border border-slate-700/80 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="مسح البحث"
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-
-            {searchFocused && searchResults.length > 0 && (
-              <div
-                role="listbox"
-                aria-label="نتائج البحث"
-                className="absolute top-full mt-1.5 inset-x-0 bg-[#111822] border border-slate-700 rounded-lg shadow-2xl overflow-hidden z-30"
-              >
-                {searchResults.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    role="option"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      handleSelectFromSearch(item);
-                    }}
-                    className="w-full text-right px-3 py-2 hover:bg-[#1b2638] border-b border-slate-800/70 last:border-b-0 flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="text-xs font-medium text-slate-100 truncate">
-                      {item.label}
-                    </span>
-                    <span
-                      className="text-[11px] text-slate-400 shrink-0 font-mono"
-                      dir="ltr"
-                    >
-                      {item.sublabel}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : activeWorkspace === 'MACHINE' ? (
-          <div
-            className="hidden 2xl:flex items-center gap-1.5 text-[11px] text-slate-400 whitespace-nowrap font-mono min-w-0 truncate"
-            dir="ltr"
-          >
-            <span>140T · V-Toggle · Bakélite · 18.5 kW</span>
-          </div>
-        ) : activeWorkspace === 'LUBE_PUMP' ? (
-          <div
-            className="hidden 2xl:flex items-center gap-1.5 text-[11px] text-emerald-300/90 whitespace-nowrap font-mono min-w-0 truncate"
-            dir="ltr"
-          >
-            <span>Pompe 3L · 220V (EK112T R3) · Domino · 83106</span>
-          </div>
-        ) : activeWorkspace === 'RADIAL_MOTOR' ? (
-          <div
-            className="hidden 2xl:flex items-center gap-1.5 text-[11px] text-sky-300/90 whitespace-nowrap font-mono min-w-0 truncate"
-            dir="ltr"
-          >
-            <span>INTERMOT 5×72° · 485 cc/tr · YV11 (Y03) · B5 (X05)</span>
-          </div>
-        ) : activeWorkspace === 'BAKELITE_SCREW' ? (
-          <div
-            className="hidden 2xl:flex items-center gap-1.5 text-[11px] text-orange-300/90 whitespace-nowrap font-mono min-w-0 truncate"
-            dir="ltr"
-          >
-            <span>Vis Bakélite · Huile 80–100°C · Clapet Bague/Siège</span>
-          </div>
-        ) : activeWorkspace === 'HYDRAULIC_CENTRAL' ? (
-          <div
-            className="hidden 2xl:flex items-center gap-1.5 text-[11px] text-blue-300/90 whitespace-nowrap font-mono min-w-0 truncate"
-            dir="ltr"
-          >
-            <span>Pompe Palettes · Accum. N2 · Robinet FC · SG-127</span>
-          </div>
-        ) : (
-          <div
-            className="hidden xl:flex items-center gap-1.5 text-[11px] text-cyan-300/90 whitespace-nowrap font-mono min-w-0 truncate"
-            dir="ltr"
-          >
-            <span>Distributeurs 4/2 & 4/3 · Tiroir · Ressorts · DIN LEDs</span>
-          </div>
-        )}
-
-        {/* Zone 3: Contextual Actions + PWA Install + Inspector Drawer Toggle */}
-        <div className="flex items-center gap-2 shrink-0">
-          {activeWorkspace === 'ARMOIRE' &&
-            (activeFault ? (
-              <button
-                type="button"
-                onClick={handleClearFault}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/60 text-xs text-rose-200 hover:bg-rose-500/30 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <AlertTriangle className="w-3.5 h-3.5" />
-                <span>إنهاء عطل {activeFault.code}</span>
-              </button>
-            ) : (
-              tracedWireIds.size > 0 && (
-                <button
-                  type="button"
-                  onClick={handleClearTrace}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-400/50 text-xs text-amber-200 hover:bg-amber-500/25 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <GitBranch className="w-3.5 h-3.5" />
-                  <span>إنهاء التتبع ({tracedWireIds.size})</span>
-                </button>
-              )
-            ))}
-
-          <PWAInstallButton />
-
-          {activeWorkspace === 'ARMOIRE' ? (
-            <button
-              type="button"
-              data-testid="toggle-inspector-btn"
-              onClick={() => setInspectorOpen((v) => !v)}
-              aria-expanded={inspectorOpen}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#192434] hover:bg-[#223147] border border-slate-700 text-xs font-semibold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <PanelLeftOpen className="w-3.5 h-3.5 text-amber-400" />
-              <span>
-                {inspectorOpen ? 'إخفاء المفتش' : 'الفحص · I/O · الأعطال · الصور'}
-              </span>
-            </button>
-          ) : activeWorkspace === 'MACHINE' ? (
-            <button
-              type="button"
-              data-testid="toggle-machine-inspector-btn"
-              onClick={() => setMachineInspectorOpen((v) => !v)}
-              aria-expanded={machineInspectorOpen}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#192434] hover:bg-[#223147] border border-slate-700 text-xs font-semibold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <PanelLeftOpen className="w-3.5 h-3.5 text-amber-400" />
-              <span>
-                {machineInspectorOpen ? 'إخفاء المفتش' : 'أجزاء الآلة · دليل 5–18'}
-              </span>
-            </button>
-          ) : activeWorkspace === 'LUBE_PUMP' ? (
-            <button
-              type="button"
-              data-testid="toggle-lube-inspector-btn"
-              onClick={() => setLubeInspectorOpen((v) => !v)}
-              aria-expanded={lubeInspectorOpen}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#192434] hover:bg-[#223147] border border-slate-700 text-xs font-semibold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <PanelLeftOpen className="w-3.5 h-3.5 text-emerald-400" />
-              <span>
-                {lubeInspectorOpen ? 'إخفاء المفتش' : 'أجزاء المضخة · الصور'}
-              </span>
-            </button>
-          ) : activeWorkspace === 'RADIAL_MOTOR' ? (
-            <button
-              type="button"
-              data-testid="toggle-radial-motor-inspector-btn"
-              onClick={() => setRadialMotorInspectorOpen((v) => !v)}
-              aria-expanded={radialMotorInspectorOpen}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#192434] hover:bg-[#223147] border border-slate-700 text-xs font-semibold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <PanelLeftOpen className="w-3.5 h-3.5 text-sky-400" />
-              <span>
-                {radialMotorInspectorOpen ? 'إخفاء المفتش' : 'أجزاء المحرك · القياسات'}
-              </span>
-            </button>
-          ) : activeWorkspace === 'BAKELITE_SCREW' ? (
-            <button
-              type="button"
-              data-testid="toggle-screw-inspector-btn"
-              onClick={() => setBakeliteScrewInspectorOpen((v) => !v)}
-              aria-expanded={bakeliteScrewInspectorOpen}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#192434] hover:bg-[#223147] border border-slate-700 text-xs font-semibold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <PanelLeftOpen className="w-3.5 h-3.5 text-orange-400" />
-              <span>
-                {bakeliteScrewInspectorOpen ? 'إخفاء المفتش' : 'المناطق · الكلابيط · الصور'}
-              </span>
-            </button>
-          ) : activeWorkspace === 'HYDRAULIC_CENTRAL' ? (
-            <button
-              type="button"
-              data-testid="toggle-hydraulic-central-inspector-btn"
-              onClick={() => setHydraulicCentralInspectorOpen((v) => !v)}
-              aria-expanded={hydraulicCentralInspectorOpen}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#192434] hover:bg-[#223147] border border-slate-700 text-xs font-semibold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <PanelLeftOpen className="w-3.5 h-3.5 text-blue-400" />
-              <span>
-                {hydraulicCentralInspectorOpen ? 'إخفاء المفتش' : 'المضخة · الآزوت · الخزان'}
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              data-testid="toggle-distributor-inspector-btn"
-              onClick={() => setDistributorInspectorOpen((v) => !v)}
-              aria-expanded={distributorInspectorOpen}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#192434] hover:bg-[#223147] border border-slate-700 text-xs font-semibold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <PanelLeftOpen className="w-3.5 h-3.5 text-cyan-400" />
-              <span>
-                {distributorInspectorOpen ? 'إخفاء المفتش' : '4/2 مقابل 4/3 · الصور'}
-              </span>
-            </button>
-          )}
-        </div>
-      </header>
+      {/* Floating Samsung One UI 8 Capsule Top Navigation Bar */}
+      <TopWorkspaceBar
+        activeWorkspace={activeWorkspace}
+        onSelectWorkspace={setActiveWorkspace}
+        inspectorOpen={activeInspectorOpen}
+        onToggleInspector={handleToggleActiveInspector}
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
+        searchResults={searchResults.map(({ key, label, sublabel }) => ({
+          key,
+          label,
+          sublabel,
+        }))}
+        onSelectSearchItem={(key) => {
+          const found = searchResults.find((r) => r.key === key);
+          if (found) handleSelectFromSearch(found);
+        }}
+        activeFaultCode={activeFault?.code ?? null}
+        onClearFault={handleClearFault}
+        tracedCount={tracedWireIds.size}
+        onClearTrace={handleClearTrace}
+      />
 
       {/* Non-intrusive Offline Mode Indicator */}
       <OfflineIndicator />
@@ -801,7 +556,7 @@ export default function App() {
               className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[260px]"
               style={{
                 left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 270),
-                top: Math.max(64, hoverInfo.screenY - 46),
+                top: Math.max(82, hoverInfo.screenY - 46),
               }}
             >
               <div className="flex items-center gap-2">
@@ -842,6 +597,7 @@ export default function App() {
 
           <ControlBar
             collapsed={dockCollapsed}
+            inspectorOpen={inspectorOpen}
             onToggleCollapsed={() => setDockCollapsed((v) => !v)}
             simulationStatus={cycleState.status}
             currentStep={cycleState.step}
@@ -873,6 +629,14 @@ export default function App() {
             onFocusPreset={handleFocusPreset}
           />
         </>
+      )}
+
+      {/* Executive Launch Splash Screen (skippable via ?autostart=1) */}
+      {showSplash && (
+        <SplashScreen
+          webglReady={webglReady}
+          onEnter={() => setShowSplash(false)}
+        />
       )}
     </div>
   );

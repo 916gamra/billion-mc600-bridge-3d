@@ -13,6 +13,12 @@ import {
   INITIAL_BAKELITE_SCREW_STATE,
   stepBakeliteScrew,
 } from './assemblies/bakeliteScrewState';
+import {
+  BoundedWorkshopBayHandle,
+  WORLD_BOUNDS_CONFIGS,
+  applyPrecisionOrbitControls,
+  buildBoundedWorkshopBay,
+} from './worldBounds';
 
 export interface BakeliteScrewHoverInfo {
   partId: BakeliteScrewPartId;
@@ -71,6 +77,7 @@ export class BakeliteScrewSceneController {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
   private readonly envTexture: THREE.Texture;
+  private readonly studioBay: BoundedWorkshopBayHandle;
   private readonly assembly: BakeliteScrewAssemblyHandle;
   private readonly studioGeos: THREE.BufferGeometry[] = [];
   private readonly studioMats: THREE.Material[] = [];
@@ -135,6 +142,11 @@ export class BakeliteScrewSceneController {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0d1219);
+    this.scene.fog = new THREE.Fog(
+      0x0d1219,
+      WORLD_BOUNDS_CONFIGS.BAKELITE_SCREW.fogNear,
+      WORLD_BOUNDS_CONFIGS.BAKELITE_SCREW.fogFar,
+    );
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
@@ -149,17 +161,15 @@ export class BakeliteScrewSceneController {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(iso.target[0], iso.target[1], iso.target[2]);
-    this.controls.enableDamping = !this.isSoftwareGl;
-    this.controls.dampingFactor = 0.08;
-    this.controls.minDistance = 0.7;
-    this.controls.maxDistance = 12.0;
-    this.controls.maxPolarAngle = Math.PI * 0.49;
-    this.controls.screenSpacePanning = true;
+    applyPrecisionOrbitControls(
+      this.controls,
+      this.camera,
+      WORLD_BOUNDS_CONFIGS.BAKELITE_SCREW,
+      this.isSoftwareGl,
+      () => this.requestRender(),
+    );
     this.controls.addEventListener('start', () => {
       this.cameraGoal = null;
-    });
-    this.controls.addEventListener('change', () => {
-      this.requestRender();
     });
     this.controls.update();
 
@@ -200,9 +210,12 @@ export class BakeliteScrewSceneController {
     bench.receiveShadow = true;
     this.scene.add(bench);
 
-    const grid = new THREE.GridHelper(11.0, 42, 0x1e293b, 0x131b26);
-    grid.position.set(0.48, -0.061, -0.05);
-    this.scene.add(grid);
+    this.studioBay = buildBoundedWorkshopBay(WORLD_BOUNDS_CONFIGS.BAKELITE_SCREW, {
+      enableShadows: !this.isSoftwareGl,
+      includeInnerFloor: true,
+      includeFloorGrid: true,
+    });
+    this.scene.add(this.studioBay.group);
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.assembly = buildBakeliteScrewAssembly(maxAniso, !this.isSoftwareGl);
@@ -567,6 +580,7 @@ export class BakeliteScrewSceneController {
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
 
     this.controls.dispose();
+    this.studioBay.dispose();
     this.assembly.dispose();
     for (const g of this.studioGeos) g.dispose();
     for (const m of this.studioMats) m.dispose();

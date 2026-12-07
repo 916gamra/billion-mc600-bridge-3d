@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Camera,
   Crosshair,
   Droplets,
   Gauge,
@@ -16,7 +15,16 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { UnifiedControlDock } from './UnifiedControlDock';
+import {
+  DockButton,
+  DockCameraRail,
+  DockSection,
+  UnifiedControlDock,
+} from './UnifiedControlDock';
+import {
+  InspectorDrawerShell,
+  InspectorSection,
+} from './InspectorShell';
 import {
   HYDRAULIC_CENTRAL_PARTS,
   HYDRAULIC_CENTRAL_REFERENCE_ASSETS,
@@ -116,6 +124,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
   const [activePreset, setActivePreset] =
     useState<HydraulicCentralCameraPresetId>('ISOMETRIC');
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'INSPECT' | 'FAULTS' | 'PARTS' | 'PHOTOS'>('INSPECT');
   const [modalAssetPath, setModalAssetPath] = useState<string | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
 
@@ -123,6 +132,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
     (partId: HydraulicCentralPartId | null) => {
       setSelectedPartId(partId);
       if (partId) {
+        setDrawerTab('INSPECT');
         onInspectorOpenChange(true);
       }
     },
@@ -287,7 +297,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
           className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[290px]"
           style={{
             left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 300),
-            top: Math.max(64, hoverInfo.screenY - 46),
+            top: Math.max(82, hoverInfo.screenY - 46),
           }}
         >
           <div className="flex items-center gap-2">
@@ -308,53 +318,38 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
         </div>
       )}
 
-      {/* Slide-out Engineering Inspector Drawer */}
-      {inspectorOpen && (
-        <aside
-          data-testid="hydraulic-central-inspector"
-          aria-label="مفتش المضخة وقارورة الآزوت والخزان"
-          className="fixed top-14 left-0 bottom-0 z-20 w-[420px] max-w-[92vw] bg-[#101722] border-r border-slate-800 flex flex-col shadow-2xl"
-        >
-          <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2 bg-[#131c2a]">
-            <div className="min-w-0">
-              <h2 className="text-sm font-bold text-slate-100 truncate">
-                القلب والرئة: المضخة الرئيسية + قارورة الآزوت N2
-              </h2>
-              <p
-                className="text-[11px] text-blue-300 font-mono truncate"
-                dir="ltr"
-              >
-                Pompe à palettes · Vessie N2 · SFERALOCK SOLDO · SG-127 NO→NC
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onInspectorOpenChange(false)}
-              aria-label="إغلاق المفتش"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 cursor-pointer shrink-0"
+      {/* Organized One UI 8 Slide-Out Engineering Inspector Drawer */}
+      <InspectorDrawerShell
+        open={inspectorOpen}
+        onClose={() => onInspectorOpenChange(false)}
+        testId="hydraulic-central-inspector"
+        ariaLabel="مفتش المضخة وقارورة الآزوت والخزان"
+        widthClass="w-[416px]"
+        title="المضخة الرئيسية وقارورة N2"
+        subtitle="Pompe à palettes · Vessie N2 · SFERALOCK · SG-127"
+        icon={<Gauge className="w-4 h-4" />}
+        iconToneClass="bg-blue-500/15 text-blue-300 border-blue-400/25"
+        activeTab={drawerTab}
+        onTabChange={(id) => setDrawerTab(id as 'INSPECT' | 'FAULTS' | 'PARTS' | 'PHOTOS')}
+        tabs={[
+          { id: 'INSPECT', label: 'القياسات', testId: 'hyd-tab-inspect' },
+          { id: 'FAULTS', label: 'مختبر الأعطال', testId: 'hyd-tab-faults' },
+          { id: 'PARTS', label: 'المكونات', count: HYDRAULIC_CENTRAL_PARTS.length, testId: 'hyd-tab-parts' },
+          { id: 'PHOTOS', label: 'الصور', count: HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length, testId: 'hyd-tab-photos' },
+        ]}
+      >
+        {drawerTab === 'INSPECT' && (
+          <>
+            <InspectorSection
+              title="القياسات الهيدروليكية والفيزيائية الحية"
+              meta={`${telemetry.systemPressureBar} Bar · ${totalFlowLpm} L/min`}
+              icon={<Gauge className="w-3.5 h-3.5 text-blue-300 shrink-0" />}
             >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-3.5 text-xs">
-            {/* Live Telemetry & Physical Safety Status */}
-            <div className="rounded-xl bg-[#141d2b] border border-slate-700/80 p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-blue-300 flex items-center gap-1.5">
-                  <Gauge className="w-3.5 h-3.5" />
-                  <span>القياسات الهيدروليكية والفيزيائية الحية</span>
-                </span>
-                <span className="font-mono text-[11px] text-amber-300" dir="ltr">
-                  {telemetry.systemPressureBar} Bar · {totalFlowLpm} L/min
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-2">
-                  <div className="text-slate-400">كتلة المضخة (P0 · Clapet · التفريغ)</div>
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="rounded-2xl bg-black/25 border border-white/[0.07] p-2.5">
+                  <div className="text-[10px] text-slate-400">كتلة المضخة (P0 · Clapet)</div>
                   <div
-                    className={`font-mono font-bold ${
+                    className={`font-mono font-bold mt-0.5 ${
                       telemetry.reliefValveDumping
                         ? 'text-rose-400'
                         : telemetry.unloadingValveOpen
@@ -363,19 +358,19 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                     }`}
                     dir="ltr"
                   >
-                    P0:{telemetry.pumpHeaderPressureBar}B · Clapet:{telemetry.checkValveOpen ? 'OPEN' : 'LOCK'} · Vide:{telemetry.unloadingValveOpen ? 'ON' : 'OFF'}
+                    P0:{telemetry.pumpHeaderPressureBar}B · {telemetry.checkValveOpen ? 'OPEN' : 'LOCK'} · Vide:{telemetry.unloadingValveOpen ? 'ON' : 'OFF'}
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-2">
-                  <div className="text-slate-400">قارورة N2 وانكماش الكيس</div>
-                  <div className="font-mono font-bold text-blue-300" dir="ltr">
-                    {telemetry.accumPressureBar} Bar · Indent {telemetry.accumBladderIndentationPct}% (V={telemetry.accumGasVolumePct}%)
+                <div className="rounded-2xl bg-black/25 border border-white/[0.07] p-2.5">
+                  <div className="text-[10px] text-slate-400">قارورة N2 وانكماش الكيس</div>
+                  <div className="font-mono font-bold text-blue-300 mt-0.5" dir="ltr">
+                    {telemetry.accumPressureBar}B · Indent {telemetry.accumBladderIndentationPct}%
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-2">
-                  <div className="text-slate-400">الموزع P/T/A/B + فلتر HP</div>
+                <div className="rounded-2xl bg-black/25 border border-white/[0.07] p-2.5">
+                  <div className="text-[10px] text-slate-400">الموزع P/T/A/B + فلتر HP</div>
                   <div
-                    className={`font-mono font-bold ${
+                    className={`font-mono font-bold mt-0.5 ${
                       hpFilterCloggedFault
                         ? 'text-rose-400'
                         : Math.abs(telemetry.distributorSpoolPos) > 0.15
@@ -384,32 +379,32 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                     }`}
                     dir="ltr"
                   >
-                    Tiroir:{Math.abs(telemetry.distributorSpoolPos) > 0.15 ? 'P→A' : '0'} · HP ΔP:{telemetry.hpFilterDeltaPBar}B
+                    Tiroir:{Math.abs(telemetry.distributorSpoolPos) > 0.15 ? 'P→A' : '0'} · ΔP:{telemetry.hpFilterDeltaPBar}B
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-2">
-                  <div className="text-slate-400">كونتكت نيفو الخزان + السوندة</div>
+                <div className="rounded-2xl bg-black/25 border border-white/[0.07] p-2.5">
+                  <div className="text-[10px] text-slate-400">نيفو الخزان + السوندة</div>
                   <div
-                    className={`font-mono font-bold ${
+                    className={`font-mono font-bold mt-0.5 ${
                       telemetry.floatContactState === 'NC'
                         ? 'text-rose-400'
                         : 'text-emerald-300'
                     }`}
                     dir="ltr"
                   >
-                    Contact: {telemetry.floatContactState} · {telemetry.tempProbeResistanceOhm}Ω
+                    {telemetry.floatContactState} · {telemetry.tempProbeResistanceOhm}Ω
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-2">
-                  <div className="text-slate-400">رادياتير الزيت والماء (IN→OUT)</div>
-                  <div className="font-mono font-bold text-cyan-300" dir="ltr">
-                    Huile {telemetry.coolerOilInTempC}→{telemetry.coolerOilOutTempC}°C | Eau {telemetry.coolerWaterInTempC}→{telemetry.coolerWaterOutTempC}°C
+                <div className="rounded-2xl bg-black/25 border border-white/[0.07] p-2.5">
+                  <div className="text-[10px] text-slate-400">رادياتير الزيت والماء</div>
+                  <div className="font-mono font-bold text-cyan-300 mt-0.5" dir="ltr">
+                    {telemetry.coolerOilInTempC}→{telemetry.coolerOilOutTempC}°C | {telemetry.coolerWaterInTempC}→{telemetry.coolerWaterOutTempC}°C
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-2">
-                  <div className="text-slate-400">فلتر الرجوع + Fin de course</div>
+                <div className="rounded-2xl bg-black/25 border border-white/[0.07] p-2.5">
+                  <div className="text-[10px] text-slate-400">فلتر الرجوع + قاطع FC</div>
                   <div
-                    className={`font-mono font-bold ${
+                    className={`font-mono font-bold mt-0.5 ${
                       telemetry.filterCloggedTripped
                         ? 'text-rose-400'
                         : telemetry.cavitationActive
@@ -418,38 +413,60 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                     }`}
                     dir="ltr"
                   >
-                    Vessie {telemetry.filterBladderInflationPct}% · FC:{telemetry.filterInternalLimitSwitch}{telemetry.filterBypassOpen ? ' · BYPASS' : ''}
+                    {telemetry.filterBladderInflationPct}% · FC:{telemetry.filterInternalLimitSwitch}
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-lg bg-[#0d1420] border border-slate-800 px-2.5 py-2 text-[11px] text-slate-200 leading-relaxed">
+              <div className="rounded-2xl bg-black/25 border border-white/[0.07] px-3 py-2 text-[11px] text-slate-200 leading-relaxed">
                 {telemetry.statusArabic}
               </div>
-            </div>
+            </InspectorSection>
 
-            {/* Interactive Fault & Tuning Lab */}
-            <div className="rounded-xl bg-[#141d2b] border border-slate-700/80 p-3 space-y-2.5">
-              <div className="font-bold text-amber-300 flex items-center gap-1.5">
-                <Wrench className="w-3.5 h-3.5" />
-                <span>مختبر الأعطال والإنترلوك والفيزياء</span>
-              </div>
+            {selectedPart && (
+              <InspectorSection
+                title={selectedPart.arabicTitle}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => handleFocusPreset(selectedPart.cameraPreset)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.1] text-[11px] text-sky-300 cursor-pointer shrink-0"
+                  >
+                    <Crosshair className="w-3 h-3" />
+                    <span>تركيز</span>
+                  </button>
+                }
+              >
+                <p className="text-[11px] text-blue-300 font-mono" dir="ltr">
+                  {selectedPart.frenchName}
+                </p>
+                <p className="text-slate-200 leading-relaxed">{selectedPart.roleArabic}</p>
+                <div className="rounded-2xl bg-amber-500/[0.08] border border-amber-400/25 p-3 text-amber-100/90 leading-relaxed">
+                  {selectedPart.safetyNoteArabic}
+                </div>
+              </InspectorSection>
+            )}
+          </>
+        )}
 
+        {drawerTab === 'FAULTS' && (
+          <InspectorSection
+            title="مختبر الأعطال والإنترلوك والفيزياء"
+            icon={<Wrench className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+          >
+            <div className="space-y-3">
               <label className="block space-y-1">
                 <div className="flex justify-between text-[11px]">
                   <span className="text-slate-300">
-                    فتحة فانة السحب (SFERALOCK + SOLDO Fin de course)
+                    فتحة فانة السحب (SFERALOCK + SOLDO FC)
                   </span>
                   <span
                     className={`font-mono font-bold ${
-                      suctionValveOpenPct < 95
-                        ? 'text-rose-400'
-                        : 'text-emerald-300'
+                      suctionValveOpenPct < 95 ? 'text-rose-400' : 'text-emerald-300'
                     }`}
                     dir="ltr"
                   >
-                    {suctionValveOpenPct}%{' '}
-                    {suctionValveOpenPct < 95 ? '(CLOSED / LOCKOUT!)' : '(OPEN)'}
+                    {suctionValveOpenPct}% {suctionValveOpenPct < 95 ? '(LOCKOUT!)' : '(OPEN)'}
                   </span>
                 </div>
                 <input
@@ -460,18 +477,14 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                   data-testid="slider-suction-valve"
                   aria-label="فتحة فانة السحب مع قاطع Fin de course"
                   value={suctionValveOpenPct}
-                  onChange={(e) =>
-                    setSuctionValveOpenPct(Number(e.target.value))
-                  }
+                  onChange={(e) => setSuctionValveOpenPct(Number(e.target.value))}
                   className="w-full accent-emerald-500 cursor-pointer"
                 />
               </label>
 
               <label className="block space-y-1">
                 <div className="flex justify-between text-[11px]">
-                  <span className="text-slate-300">
-                    ضغط غاز الآزوت P0 (Azote N2 فقط!)
-                  </span>
+                  <span className="text-slate-300">ضغط غاز الآزوت P0 (Azote N2 فقط)</span>
                   <span
                     className={`font-mono font-bold ${
                       n2PrechargeBar < 55 ? 'text-rose-400' : 'text-blue-300'
@@ -496,9 +509,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
 
               <label className="block space-y-1">
                 <div className="flex justify-between text-[11px]">
-                  <span className="text-slate-300">
-                    درجة حرارة زيت SG-127 + سوندة PT100 (المثالي 40–55°C)
-                  </span>
+                  <span className="text-slate-300">حرارة زيت SG-127 + سوندة PT100</span>
                   <span
                     className={`font-mono font-bold ${
                       oilTempC >= 60 ? 'text-rose-400' : 'text-amber-300'
@@ -523,9 +534,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
 
               <label className="block space-y-1">
                 <div className="flex justify-between text-[11px]">
-                  <span className="text-slate-300">
-                    مستوى الزيت بالخزان (كونتكت NO يصبح NC تحت 35%)
-                  </span>
+                  <span className="text-slate-300">مستوى الزيت بالخزان (NO→NC تحت 35%)</span>
                   <span
                     className={`font-mono font-bold ${
                       oilLevelPct < 35 ? 'text-rose-400' : 'text-emerald-300'
@@ -548,15 +557,15 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                 />
               </label>
 
-              <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px]">
+              <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
                 <button
                   type="button"
                   data-testid="fault-ruptured-vessie"
                   onClick={() => setRupturedBladderFault((v) => !v)}
-                  className={`px-2 py-1.5 rounded-lg border text-right cursor-pointer transition-colors ${
+                  className={`px-2.5 py-2 rounded-2xl border text-right cursor-pointer transition-colors ${
                     rupturedBladderFault
-                      ? 'bg-rose-600/30 border-rose-400 text-rose-200'
-                      : 'bg-[#0d1420] border-slate-700 text-slate-300 hover:bg-slate-800'
+                      ? 'bg-rose-500/25 border-rose-400/70 text-rose-100'
+                      : 'oneui-soft-row text-slate-200'
                   }`}
                 >
                   تمزق الكيس (Vessie)
@@ -565,182 +574,143 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                   type="button"
                   data-testid="fault-cavitation-dp"
                   onClick={() => setCavitationDemoFault((v) => !v)}
-                  className={`px-2 py-1.5 rounded-lg border text-right cursor-pointer transition-colors ${
+                  className={`px-2.5 py-2 rounded-2xl border text-right cursor-pointer transition-colors ${
                     cavitationDemoFault
-                      ? 'bg-amber-600/30 border-amber-400 text-amber-200'
-                      : 'bg-[#0d1420] border-slate-700 text-slate-300 hover:bg-slate-800'
+                      ? 'bg-amber-500/25 border-amber-400/70 text-amber-100'
+                      : 'oneui-soft-row text-slate-200'
                   }`}
                 >
-                  تكهّف (لا ينفخ كيس الفلتر)
+                  تكهّف السحب
                 </button>
                 <button
                   type="button"
                   data-testid="fault-filter-clogged"
                   onClick={() => setFilterCloggedFault((v) => !v)}
-                  className={`px-2 py-1.5 rounded-lg border text-right cursor-pointer transition-colors ${
+                  className={`px-2.5 py-2 rounded-2xl border text-right cursor-pointer transition-colors ${
                     filterCloggedFault
-                      ? 'bg-rose-600/30 border-rose-400 text-rose-200'
-                      : 'bg-[#0d1420] border-slate-700 text-slate-300 hover:bg-slate-800'
+                      ? 'bg-rose-500/25 border-rose-400/70 text-rose-100'
+                      : 'oneui-soft-row text-slate-200'
                   }`}
                 >
-                  اختناق الفلتر (كيس + FC)
+                  اختناق فلتر الرجوع
                 </button>
                 <button
                   type="button"
                   data-testid="fault-circuit-blocked"
                   onClick={() => setCircuitBlockedFault((v) => !v)}
-                  className={`px-2 py-1.5 rounded-lg border text-right cursor-pointer transition-colors ${
+                  className={`px-2.5 py-2 rounded-2xl border text-right cursor-pointer transition-colors ${
                     circuitBlockedFault
-                      ? 'bg-rose-600/35 border-rose-400 text-rose-100'
-                      : 'bg-[#0d1420] border-slate-700 text-slate-300 hover:bg-slate-800'
+                      ? 'bg-rose-500/25 border-rose-400/70 text-rose-100'
+                      : 'oneui-soft-row text-slate-200'
                   }`}
                 >
-                  انسداد الدائرة (Limiteur 185B)
+                  انسداد الدائرة (185B)
                 </button>
                 <button
                   type="button"
                   data-testid="fault-hp-filter"
                   onClick={() => setHpFilterCloggedFault((v) => !v)}
-                  className={`px-2 py-1.5 rounded-lg border text-right cursor-pointer transition-colors ${
+                  className={`px-2.5 py-2 rounded-2xl border text-right cursor-pointer transition-colors ${
                     hpFilterCloggedFault
-                      ? 'bg-amber-600/35 border-amber-400 text-amber-100'
-                      : 'bg-[#0d1420] border-slate-700 text-slate-300 hover:bg-slate-800'
+                      ? 'bg-amber-500/25 border-amber-400/70 text-amber-100'
+                      : 'oneui-soft-row text-slate-200'
                   }`}
                 >
-                  اختناق فلتر الضغط (Filtre HP)
+                  اختناق فلتر HP
                 </button>
                 <button
                   type="button"
                   data-testid="fault-air-bleeder"
                   onClick={() => setAirInCylindersFault((v) => !v)}
-                  className={`px-2 py-1.5 rounded-lg border text-right cursor-pointer transition-colors col-span-2 ${
+                  className={`px-2.5 py-2 rounded-2xl border text-right cursor-pointer transition-colors ${
                     airInCylindersFault
-                      ? 'bg-orange-600/30 border-orange-400 text-orange-200'
-                      : 'bg-[#0d1420] border-slate-700 text-slate-300 hover:bg-slate-800'
+                      ? 'bg-orange-500/25 border-orange-400/70 text-orange-100'
+                      : 'oneui-soft-row text-slate-200'
                   }`}
                 >
-                  {airInCylindersFault
-                    ? 'تنفيس Purgeur d’air'
-                    : 'حقن هواء (Broutage)'}
+                  {airInCylindersFault ? 'تنفيس Purgeur' : 'حقن هواء (Broutage)'}
                 </button>
               </div>
             </div>
+          </InspectorSection>
+        )}
 
-            {/* Selected Part Detail */}
-            {selectedPart && (
-              <div className="rounded-xl bg-[#151f2e] border border-slate-700/80 p-3 space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-100">
-                      {selectedPart.arabicTitle}
-                    </h3>
-                    <p className="text-[11px] text-blue-300 font-mono" dir="ltr">
-                      {selectedPart.frenchName}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleFocusPreset(selectedPart.cameraPreset)}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#1d2a3d] border border-slate-700 text-[11px] text-sky-300 cursor-pointer shrink-0"
-                  >
-                    <Crosshair className="w-3 h-3" />
-                    <span>تركيز</span>
-                  </button>
-                </div>
-                <p className="text-slate-200 leading-relaxed">
-                  {selectedPart.roleArabic}
-                </p>
-                <div className="rounded-lg bg-amber-950/35 border border-amber-700/50 p-2 text-amber-200 leading-relaxed">
-                  {selectedPart.safetyNoteArabic}
-                </div>
-              </div>
-            )}
+        {drawerTab === 'PARTS' && (
+          <InspectorSection title="مكونات الدائرة الهيدروليكية">
+            <div className="space-y-1.5">
+              {HYDRAULIC_CENTRAL_PARTS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPartId(p.id);
+                    handleFocusPreset(p.cameraPreset);
+                    setDrawerTab('INSPECT');
+                  }}
+                  className={`w-full text-right px-3 py-2.5 rounded-2xl text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                    selectedPartId === p.id
+                      ? 'bg-blue-500/20 border border-blue-400/55 text-blue-100 font-semibold'
+                      : 'oneui-soft-row text-slate-200'
+                  }`}
+                >
+                  <span className="truncate">{p.arabicTitle}</span>
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: p.accent }}
+                  />
+                </button>
+              ))}
+            </div>
+          </InspectorSection>
+        )}
 
-            {/* All 10 Clickable Sub-Parts */}
-            <div className="space-y-1">
-              <div className="text-[11px] font-bold text-slate-400">
-                مكونات الدائرة الهيدروليكية (اضغط للتفاصيل):
-              </div>
-              <div className="grid grid-cols-1 gap-1">
-                {HYDRAULIC_CENTRAL_PARTS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedPartId(p.id);
-                      handleFocusPreset(p.cameraPreset);
-                    }}
-                    className={`w-full text-right px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                      selectedPartId === p.id
-                        ? 'bg-blue-950/50 border-blue-400/70 text-blue-100'
-                        : 'bg-[#121a26] border-slate-800 text-slate-300 hover:bg-[#192334]'
-                    }`}
-                  >
-                    <span className="truncate">{p.arabicTitle}</span>
-                    <span
-                      className="w-2 h-2 rounded-xs shrink-0"
-                      style={{ backgroundColor: p.accent }}
+        {drawerTab === 'PHOTOS' && (
+          <InspectorSection
+            testId="hyd-reference-gallery"
+            title={`المراجع الواقعية (${HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length} صورة)`}
+            icon={<ImageIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />}
+          >
+            <div className="grid grid-cols-2 gap-2.5">
+              {HYDRAULIC_CENTRAL_REFERENCE_ASSETS.map((ref) => (
+                <button
+                  key={ref.id}
+                  type="button"
+                  data-testid={`ref-card-${ref.id}`}
+                  disabled={!ref.path}
+                  onClick={() => ref.path && setModalAssetPath(ref.path)}
+                  className={`rounded-2xl bg-black/30 border overflow-hidden text-right transition-colors ${
+                    ref.path
+                      ? 'border-white/[0.08] hover:border-blue-400/60 cursor-pointer'
+                      : 'border-dashed border-slate-700/90 cursor-default'
+                  }`}
+                >
+                  {ref.path ? (
+                    <img
+                      src={ref.path}
+                      alt={ref.title}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-24 object-contain bg-white p-0.5"
                     />
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Reference Photos (20 verified workshop & OEM engineering references) */}
-            <div className="space-y-2 pt-1" data-testid="hyd-reference-gallery">
-              <div className="text-[11px] font-bold text-cyan-300 flex items-center gap-1.5">
-                <ImageIcon className="w-3.5 h-3.5" />
-                <span>
-                  المراجع الواقعية المعتمدة بالورشة (
-                  {HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length} صورة ومخطط هندسي)
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {HYDRAULIC_CENTRAL_REFERENCE_ASSETS.map((ref) => (
-                  <button
-                    key={ref.id}
-                    type="button"
-                    data-testid={`ref-card-${ref.id}`}
-                    disabled={!ref.path}
-                    onClick={() => ref.path && setModalAssetPath(ref.path)}
-                    className={`rounded-lg bg-[#121a26] border overflow-hidden text-right transition-colors ${
-                      ref.path
-                        ? 'border-slate-800 hover:border-blue-400/70 cursor-pointer'
-                        : 'border-dashed border-slate-700/90 cursor-default'
-                    }`}
-                  >
-                    {ref.path ? (
-                      <img
-                        src={ref.path}
-                        alt={ref.title}
-                        className="w-full h-24 object-contain bg-white p-0.5"
-                      />
-                    ) : (
-                      <div
-                        data-testid={`empty-ref-slot-${ref.id}`}
-                        className="w-full h-24 bg-[#0b1119] border-b border-dashed border-slate-800 flex flex-col items-center justify-center gap-1 text-slate-500"
-                      >
-                        <ImageIcon className="w-5 h-5 opacity-60" />
-                        <span className="text-[10px] font-medium">
-                          مكان فارغ للصورة
-                        </span>
-                      </div>
-                    )}
-                    <div className="p-1.5 text-[10px] leading-snug">
-                      <div className="font-bold text-slate-100 truncate">
-                        {ref.title}
-                      </div>
-                      <div className="text-slate-400 truncate">
-                        {ref.subtitle}
-                      </div>
+                  ) : (
+                    <div
+                      data-testid={`empty-ref-slot-${ref.id}`}
+                      className="w-full h-24 bg-[#0b1119] border-b border-dashed border-slate-800 flex flex-col items-center justify-center gap-1 text-slate-500"
+                    >
+                      <ImageIcon className="w-5 h-5 opacity-60" />
+                      <span className="text-[10px] font-medium">مكان فارغ للصورة</span>
                     </div>
-                  </button>
-                ))}
-              </div>
+                  )}
+                  <div className="p-2 text-[10.5px] leading-snug">
+                    <div className="font-bold text-slate-100 truncate">{ref.title}</div>
+                    <div className="text-slate-400 truncate mt-0.5">{ref.subtitle}</div>
+                  </div>
+                </button>
+              ))}
             </div>
-          </div>
-        </aside>
-      )}
+          </InspectorSection>
+        )}
+      </InspectorDrawerShell>
 
       {/* Unified Bottom Hydraulic Central Control Dock */}
       <UnifiedControlDock
@@ -749,22 +719,25 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
         accentClass="text-blue-300"
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
+        positionClass={
+          inspectorOpen ? 'right-4 left-4 lg:left-[444px]' : 'inset-x-3 lg:inset-x-5'
+        }
         dockTestId="hydraulic-control-dock"
         toggleTestId="hydraulic-dock-toggle"
         telemetry={
           <>
-            <div
-              className="inline-flex items-center gap-2 px-2 py-0.5 rounded-md bg-[#0c121c] border border-slate-800 text-[11px] font-mono"
+            <span
+              className="inline-flex items-center gap-2 text-[11px] font-mono whitespace-nowrap"
               dir="ltr"
             >
               <span className="text-amber-300 font-bold">
                 P0:{telemetry.pumpHeaderPressureBar}B
               </span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-600">·</span>
               <span className="text-blue-300 font-bold">
                 Acc:{telemetry.accumPressureBar}B
               </span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-600">·</span>
               <span
                 className={
                   telemetry.checkValveOpen
@@ -774,7 +747,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               >
                 Clapet:{telemetry.checkValveOpen ? 'OPEN' : 'LOCK'}
               </span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-600">·</span>
               <span
                 className={
                   telemetry.unloadingValveOpen
@@ -784,7 +757,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               >
                 Vide:{telemetry.unloadingValveOpen ? 'ON' : 'OFF'}
               </span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-600">·</span>
               <span
                 className={
                   telemetry.floatContactState === 'NC'
@@ -794,7 +767,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               >
                 Lvl:{telemetry.floatContactState}
               </span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-600">·</span>
               <span
                 className={
                   telemetry.highTempWarning
@@ -805,10 +778,10 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                 <Thermometer className="w-3 h-3 inline mr-0.5" />
                 {Math.round(telemetry.oilTempC)}°C
               </span>
-            </div>
+            </span>
 
             {telemetry.cavitationActive && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-950/70 border border-amber-500/70 text-[11px] text-amber-200">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-[11px] font-bold text-amber-200 shrink-0">
                 <AlertTriangle className="w-3 h-3" />
                 <span>تكهّف!</span>
               </span>
@@ -816,206 +789,164 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
           </>
         }
       >
-            {/* Row 1: Live Power, Suction FC Lockout, Purge Safety, Cycle Demand & Cutaways */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  data-testid="hyd-motor-toggle"
-                  onClick={() => setMotorRunning((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
-                    telemetry.motorRunning
-                      ? 'bg-emerald-600/25 border-emerald-400/75 text-emerald-200'
-                      : 'bg-rose-950/60 border-rose-500/75 text-rose-200'
-                  }`}
-                >
-                  <Power className="w-3.5 h-3.5" />
-                  <span>
-                    {telemetry.motorRunning
-                      ? 'المحرك 18.5 kW يعمل'
-                      : telemetry.motorLockedOutReasonAr
-                        ? 'مقفل إنترلوك!'
-                        : 'المحرك متوقف'}
-                  </span>
-                </button>
+        {/* Row 1: Power, Interlocks & Demand | Cutaways & Diagnostics */}
+        <div className="flex flex-wrap items-stretch gap-2">
+          <DockSection
+            label="التشغيل والأمان والطلب"
+            icon={<Power className="w-3.5 h-3.5" />}
+            accentClass="text-emerald-300"
+            className="flex-1 min-w-[440px]"
+          >
+            <DockButton
+              data-testid="hyd-motor-toggle"
+              aria-pressed={telemetry.motorRunning}
+              variant={telemetry.motorRunning ? 'success' : 'danger'}
+              onClick={() => setMotorRunning((v) => !v)}
+            >
+              <Power className="w-3.5 h-3.5" />
+              <span>
+                {telemetry.motorRunning
+                  ? 'المحرك 18.5 kW يعمل'
+                  : telemetry.motorLockedOutReasonAr
+                    ? 'مقفل إنترلوك!'
+                    : 'المحرك متوقف'}
+              </span>
+            </DockButton>
 
-                <button
-                  type="button"
-                  data-testid="hyd-suction-fc-btn"
-                  onClick={() =>
-                    setSuctionValveOpenPct((v) => (v >= 95 ? 0 : 100))
-                  }
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
-                    suctionValveOpenPct >= 95
-                      ? 'bg-emerald-950/50 border-emerald-500/70 text-emerald-200'
-                      : 'bg-rose-600/80 border-rose-400 text-white'
-                  }`}
-                >
-                  <ShieldAlert className="w-3.5 h-3.5" />
-                  <span>
-                    {suctionValveOpenPct >= 95
-                      ? 'فانة السحب OPEN (FC OK)'
-                      : 'فانة السحب CLOSED (فصل المحرك)'}
-                  </span>
-                </button>
+            <DockButton
+              data-testid="hyd-suction-fc-btn"
+              aria-pressed={suctionValveOpenPct < 95}
+              variant={suctionValveOpenPct >= 95 ? 'success' : 'danger'}
+              onClick={() =>
+                setSuctionValveOpenPct((v) => (v >= 95 ? 0 : 100))
+              }
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>
+                {suctionValveOpenPct >= 95
+                  ? 'السحب OPEN (FC OK)'
+                  : 'السحب CLOSED (فصل)'}
+              </span>
+            </DockButton>
 
-                <button
-                  type="button"
-                  data-testid="hyd-motor-exploded-btn"
-                  onClick={() => {
-                    setMotorExplodedView((v) => !v);
-                    handleFocusPreset('VANE_PUMP_CUTAWAY');
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
-                    motorExplodedView
-                      ? 'bg-indigo-600/40 border-indigo-400 text-indigo-100'
-                      : 'bg-[#162030] border-slate-700 text-slate-200 hover:bg-[#1d2a3d]'
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>
-                    {motorExplodedView
-                      ? 'تجميع المحرك والقارنة'
-                      : 'تفكيك القارنة وLanterne'}
-                  </span>
-                </button>
+            <DockButton
+              data-testid="hyd-accum-isolate-btn"
+              aria-pressed={accumIsolated}
+              variant={accumIsolated ? 'active' : 'default'}
+              onClick={() => setAccumIsolated((v) => !v)}
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span>{accumIsolated ? 'عزل N2 مغلق' : 'فانة عزل N2'}</span>
+            </DockButton>
 
-                <button
-                  type="button"
-                  data-testid="hyd-accum-isolate-btn"
-                  onClick={() => setAccumIsolated((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
-                    accumIsolated
-                      ? 'bg-blue-600/75 border-blue-300 text-white'
-                      : 'bg-[#162030] border-slate-700 text-slate-200 hover:bg-[#1d2a3d]'
-                  }`}
-                >
-                  <ShieldAlert className="w-3.5 h-3.5" />
-                  <span>
-                    {accumIsolated ? 'عزل N2 مغلق (محبوس)' : 'فانة عزل N2'}
-                  </span>
-                </button>
+            <DockButton
+              data-testid="hyd-accum-purge-btn"
+              aria-pressed={accumSafetyPurged}
+              variant={accumSafetyPurged ? 'danger' : 'default'}
+              onClick={() => setAccumSafetyPurged((v) => !v)}
+            >
+              <Wind className="w-3.5 h-3.5" />
+              <span>{accumSafetyPurged ? 'Purge مفتوح (0B)' : 'تفريغ Purge'}</span>
+            </DockButton>
 
-                <button
-                  type="button"
-                  data-testid="hyd-accum-purge-btn"
-                  onClick={() => setAccumSafetyPurged((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
-                    accumSafetyPurged
-                      ? 'bg-rose-600/80 border-rose-400 text-white'
-                      : 'bg-[#162030] border-slate-700 text-slate-200 hover:bg-[#1d2a3d]'
-                  }`}
-                >
-                  <Wind className="w-3.5 h-3.5" />
-                  <span>
-                    {accumSafetyPurged
-                      ? 'Purge مفتوح (0 Bar)'
-                      : 'تفريغ صيانة Purge'}
-                  </span>
-                </button>
-
-                <div className="inline-flex rounded-lg bg-[#162030] border border-slate-700 p-0.5">
-                  {DEMAND_BUTTONS.map((d) => (
-                    <button
-                      key={d.id}
-                      type="button"
-                      data-testid={`hyd-demand-${d.id}`}
-                      onClick={() => setDemandMode(d.id)}
-                      className={`px-2 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors ${
-                        demandMode === d.id
-                          ? 'bg-blue-600/35 text-blue-100'
-                          : 'text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      {d.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  data-testid="hyd-cutaway-accum"
-                  onClick={() => setAccumCutaway((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer ${
-                    accumCutaway
-                      ? 'bg-blue-600/25 border-blue-400/70 text-blue-200'
-                      : 'bg-[#162030] border-slate-700 text-slate-300'
-                  }`}
-                >
-                  <Scissors className="w-3 h-3" />
-                  <span>مقطع الآزوت</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="hyd-cutaway-pump"
-                  onClick={() => setPumpCutaway((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer ${
-                    pumpCutaway
-                      ? 'bg-sky-600/25 border-sky-400/70 text-sky-200'
-                      : 'bg-[#162030] border-slate-700 text-slate-300'
-                  }`}
-                >
-                  <Scissors className="w-3 h-3" />
-                  <span>مقطع الريش</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="hyd-cooler-toggle"
-                  onClick={() => setCoolerWaterOn((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer ${
-                    coolerWaterOn
-                      ? 'bg-cyan-600/25 border-cyan-400/70 text-cyan-200'
-                      : 'bg-[#162030] border-slate-700 text-slate-300'
-                  }`}
-                >
-                  <Droplets className="w-3 h-3" />
-                  <span>رادياتير الماء {coolerWaterOn ? 'ON' : 'OFF'}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="hyd-bleed-btn"
-                  onClick={() => setAirInCylindersFault((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-medium border cursor-pointer ${
-                    airInCylindersFault
-                      ? 'bg-orange-600/35 border-orange-400 text-orange-100'
-                      : 'bg-[#162030] border-slate-700 text-slate-300'
-                  }`}
-                >
-                  <Zap className="w-3 h-3" />
-                  <span>
-                    {airInCylindersFault ? 'نزع الهواء Purgeur' : 'تجربة Broutage'}
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {/* Row 2: Camera Presets + Live Status */}
-            <div className="pt-1.5 border-t border-slate-800/85 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 ml-1">
-                  <Camera className="w-3.5 h-3.5 text-blue-400" />
-                  <span>الزاوية:</span>
-                </span>
-                {PRESET_BUTTONS.map((p) => (
+            <div
+              role="group"
+              aria-label="طلب الدورة الهيدروليكية"
+              className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5"
+            >
+              {DEMAND_BUTTONS.map((d) => {
+                const active = demandMode === d.id;
+                return (
                   <button
-                    key={p.id}
+                    key={d.id}
                     type="button"
-                    data-testid={`hyd-preset-${p.id}`}
-                    onClick={() => handleFocusPreset(p.id)}
-                    className={`px-2 py-1 rounded-md text-[11px] font-medium border cursor-pointer transition-colors ${
-                      activePreset === p.id
-                        ? 'bg-blue-500/25 border-blue-400/70 text-blue-200'
-                        : 'bg-[#162030] border-slate-700/80 text-slate-300 hover:bg-[#1d2a3d]'
+                    data-testid={`hyd-demand-${d.id}`}
+                    aria-pressed={active}
+                    onClick={() => setDemandMode(d.id)}
+                    className={`h-7 px-2.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'oneui-active-capsule'
+                        : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
                     }`}
                   >
-                    {p.label}
+                    {d.label}
                   </button>
-                ))}
-              </div>
-
+                );
+              })}
             </div>
+          </DockSection>
+
+          <DockSection
+            label="المقاطع والتشخيص"
+            icon={<Scissors className="w-3.5 h-3.5" />}
+            accentClass="text-amber-300"
+          >
+            <DockButton
+              data-testid="hyd-cutaway-accum"
+              aria-pressed={accumCutaway}
+              variant={accumCutaway ? 'cutaway' : 'default'}
+              onClick={() => setAccumCutaway((v) => !v)}
+            >
+              <Scissors className="w-3.5 h-3.5" />
+              <span>مقطع الآزوت</span>
+            </DockButton>
+
+            <DockButton
+              data-testid="hyd-cutaway-pump"
+              aria-pressed={pumpCutaway}
+              variant={pumpCutaway ? 'cutaway' : 'default'}
+              onClick={() => setPumpCutaway((v) => !v)}
+            >
+              <Scissors className="w-3.5 h-3.5" />
+              <span>مقطع الريش</span>
+            </DockButton>
+
+            <DockButton
+              data-testid="hyd-motor-exploded-btn"
+              aria-pressed={motorExplodedView}
+              variant={motorExplodedView ? 'active' : 'default'}
+              onClick={() => {
+                setMotorExplodedView((v) => !v);
+                handleFocusPreset('VANE_PUMP_CUTAWAY');
+              }}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>{motorExplodedView ? 'تجميع القارنة' : 'تفكيك القارنة'}</span>
+            </DockButton>
+
+            <DockButton
+              data-testid="hyd-cooler-toggle"
+              aria-pressed={coolerWaterOn}
+              variant={coolerWaterOn ? 'active' : 'default'}
+              onClick={() => setCoolerWaterOn((v) => !v)}
+            >
+              <Droplets className="w-3.5 h-3.5" />
+              <span>المبرد {coolerWaterOn ? 'ON' : 'OFF'}</span>
+            </DockButton>
+
+            <DockButton
+              data-testid="hyd-bleed-btn"
+              aria-pressed={airInCylindersFault}
+              variant={airInCylindersFault ? 'danger' : 'default'}
+              onClick={() => setAirInCylindersFault((v) => !v)}
+            >
+              <Zap className="w-3.5 h-3.5" />
+              <span>{airInCylindersFault ? 'نزع الهواء' : 'Broutage'}</span>
+            </DockButton>
+          </DockSection>
+        </div>
+
+        {/* Row 2: Standardized Camera Rail */}
+        <DockCameraRail
+          options={PRESET_BUTTONS.map((p) => ({
+            id: p.id,
+            label: p.label,
+            testId: `hyd-preset-${p.id}`,
+          }))}
+          activeId={activePreset}
+          onSelect={handleFocusPreset}
+          accentClass="text-blue-300"
+        />
       </UnifiedControlDock>
 
       {/* Reference Asset Modal */}
