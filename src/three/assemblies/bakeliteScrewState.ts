@@ -632,32 +632,32 @@ export const BAKELITE_SCREW_REFERENCE_ASSETS: readonly BakeliteScrewReferenceAss
     titleAr: 'مبدأ عمل الكلابيط (Position Dosage vs Position Injection)',
     caption:
       'انزلاق حلقة الـ Bague للأمام وقت التعمار لمرور المادة، وانطباقها للخلف على الـ Siège وقت الحقن لإغلاق الرجوع 100%',
-    path: '/assets/aistudio/Screenshot_20261205-222629_Chrome_Dev_0909ad64.jpg',
-    objectPositionClass: 'object-[50%_22%]',
+    path: '/assets/aistudio/20261207_144652_ea8180c1.jpg',
+    objectPositionClass: 'object-center',
   },
   {
     id: 'ref_screw_real',
     titleAr: 'شكل اللولب الحقيقي والرأس والكلابيط (Vis de plastification)',
     caption:
-      'فيلات اللولب مع الرأس المخروطي (Pointe) وحلقة الإحكام (Clapet anti-retour)',
-    path: '/assets/aistudio/Screenshot_20261205-222611_Chrome_Dev_412e1edf.jpg',
-    objectPositionClass: 'object-[50%_24%]',
+      'فيلات اللولب الحقيقية مع الرأس المخروطي (Pointe) وحلقة الإحكام (Clapet anti-retour)',
+    path: '/assets/aistudio/20261207_144530_c6ab2989.jpg',
+    objectPositionClass: 'object-center',
   },
   {
     id: 'ref_5phases_cycle',
-    titleAr: 'المراحل الخمس لدورة التعمار والحقن والـ Maintien',
+    titleAr: 'المخطط الهندسي لقنوات التبريد المائي والقمع واللولب والقالب',
     caption:
-      'مخطط تسلسل التعمار، إغلاق القالب، الحقن والضغط المستمر (Maintien)، وتحضير الجرعة الموالية',
-    path: '/assets/aistudio/Screenshot_20261205-222932_Chrome_Dev_1b1299d3.jpg',
-    objectPositionClass: 'object-[50%_30%]',
+      'رسم هندسي يوضّح قنوات التبريد المائي تحت القمع (Water Cooling Channels)، السخانات، دفع اللولب وحقن المادة داخل القالب',
+    path: '/assets/aistudio/20261207_144438_e2926f8e.jpg',
+    objectPositionClass: 'object-center',
   },
   {
     id: 'ref_3d_cutaway_zones',
-    titleAr: 'المقطع الثلاثي الأبعاد للأنبوب واللولب والقمع والفوهة',
+    titleAr: 'المقطع الثلاثي الأبعاد للأنبوب واللولب والقمع والقالب',
     caption:
-      'تدرّج المادة من القمع عبر الأنبوب المسخّن نحو الفوهة وتجويف القالب',
-    path: '/assets/aistudio/Screenshot_20261205-223008_Chrome_Dev_a171bedc.jpg',
-    objectPositionClass: 'object-[50%_22%]',
+      'مقطع ثلاثي الأبعاد كامل يبرز تدرّج المادة من القمع عبر الأنبوب المسخّن نحو الفوهة وتجويف القالب والقاذف',
+    path: '/assets/aistudio/20261207_145211_eb550dc3.jpg',
+    objectPositionClass: 'object-center',
   },
 ] as const;
 

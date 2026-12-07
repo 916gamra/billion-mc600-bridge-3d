@@ -548,7 +548,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                     <img
                       src={asset.path}
                       alt={asset.titleAr}
-                      className={`w-full h-24 object-cover ${asset.objectPositionClass} bg-white`}
+                      className={`w-full h-28 object-contain p-1 ${asset.objectPositionClass} bg-white`}
                     />
                     <div className="p-2 text-[11px] text-slate-200 leading-snug line-clamp-2">
                       {asset.titleAr}

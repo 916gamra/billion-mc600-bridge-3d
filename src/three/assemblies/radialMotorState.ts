@@ -289,24 +289,24 @@ export const RADIAL_MOTOR_REFERENCE_ASSETS: readonly RadialMotorReferenceAsset[]
     titleAr: 'المحرك الحقيقي INTERMOT ذو 5 أسطوانات نجمية',
     caption:
       'الهيكل الحديدي الخارجي بـ 5 رؤوس أسطوانات وبراغي Allen وسدادات التنفيس الحمراء والموزّع الخلفي المائل',
-    path: '/assets/aistudio/Screenshot_20261205-134254_Chrome_Dev_21a94556.jpg',
-    objectPositionClass: 'object-[50%_26%]',
+    path: '/assets/aistudio/20261207_143944_be996c66.jpg',
+    objectPositionClass: 'object-center',
   },
   {
     id: 'ref_radial_cutaway',
     titleAr: 'المقطع الهيدروليكي الملوّن (Admission / Refoulement / Carter)',
     caption:
       'مقطع unilim.fr المرجعي: غرف الضغط العالي بالأحمر، غرف الرجوع بالأزرق، وحوض تزييت العلبة بالأصفر',
-    path: '/assets/aistudio/Screenshot_20261205-134247_Chrome_Dev_004ef125.jpg',
-    objectPositionClass: 'object-[50%_22%]',
+    path: '/assets/aistudio/20261207_144026_e51ec12f.jpg',
+    objectPositionClass: 'object-center',
   },
   {
     id: 'ref_radial_diagram',
     titleAr: 'المخطط التفصيلي (Came excentrique · Bielle · Boisseau)',
     caption:
       'تسميات المكونات الميكانيكية الداخلية: الكامة اللامركزية، البييلات، حلقات المكبس، الموزّع الدوّار والمحامل',
-    path: '/assets/aistudio/Screenshot_20261205-134222_Chrome_Dev_07122667.jpg',
-    objectPositionClass: 'object-[50%_30%]',
+    path: '/assets/aistudio/20261207_144106_9f3fdeb0.jpg',
+    objectPositionClass: 'object-center',
   },
 ] as const;
 

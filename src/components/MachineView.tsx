@@ -974,7 +974,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         <img
                           src={RADIAL_MOTOR_EXTERIOR_PHOTO_PATH}
                           alt="Moteur hydraulique à pistons radiaux INTERMOT 5 cylindres"
-                          className="w-full h-24 object-cover object-[50%_26%] bg-white"
+                          className="w-full h-28 object-contain p-1 bg-white"
                         />
                         <figcaption className="p-1.5 text-[10px] leading-snug">
                           <div className="font-mono font-bold text-amber-300" dir="ltr">
@@ -989,7 +989,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         <img
                           src={RADIAL_MOTOR_CUTAWAY_PHOTO_PATH}
                           alt="Coupe moteur à pistons radiaux: Admission rouge et Refoulement bleu"
-                          className="w-full h-24 object-cover object-[50%_22%] bg-white"
+                          className="w-full h-28 object-contain p-1 bg-white"
                         />
                         <figcaption className="p-1.5 text-[10px] leading-snug">
                           <div className="font-mono font-bold text-sky-300" dir="ltr">
@@ -1005,7 +1005,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       <img
                         src={RADIAL_MOTOR_DIAGRAM_PHOTO_PATH}
                         alt="Schéma Came excentrique, Bielle et Boisseau cylindrique"
-                        className="w-full h-32 object-cover object-[50%_30%] bg-white"
+                        className="w-full h-40 object-contain p-1 bg-white"
                       />
                       <figcaption className="px-2 py-1 text-[10px] text-slate-300 flex items-center justify-between">
                         <span>مقطع الكامة اللامركزية والبييلات والموزع</span>

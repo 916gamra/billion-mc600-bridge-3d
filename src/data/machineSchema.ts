@@ -89,11 +89,11 @@ export const TELEMECANIQUE_ZCY45_PHOTO_PATH =
  * (INTERMOT / Staffa type) used on BILLION injection molding presses.
  */
 export const RADIAL_MOTOR_EXTERIOR_PHOTO_PATH =
-  '/assets/aistudio/Screenshot_20261205-134254_Chrome_Dev_21a94556.jpg';
+  '/assets/aistudio/20261207_143944_be996c66.jpg';
 export const RADIAL_MOTOR_CUTAWAY_PHOTO_PATH =
-  '/assets/aistudio/Screenshot_20261205-134247_Chrome_Dev_004ef125.jpg';
+  '/assets/aistudio/20261207_144026_e51ec12f.jpg';
 export const RADIAL_MOTOR_DIAGRAM_PHOTO_PATH =
-  '/assets/aistudio/Screenshot_20261205-134222_Chrome_Dev_07122667.jpg';
+  '/assets/aistudio/20261207_144106_9f3fdeb0.jpg';
 
 /**
  * Single source of truth for BILLION H 485/140 world coordinates (1 unit ≈ 0.5 m).
