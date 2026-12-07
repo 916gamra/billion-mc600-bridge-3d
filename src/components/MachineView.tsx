@@ -931,7 +931,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         <img
                           src={TELEMECANIQUE_ZCP21_PHOTO_PATH}
                           alt="Telemecanique ZCP21 Poussoir à roulette"
-                          className="w-full h-24 object-cover object-top bg-white"
+                          className="w-full h-32 object-contain p-1 bg-white"
                         />
                         <figcaption className="p-1.5 text-[10px] leading-snug">
                           <div className="font-mono font-bold text-emerald-300" dir="ltr">
@@ -946,7 +946,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         <img
                           src={TELEMECANIQUE_ZCY45_PHOTO_PATH}
                           alt="Telemecanique ZCY45 Levier à roulette réglable"
-                          className="w-full h-24 object-cover object-top bg-white"
+                          className="w-full h-32 object-contain p-1 bg-white"
                         />
                         <figcaption className="p-1.5 text-[10px] leading-snug">
                           <div className="font-mono font-bold text-sky-300" dir="ltr">

@@ -6,6 +6,11 @@ import {
   DistributorState,
   DistributorViewMode,
 } from './distributorState';
+import {
+  buildFlexibleHosePair,
+  buildPrecisionCylinder,
+  createSharedActuatorMaterials,
+} from './actuatorHoseBuilder';
 
 interface ResourceBag {
   geometries: Set<THREE.BufferGeometry>;
@@ -43,134 +48,6 @@ function makeHelixSpringGeometry(
     8,
     false,
   );
-}
-
-function makeCylinderClevis(
-  bag: ResourceBag,
-  makeMesh: (
-    partId: DistributorPartId,
-    geo: THREE.BufferGeometry,
-    mat: THREE.Material,
-    cast?: boolean,
-  ) => THREE.Mesh,
-  partId: DistributorPartId,
-  pos: THREE.Vector3,
-  bodyLen: number,
-  radius: number,
-  bodyMat: THREE.Material,
-  glassMat: THREE.Material,
-  chromeMat: THREE.Material,
-  capMat: THREE.Material,
-  oilAMat: THREE.MeshStandardMaterial,
-  oilBMat: THREE.MeshStandardMaterial,
-) {
-  const grp = new THREE.Group();
-  grp.position.copy(pos);
-
-  // Rear & Front bolted steel end-caps
-  const capGeo = new THREE.BoxGeometry(0.08, radius * 2.5, radius * 2.5);
-  bag.geometries.add(capGeo);
-  const rearCap = makeMesh(partId, capGeo, capMat);
-  rearCap.position.set(-bodyLen * 0.5, 0, 0);
-  grp.add(rearCap);
-
-  const frontCap = makeMesh(partId, capGeo, capMat);
-  frontCap.position.set(bodyLen * 0.5, 0, 0);
-  grp.add(frontCap);
-
-  // 4 Tie-rods spanning rear to front cap
-  const rodGeo = new THREE.CylinderGeometry(0.012, 0.012, bodyLen + 0.04, 8);
-  rodGeo.rotateZ(Math.PI / 2);
-  bag.geometries.add(rodGeo);
-  const rOff = radius * 0.98;
-  for (const [ry, rz] of [
-    [rOff, rOff],
-    [-rOff, rOff],
-    [rOff, -rOff],
-    [-rOff, -rOff],
-  ] as const) {
-    const tr = makeMesh(partId, rodGeo, chromeMat, false);
-    tr.position.set(0, ry, rz);
-    grp.add(tr);
-  }
-
-  // Translucent glass/acrylic barrel shell so internal oil chambers are visible
-  const shellGeo = new THREE.CylinderGeometry(radius, radius, bodyLen - 0.08, 24);
-  shellGeo.rotateZ(Math.PI / 2);
-  bag.geometries.add(shellGeo);
-  grp.add(makeMesh(partId, shellGeo, glassMat, false));
-
-  // Internal Chamber A (cap/blind side) & Chamber B (rod side) fluid columns
-  const innerLen = bodyLen - 0.12;
-  const colGeo = new THREE.CylinderGeometry(radius * 0.78, radius * 0.78, 1, 18);
-  colGeo.rotateZ(Math.PI / 2);
-  bag.geometries.add(colGeo);
-
-  const chamberAMesh = makeMesh(partId, colGeo, oilAMat, false);
-  grp.add(chamberAMesh);
-
-  const chamberBMesh = makeMesh(partId, colGeo, oilBMat, false);
-  grp.add(chamberBMesh);
-
-  // Moving piston + chrome rod
-  const pistonGroup = new THREE.Group();
-  grp.add(pistonGroup);
-
-  const pistonGeo = new THREE.CylinderGeometry(radius * 0.86, radius * 0.86, 0.075, 20);
-  pistonGeo.rotateZ(Math.PI / 2);
-  bag.geometries.add(pistonGeo);
-  pistonGroup.add(makeMesh(partId, pistonGeo, bodyMat, false));
-
-  const rodLen = bodyLen * 0.95;
-  const stemGeo = new THREE.CylinderGeometry(radius * 0.34, radius * 0.34, rodLen, 16);
-  stemGeo.rotateZ(Math.PI / 2);
-  bag.geometries.add(stemGeo);
-  const stem = makeMesh(partId, stemGeo, chromeMat, false);
-  stem.position.set(rodLen * 0.5, 0, 0);
-  pistonGroup.add(stem);
-
-  // Rod clevis eye tip
-  const eyeGeo = new THREE.CylinderGeometry(radius * 0.48, radius * 0.48, 0.05, 16);
-  eyeGeo.rotateX(Math.PI / 2);
-  bag.geometries.add(eyeGeo);
-  const eye = makeMesh(partId, eyeGeo, capMat, false);
-  eye.position.set(rodLen + 0.025, 0, 0);
-  pistonGroup.add(eye);
-
-  const updateStroke = (stroke01: number, portA: 'P' | 'T' | 'BLOCKED', portB: 'P' | 'T' | 'BLOCKED') => {
-    const clamped = Math.max(0.06, Math.min(0.94, stroke01));
-    const travel = innerLen - 0.08;
-    const pistonX = -travel * 0.5 + clamped * travel;
-    pistonGroup.position.x = pistonX;
-
-    const lenA = Math.max(0.02, pistonX - -innerLen * 0.5 - 0.04);
-    chamberAMesh.scale.set(1, lenA, 1);
-    chamberAMesh.position.x = -innerLen * 0.5 + lenA * 0.5;
-
-    const lenB = Math.max(0.02, innerLen * 0.5 - pistonX - 0.04);
-    chamberBMesh.scale.set(1, lenB, 1);
-    chamberBMesh.position.x = innerLen * 0.5 - lenB * 0.5;
-
-    const applyPortColor = (m: THREE.MeshStandardMaterial, p: 'P' | 'T' | 'BLOCKED') => {
-      if (p === 'P') {
-        m.color.setHex(0xef4444);
-        m.emissive.setHex(0x991b1b);
-        m.emissiveIntensity = 0.45;
-      } else if (p === 'T') {
-        m.color.setHex(0x06b6d4);
-        m.emissive.setHex(0x0e7490);
-        m.emissiveIntensity = 0.25;
-      } else {
-        m.color.setHex(0x64748b);
-        m.emissive.setHex(0x0f172a);
-        m.emissiveIntensity = 0.1;
-      }
-    };
-    applyPortColor(oilAMat, portA);
-    applyPortColor(oilBMat, portB);
-  };
-
-  return { grp, updateStroke };
 }
 
 function drawIsoSymbolCanvas(
@@ -617,21 +494,7 @@ export function buildDistributorAssembly(
     roughness: 0.35,
     metalness: 0.12,
   });
-  const cylBodyMat = regPartMat('connected_cylinder', {
-    color: 0x334155,
-    roughness: 0.38,
-    metalness: 0.68,
-  });
-  const cylGlassMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xbae6fd,
-      roughness: 0.12,
-      metalness: 0.05,
-      transparent: true,
-      opacity: 0.32,
-      depthWrite: false,
-    }),
-  );
+  const actuatorMats = createSharedActuatorMaterials(bag, regPartMat);
 
   // Shared Floor Bench Plinth
   const bench = new THREE.Mesh(
@@ -904,69 +767,29 @@ export function buildDistributorAssembly(
   sCoilUnit.unit.position.set(-1.26, 0.42, 0);
   singleGroup.add(sCoilUnit.unit);
 
-  // Connected Double-Acting Cylinder for 4/2 + Rigid Pipes A & B
-  const sCylOilAMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.25 }));
-  const sCylOilBMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.25 }));
-  const sCylinder = makeCylinderClevis(
+  // Connected Precision Double-Acting Cylinder for 4/2 + Dual Flexible Hoses & Crimped Fittings
+  const sCylPos = new THREE.Vector3(0.92, 0.36, 0.04);
+  const sCylinder = buildPrecisionCylinder(
     bag,
     makeMesh,
-    'connected_cylinder',
-    new THREE.Vector3(0.95, 0.34, 0.05),
-    0.92,
-    0.16,
-    cylBodyMat,
-    cylGlassMat,
-    chromeMat,
-    subplateDarkMat,
-    sCylOilAMat,
-    sCylOilBMat,
+    actuatorMats,
+    sCylPos,
+    1.04,
+    0.135,
   );
   singleGroup.add(sCylinder.grp);
 
-  const sPipeAMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.3, metalness: 0.5 }));
-  const sPipeBMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3, metalness: 0.5 }));
-  singleGroup.add(
-    makeMesh(
-      'connected_cylinder',
-      trackGeo(
-        new THREE.TubeGeometry(
-          new THREE.CatmullRomCurve3([
-            new THREE.Vector3(-0.45, 0.14, 0.28),
-            new THREE.Vector3(-0.05, 0.14, 0.35),
-            new THREE.Vector3(0.49, 0.34, 0.2),
-            new THREE.Vector3(0.52, 0.42, 0.05),
-          ]),
-          28,
-          0.022,
-          10,
-          false,
-        ),
-      ),
-      sPipeAMat,
-      false,
-    ),
+  const sHoses = buildFlexibleHosePair(
+    bag,
+    makeMesh,
+    actuatorMats,
+    new THREE.Vector3(-0.62, 0.16, -0.28),
+    new THREE.Vector3(-0.46, 0.12, -0.28),
+    sCylPos.clone().add(sCylinder.portALocal),
+    sCylPos.clone().add(sCylinder.portBLocal),
+    0.02,
   );
-  singleGroup.add(
-    makeMesh(
-      'connected_cylinder',
-      trackGeo(
-        new THREE.TubeGeometry(
-          new THREE.CatmullRomCurve3([
-            new THREE.Vector3(-0.45, 0.08, 0.28),
-            new THREE.Vector3(0.35, 0.08, 0.36),
-            new THREE.Vector3(1.36, 0.14, 0.26),
-            new THREE.Vector3(1.36, 0.42, 0.05),
-          ]),
-          28,
-          0.022,
-          10,
-          false,
-        ),
-      ),
-      sPipeBMat,
-      false,
-    ),
-  );
+  singleGroup.add(sHoses.grp);
 
   // =========================================================================
   // MODE 2: DOUBLE_4_3 (2 Bobines L1/L2 + 2 Centering Springs + T·A·P·B·T + Connected Cylinder)
@@ -1117,69 +940,29 @@ export function buildDistributorAssembly(
   dCoilBUnit.unit.position.set(-0.27, 0.42, 0);
   doubleGroup.add(dCoilBUnit.unit);
 
-  // Connected Double-Acting Cylinder for 4/3 + Pipes A & B
-  const dCylOilAMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.25 }));
-  const dCylOilBMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.25 }));
-  const dCylinder = makeCylinderClevis(
+  // Connected Precision Double-Acting Cylinder for 4/3 + Dual Flexible Hoses & Crimped Fittings
+  const dCylPos = new THREE.Vector3(0.92, 0.36, 0.04);
+  const dCylinder = buildPrecisionCylinder(
     bag,
     makeMesh,
-    'connected_cylinder',
-    new THREE.Vector3(0.95, 0.34, 0.05),
-    0.92,
-    0.16,
-    cylBodyMat,
-    cylGlassMat,
-    chromeMat,
-    subplateDarkMat,
-    dCylOilAMat,
-    dCylOilBMat,
+    actuatorMats,
+    dCylPos,
+    1.04,
+    0.135,
   );
   doubleGroup.add(dCylinder.grp);
 
-  const dPipeAMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.3, metalness: 0.5 }));
-  const dPipeBMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.3, metalness: 0.5 }));
-  doubleGroup.add(
-    makeMesh(
-      'connected_cylinder',
-      trackGeo(
-        new THREE.TubeGeometry(
-          new THREE.CatmullRomCurve3([
-            new THREE.Vector3(-0.38, 0.14, 0.28),
-            new THREE.Vector3(-0.02, 0.14, 0.36),
-            new THREE.Vector3(0.49, 0.34, 0.2),
-            new THREE.Vector3(0.52, 0.42, 0.05),
-          ]),
-          28,
-          0.022,
-          10,
-          false,
-        ),
-      ),
-      dPipeAMat,
-      false,
-    ),
+  const dHoses = buildFlexibleHosePair(
+    bag,
+    makeMesh,
+    actuatorMats,
+    new THREE.Vector3(-0.62, 0.16, -0.29),
+    new THREE.Vector3(-0.44, 0.12, -0.29),
+    dCylPos.clone().add(dCylinder.portALocal),
+    dCylPos.clone().add(dCylinder.portBLocal),
+    0.02,
   );
-  doubleGroup.add(
-    makeMesh(
-      'connected_cylinder',
-      trackGeo(
-        new THREE.TubeGeometry(
-          new THREE.CatmullRomCurve3([
-            new THREE.Vector3(-0.38, 0.08, 0.28),
-            new THREE.Vector3(0.35, 0.08, 0.36),
-            new THREE.Vector3(1.36, 0.14, 0.26),
-            new THREE.Vector3(1.36, 0.42, 0.05),
-          ]),
-          28,
-          0.022,
-          10,
-          false,
-        ),
-      ),
-      dPipeBMat,
-      false,
-    ),
-  );
+  doubleGroup.add(dHoses.grp);
 
   // =========================================================================
   // MODE 3: BANK_MULTI (6 Double-Solenoid 4/3 Stations + 12 DIN LEDs + 3 Live Cylinders)
@@ -1331,50 +1114,58 @@ export function buildDistributorAssembly(
     }
   });
 
-  // 3 Connected Hydraulic Cylinders beside the 6-station manifold (Clamp, Inject, Eject)
+  // 3 Connected Hydraulic Cylinders beside the 6-station manifold (Clamp 140T Mill-Type, Inject Welded, Eject Welded)
+  // EACH cylinder now has TWO authentic hydraulic flexible hoses (Port A Fond + Port B Tige) with crimped fittings!
   const bankCylDefs = [
-    { pos: new THREE.Vector3(1.12, 0.68, 0.12), len: 0.68, r: 0.11 },
-    { pos: new THREE.Vector3(1.12, 0.38, 0.12), len: 0.68, r: 0.11 },
-    { pos: new THREE.Vector3(1.12, 0.1, 0.12), len: 0.56, r: 0.09 },
+    {
+      pos: new THREE.Vector3(1.24, 0.94, 0.08),
+      len: 0.72,
+      r: 0.095,
+      tech: 'HYDRAULIC_MILL' as const,
+      portAStart: new THREE.Vector3(0.46, 0.66, -0.13),
+      portBStart: new THREE.Vector3(0.32, 0.66, -0.13),
+    },
+    {
+      pos: new THREE.Vector3(1.24, 0.5, 0.08),
+      len: 0.72,
+      r: 0.092,
+      tech: 'HYDRAULIC_WELDED' as const,
+      portAStart: new THREE.Vector3(0.46, 0.46, -0.13),
+      portBStart: new THREE.Vector3(0.32, 0.46, -0.13),
+    },
+    {
+      pos: new THREE.Vector3(1.24, 0.12, 0.08),
+      len: 0.6,
+      r: 0.078,
+      tech: 'HYDRAULIC_WELDED' as const,
+      portAStart: new THREE.Vector3(0.46, 0.24, -0.13),
+      portBStart: new THREE.Vector3(0.32, 0.24, -0.13),
+    },
   ];
   const bankCylHandles = bankCylDefs.map((cfg) => {
-    const mA = trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.25 }));
-    const mB = trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.25 }));
-    const h = makeCylinderClevis(
+    const cyl = buildPrecisionCylinder(
       bag,
       makeMesh,
-      'connected_cylinder',
+      actuatorMats,
       cfg.pos,
       cfg.len,
       cfg.r,
-      cylBodyMat,
-      cylGlassMat,
-      chromeMat,
-      subplateDarkMat,
-      mA,
-      mB,
+      cfg.tech,
     );
-    bankGroup.add(h.grp);
-    // Feed pipes from manifold right face to cylinder
-    const pipeMesh = makeMesh(
-      'connected_cylinder',
-      trackGeo(
-        new THREE.TubeGeometry(
-          new THREE.CatmullRomCurve3([
-            new THREE.Vector3(0.52, cfg.pos.y, 0.12),
-            new THREE.Vector3(cfg.pos.x - cfg.len * 0.45, cfg.pos.y, 0.12),
-          ]),
-          8,
-          0.018,
-          8,
-          false,
-        ),
-      ),
-      chromeMat,
-      false,
+    bankGroup.add(cyl.grp);
+
+    const hoses = buildFlexibleHosePair(
+      bag,
+      makeMesh,
+      actuatorMats,
+      cfg.portAStart,
+      cfg.portBStart,
+      cfg.pos.clone().add(cyl.portALocal),
+      cfg.pos.clone().add(cyl.portBLocal),
+      0.015,
     );
-    bankGroup.add(pipeMesh);
-    return h;
+    bankGroup.add(hoses.grp);
+    return { cyl, hoses, tech: cfg.tech };
   });
 
   // Dirty key to avoid re-uploading ISO canvas texture unnecessarily
@@ -1427,9 +1218,20 @@ export function buildDistributorAssembly(
       applyOilGalleryColor(sGalPMat, 'P');
       applyOilGalleryColor(sGalAMat, state.portAState);
       applyOilGalleryColor(sGalBMat, state.portBState);
-      applyOilGalleryColor(sPipeAMat, state.portAState);
-      applyOilGalleryColor(sPipeBMat, state.portBState);
-      sCylinder.updateStroke(state.testCylinderPos, state.portAState, state.portBState);
+      sCylinder.update({
+        stroke01: state.testCylinderPos,
+        portA: state.portAState,
+        portB: state.portBState,
+        technology: state.actuatorType,
+        cutawayOpen: state.cutawayOpen,
+      });
+      sHoses.update({
+        portA: state.portAState,
+        portB: state.portBState,
+        technology: state.actuatorType,
+        fittingHead: state.hoseFitting,
+        pressureClass: state.hosePressureClass,
+      });
     } else if (state.mode === 'DOUBLE_4_3') {
       dSolidCoverGroup.visible = !state.cutawayOpen;
       dYellowCutaway.visible = state.cutawayOpen;
@@ -1466,9 +1268,20 @@ export function buildDistributorAssembly(
       applyOilGalleryColor(dGalPMat, state.pumpToTankBypass ? 'T' : 'P');
       applyOilGalleryColor(dGalAMat, state.portAState);
       applyOilGalleryColor(dGalBMat, state.portBState);
-      applyOilGalleryColor(dPipeAMat, state.portAState);
-      applyOilGalleryColor(dPipeBMat, state.portBState);
-      dCylinder.updateStroke(state.testCylinderPos, state.portAState, state.portBState);
+      dCylinder.update({
+        stroke01: state.testCylinderPos,
+        portA: state.portAState,
+        portB: state.portBState,
+        technology: state.actuatorType,
+        cutawayOpen: state.cutawayOpen,
+      });
+      dHoses.update({
+        portA: state.portAState,
+        portB: state.portBState,
+        technology: state.actuatorType,
+        fittingHead: state.hoseFitting,
+        pressureClass: state.hosePressureClass,
+      });
     } else {
       bankHighlightRing.position.x = -1.35 + state.selectedStationIndex * 0.32;
 
@@ -1507,7 +1320,20 @@ export function buildDistributorAssembly(
             : 'BLOCKED';
       const clampPortB =
         clampPortA === 'P' ? 'T' : clampPortA === 'T' ? 'P' : 'BLOCKED';
-      bankCylHandles[0].updateStroke(state.clampCylinderPos, clampPortA, clampPortB);
+      bankCylHandles[0].cyl.update({
+        stroke01: state.clampCylinderPos,
+        portA: clampPortA,
+        portB: clampPortB,
+        technology: bankCylHandles[0].tech,
+        cutawayOpen: state.cutawayOpen,
+      });
+      bankCylHandles[0].hoses.update({
+        portA: clampPortA,
+        portB: clampPortB,
+        technology: bankCylHandles[0].tech,
+        fittingHead: state.hoseFitting,
+        pressureClass: 'EN856_4SP',
+      });
 
       const injPortA =
         state.bankStationCommands[2] === 'A' || state.bankStationCommands[3] === 'A'
@@ -1516,7 +1342,20 @@ export function buildDistributorAssembly(
             ? 'T'
             : 'BLOCKED';
       const injPortB = injPortA === 'P' ? 'T' : injPortA === 'T' ? 'P' : 'BLOCKED';
-      bankCylHandles[1].updateStroke(state.injectCylinderPos, injPortA, injPortB);
+      bankCylHandles[1].cyl.update({
+        stroke01: state.injectCylinderPos,
+        portA: injPortA,
+        portB: injPortB,
+        technology: bankCylHandles[1].tech,
+        cutawayOpen: state.cutawayOpen,
+      });
+      bankCylHandles[1].hoses.update({
+        portA: injPortA,
+        portB: injPortB,
+        technology: bankCylHandles[1].tech,
+        fittingHead: state.hoseFitting,
+        pressureClass: state.hosePressureClass,
+      });
 
       const ejPortA =
         state.bankStationCommands[5] === 'A'
@@ -1525,7 +1364,20 @@ export function buildDistributorAssembly(
             ? 'T'
             : 'BLOCKED';
       const ejPortB = ejPortA === 'P' ? 'T' : ejPortA === 'T' ? 'P' : 'BLOCKED';
-      bankCylHandles[2].updateStroke(state.ejectCylinderPos, ejPortA, ejPortB);
+      bankCylHandles[2].cyl.update({
+        stroke01: state.ejectCylinderPos,
+        portA: ejPortA,
+        portB: ejPortB,
+        technology: bankCylHandles[2].tech,
+        cutawayOpen: state.cutawayOpen,
+      });
+      bankCylHandles[2].hoses.update({
+        portA: ejPortA,
+        portB: ejPortB,
+        technology: bankCylHandles[2].tech,
+        fittingHead: state.hoseFitting,
+        pressureClass: state.hosePressureClass,
+      });
     }
   };
 

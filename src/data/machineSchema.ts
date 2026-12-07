@@ -80,9 +80,9 @@ export const MACHINE_MANUAL_DIAGRAM_PATH =
  *  - ZCY45 / XCKJ (Levier à roulette réglable): slotted roller lever for sliding cams (FC2, Réglettes).
  */
 export const TELEMECANIQUE_ZCP21_PHOTO_PATH =
-  '/assets/aistudio/Screenshot_20261205-132227_Chrome_Dev_50cdaf17.jpg';
+  '/assets/aistudio/20261207_144345_49bc50c0.jpg';
 export const TELEMECANIQUE_ZCY45_PHOTO_PATH =
-  '/assets/aistudio/Screenshot_20261205-132200_Chrome_Dev_e5702a35.jpg';
+  '/assets/aistudio/20261207_144404_6f8be180.jpg';
 
 /**
  * Local offline reference photos of the authentic 5-Cylinder Star Radial-Piston Hydraulic Screw Motor

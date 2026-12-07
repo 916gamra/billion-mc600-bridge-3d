@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { UnifiedControlDock } from './UnifiedControlDock';
 import {
+  ActuatorTechnology,
   BANK_STATION_SPECS,
   CenterSpoolType,
   DISTRIBUTOR_PARTS,
@@ -23,10 +24,15 @@ import {
   DistributorCameraPresetId,
   DistributorFaultType,
   DistributorPartId,
+  DistributorReferenceCategory,
   DistributorState,
   DistributorViewMode,
   DoubleCoilCommand,
+  HoseFittingHead,
+  HosePressureClass,
   INITIAL_DISTRIBUTOR_STATE,
+  computeActuatorPhysics,
+  computeHoseSpec,
   findDistributorPartById,
 } from '../three/assemblies/distributorState';
 import {
@@ -49,7 +55,31 @@ const CAMERA_PRESETS: { id: DistributorCameraPresetId; label: string }[] = [
   { id: 'ISOMETRIC', label: 'منظور 3D' },
   { id: 'SPOOL_CUTAWAY', label: 'تشريح T·A·P·B والـ Tiroir' },
   { id: 'DIN_COILS', label: 'البوبينات وفيشة DIN واللمبة' },
-  { id: 'CYLINDER_LOAD', label: 'الفيران المتصل' },
+  { id: 'CYLINDER_LOAD', label: 'الفيران والفليكسيبلات' },
+];
+
+const ACTUATOR_OPTIONS: { id: ActuatorTechnology; label: string }[] = [
+  { id: 'HYDRAULIC_WELDED', label: 'هيدروليكي ملحوم 50/30' },
+  { id: 'HYDRAULIC_MILL', label: 'هيدروليكي ثقيل Mill 80/50' },
+  { id: 'PNEUMATIC_ISO15552', label: 'هوائي ISO 15552' },
+];
+
+const FITTING_OPTIONS: { id: HoseFittingHead; label: string }[] = [
+  { id: 'STRAIGHT_SWIVEL', label: 'رأس مستقيم (Droit)' },
+  { id: 'ELBOW_90', label: 'كود 90° (Coude)' },
+  { id: 'BANJO_BOLT', label: 'بانجو + نحاس (Banjo)' },
+];
+
+const HOSE_CLASS_OPTIONS: { id: HosePressureClass; label: string }[] = [
+  { id: 'EN853_2SN', label: '2SN · 215 Bar' },
+  { id: 'EN856_4SP', label: '4SP · 380 Bar' },
+];
+
+const GALLERY_FILTERS: { id: 'ALL' | DistributorReferenceCategory; label: string }[] = [
+  { id: 'ALL', label: 'الكل (18)' },
+  { id: 'CYLINDERS', label: 'الفيرانات (5)' },
+  { id: 'HOSES', label: 'الفليكسيبلات (3)' },
+  { id: 'VALVES', label: 'الموزعات (10)' },
 ];
 
 export const DistributorView: React.FC<DistributorViewProps> = ({
@@ -68,6 +98,16 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
   const [centerType, setCenterType] = useState<CenterSpoolType>(
     INITIAL_DISTRIBUTOR_STATE.centerType,
   );
+  const [actuatorType, setActuatorType] = useState<ActuatorTechnology>(
+    INITIAL_DISTRIBUTOR_STATE.actuatorType,
+  );
+  const [hoseFitting, setHoseFitting] = useState<HoseFittingHead>(
+    INITIAL_DISTRIBUTOR_STATE.hoseFitting,
+  );
+  const [hosePressureClass, setHosePressureClass] = useState<HosePressureClass>(
+    INITIAL_DISTRIBUTOR_STATE.hosePressureClass,
+  );
+  const [galleryFilter, setGalleryFilter] = useState<'ALL' | DistributorReferenceCategory>('ALL');
   const [singleCoilOn, setSingleCoilOn] = useState(false);
   const [doubleCommand, setDoubleCommand] = useState<DoubleCoilCommand>('REPOS');
   const [manualOverrideA, setManualOverrideA] = useState(false);
@@ -83,7 +123,7 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
     INITIAL_DISTRIBUTOR_STATE,
   );
   const [selectedPartId, setSelectedPartId] = useState<DistributorPartId | null>(
-    'tiroir_spool',
+    'connected_cylinder',
   );
   const [hoverInfo, setHoverInfo] = useState<DistributorHoverInfo | null>(null);
   const [activePreset, setActivePreset] =
@@ -145,6 +185,9 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
       mode,
       cutawayOpen,
       centerType,
+      actuatorType,
+      hoseFitting,
+      hosePressureClass,
       singleCoilOn,
       doubleCommand,
       manualOverrideA,
@@ -159,6 +202,9 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
     mode,
     cutawayOpen,
     centerType,
+    actuatorType,
+    hoseFitting,
+    hosePressureClass,
     singleCoilOn,
     doubleCommand,
     manualOverrideA,
@@ -196,6 +242,27 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
     () => (hoverInfo ? findDistributorPartById(hoverInfo.partId) : null),
     [hoverInfo],
   );
+  const actuatorPhys = useMemo(
+    () => computeActuatorPhysics(actuatorType),
+    [actuatorType],
+  );
+  const hoseSpec = useMemo(
+    () =>
+      computeHoseSpec(
+        actuatorType,
+        hosePressureClass,
+        hoseFitting,
+        actuatorPhys.nominalPressureBar,
+      ),
+    [actuatorType, hosePressureClass, hoseFitting, actuatorPhys.nominalPressureBar],
+  );
+  const filteredGalleryAssets = useMemo(
+    () =>
+      galleryFilter === 'ALL'
+        ? DISTRIBUTOR_REFERENCE_ASSETS
+        : DISTRIBUTOR_REFERENCE_ASSETS.filter((a) => a.category === galleryFilter),
+    [galleryFilter],
+  );
   const activeModalAsset = useMemo(
     () =>
       DISTRIBUTOR_REFERENCE_ASSETS.find((a) => a.path === modalAssetPath) ??
@@ -207,6 +274,9 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
     <div
       data-testid="distributor-workspace"
       data-mode={mode}
+      data-actuator={actuatorType}
+      data-hose-fitting={hoseFitting}
+      data-hose-class={hosePressureClass}
       data-cutaway={cutawayOpen ? 'true' : 'false'}
       data-spool-pos={telemetry.spoolPos}
       data-coil-a-led={telemetry.coilALedOn ? 'ON' : 'OFF'}
@@ -389,17 +459,89 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
               </div>
             </div>
 
-            {/* Real Workshop Photo Gallery (All 10 Real Cropped Assets) */}
+            {/* Engineering Spec Card: Hydraulic vs Pneumatic Actuator + Flexible Hose Physics */}
+            <div
+              data-testid="actuator-hose-spec-card"
+              className="rounded-xl bg-[#131d2d] border border-orange-500/35 p-3 space-y-2 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-orange-300">
+                  مواصفة الفيران والفليكسيبل النشط
+                </span>
+                <span
+                  className="px-1.5 py-0.5 rounded bg-[#0c1320] border border-slate-700 text-[10px] font-mono text-cyan-300"
+                  dir="ltr"
+                >
+                  Ø{actuatorPhys.boreMm}/{actuatorPhys.rodMm} · {actuatorPhys.nominalPressureBar} Bar
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-1.5">
+                  <div className="text-[10px] text-slate-400">قوة الدفع (Fond)</div>
+                  <div className="font-mono font-bold text-emerald-300" dir="ltr">
+                    {actuatorPhys.extendForceKn} kN
+                  </div>
+                </div>
+                <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-1.5">
+                  <div className="text-[10px] text-slate-400">قوة السحب (Tige)</div>
+                  <div className="font-mono font-bold text-sky-300" dir="ltr">
+                    {actuatorPhys.retractForceKn} kN
+                  </div>
+                </div>
+                <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-1.5">
+                  <div className="text-[10px] text-slate-400">تسارع الرجوع</div>
+                  <div className="font-mono font-bold text-amber-300" dir="ltr">
+                    ×{actuatorPhys.retractSpeedRatio}
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-lg bg-[#0d1420] border border-slate-800 p-2 space-y-1 text-[11px]">
+                <div className="font-mono text-cyan-200 font-semibold" dir="ltr">
+                  {hoseSpec.codeFr}
+                </div>
+                <div className="text-slate-200 font-medium">{hoseSpec.fittingTitleAr}</div>
+                <div className="text-slate-400 leading-relaxed">{hoseSpec.mountingAdviceAr}</div>
+              </div>
+              {hoseSpec.pressureWarningAr && (
+                <div
+                  data-testid="hose-pressure-warning"
+                  className="rounded-lg bg-rose-950/50 border border-rose-500/70 p-2 text-[11px] text-rose-200 font-semibold leading-relaxed"
+                >
+                  {hoseSpec.pressureWarningAr}
+                </div>
+              )}
+            </div>
+
+            {/* Real Workshop Photo Gallery (All 18 Real Cropped Assets: Valves + Cylinders + Hoses) */}
             <div
               data-testid="distributor-photo-gallery"
               className="space-y-2 pt-2 border-t border-slate-800"
             >
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
-                <ImageIcon className="w-3.5 h-3.5 text-cyan-400" />
-                <span>المراجع الواقعية المعتمدة ({DISTRIBUTOR_REFERENCE_ASSETS.length} صور)</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
+                  <ImageIcon className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>المراجع الواقعية ({DISTRIBUTOR_REFERENCE_ASSETS.length} صور)</span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {GALLERY_FILTERS.map((gf) => (
+                  <button
+                    key={gf.id}
+                    type="button"
+                    data-testid={`distrib-gallery-filter-${gf.id}`}
+                    onClick={() => setGalleryFilter(gf.id)}
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border cursor-pointer ${
+                      galleryFilter === gf.id
+                        ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200'
+                        : 'bg-[#131b28] border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {gf.label}
+                  </button>
+                ))}
               </div>
               <div className="grid grid-cols-2 gap-2">
-                {DISTRIBUTOR_REFERENCE_ASSETS.map((asset) => (
+                {filteredGalleryAssets.map((asset) => (
                   <button
                     key={asset.id}
                     type="button"
@@ -410,7 +552,7 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
                     <img
                       src={asset.path}
                       alt={asset.title}
-                      className="w-full h-24 object-cover bg-white group-hover:scale-105 transition-transform"
+                      className="w-full h-24 object-contain p-1 bg-white group-hover:scale-105 transition-transform"
                     />
                     <div className="p-1.5 space-y-0.5">
                       <div className="text-[11px] font-bold text-slate-100 leading-snug line-clamp-2">
@@ -531,20 +673,91 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
                   </button>
                 ))}
 
-                {mode !== 'BANK_MULTI' && (
+                <button
+                  type="button"
+                  data-testid="distrib-toggle-cutaway"
+                  onClick={() => setCutawayOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer ${
+                    cutawayOpen
+                      ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                      : 'bg-[#161f2e] border-slate-700 text-slate-300'
+                  }`}
+                >
+                  <Scissors className="w-3 h-3" />
+                  <span>{cutawayOpen ? 'تشريح مفتوح' : 'غلاف مغلق'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Row 1.5: Actuator Type + Flexible Hose Fitting Head + Hose Pressure Rating */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/70">
+              {mode !== 'BANK_MULTI' && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[10px] font-bold text-slate-400 ml-1">الفيران:</span>
+                  {ACTUATOR_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`distrib-actuator-${opt.id}`}
+                      onClick={() => {
+                        setActuatorType(opt.id);
+                        if (opt.id === 'HYDRAULIC_MILL') {
+                          setHosePressureClass('EN856_4SP');
+                        }
+                      }}
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border cursor-pointer ${
+                        actuatorType === opt.id
+                          ? opt.id === 'PNEUMATIC_ISO15552'
+                            ? 'bg-sky-500/20 border-sky-400/70 text-sky-200'
+                            : 'bg-orange-500/20 border-orange-400/70 text-orange-200'
+                          : 'bg-[#121a27] border-slate-800 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold text-slate-400">رأس الفليكسيبل:</span>
+                {FITTING_OPTIONS.map((fit) => (
                   <button
+                    key={fit.id}
                     type="button"
-                    data-testid="distrib-toggle-cutaway"
-                    onClick={() => setCutawayOpen((v) => !v)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer ${
-                      cutawayOpen
-                        ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
-                        : 'bg-[#161f2e] border-slate-700 text-slate-300'
+                    data-testid={`distrib-fitting-${fit.id}`}
+                    onClick={() => setHoseFitting(fit.id)}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border cursor-pointer ${
+                      hoseFitting === fit.id
+                        ? 'bg-cyan-500/20 border-cyan-400/70 text-cyan-100'
+                        : 'bg-[#121a27] border-slate-800 text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    <Scissors className="w-3 h-3" />
-                    <span>{cutawayOpen ? 'تشريح مفتوح' : 'غلاف مغلق'}</span>
+                    {fit.label}
                   </button>
+                ))}
+
+                {(mode === 'BANK_MULTI' || actuatorType !== 'PNEUMATIC_ISO15552') && (
+                  <div className="inline-flex items-center gap-1 mr-1">
+                    {HOSE_CLASS_OPTIONS.map((hc) => (
+                      <button
+                        key={hc.id}
+                        type="button"
+                        data-testid={`distrib-hose-class-${hc.id}`}
+                        onClick={() => setHosePressureClass(hc.id)}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border cursor-pointer ${
+                          hosePressureClass === hc.id
+                            ? hc.id === 'EN856_4SP'
+                              ? 'bg-indigo-500/25 border-indigo-400 text-indigo-100'
+                              : 'bg-slate-600/35 border-slate-400 text-slate-100'
+                            : 'bg-[#121a27] border-slate-800 text-slate-400'
+                        }`}
+                        dir="ltr"
+                      >
+                        {hc.label}
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>

@@ -38,7 +38,7 @@ const DISTRIBUTOR_PRESETS: Record<
   ISOMETRIC: { pos: [0.15, 1.48, 3.05], target: [0.02, 0.48, 0.05] },
   SPOOL_CUTAWAY: { pos: [-0.72, 0.85, 1.72], target: [-0.78, 0.4, 0.05] },
   DIN_COILS: { pos: [-0.95, 1.12, 1.48], target: [-0.75, 0.5, 0.15] },
-  CYLINDER_LOAD: { pos: [1.1, 1.1, 1.85], target: [0.85, 0.38, 0.05] },
+  CYLINDER_LOAD: { pos: [0.98, 0.92, 1.62], target: [0.82, 0.42, 0.06] },
 };
 
 function detectSoftwareWebGL(): boolean {

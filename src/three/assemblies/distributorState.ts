@@ -12,6 +12,18 @@ export type DoubleCoilCommand = 'REPOS' | 'L1_A' | 'L2_B';
 
 export type DistributorFaultType = 'NONE' | 'COIL_BURNT' | 'SPOOL_JAMMED';
 
+export type ActuatorTechnology =
+  | 'HYDRAULIC_WELDED'
+  | 'HYDRAULIC_MILL'
+  | 'PNEUMATIC_ISO15552';
+
+export type HoseFittingHead =
+  | 'STRAIGHT_SWIVEL'
+  | 'ELBOW_90'
+  | 'BANJO_BOLT';
+
+export type HosePressureClass = 'EN853_2SN' | 'EN856_4SP';
+
 export type DistributorPartId =
   | 'valve_body_pabt'
   | 'tiroir_spool'
@@ -22,13 +34,232 @@ export type DistributorPartId =
   | 'din_plug_led'
   | 'manual_override_pin'
   | 'subplate_manifold'
-  | 'connected_cylinder';
+  | 'connected_cylinder'
+  | 'flexible_hoses_fittings';
 
 export type DistributorCameraPresetId =
   | 'ISOMETRIC'
   | 'SPOOL_CUTAWAY'
   | 'DIN_COILS'
   | 'CYLINDER_LOAD';
+
+export interface ActuatorPhysicsSpec {
+  technology: ActuatorTechnology;
+  titleAr: string;
+  standardFr: string;
+  boreMm: number;
+  rodMm: number;
+  nominalPressureBar: number;
+  fullAreaMm2: number;
+  annularAreaMm2: number;
+  extendForceKn: number;
+  retractForceKn: number;
+  retractSpeedRatio: number;
+}
+
+export interface HoseSpec {
+  pressureClass: HosePressureClass;
+  fittingHead: HoseFittingHead;
+  isPneumatic: boolean;
+  codeFr: string;
+  layersAr: string;
+  workingBar: number;
+  burstBar: number;
+  outerRadius3d: number;
+  fittingTitleAr: string;
+  mountingAdviceAr: string;
+  pressureWarningAr: string | null;
+}
+
+export interface CylinderChamberLayout {
+  rearInnerX: number;
+  frontInnerX: number;
+  pistonCenterX: number;
+  pistonLeftX: number;
+  pistonRightX: number;
+  chamberALen: number;
+  chamberACenterX: number;
+  chamberBLen: number;
+  chamberBCenterX: number;
+  rodVisibleLen: number;
+}
+
+export function computeActuatorPhysics(
+  technology: ActuatorTechnology,
+  linePressureBar?: number,
+): ActuatorPhysicsSpec {
+  const presets: Record<
+    ActuatorTechnology,
+    { titleAr: string; standardFr: string; boreMm: number; rodMm: number; nomBar: number }
+  > = {
+    HYDRAULIC_WELDED: {
+      titleAr: 'فيران هيدروليكي ملحوم (فوهة 3/8" BSP + روتول)',
+      standardFr: 'Vérin hydraulique double effet 50/30 (Fût soudé)',
+      boreMm: 50,
+      rodMm: 30,
+      nomBar: 160,
+    },
+    HYDRAULIC_MILL: {
+      titleAr: 'فيران هيدروليكي صناعي ثقيل (Mill Type · فوند بولونيه)',
+      standardFr: 'Vérin hydraulique lourd Mill-Type 80/50 (350 Bar)',
+      boreMm: 80,
+      rodMm: 50,
+      nomBar: 260,
+    },
+    PNEUMATIC_ISO15552: {
+      titleAr: 'فيران هوائي ISO 15552 (ألمنيوم + 4 Tirants)',
+      standardFr: 'Vérin pneumatique double effet ISO 15552 (50×450)',
+      boreMm: 50,
+      rodMm: 20,
+      nomBar: 6.5,
+    },
+  };
+
+  const p = presets[technology];
+  const bar = linePressureBar ?? p.nomBar;
+  const fullAreaMm2 = (Math.PI * p.boreMm * p.boreMm) / 4;
+  const rodAreaMm2 = (Math.PI * p.rodMm * p.rodMm) / 4;
+  const annularAreaMm2 = fullAreaMm2 - rodAreaMm2;
+  // Dimensional analysis: 1 Bar = 0.1 N/mm² => Force [kN] = Bar * Area [mm²] * 1e-4
+  const extendForceKn = Number((bar * fullAreaMm2 * 1e-4).toFixed(2));
+  const retractForceKn = Number((bar * annularAreaMm2 * 1e-4).toFixed(2));
+  const retractSpeedRatio = Number((fullAreaMm2 / annularAreaMm2).toFixed(2));
+
+  return {
+    technology,
+    titleAr: p.titleAr,
+    standardFr: p.standardFr,
+    boreMm: p.boreMm,
+    rodMm: p.rodMm,
+    nominalPressureBar: p.nomBar,
+    fullAreaMm2: Number(fullAreaMm2.toFixed(1)),
+    annularAreaMm2: Number(annularAreaMm2.toFixed(1)),
+    extendForceKn,
+    retractForceKn,
+    retractSpeedRatio,
+  };
+}
+
+export function computeHoseSpec(
+  technology: ActuatorTechnology,
+  hoseClass: HosePressureClass,
+  fittingHead: HoseFittingHead,
+  workingPressureBar: number,
+): HoseSpec {
+  const isPneumatic = technology === 'PNEUMATIC_ISO15552';
+  const fittingMap: Record<
+    HoseFittingHead,
+    { titleAr: string; adviceAr: string }
+  > = {
+    STRAIGHT_SWIVEL: {
+      titleAr: 'رأس مستقيم بصامولة دوّارة (Raccord Droit BSP/JIC)',
+      adviceAr:
+        'مثالي للمسارات المباشرة غير المقيدة بالمساحة؛ يسمح بالشدّ دون التواء جسم الفليكسيبل.',
+    },
+    ELBOW_90: {
+      titleAr: 'رأس كود 90° (Coude 90° serti)',
+      adviceAr:
+        'يُعتمد عند ضيق المساحة فوق الفيران لتجنب ثني الفليكسيبل بزاوية حادة وإتلاف ضفائر الفولاذ.',
+    },
+    BANJO_BOLT: {
+      titleAr: 'رأس بانجو + برغي مجوّف + جوانات نحاس (Banjo + Vis creuse)',
+      adviceAr:
+        'أقل ارتفاع تركيب (Low-Profile) مع حرية توجيه 360°؛ يُحكم بـ 2 جوان نحاس عند كل ربط.',
+    },
+  };
+
+  if (isPneumatic) {
+    return {
+      pressureClass: hoseClass,
+      fittingHead,
+      isPneumatic: true,
+      codeFr: 'Tube PU 10×6.5 mm · Raccord instantané',
+      layersAr: 'أنبوب بولي يوريثان هوائي مرن (6–10 Bar) بدون ضفائر فولاذية',
+      workingBar: 10,
+      burstBar: 32,
+      outerRadius3d: 0.015,
+      fittingTitleAr:
+        fittingHead === 'ELBOW_90'
+          ? 'رأس هوائي فوري كود 90° (Push-in Coude L)'
+          : fittingHead === 'BANJO_BOLT'
+            ? 'رأس بانجو هوائي منظم للسرعة (Régleur de débit Banjo)'
+            : 'رأس هوائي فوري مستقيم (Raccord instantané droit)',
+      mountingAdviceAr:
+        'في الدوائر الهوائية ISO 15552 يكفي ضغط 6–8 Bar؛ لا حاجة لخراطيم فولاذية مكبوسة.',
+      pressureWarningAr: null,
+    };
+  }
+
+  const is4SP = hoseClass === 'EN856_4SP';
+  const workingBar = is4SP ? 380 : 215;
+  const burstBar = is4SP ? 1520 : 860;
+  const pressureWarningAr =
+    workingPressureBar > workingBar
+      ? `تحذير سلامة: ضغط الدائرة (${workingPressureBar} Bar) يتجاوز قدرة خرطوم 2SN (${workingBar} Bar) — يجب الترقية إلى 4SP (4 طبقات فولاذ)!`
+      : null;
+
+  return {
+    pressureClass: hoseClass,
+    fittingHead,
+    isPneumatic: false,
+    codeFr: is4SP
+      ? 'EN 856 4SP · 4 Nappes Acier (380 Bar)'
+      : 'EN 853 2SN / SAE 100R2AT · 2 Tresses Acier (215 Bar)',
+    layersAr: is4SP
+      ? '4 طبقات سلك فولاذي حلزوني للضغوط الفائقة والصدمات (Mill Type)'
+      : 'ضفيرتان فولاذيتان قياسيتان للضغط المتوسط والعالي (حتى 215 Bar)',
+    workingBar,
+    burstBar,
+    outerRadius3d: is4SP ? 0.028 : 0.021,
+    fittingTitleAr: fittingMap[fittingHead].titleAr,
+    mountingAdviceAr: fittingMap[fittingHead].adviceAr,
+    pressureWarningAr,
+  };
+}
+
+/**
+ * Pure geometric layout solver for double-acting cylinder chambers.
+ * Guarantees Chamber A (Fond) and Chamber B (Tige) remain strictly bounded
+ * inside [rearInnerX, pistonLeftX] and [pistonRightX, frontInnerX] along X
+ * without ever protruding outside the barrel end-caps.
+ */
+export function computeCylinderChamberLayout(
+  bodyLen: number,
+  endCapThickness: number,
+  glandThickness: number,
+  pistonThickness: number,
+  stroke01: number,
+): CylinderChamberLayout {
+  const clamped = Math.max(0.03, Math.min(0.97, stroke01));
+  const rearInnerX = -bodyLen * 0.5 + endCapThickness;
+  const frontInnerX = bodyLen * 0.5 - glandThickness;
+  const usableBore = Math.max(pistonThickness + 0.04, frontInnerX - rearInnerX);
+  const travel = usableBore - pistonThickness;
+  const pistonCenterX = rearInnerX + pistonThickness * 0.5 + clamped * travel;
+  const pistonLeftX = pistonCenterX - pistonThickness * 0.5;
+  const pistonRightX = pistonCenterX + pistonThickness * 0.5;
+
+  const chamberALen = Math.max(0.01, pistonLeftX - rearInnerX);
+  const chamberACenterX = rearInnerX + chamberALen * 0.5;
+
+  const chamberBLen = Math.max(0.01, frontInnerX - pistonRightX);
+  const chamberBCenterX = pistonRightX + chamberBLen * 0.5;
+
+  const rodVisibleLen = Math.max(0.12, bodyLen * 0.5 - pistonRightX + travel + 0.14);
+
+  return {
+    rearInnerX,
+    frontInnerX,
+    pistonCenterX,
+    pistonLeftX,
+    pistonRightX,
+    chamberALen,
+    chamberACenterX,
+    chamberBLen,
+    chamberBCenterX,
+    rodVisibleLen,
+  };
+}
 
 export interface BankStationSpec {
   id: string;
@@ -209,14 +440,25 @@ export const DISTRIBUTOR_PARTS: readonly DistributorPartSpec[] = [
   },
   {
     id: 'connected_cylinder',
-    arabicTitle: 'الفيران مزدوج الفعل (Vérin double effet A/B)',
-    frenchName: 'Vérin hydraulique récepteur (Chambres Fond & Tige)',
+    arabicTitle: 'الفيران مزدوج الفعل (هيدروليكي ملحوم / ثقيل / هوائي ISO 15552)',
+    frenchName: 'Vérin double effet (Hydraulique soudé · Mill-Type · Pneumatique ISO 15552)',
     accent: '#06b6d4',
     cameraPreset: 'CYLINDER_LOAD',
     roleArabic:
-      'يستقبل الزيت المضغوط عبر المنفذ A ليمتد للأمام وعبر المنفذ B لينسحب للخلف؛ يوضح في المشهد الترابط الفيزيائي المباشر مع حركة الـ Tiroir.',
+      'الفيران الهيدروليكي فولاذي ملحوم أو ببراغي ثقيلة يتحمل 160–350 Bar بحلقات توجيه برونزية وجوانات ضغط عالٍ ومنفذي 3/8" BSP، بينما الفيران الهوائي ISO 15552 جسمه ألمنيوم بـ 4 Tirants و culasses مربعة ويعمل على 6–8 Bar فقط.',
     diagnosticNoteArabic:
-      'مع Centre fermé أو Centre tandem يحتفظ الفيران بموضعه عند التوقف في المنتصف، أما في 4/2 فيعود تلقائياً بمجرد فصل L1.',
+      'تآكل جوانات المكبس يسبب تهريباً داخلياً (By-pass interne) وهبوط قوة الدفع، وتلف Joint racleur الأمامي يسمح بدخول الغبار وخدش الـ Tige chromée.',
+  },
+  {
+    id: 'flexible_hoses_fittings',
+    arabicTitle: 'الفليكسيبلات الهيدروليكية وأنواع الرؤوس (Droit · 90° · Banjo)',
+    frenchName: 'Flexibles EN 853 2SN / EN 856 4SP & Raccords sertis',
+    accent: '#f97316',
+    cameraPreset: 'CYLINDER_LOAD',
+    roleArabic:
+      'خراطيم ضغط عالٍ مقواة بضفيرتين (2SN حتى 215 Bar) أو 4 طبقات حلزونية (4SP حتى 380 Bar) مع جوب مكبوس (Jupe sertie). يُختار الرأس حسب المساحة: مستقيم بصامولة دوّارة، أو كود 90° لتجنب الانثناء الحاد، أو Banjo ببرغي مجوّف وجوانين نحاس للتركيب المضغوط.',
+    diagnosticNoteArabic:
+      'يُمنع ثني الفليكسيبل بأقل من نصف قطر الانحناء المسموح أو تركيب 2SN على دائرة تتجاوز 250 Bar، ويجب استبدال جوانات النحاس عند كل فكّ لبرغي الـ Banjo.',
   },
 ];
 
@@ -227,73 +469,145 @@ export function findDistributorPartById(
   return DISTRIBUTOR_PARTS.find((p) => p.id === id);
 }
 
+export type DistributorReferenceCategory = 'VALVES' | 'CYLINDERS' | 'HOSES';
+
 export interface DistributorReferenceAsset {
   id: string;
+  category: DistributorReferenceCategory;
   title: string;
   subtitle: string;
   path: string;
 }
 
 export const DISTRIBUTOR_REFERENCE_ASSETS: readonly DistributorReferenceAsset[] = [
+  // --- VALVES (10 real photos) ---
   {
     id: 'ref_distrib_4_2_cutaway',
+    category: 'VALVES',
     title: 'تشريح موزع 4/2 وحيد البوبينة (24V~ + روسول + T·A·P·B)',
     subtitle: 'بوبينة واحدة على اليسار + محور Tiroir + روسول إرجاع وحيد على اليمين',
     path: '/assets/aistudio/hyd_ref_distrib_4_2_cutaway.jpg',
   },
   {
     id: 'ref_distrib_4_3_states',
+    category: 'VALVES',
     title: 'المراحل الثلاث لموزع 4/3 ثنائي البوبينات (Repos / L1 / L2)',
     subtitle: 'تبديل مسار الضغط الأحمر والرجوع الأزرق مع نابضَي التوسيط L1 & L2 24V~',
     path: '/assets/aistudio/hyd_ref_distrib_4_3_states.jpg',
   },
   {
     id: 'ref_distrib_ouesthyd_cutaway',
+    category: 'VALVES',
     title: 'تشريح Ouest Hydraulique المسمّى (Bobine · Tiroir · Hirschmann)',
     subtitle: 'بيان واضح للبوبينتين (A)/(B) والنابضين والوضع الأوسط Centre fermé',
     path: '/assets/aistudio/hyd_ref_distrib_ouesthyd_cutaway.jpg',
   },
   {
     id: 'ref_distrib_eaton_double',
+    category: 'VALVES',
     title: 'موزع EATON Vickers CETOP 3 ثنائي البوبينة (Centre tandem P→T)',
     subtitle: 'أزرق صناعي + 4 براغي CHC + فيشتان DIN + الرمز A B / P T بالوسط الترادفي',
     path: '/assets/aistudio/hyd_ref_distrib_eaton_double.jpg',
   },
   {
     id: 'ref_distrib_hideke_double',
+    category: 'VALVES',
     title: 'موزع Hideke SWH-G02 ثنائي البوبينة بفيشتين شفافتين',
     subtitle: 'بوبينتان متقابلتان a/b بلمبة تشخيص داخل فيشة DIN شفافة ونابضين',
     path: '/assets/aistudio/hyd_ref_distrib_hideke_double.jpg',
   },
   {
     id: 'ref_distrib_4we_hislo',
+    category: 'VALVES',
     title: 'موزع 4WE6 وحيد البوبينة (فيشة DIN شفافة + صامولة مسننة)',
     subtitle: 'التصميم الحقيقي للبوبينة الواحدة مع زر الدفع اليدوي والرمز المطبوع',
     path: '/assets/aistudio/hyd_ref_distrib_4we_hislo.jpg',
   },
   {
     id: 'ref_distrib_subplate',
+    category: 'VALVES',
     title: 'قاعدة التركيب الجانبية Embase والسدادات الصفراء',
     subtitle: 'تركيب الموزع على الكتلة المشتركة مع منافذ التوصيل الجانبية',
     path: '/assets/aistudio/hyd_ref_distrib_subplate.jpg',
   },
   {
     id: 'ref_distrib_symbol_pabt',
+    category: 'VALVES',
     title: 'مقطع القاعدة ومخطط المنافذ P · A · B · T',
     subtitle: 'ربط الضغط والرجوع والمشغّل عبر القنوات الداخلية للقاعدة',
     path: '/assets/aistudio/hyd_ref_distrib_symbol_pabt.jpg',
   },
   {
     id: 'ref_distrib_bank_6',
+    category: 'VALVES',
     title: 'الموزع الكبير: مجمع 6 محطات ثنائية البوبينة مع لمبات DIN مضيئة',
     subtitle: 'تجميعة ألمنيوم حقيقية مع 6 موزعات 4/3 ولمبات حمراء مضيئة داخل الفيشات',
     path: '/assets/aistudio/hyd_ref_distrib_bank_6.jpg',
   },
   {
     id: 'ref_distrib_bank_12',
+    category: 'VALVES',
     title: 'مجمع Hydrodis الصناعي متعدد المحطات بمنافذ جانبية',
     subtitle: 'توزيع مركزي للزيت المضغوط P/T مع سدادات المعايرة والربط المباشر',
     path: '/assets/aistudio/hyd_ref_distrib_bank_12.jpg',
+  },
+  // --- CYLINDERS (5 real hydraulic & pneumatic photos) ---
+  {
+    id: 'ref_verin_hyd_cutaway',
+    category: 'CYLINDERS',
+    title: 'تشريح فيران هيدروليكي مزدوج الفعل (Euromat 3D Cutaway)',
+    subtitle: 'فût فولاذي سميك، مكبس بجوانات برتقالية، منفذان ملحومان، روتول خلفي، وبراغي امتصاص الصدمة',
+    path: '/assets/aistudio/hyd_ref_verin_hyd_cutaway.jpg',
+  },
+  {
+    id: 'ref_verin_hyd_plan_32_20',
+    category: 'CYLINDERS',
+    title: 'مخطط هندسي لفيران هيدروليكي 32/20 (الشوط D ومنافذ 3/8" BSP)',
+    subtitle: 'توضيح دقيق للجوانات الزرقاء الأمامية، صامولة المكبس، والروتولات المستعرضة مع المشاحم',
+    path: '/assets/aistudio/hyd_ref_verin_hyd_plan_32_20.jpg',
+  },
+  {
+    id: 'ref_verin_hyd_mill_type',
+    category: 'CYLINDERS',
+    title: 'فيران هيدروليكي صناعي ثقيل Mill-Type (Cowan Dynamics Modèle R)',
+    subtitle: 'فوندات بولونيه ثقيلة، باغة توجيه برونزية طويلة، وجوانات ضغط فائق للآلات الثقيلة',
+    path: '/assets/aistudio/hyd_ref_verin_hyd_mill_type.jpg',
+  },
+  {
+    id: 'ref_verin_pneu_iso15552',
+    category: 'CYLINDERS',
+    title: 'فيران هوائي مزدوج الفعل ISO 15552 (Aignep 50×450)',
+    subtitle: 'جسم ألمنيوم مؤكسد مع 4 أعمدة شد (Tirants) وCulasses مربعة ومنافذ هواء علوية',
+    path: '/assets/aistudio/hyd_ref_verin_pneu_iso15552.jpg',
+  },
+  {
+    id: 'ref_verin_pneu_schema',
+    category: 'CYLINDERS',
+    title: 'رسم هندسي معياري ISO 15552 للفيران الهوائي',
+    subtitle: 'مقارنة البنية المربعة بالـ Tirants ومنافذ الهواء المدمجة مقابل الفيران الهيدروليكي الملحوم',
+    path: '/assets/aistudio/hyd_ref_verin_pneu_schema.jpg',
+  },
+  // --- FLEXIBLE HOSES & FITTINGS (3 real photos) ---
+  {
+    id: 'ref_flexible_raccords_2sn',
+    category: 'HOSES',
+    title: 'تشكيلة فليكسيبلات SAE 100R2AT / 2SN ورؤوس التوصيل المكبوسة',
+    subtitle: 'رؤوس مستقيمة، كود 45°، وكود 90° مع جوب كبس فولاذي (Jupe sertie) حسب اتجاه المونتاج',
+    path: '/assets/aistudio/hyd_ref_flexible_raccords_2sn.jpg',
+  },
+  {
+    id: 'ref_flexible_droit',
+    category: 'HOSES',
+    title: 'فليكسيبل هيدروليكي عالي الضغط برأسين مستقيمين (Écrou tournant)',
+    subtitle: 'خرطوم أسود مقوّى بضفائر فولاذية مع صامولة دوّارة سداسية للشدّ دون التواء',
+    path: '/assets/aistudio/hyd_ref_flexible_droit.jpg',
+  },
+  {
+    id: 'ref_flexible_banjo',
+    category: 'HOSES',
+    title: 'فليكسيبلات برأس Banjo + براغي مجوّفة + 4 جوانات نحاس (3/8" و 1/4")',
+    subtitle: 'حل مدمج للمساحات الضيقة مع برغي Vis creuse مثقوب وحلقتَي نحاس للإحكام',
+    path: '/assets/aistudio/hyd_ref_flexible_banjo.jpg',
   },
 ];
 
@@ -301,6 +615,12 @@ export interface DistributorState {
   mode: DistributorViewMode;
   cutawayOpen: boolean;
   centerType: CenterSpoolType;
+  /** Selected actuator cylinder design (Hydraulic Welded / Heavy Mill-Type / Pneumatic ISO 15552) */
+  actuatorType: ActuatorTechnology;
+  /** Selected flexible hose fitting head style */
+  hoseFitting: HoseFittingHead;
+  /** Selected flexible hose steel-braid pressure rating */
+  hosePressureClass: HosePressureClass;
   /** Command for 4/2 single-solenoid valve (true = L1 ON, false = Spring return Repos) */
   singleCoilOn: boolean;
   /** Command for 4/3 double-solenoid valve */
@@ -343,6 +663,9 @@ export const INITIAL_DISTRIBUTOR_STATE: DistributorState = {
   mode: 'DOUBLE_4_3',
   cutawayOpen: true,
   centerType: 'TANDEM_PT',
+  actuatorType: 'HYDRAULIC_WELDED',
+  hoseFitting: 'ELBOW_90',
+  hosePressureClass: 'EN853_2SN',
   singleCoilOn: false,
   doubleCommand: 'REPOS',
   manualOverrideA: false,
@@ -386,6 +709,23 @@ export function stepDistributorState(
     bankStationCommands: [...prev.bankStationCommands],
   };
 
+  const actPhys = computeActuatorPhysics(prev.actuatorType);
+  const activeBar = actPhys.nominalPressureBar;
+  const idleTandemBar =
+    prev.actuatorType === 'PNEUMATIC_ISO15552'
+      ? 0.5
+      : prev.actuatorType === 'HYDRAULIC_MILL'
+        ? 18
+        : 14;
+  const blockedCenterBar =
+    prev.actuatorType === 'PNEUMATIC_ISO15552'
+      ? 6.5
+      : prev.actuatorType === 'HYDRAULIC_MILL'
+        ? 270
+        : 162;
+  const baseExtendSpeed = prev.actuatorType === 'PNEUMATIC_ISO15552' ? 0.78 : 0.52;
+  const baseRetractSpeed = baseExtendSpeed * actPhys.retractSpeedRatio;
+
   if (prev.mode === 'SINGLE_4_2') {
     const elecA = prev.singleCoilOn && prev.faultType !== 'COIL_BURNT';
     next.coilALedOn = prev.singleCoilOn;
@@ -406,9 +746,9 @@ export function stepDistributorState(
     next.portAState = energizedZone ? 'P' : 'T';
     next.portBState = energizedZone ? 'T' : 'P';
     next.pumpToTankBypass = false;
-    next.linePressureBar = 145;
+    next.linePressureBar = activeBar;
 
-    const cylDelta = energizedZone ? dt * 0.55 : -dt * 0.65;
+    const cylDelta = energizedZone ? dt * baseExtendSpeed : -dt * baseRetractSpeed;
     next.testCylinderPos = Number(clamp01(prev.testCylinderPos + cylDelta).toFixed(3));
 
     if (prev.faultType === 'SPOOL_JAMMED') {
@@ -423,7 +763,7 @@ export function stepDistributorState(
         : '4/2 وضع العمل (L1 24V نشطة): البوبينة تضغط الروسول — P→A (أحمر) و B→T (أزرق) والفيران يتمدد';
     } else {
       next.statusArabic =
-        '4/2 وضع الراحة (فصل 24V): الروسول الوحيد يُرجع الـ Tiroir تلقائياً — P→B و A→T والفيران يعود للخلف فوراً';
+        '4/2 وضع الراحة (فصل 24V): الروسول الوحيد يُرجع الـ Tiroir تلقائياً — P→B و A→T والفيران يعود للخلف بسرعة أعلى (مساحة حلقية أصغر)';
     }
     return next;
   }
@@ -452,19 +792,24 @@ export function stepDistributorState(
       next.portAState = 'P';
       next.portBState = 'T';
       next.pumpToTankBypass = false;
-      next.linePressureBar = 152;
-      next.testCylinderPos = Number(clamp01(prev.testCylinderPos + dt * 0.55).toFixed(3));
+      next.linePressureBar = activeBar;
+      next.testCylinderPos = Number(
+        clamp01(prev.testCylinderPos + dt * baseExtendSpeed).toFixed(3),
+      );
     } else if (next.spoolPos > 0.25) {
       next.portAState = 'T';
       next.portBState = 'P';
       next.pumpToTankBypass = false;
-      next.linePressureBar = 148;
-      next.testCylinderPos = Number(clamp01(prev.testCylinderPos - dt * 0.55).toFixed(3));
+      next.linePressureBar = activeBar;
+      next.testCylinderPos = Number(
+        clamp01(prev.testCylinderPos - dt * baseRetractSpeed).toFixed(3),
+      );
     } else {
       next.portAState = 'BLOCKED';
       next.portBState = 'BLOCKED';
       next.pumpToTankBypass = prev.centerType === 'TANDEM_PT';
-      next.linePressureBar = prev.centerType === 'TANDEM_PT' ? 14 : 162;
+      next.linePressureBar =
+        prev.centerType === 'TANDEM_PT' ? idleTandemBar : blockedCenterBar;
     }
 
     if (prev.faultType === 'SPOOL_JAMMED') {
@@ -480,20 +825,21 @@ export function stepDistributorState(
         'عطل ملف محترق (Bobine grillée): فيشة DIN تعطي أمراً ولكن الملف مقطوع — جرّب زر الدفع اليدوي لفحص الفيران!';
     } else if (next.spoolPos < -0.25) {
       next.statusArabic =
-        '4/3 الوضع 1 (L1 / Bobine A): اللمبة الصغيرة مضيئة — P→A (ضغط أحمر) و B→T (رجوع أزرق)، الفيران يتقدم ويضغط النابض الأيمن';
+        '4/3 الوضع 1 (L1 / Bobine A): اللمبة الصغيرة مضيئة — P→A (ضغط في غرفة القاع Fond) و B→T (تفريغ غرفة الساق Tige)';
     } else if (next.spoolPos > 0.25) {
       next.statusArabic =
-        '4/3 الوضع 2 (L2 / Bobine B): اللمبة الصغيرة مضيئة — P→B (ضغط أحمر) و A→T (رجوع أزرق)، الفيران ينسحب ويضغط النابض الأيسر';
+        '4/3 الوضع 2 (L2 / Bobine B): اللمبة الصغيرة مضيئة — P→B (ضغط في الغرفة الحلقية Tige) و A→T، رجوع أسرع بـ ×' +
+        actPhys.retractSpeedRatio;
     } else {
       next.statusArabic =
         prev.centerType === 'TANDEM_PT'
-          ? '4/3 الوضع الأوسط (0 · Centre tandem): النابضان يوسّطان الـ Tiroir — A وB محكومان لتثبيت الفيران، وP يتصرف مباشرة إلى T (14 Bar)'
-          : '4/3 الوضع الأوسط (0 · Centre fermé): النابضان يوسّطان الـ Tiroir — جميع المنافذ P·A·B·T مغلقة والفيران مقفل بمكانه (162 Bar)';
+          ? `4/3 الوضع الأوسط (0 · Centre tandem): النابضان يوسّطان الـ Tiroir — A وB محكومان لتثبيت الفيران، وP يتصرف إلى T (${idleTandemBar} Bar)`
+          : `4/3 الوضع الأوسط (0 · Centre fermé): النابضان يوسّطان الـ Tiroir — جميع المنافذ مغلقة والفيران مقفل بمكانه (${blockedCenterBar} Bar)`;
     }
     return next;
   }
 
-  // BANK_MULTI: 6 double-solenoid stations driving 3 visible cylinders on BILLION manifold
+  // BANK_MULTI: 6 double-solenoid stations driving 3 visible hydraulic cylinders on BILLION manifold
   if (prev.autoCycleBank) {
     const t = (prev.autoCycleTimerSec + dt) % 9.0;
     next.autoCycleTimerSec = t;
@@ -524,7 +870,10 @@ export function stepDistributorState(
   if (cmds[0] === 'A' || cmds[1] === 'A') clampDir += 1;
   if (cmds[0] === 'B' || cmds[1] === 'B') clampDir -= 1;
   next.clampCylinderPos = Number(
-    clamp01(prev.clampCylinderPos + clampDir * dt * 0.55).toFixed(3),
+    clamp01(
+      prev.clampCylinderPos +
+        (clampDir > 0 ? baseExtendSpeed : clampDir < 0 ? -baseRetractSpeed : 0) * dt,
+    ).toFixed(3),
   );
 
   // Station 2 (YV8/YV9), 3 (YV5/YV27), 4 (YV11/YV16) drive Inject/Carriage Cylinder
@@ -532,7 +881,10 @@ export function stepDistributorState(
   if (cmds[2] === 'A' || cmds[3] === 'A') injDir += 1;
   if (cmds[2] === 'B' || cmds[3] === 'B') injDir -= 1;
   next.injectCylinderPos = Number(
-    clamp01(prev.injectCylinderPos + injDir * dt * 0.55).toFixed(3),
+    clamp01(
+      prev.injectCylinderPos +
+        (injDir > 0 ? baseExtendSpeed : injDir < 0 ? -baseRetractSpeed : 0) * dt,
+    ).toFixed(3),
   );
 
   // Station 5 (YV14/YV15) drives Ejector Cylinder
@@ -540,7 +892,10 @@ export function stepDistributorState(
   if (cmds[5] === 'A') ejDir += 1;
   if (cmds[5] === 'B') ejDir -= 1;
   next.ejectCylinderPos = Number(
-    clamp01(prev.ejectCylinderPos + ejDir * dt * 0.65).toFixed(3),
+    clamp01(
+      prev.ejectCylinderPos +
+        (ejDir > 0 ? baseExtendSpeed * 1.15 : ejDir < 0 ? -baseRetractSpeed * 1.15 : 0) * dt,
+    ).toFixed(3),
   );
 
   const activeLabels: string[] = [];
@@ -549,7 +904,7 @@ export function stepDistributorState(
     if (cmds[idx] === 'B') activeLabels.push(st.codeB);
   });
 
-  next.linePressureBar = activeLabels.length > 0 ? 155 : 22;
+  next.linePressureBar = activeLabels.length > 0 ? activeBar : idleTandemBar;
   next.coilALedOn = cmds[prev.selectedStationIndex] === 'A';
   next.coilBLedOn = cmds[prev.selectedStationIndex] === 'B';
   next.spoolPos =
@@ -560,7 +915,7 @@ export function stepDistributorState(
         : 0;
   next.statusArabic =
     activeLabels.length > 0
-      ? `الموزع الكبير نشط: ${activeLabels.join(' + ')} — اللمبات الصغيرة مضيئة داخل الفيشات وتدفع الفيرانات المتصلة`
+      ? `الموزع الكبير نشط: ${activeLabels.join(' + ')} — اللمبات الصغيرة مضيئة وتغذي الفيرانات عبر فليكسيبلات مزدوجة A/B`
       : 'الموزع الكبير (6 محطات 4/3): جميع المحاور في الوضع الأوسط 0 (Repos) والفيرانات محكومة بانتظار أمر YV';
 
   return next;
