@@ -8,6 +8,7 @@ import {
   solveRadialPistonMotor,
 } from './radialPistonMotorKinematics';
 import { RadialMotorPartId } from './radialMotorState';
+import { buildFilleted90PipePolyline, PipePoint3 } from './pipeRoutingMath';
 
 export interface RadialPistonMotorHandle {
   rootGroup: THREE.Group;
@@ -281,20 +282,51 @@ export function buildRadialPistonMotorAssembly(
   flangeRing.position.set(0.14, 0, 0);
 
   if (!standaloneMode) {
-    // Permanent front crankcase manifold block & 3 brass SAE ports (P, T + thin Drain de carter — never hidden in cutaway mode!)
-    const sidePortBlock = addMesh(
+    // Upper-Front Moving Sled Metal Raccord Block (`Bloc porte-raccords mobile supérieur sur chariot moteur`)
+    // Bolted solidly to the top-front outer edge of crossheadPlate (local x=-0.06, y=+0.44, z=+0.84 -> world 5.14 + shift, 3.18, 0.84)
+    // Completely clear of Valve Block (y<=2.37), Injection Cylinders (z=0.66, y=2.74), and Rear Portal (x>=5.38)!
+    const sledRaccordBracket = addMesh(
       rootGroup,
       motorPart,
       'rotary_distributor',
-      trackGeo(new THREE.BoxGeometry(0.14, 0.24, 0.12)),
-      distributorBlockMat,
+      trackGeo(new THREE.BoxGeometry(0.18, 0.13, 0.16)),
+      crankcaseCastMat,
+      false,
     );
-    sidePortBlock.position.set(0.17, -0.22, 0.28);
+    sledRaccordBracket.position.set(-0.06, 0.44, 0.72);
 
-    const sideFittingGeo = trackGeo(new THREE.CylinderGeometry(0.03, 0.032, 0.06, 6));
+    const movingSledRaccordBlock = addMesh(
+      rootGroup,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.BoxGeometry(0.22, 0.14, 0.18)),
+      distributorBlockMat,
+      true,
+    );
+    movingSledRaccordBlock.position.set(-0.06, 0.44, 0.84);
+
+    // Parallel downward-facing (-Y) brass hex raccords on bottom face of Moving Sled Raccord Block:
+    //   * Port P: local (-0.10, 0.32, 0.81) -> world (5.10 + carriageShiftX + screwShiftX, 3.06, 0.81)
+    //   * Port T: local (-0.02, 0.32, 0.88) -> world (5.18 + carriageShiftX + screwShiftX, 3.06, 0.88)
+    const verticalBrassFitGeo = trackGeo(new THREE.CylinderGeometry(0.032, 0.034, 0.068, 6));
+    const sideFittingGeo = trackGeo(new THREE.CylinderGeometry(0.032, 0.034, 0.06, 6));
     sideFittingGeo.rotateX(Math.PI / 2);
-    for (const py of [-0.16, -0.28]) {
-      const sf = addMesh(
+
+    for (const [fx, fz] of [
+      [-0.1, 0.81],
+      [-0.02, 0.88],
+    ] as const) {
+      const botFit = addMesh(
+        rootGroup,
+        motorPart,
+        'rotary_distributor',
+        verticalBrassFitGeo,
+        brassPortMat,
+        false,
+      );
+      botFit.position.set(fx, 0.34, fz);
+
+      const inFit = addMesh(
         rootGroup,
         motorPart,
         'rotary_distributor',
@@ -302,12 +334,23 @@ export function buildRadialPistonMotorAssembly(
         brassPortMat,
         false,
       );
-      sf.position.set(0.16, py, 0.34);
+      inFit.position.set(fx, 0.44, 0.74);
     }
 
-    // 3rd permanent crankcase Drain de carter brass hex fitting (routes thin drain hose directly to Oil Tank)
-    const machDrainFitGeo = trackGeo(new THREE.CylinderGeometry(0.02, 0.022, 0.06, 6));
-    const machDrainFit = addMesh(
+    // Compact Lower Moving Sled Drain Raccord Block (`Bloc porte-raccords drain mobile`)
+    // Bolted on lower-front crosshead edge (local -0.10, -0.42, 0.60 -> world 5.10 + shift, 2.32, 0.60, clear of valve block z>=0.73!)
+    const sledDrainBlock = addMesh(
+      rootGroup,
+      motorPart,
+      'drain_plugs',
+      trackGeo(new THREE.BoxGeometry(0.11, 0.1, 0.11)),
+      distributorBlockMat,
+      true,
+    );
+    sledDrainBlock.position.set(-0.1, -0.42, 0.6);
+
+    const machDrainFitGeo = trackGeo(new THREE.CylinderGeometry(0.022, 0.024, 0.06, 6));
+    const sledDrainBotFit = addMesh(
       rootGroup,
       motorPart,
       'drain_plugs',
@@ -315,7 +358,155 @@ export function buildRadialPistonMotorAssembly(
       brassPortMat,
       false,
     );
-    machDrainFit.position.set(0.26, -0.3, 0.22);
+    sledDrainBotFit.position.set(-0.1, -0.49, 0.6);
+
+    const sledDrainInnerFit = addMesh(
+      rootGroup,
+      motorPart,
+      'drain_plugs',
+      trackGeo(new THREE.CylinderGeometry(0.022, 0.024, 0.055, 6)).rotateZ(Math.PI / 2),
+      brassPortMat,
+      false,
+    );
+    sledDrainInnerFit.position.set(-0.04, -0.42, 0.6);
+
+    // Permanent Brass Port Unions right at the Rear Rotary Distributor top P/T & bottom Drain interfaces
+    // so rigid motor pipes stay visually grounded even when Cutaway mode opens the rear cover!
+    for (const [ux, uy, uz] of [
+      [0.63, 0.25, 0.09],
+      [0.73, 0.25, 0.09],
+    ] as const) {
+      const distUnion = addMesh(
+        rootGroup,
+        motorPart,
+        'rotary_distributor',
+        verticalBrassFitGeo,
+        brassPortMat,
+        false,
+      );
+      distUnion.position.set(ux, uy, uz);
+    }
+    const distDrainUnion = addMesh(
+      rootGroup,
+      motorPart,
+      'drain_plugs',
+      machDrainFitGeo,
+      brassPortMat,
+      false,
+    );
+    distDrainUnion.position.set(0.67, -0.22, 0);
+
+    const addSledRigid90Pipe = (
+      waypoints: readonly PipePoint3[],
+      radius: number,
+      subPart: RadialMotorPartId,
+      pipeMat: THREE.Material,
+    ) => {
+      const poly = buildFilleted90PipePolyline(waypoints, 0.04, 5);
+      const vecs = poly.map((p) => new THREE.Vector3(p.x, p.y, p.z));
+      const curvePath = new THREE.CurvePath<THREE.Vector3>();
+      for (let i = 0; i < vecs.length - 1; i++) {
+        if (vecs[i].distanceTo(vecs[i + 1]) > 1e-4) {
+          curvePath.add(new THREE.LineCurve3(vecs[i], vecs[i + 1]));
+        }
+      }
+      addMesh(
+        rootGroup,
+        motorPart,
+        subPart,
+        trackGeo(
+          new THREE.TubeGeometry(curvePath, Math.max(22, vecs.length * 4), radius, 10, false),
+        ),
+        pipeMat,
+        true,
+      );
+    };
+
+    // High-visibility Rigid 90° Steel Pipe 1 (P — Admission):
+    // Runs cleanly through the open Rear Portal window (y=+0.44, z=+0.24) beside Cylinder #0 directly into Rear Rotary Distributor Port P!
+    addSledRigid90Pipe(
+      [
+        { x: -0.1, y: 0.44, z: 0.74 },
+        { x: -0.1, y: 0.44, z: 0.24 },
+        { x: 0.63, y: 0.44, z: 0.24 },
+        { x: 0.63, y: 0.44, z: 0.09 },
+        { x: 0.63, y: 0.26, z: 0.09 },
+      ],
+      0.022,
+      'rotary_distributor',
+      camSteelMat,
+    );
+
+    // High-visibility Rigid 90° Steel Pipe 2 (T — Return):
+    // Runs strictly parallel at (y=+0.44, z=+0.32) beside Pipe P directly into Rear Rotary Distributor Port T!
+    addSledRigid90Pipe(
+      [
+        { x: -0.02, y: 0.44, z: 0.74 },
+        { x: -0.02, y: 0.44, z: 0.32 },
+        { x: 0.73, y: 0.44, z: 0.32 },
+        { x: 0.73, y: 0.44, z: 0.09 },
+        { x: 0.73, y: 0.26, z: 0.09 },
+      ],
+      0.022,
+      'rotary_distributor',
+      camSteelMat,
+    );
+
+    // Green Stauff twin-pipe clamp securing both upper motor rigid steel pipes neatly along the motor upper shoulder
+    const motorPipeStauff = addMesh(
+      rootGroup,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.BoxGeometry(0.08, 0.075, 0.16)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.56, metalness: 0.08 })),
+      false,
+    );
+    motorPipeStauff.position.set(0.32, 0.44, 0.28);
+
+    // Color-coded pressure identification bands (Red P / Blue T) on the rigid motor pipes near the Rear Rotary Distributor
+    const bandGeo = trackGeo(new THREE.CylinderGeometry(0.027, 0.027, 0.055, 12));
+    bandGeo.rotateZ(Math.PI / 2);
+    const bandP = addMesh(
+      rootGroup,
+      motorPart,
+      'rotary_distributor',
+      bandGeo,
+      camIndexRedMat,
+      false,
+    );
+    bandP.position.set(0.46, 0.44, 0.24);
+    const bandT = addMesh(
+      rootGroup,
+      motorPart,
+      'rotary_distributor',
+      bandGeo,
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.32, metalness: 0.45 })),
+      false,
+    );
+    bandT.position.set(0.46, 0.44, 0.32);
+
+    // Rigid 90° Copper/Bronze Pipe 3 (Drain de carter):
+    // Exits Rear Distributor bottom Drain (0.67, -0.22, 0.00), runs cleanly forward along the 180° lower valley between Cylinders #2 & #3
+    // (y = -0.42, z = 0.00 -> 100% clear of all 5 cylinders & portal base!), then turns outward in front of the crankcase to sledDrainBlock!
+    const copperDrainPipeMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xd97736,
+        roughness: 0.26,
+        metalness: 0.86,
+      }),
+    );
+    addSledRigid90Pipe(
+      [
+        { x: 0.67, y: -0.22, z: 0.0 },
+        { x: 0.67, y: -0.42, z: 0.0 },
+        { x: 0.06, y: -0.42, z: 0.0 },
+        { x: 0.06, y: -0.42, z: 0.6 },
+        { x: -0.04, y: -0.42, z: 0.6 },
+      ],
+      0.015,
+      'drain_plugs',
+      copperDrainPipeMat,
+    );
   }
 
   const crankcaseBackGeo = trackGeo(new THREE.CylinderGeometry(0.25, 0.25, 0.18, 10));

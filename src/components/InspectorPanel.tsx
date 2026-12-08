@@ -11,7 +11,6 @@ import {
   Maximize2,
   ShieldAlert,
   Wrench,
-  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -28,6 +27,7 @@ import {
 import { CYCLE_PHASES, CycleStepId } from '../state/cycleMachine';
 import { SelectionTarget } from '../three/cabinetScene';
 import { InspectorDrawerShell } from './InspectorShell';
+import { ImageLightboxModal } from './ImageLightboxModal';
 
 export type InspectorTab = 'INSPECT' | 'IO_MATRIX' | 'FAULTS' | 'PHOTOS';
 
@@ -216,45 +216,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
       {/* Lightbox Modal for Real Hardware Reference Photos */}
       {lightboxAsset && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={lightboxAsset.titleAr}
-          onClick={() => setLightboxAsset(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-6"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="max-w-3xl w-full max-h-[88vh] flex flex-col bg-[#111822] border border-slate-700 rounded-xl overflow-hidden shadow-2xl"
-          >
-            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800 bg-[#0d131c]">
-              <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-100 truncate">
-                  {lightboxAsset.titleAr}
-                </div>
-                <div className="text-xs text-slate-400 truncate">
-                  {lightboxAsset.captionAr}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLightboxAsset(null)}
-                aria-label="إغلاق معاينة الصورة"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-auto bg-[#070b10] flex items-center justify-center p-3">
-              <img
-                src={lightboxAsset.path}
-                alt={lightboxAsset.titleAr}
-                referrerPolicy="no-referrer"
-                className="max-h-[72vh] w-auto object-contain rounded-lg"
-              />
-            </div>
-          </div>
-        </div>
+        <ImageLightboxModal
+          src={lightboxAsset.path}
+          alt={lightboxAsset.titleAr}
+          title={lightboxAsset.titleAr}
+          subtitle={lightboxAsset.captionAr}
+          onClose={() => setLightboxAsset(null)}
+        />
       )}
     </>
   );

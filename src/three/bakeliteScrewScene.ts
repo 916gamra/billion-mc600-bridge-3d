@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  attachStudioEnvironment,
+  createStudioWebGLRenderer,
+  detectSoftwareWebGL,
+} from './webglUtils';
 import {
   BakeliteScrewAssemblyHandle,
   buildBakeliteScrewAssembly,
@@ -48,20 +52,6 @@ const SCREW_CAMERA_PRESETS: Record<
   OIL_JACKET: { pos: [1.95, 1.62, -2.95], target: [0.85, 0.62, -0.32] },
 };
 
-function detectSoftwareWebGL(): boolean {
-  try {
-    const probe = document.createElement('canvas');
-    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-    if (!gl) return true;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param) || '');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-  } catch {
-    return true;
-  }
-}
 
 /**
  * Dedicated standalone studio Three.js scene controller for inspecting the
@@ -120,25 +110,13 @@ export class BakeliteScrewSceneController {
     this.lastWidth = width;
     this.lastHeight = height;
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
-      powerPreference: 'high-performance',
-      alpha: false,
-      preserveDrawingBuffer: true,
+    this.renderer = createStudioWebGLRenderer({
+      container,
+      width,
+      height,
+      isSoftwareGl: this.isSoftwareGl,
+      exposure: 1.15,
     });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
-    );
-    this.renderer.setSize(width, height, false);
-    this.renderer.domElement.style.width = '100%';
-    this.renderer.domElement.style.height = '100%';
-    this.renderer.domElement.style.display = 'block';
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0d1219);
@@ -148,12 +126,7 @@ export class BakeliteScrewSceneController {
       WORLD_BOUNDS_CONFIGS.BAKELITE_SCREW.fogFar,
     );
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const roomEnv = new RoomEnvironment();
-    this.envTexture = pmrem.fromScene(roomEnv, 0.04).texture;
-    this.scene.environment = this.envTexture;
-    roomEnv.dispose();
-    pmrem.dispose();
+    this.envTexture = attachStudioEnvironment(this.renderer, this.scene);
 
     const iso = SCREW_CAMERA_PRESETS.ISOMETRIC;
     this.camera = new THREE.PerspectiveCamera(35, width / height, 0.05, 50);

@@ -794,8 +794,139 @@ export function buildMachinePipingAssembly(
   addStauffClamp('hydraulic_oil_tank', 3.72, 0.29, 1.26, 0.08, 0.16, 0.09);
 
   // Brass Drain de carter return bulkhead union atop Hydraulic Oil Tank (world 5.45, 1.38, 0.46)
+  // + Fixed Metal Drain Raccord Block (`Bloc porte-raccords fixe drain`) at (5.45, 1.56, 0.58) connected by a rigid 90° pipe!
   const motorDrainTankUnion = addMesh('screw_hyd_motor', smallUnionGeo, brassUnionMat, false);
   motorDrainTankUnion.position.set(5.45, 1.38, 0.46);
+
+  const fixedDrainRaccordBlock = addMesh(
+    'screw_hyd_motor',
+    trackGeo(new THREE.BoxGeometry(0.11, 0.1, 0.11)),
+    stauffPlateMat,
+    true,
+  );
+  fixedDrainRaccordBlock.position.set(5.45, 1.56, 0.58);
+
+  const fixedDrainTopRaccord = addMesh('screw_hyd_motor', smallUnionGeo, brassUnionMat, false);
+  fixedDrainTopRaccord.position.set(5.45, 1.63, 0.58);
+
+  addRigid90Pipe(
+    'screw_hyd_motor',
+    [
+      { x: 5.45, y: 1.56, z: 0.53 },
+      { x: 5.45, y: 1.56, z: 0.46 },
+      { x: 5.45, y: 1.38, z: 0.46 },
+    ],
+    0.014,
+    returnSteelPipeMat,
+    0.032,
+  );
+
+  // =========================================================================
+  // 2B. TWIN CARRIAGE-SHIFT CYLINDERS PIPING (`Vérins d'approche pontet` <-> Distributor YV8/YV9)
+  //     Connects Manifold Station 3 (BUSE · YV8/YV9 at x = -1.77 / -1.61) via 90° steel pipes
+  //     to the Carriage-Shift Raccord Block (1.18, 1.63, 0.90) and both Front (z=+0.50) & Rear (z=-0.50) cylinders!
+  // =========================================================================
+  const carriageShiftRaccordBlock = addMesh(
+    'injection_carriage',
+    trackGeo(new THREE.BoxGeometry(0.34, 0.12, 0.15)),
+    stauffPlateMat,
+    true,
+  );
+  carriageShiftRaccordBlock.position.set(1.18, 1.63, 0.9);
+
+  // Line YV8 (Avance groupe injecteur): Manifold (-1.77, 1.19, 1.12) -> Carriage-Shift Raccord Block (1.09, 1.63, 0.90)
+  addRigid90Pipe(
+    'hydraulic_manifold',
+    [
+      { x: -1.77, y: 1.19, z: 1.12 },
+      { x: -1.77, y: 1.32, z: 1.12 },
+      { x: -1.77, y: 1.32, z: 1.19 },
+      { x: 1.09, y: 1.32, z: 1.19 },
+      { x: 1.09, y: 1.63, z: 1.19 },
+      { x: 1.09, y: 1.63, z: 0.96 },
+    ],
+    0.019,
+    rigidSteelPipeMat,
+    0.048,
+  );
+
+  // Line YV9 (Recul groupe injecteur): Manifold (-1.61, 1.19, 1.12) -> Carriage-Shift Raccord Block (1.27, 1.63, 0.90)
+  addRigid90Pipe(
+    'hydraulic_manifold',
+    [
+      { x: -1.61, y: 1.19, z: 1.12 },
+      { x: -1.61, y: 1.38, z: 1.12 },
+      { x: -1.61, y: 1.38, z: 1.19 },
+      { x: 1.27, y: 1.38, z: 1.19 },
+      { x: 1.27, y: 1.63, z: 1.19 },
+      { x: 1.27, y: 1.63, z: 0.96 },
+    ],
+    0.019,
+    rigidSteelPipeMat,
+    0.048,
+  );
+
+  // Branch YV8 from Raccord Block (1.09, 1.68, 0.86) -> Front Cylinder front port (0.58, 2.13, +0.50)
+  addRigid90Pipe(
+    'injection_carriage',
+    [
+      { x: 1.09, y: 1.68, z: 0.86 },
+      { x: 1.09, y: 1.78, z: 0.86 },
+      { x: 0.58, y: 1.78, z: 0.86 },
+      { x: 0.58, y: 1.78, z: 0.5 },
+      { x: 0.58, y: 2.13, z: 0.5 },
+    ],
+    0.018,
+    rigidSteelPipeMat,
+    0.042,
+  );
+
+  // Cross-over YV8 across bed deck at x = 0.58 (100% clear of barrelSupportSaddle travel!) -> Rear Cylinder front port (0.58, 2.13, -0.50)
+  addRigid90Pipe(
+    'injection_carriage',
+    [
+      { x: 0.58, y: 1.78, z: 0.5 },
+      { x: 0.58, y: 1.63, z: 0.5 },
+      { x: 0.58, y: 1.63, z: -0.5 },
+      { x: 0.58, y: 2.13, z: -0.5 },
+    ],
+    0.017,
+    rigidSteelPipeMat,
+    0.042,
+  );
+
+  // Branch YV9 from Raccord Block (1.27, 1.68, 0.86) -> Front Cylinder rear port (1.76, 2.13, +0.50)
+  addRigid90Pipe(
+    'injection_carriage',
+    [
+      { x: 1.27, y: 1.68, z: 0.86 },
+      { x: 1.27, y: 1.78, z: 0.86 },
+      { x: 1.76, y: 1.78, z: 0.86 },
+      { x: 1.76, y: 1.78, z: 0.5 },
+      { x: 1.76, y: 2.13, z: 0.5 },
+    ],
+    0.018,
+    rigidSteelPipeMat,
+    0.042,
+  );
+
+  // Cross-over YV9 across bed deck at x = 1.92 (100% clear of barrelSupportSaddle!) -> Rear Cylinder rear port (1.76, 2.13, -0.50)
+  addRigid90Pipe(
+    'injection_carriage',
+    [
+      { x: 1.76, y: 1.78, z: 0.5 },
+      { x: 1.92, y: 1.78, z: 0.5 },
+      { x: 1.92, y: 1.63, z: 0.5 },
+      { x: 1.92, y: 1.63, z: -0.5 },
+      { x: 1.76, y: 1.63, z: -0.5 },
+      { x: 1.76, y: 2.13, z: -0.5 },
+    ],
+    0.017,
+    rigidSteelPipeMat,
+    0.042,
+  );
+  addStauffClamp('injection_carriage', 0.58, 1.63, 0.0, 0.07, 0.07, 0.14);
+  addStauffClamp('injection_carriage', 1.92, 1.63, 0.0, 0.07, 0.07, 0.14);
 
   // Injection Valves Feed Bus: runs parallel at z = 1.15, y = 1.24 (clears oilTank 1.03 & framePillar 1.12),
   // steps out to z = 1.22 (outside topDeck 1.16) to climb cleanly atop topDeck (y = 1.63) into bulkheadBlock!
@@ -815,13 +946,13 @@ export function buildMachinePipingAssembly(
     0.055,
   );
 
-  // Stauff clamps anchored cleanly to both parallel front buses (z = 1.15) and power-pack bus (z = 0.96)
-  for (const cx of [-0.15, 1.45, 3.05]) {
-    addStauffClamp('hydraulic_manifold', cx, 1.18, 1.15, 0.08, 0.2, 0.085);
+  // Stauff clamps anchored cleanly to both parallel front buses (z = 1.15/1.19) and power-pack bus (z = 0.96)
+  for (const cx of [-0.95, -0.15, 0.65, 1.45, 3.05]) {
+    addStauffClamp('hydraulic_manifold', cx, 1.24, 1.17, 0.08, 0.28, 0.095);
   }
   addStauffClamp('hydraulic_manifold', 0.45, 1.24, 0.96, 0.08, 0.1, 0.085);
 
-  // Bulkhead manifold block bolted flush atop topDeck (y = 1.56..1.70, z = 1.00)
+  // Fixed Bed Raccord Bulkhead Block (`Bloc porte-raccords fixe sur bâti`) bolted flush atop topDeck (y = 1.56..1.70, z = 1.00)
   const bulkheadBlock = addMesh(
     'injection_valves',
     trackGeo(new THREE.BoxGeometry(0.46, 0.14, 0.18)),
@@ -829,6 +960,10 @@ export function buildMachinePipingAssembly(
     true,
   );
   bulkheadBlock.position.set(3.68, 1.63, 1.0);
+  for (const rx of [3.54, 3.68, 3.82]) {
+    const rFit = addMesh('injection_valves', unionHexGeo, brassUnionMat, false);
+    rFit.position.set(rx, 1.71, 1.0);
+  }
 
   // =========================================================================
   // 3. STATIONARY SUCTION STUB & ANTI-VIBRATION FLEXIBLES (Tank <-> Ball Valve <-> Vane Pump <-> Filter)
@@ -968,61 +1103,66 @@ export function buildMachinePipingAssembly(
     transformLocalDirXY(initAngle, 0, 0.78, 0.62),
   );
 
-  // D3–D5: Fixed Bed Bulkhead atop topDeck -> Moving Injection Valve Block bottom brass raccords (tracks carriageShiftX!)
+  // D3–D5: Fixed Bed Raccord Block atop topDeck (3.54..3.82, 1.71, 1.00)
+  //        -> Lower Carriage Raccord Block bottom brass raccords (4.38..4.78 + carriageShiftX, 1.81, 0.86)
+  //        -> Rigid vertical steel risers into Injection Valve Block!
+  //        Parallel tidy bundle with smooth upward-forward exit and natural gravity drape.
   const carriageValveHoseSpecs = [
-    { start: { x: 3.54, y: 1.7, z: 1.0 }, endBase: { x: 4.38, y: 2.01, z: 0.86 }, sag: 0.22, bulgeZ: 0.14 },
-    { start: { x: 3.68, y: 1.7, z: 1.0 }, endBase: { x: 4.58, y: 2.01, z: 0.86 }, sag: 0.2, bulgeZ: 0.1 },
-    { start: { x: 3.82, y: 1.7, z: 1.0 }, endBase: { x: 4.78, y: 2.01, z: 0.86 }, sag: 0.18, bulgeZ: 0.06 },
+    { start: { x: 3.54, y: 1.71, z: 1.0 }, endBase: { x: 4.38, y: 1.81, z: 0.86 }, sag: 0.14, bulgeZ: 0.08 },
+    { start: { x: 3.68, y: 1.71, z: 1.0 }, endBase: { x: 4.58, y: 1.81, z: 0.86 }, sag: 0.12, bulgeZ: 0.05 },
+    { start: { x: 3.82, y: 1.71, z: 1.0 }, endBase: { x: 4.78, y: 1.81, z: 0.86 }, sag: 0.1, bulgeZ: 0.02 },
   ];
   const carriageValveHoses = carriageValveHoseSpecs.map((spec) => ({
     spec,
     inst: addDynamicBraidedFlexible(
       'injection_valves',
-      0.025,
+      0.023,
       braidedHydHoseMat,
       spec.sag,
       spec.bulgeZ,
       spec.start,
       spec.endBase,
-      { x: 0.25, y: 0.95, z: 0.1 },
-      { x: -0.2, y: -0.95, z: 0.08 },
+      { x: 0.62, y: 0.72, z: 0.12 },
+      { x: -0.35, y: -0.92, z: 0.08 },
     ),
   }));
 
-  // D6, D7 & D7b: Moving Injection Valve Block right brass raccords (5.20, 2.26/2.14, 0.80)
-  //               -> Moving 5-Star Radial Motor (Thick P, Thick T, AND Thin 3rd Drain de carter hose -> Oil Tank!)
+  // D6, D7 & D7b: Upper Rear-Portal Fixed Raccord Block downward brass raccords (5.40 / 5.48 + carriageShiftX, 2.94, 0.81 / 0.88)
+  //               -> Moving Sled Upper Raccord Block downward brass raccords (5.10 / 5.18 + carriageShiftX + screwShiftX, 3.06, 0.81 / 0.88)
+  //               Both ends face straight DOWN (-Y) so hoses form parallel, kink-free natural-gravity U-catenary loops!
+  //               Drain line connects Fixed Tank Drain Block (5.45, 1.63, 0.58) -> Lower Moving Sled Drain Block (5.10 + shift, 2.25, 0.60).
   const motorHoseA = addDynamicBraidedFlexible(
     'screw_hyd_motor',
-    0.024,
+    0.023,
     braidedHydHoseMat,
-    0.18,
-    0.16,
-    { x: 5.2, y: 2.26, z: 0.8 },
-    { x: 5.36, y: D.axisY - 0.16, z: 0.34 },
-    { x: 0.96, y: 0.2, z: -0.18 },
-    { x: -0.22, y: -0.35, z: 0.91 },
+    0.13,
+    0.0,
+    { x: 5.4, y: 2.94, z: 0.81 },
+    { x: 5.1, y: D.axisY + 0.32, z: 0.81 },
+    { x: 0, y: -1, z: 0 },
+    { x: 0, y: -1, z: 0 },
   );
   const motorHoseB = addDynamicBraidedFlexible(
     'screw_hyd_motor',
-    0.024,
+    0.023,
     braidedHydHoseMat,
-    0.22,
-    0.2,
-    { x: 5.2, y: 2.14, z: 0.8 },
-    { x: 5.36, y: D.axisY - 0.28, z: 0.34 },
-    { x: 0.96, y: 0.12, z: -0.18 },
-    { x: -0.22, y: -0.35, z: 0.91 },
+    0.17,
+    0.0,
+    { x: 5.48, y: 2.94, z: 0.88 },
+    { x: 5.18, y: D.axisY + 0.32, z: 0.88 },
+    { x: 0, y: -1, z: 0 },
+    { x: 0, y: -1, z: 0 },
   );
   const motorHoseDrain = addDynamicBraidedFlexible(
     'screw_hyd_motor',
-    0.013,
+    0.014,
     thermalFlexHoseMat,
-    0.24,
-    0.18,
-    { x: 5.45, y: 1.38, z: 0.46 },
-    { x: 5.46, y: D.axisY - 0.3, z: 0.22 },
-    { x: 0, y: 1, z: 0 },
-    { x: 0.15, y: -0.92, z: 0.35 },
+    0.13,
+    0.03,
+    { x: 5.45, y: 1.63, z: 0.58 },
+    { x: 5.1, y: D.axisY - 0.49, z: 0.6 },
+    { x: -0.22, y: 0.96, z: 0.05 },
+    { x: 0.16, y: -0.98, z: 0.05 },
   );
 
   // D8 & D9: Fixed Rear Copper Bulkhead -> Moving Hot-Oil Barrel Headers (tracks carriageShiftX, ends at x=2.55 clear of Zone Froide!)
@@ -1214,30 +1354,30 @@ export function buildMachinePipingAssembly(
           y: spec.endBase.y,
           z: spec.endBase.z,
         },
-        { x: 0.25, y: 0.95, z: 0.1 },
-        { x: -0.2, y: -0.95, z: 0.08 },
+        { x: 0.62, y: 0.72, z: 0.12 },
+        { x: -0.35, y: -0.92, z: 0.08 },
       );
     }
 
-    // 3. Update Moving Injection Valve Block -> Moving 5-Star Radial Motor flexibles (P, T & thin Drain de carter!)
-    const motorPortX = 5.36 + carriageShiftX + screwShiftX;
+    // 3. Update Upper Fixed Portal Raccord Block -> Moving Sled Upper Raccord Block parallel gravity U-loop flexibles!
+    const sledShiftX = carriageShiftX + screwShiftX;
     motorHoseA.updateEndpoints(
-      { x: 5.2 + carriageShiftX, y: 2.26, z: 0.8 },
-      { x: motorPortX, y: D.axisY - 0.16, z: 0.34 },
-      { x: 0.96, y: 0.2, z: -0.18 },
-      { x: -0.22, y: -0.35, z: 0.91 },
+      { x: 5.4 + carriageShiftX, y: 2.94, z: 0.81 },
+      { x: 5.1 + sledShiftX, y: D.axisY + 0.32, z: 0.81 },
+      { x: 0, y: -1, z: 0 },
+      { x: 0, y: -1, z: 0 },
     );
     motorHoseB.updateEndpoints(
-      { x: 5.2 + carriageShiftX, y: 2.14, z: 0.8 },
-      { x: motorPortX, y: D.axisY - 0.28, z: 0.34 },
-      { x: 0.96, y: 0.12, z: -0.18 },
-      { x: -0.22, y: -0.35, z: 0.91 },
+      { x: 5.48 + carriageShiftX, y: 2.94, z: 0.88 },
+      { x: 5.18 + sledShiftX, y: D.axisY + 0.32, z: 0.88 },
+      { x: 0, y: -1, z: 0 },
+      { x: 0, y: -1, z: 0 },
     );
     motorHoseDrain.updateEndpoints(
-      { x: 5.45, y: 1.38, z: 0.46 },
-      { x: 5.46 + carriageShiftX + screwShiftX, y: D.axisY - 0.3, z: 0.22 },
-      { x: 0, y: 1, z: 0 },
-      { x: 0.15, y: -0.92, z: 0.35 },
+      { x: 5.45, y: 1.63, z: 0.58 },
+      { x: 5.1 + sledShiftX, y: D.axisY - 0.49, z: 0.6 },
+      { x: -0.22, y: 0.96, z: 0.05 },
+      { x: 0.16, y: -0.98, z: 0.05 },
     );
 
     // 4. Update Fixed Rear Copper Bulkhead -> Moving Hot-Oil Barrel Header flexibles (ends cleanly at x=2.55 + carriageShiftX!)

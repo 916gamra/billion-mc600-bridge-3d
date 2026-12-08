@@ -521,6 +521,148 @@ function createContactShadowTexture(
   return trackTex(tracker, tex);
 }
 
+function createDiamondPlateTexture(
+  tracker: ResourceTracker,
+  maxAniso: number,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  // Glossy black enameled diamond-tread steel platform (`tôle larmée noire`)
+  ctx.fillStyle = '#141922';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const step = 32;
+  for (let y = 0; y < 512; y += step) {
+    for (let x = 0; x < 512; x += step) {
+      const cx = x + step * 0.5;
+      const cy = y + step * 0.5;
+      const angle = ((x / step + y / step) % 2 === 0 ? 1 : -1) * (Math.PI / 4);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+
+      // Raised metallic diamond lug highlight
+      ctx.fillStyle = '#2d3748';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 10, 3.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#4a5568';
+      ctx.beginPath();
+      ctx.ellipse(-1.2, -0.8, 7.5, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Subtle folded perimeter bevel border
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(6, 6, 500, 500);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return trackTex(tracker, tex);
+}
+
+function createPlatformScaleDisplayTexture(
+  tracker: ResourceTracker,
+  maxAniso: number,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 280;
+  const ctx = canvas.getContext('2d')!;
+
+  // Brushed stainless steel outer casing border
+  const bgGrad = ctx.createLinearGradient(0, 0, 512, 280);
+  bgGrad.addColorStop(0, '#e2e8f0');
+  bgGrad.addColorStop(0.5, '#cbd5e1');
+  bgGrad.addColorStop(1, '#94a3b8');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, 512, 280);
+
+  // Inner dark charcoal instrument fascia
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(16, 16, 480, 248);
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(16, 16, 480, 248);
+
+  // Header strip
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 13px sans-serif';
+  ctx.fillText('BALANCE ÉLECTRONIQUE · MAX 150 kg · d=10 g', 28, 36);
+
+  // Left 3 Red 7-Segment LED Windows (WEIGHT / UNIT / TOTAL) matching photo
+  const rows = [
+    { label: 'WEIGHT (kg)', val: '  1.25', y: 48, dot: true },
+    { label: 'TARE / d(g)', val: '  0.00', y: 118, dot: true },
+    { label: 'TOTAL (kg)', val: '  1.25', y: 188, dot: false },
+  ];
+  for (const r of rows) {
+    ctx.fillStyle = '#090d14';
+    ctx.fillRect(28, r.y, 232, 56);
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(28, r.y, 232, 56);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText(r.label, 35, r.y + 14);
+
+    if (r.dot) {
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(42, r.y + 36, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Glowing Red 7-Segment LED readout
+    ctx.fillStyle = '#ff2a2a';
+    ctx.font = 'bold 34px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(r.val, 248, r.y + 46);
+    ctx.textAlign = 'left';
+  }
+
+  // Right Tactile Keypad (4x4 green/teal/grey membrane keys matching photo)
+  const keys = [
+    ['7', '8', '9', 'C'],
+    ['4', '5', '6', 'ADD'],
+    ['1', '2', '3', 'TARE'],
+    ['0', '.', 'ZERO', 'M+'],
+  ];
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      const kx = 280 + col * 51;
+      const ky = 48 + row * 50;
+      const isFunc = col >= 2 && row >= 2;
+      ctx.fillStyle = isFunc ? '#0d9488' : '#475569';
+      ctx.fillRect(kx, ky, 45, 42);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(kx, ky, 45, 42);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(keys[row][col], kx + 22.5, ky + 26);
+    }
+  }
+  ctx.textAlign = 'left';
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return trackTex(tracker, tex);
+}
+
 /**
  * Builds the complete, phase-2-ready 3D Digital Twin of the BILLION H 485/140
  * Bakelite Injection Molding Machine with 3 clean top-level kinematic groups:
@@ -1761,9 +1903,10 @@ export function buildBillionMachine(
     manifoldGroup.add(leg);
   }
 
-  // Top compression collar bosses matching the 5 exact rigid pipe risers in machinePipingAssembly.ts (z_local=+0.14, y_local=+0.25)
+  // Top compression collar bosses matching the 7 exact rigid pipe risers in machinePipingAssembly.ts (z_local=+0.14, y_local=+0.26)
+  // Includes YV8 (-1.77) & YV9 (-1.61) for the Twin Carriage-Shift Cylinders (`Vérins d'approche pontet / BUSE`)
   const topBossGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.032, 0.036, 0.032, 6));
-  for (const bx of [-0.67, -0.49, -0.19, -0.01, 0.53]) {
+  for (const bx of [-0.67, -0.49, -0.19, -0.01, 0.18, 0.34, 0.53]) {
     const boss = makeMesh('hydraulic_manifold', topBossGeo, manifoldBrassMat, false);
     boss.position.set(bx, 0.26, 0.14);
     manifoldGroup.add(boss);
@@ -3510,41 +3653,70 @@ export function buildBillionMachine(
   rearTopPortalBeam.position.set(5.54, 3.33, 0);
   carriageGroup.add(rearTopPortalBeam);
 
-  // 4 Machined Guide-Column Clamping Bosses & Cantilever Brackets at BOTH ends (x = 3.80 front, x = 5.50 rear)
-  const guideClampCollarGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.082, 0.082, 0.16, 16));
-  guideClampCollarGeo.rotateZ(Math.PI / 2);
-  const guideClampCapBoltGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.022, 0.022, 0.19, 8));
-  guideClampCapBoltGeo.rotateZ(Math.PI / 2);
-  const rearCantileverBracketGeo = trackGeo(tracker, new THREE.BoxGeometry(0.22, 0.16, 0.28));
+  // 4 Bolted Square Steel End-Flanges, Clamping Collars & Chrome Hex Lock-Nuts at BOTH ends (Front Yoke x=3.80 & Rear Portal x=5.54)
+  // Positioned proudly outside the yoke/portal faces (zero coplanar Z-fighting!) so all 4 chrome guide columns are solidly anchored.
+  const guideFlangePlateGeo = trackGeo(tracker, new THREE.BoxGeometry(0.036, 0.19, 0.19));
+  const guideFlangeBoltGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.013, 0.013, 0.056, 6));
+  guideFlangeBoltGeo.rotateZ(Math.PI / 2);
+  const guideSteppedCollarGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.072, 0.078, 0.064, 16));
+  guideSteppedCollarGeo.rotateZ(Math.PI / 2);
+  const guideEndLockNutGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.06, 0.06, 0.048, 6));
+  guideEndLockNutGeo.rotateZ(Math.PI / 2);
+  // Full-thickness machined cantilever ear bracket bridging flush from Rear Portal pillar (z=±0.66) to Guide Column (z=±0.46)
+  const rearCantileverBracketGeo = trackGeo(tracker, new THREE.BoxGeometry(0.32, 0.22, 0.34));
 
-  // 4 Hardened Chrome Guide Columns (`Colonnes de guidage`) anchored rigidly between Front Yoke (3.80) & Rear Portal (5.52)
-  const guideColGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.044, 0.044, 1.72, 16));
+  // 4 Hardened Chrome Guide Columns (`Colonnes de guidage`) spanning full length x = 3.67..5.75 through both bolted yokes
+  const guideColGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.044, 0.044, 2.08, 18));
   guideColGeo.rotateZ(Math.PI / 2);
   for (const gy of [D.axisY - 0.38, D.axisY + 0.38]) {
     for (const gz of [-0.46, 0.46]) {
       const col = makeMesh('injection_carriage', guideColGeo, carrChromeMat, false);
-      col.position.set(4.66, gy, gz);
+      col.position.set(4.71, gy, gz);
       carriageGroup.add(col);
 
-      // Front clamping collar + hex bolt on Front Guide Yoke (x = 3.80)
-      const fBoss = makeMesh('injection_carriage', guideClampCollarGeo, carrSteelMat, false);
-      fBoss.position.set(3.8, gy, gz);
-      carriageGroup.add(fBoss);
-      const fBolt = makeMesh('injection_carriage', guideClampCapBoltGeo, carrChromeMat, false);
-      fBolt.position.set(3.8, gy, gz);
-      carriageGroup.add(fBolt);
+      // Front Guide Yoke (x = 3.72..3.88): proud front & rear 4-bolt steel end-flanges + inner collar + outer hex lock-nut
+      for (const fx of [3.702, 3.898]) {
+        const fPlate = makeMesh('injection_carriage', guideFlangePlateGeo, carrSteelMat, false);
+        fPlate.position.set(fx, gy, gz);
+        carriageGroup.add(fPlate);
+        for (const by of [-0.065, 0.065]) {
+          for (const bz of [-0.065, 0.065]) {
+            const bolt = makeMesh('injection_carriage', guideFlangeBoltGeo, carrChromeMat, false);
+            bolt.position.set(fx, gy + by, gz + bz);
+            carriageGroup.add(bolt);
+          }
+        }
+      }
+      const fInnerCollar = makeMesh('injection_carriage', guideSteppedCollarGeo, carrSteelMat, false);
+      fInnerCollar.position.set(3.948, gy, gz);
+      carriageGroup.add(fInnerCollar);
+      const fLockNut = makeMesh('injection_carriage', guideEndLockNutGeo, carrChromeMat, false);
+      fLockNut.position.set(3.66, gy, gz);
+      carriageGroup.add(fLockNut);
 
-      // Rear inward cantilever ear bracket spanning from pillar (z = ±0.66) to column (z = ±0.46) + clamping collar
+      // Rear Portal (x = 5.38..5.70): flush cantilever bridge + front & rear 4-bolt steel end-flanges + inner collar + rear hex lock-nut
       const rArm = makeMesh('injection_carriage', rearCantileverBracketGeo, carrBeigeMat, false);
-      rArm.position.set(5.52, gy, gz > 0 ? 0.56 : -0.56);
+      rArm.position.set(5.54, gy, gz > 0 ? 0.53 : -0.53);
       carriageGroup.add(rArm);
 
-      const rBoss = makeMesh('injection_carriage', guideClampCollarGeo, carrSteelMat, false);
-      rBoss.position.set(5.5, gy, gz);
-      carriageGroup.add(rBoss);
-      const rBolt = makeMesh('injection_carriage', guideClampCapBoltGeo, carrChromeMat, false);
-      rBolt.position.set(5.5, gy, gz);
-      carriageGroup.add(rBolt);
+      for (const rx of [5.362, 5.718]) {
+        const rPlate = makeMesh('injection_carriage', guideFlangePlateGeo, carrSteelMat, false);
+        rPlate.position.set(rx, gy, gz);
+        carriageGroup.add(rPlate);
+        for (const by of [-0.065, 0.065]) {
+          for (const bz of [-0.065, 0.065]) {
+            const bolt = makeMesh('injection_carriage', guideFlangeBoltGeo, carrChromeMat, false);
+            bolt.position.set(rx, gy + by, gz + bz);
+            carriageGroup.add(bolt);
+          }
+        }
+      }
+      const rInnerCollar = makeMesh('injection_carriage', guideSteppedCollarGeo, carrSteelMat, false);
+      rInnerCollar.position.set(5.312, gy, gz);
+      carriageGroup.add(rInnerCollar);
+      const rLockNut = makeMesh('injection_carriage', guideEndLockNutGeo, carrChromeMat, false);
+      rLockNut.position.set(5.76, gy, gz);
+      carriageGroup.add(rLockNut);
     }
   }
 
@@ -3633,6 +3805,10 @@ export function buildBillionMachine(
   // Twin Stationary Carriage Shift Cylinder Barrels (`Vérins d'approche pontet`) anchored to Fixed Platen in baseGroup (z = ±0.50, y = 2.26 — ZERO collision with Barrel Support!)
   const shiftCylGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.095, 0.095, 1.44, 18));
   shiftCylGeo.rotateZ(Math.PI / 2);
+  const shiftFlangeGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.122, 0.122, 0.065, 16));
+  shiftFlangeGeo.rotateZ(Math.PI / 2);
+  const shiftPortBossGeo = trackGeo(tracker, new THREE.BoxGeometry(0.078, 0.068, 0.078));
+  const shiftRaccordHexGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.026, 0.026, 0.052, 6));
   const shiftMountLugGeo = trackGeo(tracker, new THREE.BoxGeometry(0.14, 0.24, 0.24));
   const shiftRodGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.046, 0.046, 2.28, 14));
   shiftRodGeo.rotateZ(Math.PI / 2);
@@ -3646,6 +3822,24 @@ export function buildBillionMachine(
     const sCyl = makeMesh('injection_carriage', shiftCylGeo, carrSteelMat);
     sCyl.position.set(1.18, D.axisY - 0.48, sz);
     baseGroup.add(sCyl);
+
+    // Front & rear machined cylinder end-cap flanges
+    for (const fx of [0.49, 1.87]) {
+      const flange = makeMesh('injection_carriage', shiftFlangeGeo, carrChromeMat, false);
+      flange.position.set(fx, D.axisY - 0.48, sz);
+      baseGroup.add(flange);
+    }
+
+    // Bottom machined port bosses + brass hex raccords for YV8 (Avance pontet, x=0.58) & YV9 (Recul pontet, x=1.76)
+    for (const px of [0.58, 1.76]) {
+      const pBoss = makeMesh('injection_carriage', shiftPortBossGeo, carrSteelMat, false);
+      pBoss.position.set(px, D.axisY - 0.58, sz);
+      baseGroup.add(pBoss);
+
+      const pRaccord = makeMesh('injection_carriage', shiftRaccordHexGeo, injPurgeBrassMat, false);
+      pRaccord.position.set(px, D.axisY - 0.635, sz);
+      baseGroup.add(pRaccord);
+    }
 
     // Moving telescoping piston rod anchored cleanly onto Front Feed Housing clevis in carriageGroup
     const sClevis = makeMesh('injection_carriage', shiftClevisGeo, carrSteelMat, false);
@@ -4216,6 +4410,303 @@ export function buildBillionMachine(
 
   // (Twin 90° parallel copper thermal-oil pipes + live-flexing braided thermal flexibles are routed inside machinePipingAssembly)
 
+  // --- 3B-bis. Industrial 150kg Electronic Platform Scale (`Balance électronique 150 kg · 30×40 cm · d=10g`)
+  //             with Bakelite Weighing Bowl (`غرفية / Bol de dosage Bakélite`) beside the Workshop Wall ---
+  const scaleGroup = new THREE.Group();
+  scaleGroup.name = 'WorkshopElectronicPlatformScale150kg';
+  scaleGroup.position.set(8.42, D.floorY, -0.18);
+  scaleGroup.rotation.y = -0.36;
+  baseGroup.add(scaleGroup);
+
+  const scaleBlackEnamelMat = createPartMat('barrel_hopper', {
+    color: 0x141922,
+    roughness: 0.28,
+    metalness: 0.68,
+  });
+  const scaleDiamondPlateMat = createPartMat('barrel_hopper', {
+    map: createDiamondPlateTexture(tracker, maxAniso),
+    roughness: 0.3,
+    metalness: 0.72,
+  });
+  const scaleStainlessMat = createPartMat('barrel_hopper', {
+    color: 0xdbe2ec,
+    roughness: 0.22,
+    metalness: 0.88,
+  });
+  const scaleDisplayFaceMat = createPartMat('barrel_hopper', {
+    map: createPlatformScaleDisplayTexture(tracker, maxAniso),
+    roughness: 0.24,
+    metalness: 0.18,
+  });
+  const scaleCordMat = createPartMat('barrel_hopper', {
+    color: 0x0b0f17,
+    roughness: 0.65,
+    metalness: 0.1,
+  });
+  const bakeliteDosePowderMat = createPartMat('barrel_hopper', {
+    color: 0x6b3a1f,
+    emissive: 0x241005,
+    emissiveIntensity: 0.18,
+    roughness: 0.85,
+    metalness: 0.04,
+  });
+
+  // Architectural Workshop Side Wall Partition (`Mur d'atelier latéral`) right behind/beside the weighing station
+  const wallPartitionGroup = new THREE.Group();
+  wallPartitionGroup.name = 'WorkshopWeighingWallPartition';
+  wallPartitionGroup.position.set(9.18, D.floorY, -0.24);
+  baseGroup.add(wallPartitionGroup);
+
+  const wallUpperPanel = new THREE.Mesh(
+    trackGeo(tracker, new THREE.BoxGeometry(0.14, 3.2, 2.55)),
+    trackMat(
+      tracker,
+      new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.78,
+        metalness: 0.18,
+      }),
+    ),
+  );
+  wallUpperPanel.position.set(0, 1.6, 0);
+  wallUpperPanel.receiveShadow = enableShadows;
+  wallPartitionGroup.add(wallUpperPanel);
+
+  const wallDadoPanel = new THREE.Mesh(
+    trackGeo(tracker, new THREE.BoxGeometry(0.16, 1.15, 2.57)),
+    trackMat(
+      tracker,
+      new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        roughness: 0.64,
+        metalness: 0.28,
+      }),
+    ),
+  );
+  wallDadoPanel.position.set(-0.01, 0.575, 0);
+  wallPartitionGroup.add(wallDadoPanel);
+
+  const wallAmberStripe = new THREE.Mesh(
+    trackGeo(tracker, new THREE.BoxGeometry(0.165, 0.075, 2.58)),
+    trackMat(
+      tracker,
+      new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        roughness: 0.38,
+        metalness: 0.2,
+      }),
+    ),
+  );
+  wallAmberStripe.position.set(-0.012, 1.16, 0);
+  wallPartitionGroup.add(wallAmberStripe);
+
+  // Wall-mounted 220V Industrial Socket Box (`Prise murale atelier`) powering the 150kg scale
+  const wallSocketBox = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.BoxGeometry(0.08, 0.14, 0.12)),
+    scaleStainlessMat,
+    false,
+  );
+  wallSocketBox.position.set(-0.1, 0.72, -0.32);
+  wallPartitionGroup.add(wallSocketBox);
+
+  // 1. 4 Adjustable Chrome Leveling Feet (`Pieds réglables chromés`) + Load-Cell Sub-Frame
+  const scaleFootPadGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.048, 0.054, 0.026, 18));
+  const scaleFootStemGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.018, 0.018, 0.045, 12));
+  const scaleCornerBlockGeo = trackGeo(tracker, new THREE.BoxGeometry(0.085, 0.036, 0.085));
+  for (const fx of [-0.24, 0.24]) {
+    for (const fz of [-0.31, 0.31]) {
+      const pad = makeMesh('barrel_hopper', scaleFootPadGeo, scaleStainlessMat, false);
+      pad.position.set(fx, 0.013, fz);
+      scaleGroup.add(pad);
+
+      const stem = makeMesh('barrel_hopper', scaleFootStemGeo, scaleStainlessMat, false);
+      stem.position.set(fx, 0.038, fz);
+      scaleGroup.add(stem);
+
+      const cBlock = makeMesh('barrel_hopper', scaleCornerBlockGeo, scaleBlackEnamelMat, false);
+      cBlock.position.set(fx, 0.064, fz);
+      scaleGroup.add(cBlock);
+    }
+  }
+
+  // 2. Under-chassis load-cell frame (`Châssis capteur de charge`) + Folded Black Diamond-Plate Platform (`Plateau 30×40 cm en tôle larmée noire`)
+  const scaleSubChassis = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.045, 0.72)),
+    scaleBlackEnamelMat,
+  );
+  scaleSubChassis.position.set(0, 0.086, 0);
+  scaleGroup.add(scaleSubChassis);
+
+  const scalePlatformTop = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.BoxGeometry(0.62, 0.072, 0.8)),
+    scaleDiamondPlateMat,
+  );
+  scalePlatformTop.position.set(0, 0.132, 0);
+  scaleGroup.add(scalePlatformTop);
+
+  // 3. Rear Folding/Bolted Column Bracket (`Collier de fixation pliant noir`) + Chrome Clamping Bolts
+  const mastBaseCollar = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.BoxGeometry(0.15, 0.11, 0.15)),
+    scaleBlackEnamelMat,
+  );
+  mastBaseCollar.position.set(0, 0.185, -0.45);
+  scaleGroup.add(mastBaseCollar);
+
+  const mastClampBoltGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.014, 0.014, 0.17, 12));
+  mastClampBoltGeo.rotateZ(Math.PI / 2);
+  for (const by of [0.16, 0.21]) {
+    const cBolt = makeMesh('barrel_hopper', mastClampBoltGeo, scaleStainlessMat, false);
+    cBolt.position.set(0, by, -0.41);
+    scaleGroup.add(cBolt);
+  }
+
+  // Curved Black Load-Cell Signal Cable (`Câble capteur noir`) looping out of the platform into the column base (exact detail from photo)
+  const cordCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.06, 0.11, -0.36),
+    new THREE.Vector3(0.16, 0.13, -0.39),
+    new THREE.Vector3(0.14, 0.21, -0.44),
+    new THREE.Vector3(0.03, 0.24, -0.45),
+  ]);
+  const cordMesh = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.TubeGeometry(cordCurve, 16, 0.009, 8, false)),
+    scaleCordMat,
+    false,
+  );
+  scaleGroup.add(cordMesh);
+
+  // 4. Tall Black Vertical Column Mast (`Colonne verticale noire`)
+  const scaleColumnMast = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.BoxGeometry(0.088, 1.12, 0.088)),
+    scaleBlackEnamelMat,
+  );
+  scaleColumnMast.position.set(0, 0.76, -0.45);
+  scaleGroup.add(scaleColumnMast);
+
+  const mastTopBracket = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.BoxGeometry(0.11, 0.09, 0.12)),
+    scaleBlackEnamelMat,
+    false,
+  );
+  mastTopBracket.position.set(0, 1.33, -0.44);
+  scaleGroup.add(mastTopBracket);
+
+  // 5. Angled Brushed-Stainless Indicator Head (`Boîtier afficheur inox incliné`) with 3 Red LED Rows & Tactile Keypad
+  const indicatorHeadGroup = new THREE.Group();
+  indicatorHeadGroup.position.set(0, 1.41, -0.41);
+  indicatorHeadGroup.rotation.x = -0.32;
+  scaleGroup.add(indicatorHeadGroup);
+
+  const indicatorShell = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.BoxGeometry(0.46, 0.26, 0.1)),
+    scaleStainlessMat,
+  );
+  indicatorHeadGroup.add(indicatorShell);
+
+  const indicatorRearBack = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.BoxGeometry(0.42, 0.22, 0.04)),
+    scaleBlackEnamelMat,
+    false,
+  );
+  indicatorRearBack.position.set(0, 0, -0.055);
+  indicatorHeadGroup.add(indicatorRearBack);
+
+  const indicatorFace = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.PlaneGeometry(0.43, 0.235)),
+    scaleDisplayFaceMat,
+    false,
+  );
+  indicatorFace.position.set(0, 0, 0.052);
+  indicatorHeadGroup.add(indicatorFace);
+
+  // 6. Industrial Weighing Bowl (`غرفية / Bol de dosage Bakélite`) seated atop the Diamond-Plate Platform + Phenolic Powder Mound & Hand Scoop
+  const bowlGroup = new THREE.Group();
+  bowlGroup.name = 'BakeliteWeighingBowlGroup';
+  bowlGroup.position.set(0, 0.168, 0.03);
+  scaleGroup.add(bowlGroup);
+
+  const bowlProfile = [
+    new THREE.Vector2(0.001, 0.0),
+    new THREE.Vector2(0.135, 0.0),
+    new THREE.Vector2(0.15, 0.025),
+    new THREE.Vector2(0.215, 0.165),
+    new THREE.Vector2(0.232, 0.175),
+    new THREE.Vector2(0.225, 0.185),
+    new THREE.Vector2(0.202, 0.172),
+    new THREE.Vector2(0.138, 0.022),
+    new THREE.Vector2(0.001, 0.022),
+  ];
+  const weighingBowlMesh = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.LatheGeometry(bowlProfile, 28)),
+    scaleStainlessMat,
+  );
+  bowlGroup.add(weighingBowlMesh);
+
+  // Twin side grab handles on the weighing bowl (`غرفية`)
+  const bowlEarGeo = trackGeo(tracker, new THREE.TorusGeometry(0.036, 0.009, 8, 16, Math.PI));
+  for (const side of [-1, 1]) {
+    const ear = makeMesh('barrel_hopper', bowlEarGeo, scaleStainlessMat, false);
+    ear.position.set(side * 0.215, 0.145, 0);
+    ear.rotation.z = -side * (Math.PI / 2);
+    ear.rotation.y = Math.PI / 2;
+    bowlGroup.add(ear);
+  }
+
+  // Phenolic Bakelite Powder Fill (`Poudre phénolique Bakélite — 1.25 kg`) inside the bowl
+  const powderBaseDisc = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.186, 0.138, 0.11, 24)),
+    bakeliteDosePowderMat,
+    false,
+  );
+  powderBaseDisc.position.set(0, 0.075, 0);
+  bowlGroup.add(powderBaseDisc);
+
+  const powderConeMound = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.ConeGeometry(0.184, 0.075, 24)),
+    bakeliteDosePowderMat,
+    false,
+  );
+  powderConeMound.position.set(0, 0.165, 0);
+  bowlGroup.add(powderConeMound);
+
+  // Small Stainless Dosing Scoop (`مغرفة الدوزاج`) resting diagonally in the Bakelite powder
+  const scoopGroup = new THREE.Group();
+  scoopGroup.position.set(0.06, 0.175, 0.04);
+  scoopGroup.rotation.set(0.25, 0.4, -0.48);
+  bowlGroup.add(scoopGroup);
+
+  const scoopCup = makeMesh(
+    'barrel_hopper',
+    trackGeo(
+      tracker,
+      new THREE.CylinderGeometry(0.036, 0.028, 0.095, 16, 1, false, 0, Math.PI * 1.25),
+    ).rotateZ(Math.PI / 2),
+    scaleStainlessMat,
+    false,
+  );
+  scoopGroup.add(scoopCup);
+
+  const scoopHandle = makeMesh(
+    'barrel_hopper',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.009, 0.011, 0.11, 10)).rotateZ(Math.PI / 2),
+    scaleBlackEnamelMat,
+    false,
+  );
+  scoopHandle.position.set(0.095, 0.012, 0);
+  scoopGroup.add(scoopHandle);
+
   // Conical Bakelite Feed Hopper (Trémie, mounted squarely atop Central Feed Housing at x = 3.50)
   const hopperGroup = new THREE.Group();
   hopperGroup.name = 'HopperGroup';
@@ -4502,14 +4993,62 @@ export function buildBillionMachine(
   crossheadPlate.position.set(5.1, D.axisY, 0);
   injectionMotorSledGroup.add(crossheadPlate);
 
-  // 4 Bronze guide bushings on Crosshead riding on the 4 chrome guide columns
-  const crossBushingGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.072, 0.072, 0.3, 14));
-  crossBushingGeo.rotateZ(Math.PI / 2);
+  // 4 Machined Golden-Bronze Flanged Linear Guide Bushings (`Bagues de guidage en bronze doré`)
+  // riding coaxially on the 4 chrome guide columns with bolted collars, black wiper seals, and brass grease nipples
+  const bronzeBushingGoldMat = createPartMat('injection_carriage', {
+    color: 0xeab308,
+    roughness: 0.22,
+    metalness: 0.88,
+    emissive: 0x422006,
+    emissiveIntensity: 0.08,
+  });
+  const wiperSealDarkMat = createPartMat('injection_carriage', {
+    color: 0x111827,
+    roughness: 0.62,
+    metalness: 0.15,
+  });
+  const crossBushingSleeveGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.084, 0.084, 0.44, 20));
+  crossBushingSleeveGeo.rotateZ(Math.PI / 2);
+  const crossBushingFlangeGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.112, 0.112, 0.04, 20));
+  crossBushingFlangeGeo.rotateZ(Math.PI / 2);
+  const crossWiperRingGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.062, 0.062, 0.024, 16));
+  crossWiperRingGeo.rotateZ(Math.PI / 2);
+  const crossFlangeBoltGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.012, 0.012, 0.052, 6));
+  crossFlangeBoltGeo.rotateZ(Math.PI / 2);
+  const crossGreaseNippleGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.013, 0.015, 0.038, 6));
+
   for (const gy of [D.axisY - 0.38, D.axisY + 0.38]) {
     for (const gz of [-0.46, 0.46]) {
-      const bush = makeMesh('injection_carriage', crossBushingGeo, injPurgeBrassMat, false);
-      bush.position.set(5.1, gy, gz);
-      injectionMotorSledGroup.add(bush);
+      // Main golden-bronze linear sleeve protruding 0.10 units cleanly on both sides of crossheadPlate (x = 4.98..5.22)
+      const bushSleeve = makeMesh('injection_carriage', crossBushingSleeveGeo, bronzeBushingGoldMat, false);
+      bushSleeve.position.set(5.1, gy, gz);
+      injectionMotorSledGroup.add(bushSleeve);
+
+      // Bolted golden-bronze flange collars seated flush against both faces of crossheadPlate
+      for (const fx of [4.96, 5.24]) {
+        const flange = makeMesh('injection_carriage', crossBushingFlangeGeo, bronzeBushingGoldMat, false);
+        flange.position.set(fx, gy, gz);
+        injectionMotorSledGroup.add(flange);
+        for (let b = 0; b < 4; b++) {
+          const a = (b * Math.PI) / 2 + Math.PI / 4;
+          const fBolt = makeMesh('injection_carriage', crossFlangeBoltGeo, wiperSealDarkMat, false);
+          fBolt.position.set(fx, gy + Math.cos(a) * 0.092, gz + Math.sin(a) * 0.092);
+          injectionMotorSledGroup.add(fBolt);
+        }
+      }
+
+      // Outer black rubber dust-wiper seals (`Joints racleurs`) hugging the chrome guide column
+      for (const wx of [4.88, 5.32]) {
+        const wiper = makeMesh('injection_carriage', crossWiperRingGeo, wiperSealDarkMat, false);
+        wiper.position.set(wx, gy, gz);
+        injectionMotorSledGroup.add(wiper);
+      }
+
+      // Brass lubrication grease nipple (`Graisseur`) on outer bronze housing
+      const nipple = makeMesh('injection_carriage', crossGreaseNippleGeo, injPurgeBrassMat, false);
+      const ySign = gy > D.axisY ? 1 : -1;
+      nipple.position.set(4.92, gy + ySign * 0.095, gz);
+      injectionMotorSledGroup.add(nipple);
     }
   }
 
@@ -4520,15 +5059,23 @@ export function buildBillionMachine(
   thrustHub.position.set(5.02, D.axisY, 0);
   injectionMotorSledGroup.add(thrustHub);
 
-  // Twin Chrome Injection Cylinder Piston Rods bolted directly to Crosshead side clevises (x = 5.10..6.56 -> slide inside injCyl barrels!)
+  // Twin Chrome Injection Cylinder Piston Rods bolted directly to Crosshead side clevises with golden-bronze guide glands
   const injRodGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.062, 0.062, 1.46, 18));
   injRodGeo.rotateZ(Math.PI / 2);
-  const rodClevisGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.105, 0.105, 0.14, 16));
+  const rodClevisGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.11, 0.11, 0.16, 18));
   rodClevisGeo.rotateZ(Math.PI / 2);
+  const rodBronzeGlandGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.088, 0.088, 0.1, 18));
+  rodBronzeGlandGeo.rotateZ(Math.PI / 2);
   for (const sz of [-0.66, 0.66]) {
-    const clevis = makeMesh('injection_carriage', rodClevisGeo, carrSteelMat, false);
+    const clevis = makeMesh('injection_carriage', rodClevisGeo, bronzeBushingGoldMat, false);
     clevis.position.set(5.1, D.axisY, sz);
     injectionMotorSledGroup.add(clevis);
+
+    for (const gx of [4.95, 5.25]) {
+      const gland = makeMesh('injection_carriage', rodBronzeGlandGeo, bronzeBushingGoldMat, false);
+      gland.position.set(gx, D.axisY, sz);
+      injectionMotorSledGroup.add(gland);
+    }
 
     const rod = makeMesh('injection_carriage', injRodGeo, carrChromeMat);
     rod.position.set(5.83, D.axisY, sz);

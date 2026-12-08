@@ -392,11 +392,6 @@ export function buildBakeliteScrewAssembly(
     roughness: 0.38,
     metalness: 0.76,
   });
-  const hydPipeSteelMat = makeMat('hydraulic_screw_drive', {
-    color: 0xcbd5e1,
-    roughness: 0.24,
-    metalness: 0.88,
-  });
   const hopperSteelMat = makeMat('feed_hopper', {
     color: 0xcbd5e1,
     roughness: 0.28,

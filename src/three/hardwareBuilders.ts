@@ -2488,7 +2488,7 @@ function createMachineFieldTexture(
 function createMoldStarHeatersTexture(
   comp: CabinetComponent,
   faceW: number,
-  faceH: number,
+  _faceH: number,
   maxAniso: number,
 ): THREE.CanvasTexture {
   const W = 1024;
@@ -3004,7 +3004,6 @@ export function buildCabinetHardware(
   // Standard unit pin geometries
   const stdScrewGeo = trackGeo(new THREE.CylinderGeometry(0.05, 0.05, 0.085, 12));
   const stdPinHitGeo = trackGeo(new THREE.SphereGeometry(0.11, 10, 8));
-  const stdLedGeo = trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 10));
   const stdHousingGeo = trackGeo(new THREE.BoxGeometry(0.22, 0.18, 0.15));
 
   // Precision compact geometries for the 100-terminal PORCHESON MC600AM & square EK112T LEDs

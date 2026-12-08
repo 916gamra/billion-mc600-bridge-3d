@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  attachStudioEnvironment,
+  createStudioWebGLRenderer,
+  detectSoftwareWebGL,
+} from './webglUtils';
 import {
   OilThermoregulatorAssemblyHandle,
   buildOilThermoregulatorAssembly,
 } from './assemblies/oilThermoregulatorAssembly';
 import {
-  INITIAL_OIL_THERMOREGULATOR_STATE,
   OilThermoregulatorCameraPresetId,
   OilThermoregulatorPartId,
   OilThermoregulatorState,
@@ -49,20 +52,6 @@ const THERMO_CAMERA_PRESETS: Record<
   FLEXIBLES_BARREL: { pos: [0.68, 1.32, -2.05], target: [0.62, 0.62, -0.25] },
 };
 
-function detectSoftwareWebGL(): boolean {
-  try {
-    const probe = document.createElement('canvas');
-    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-    if (!gl) return true;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param) || '');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-  } catch {
-    return true;
-  }
-}
 
 export class OilThermoregulatorSceneController {
   private readonly container: HTMLElement;
@@ -123,42 +112,27 @@ export class OilThermoregulatorSceneController {
     this.lastHeight = height;
 
     try {
-      this.renderer = new THREE.WebGLRenderer({
-        antialias: !this.isSoftwareGl,
-        powerPreference: 'high-performance',
+      this.renderer = createStudioWebGLRenderer({
+        container,
+        width,
+        height,
+        isSoftwareGl: this.isSoftwareGl,
+        exposure: 1.1,
+        shadowMapType: THREE.PCFSoftShadowMap,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'WebGL context creation failed';
       callbacks.onWebglError?.(msg);
       throw err;
     }
-
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
-    );
-    this.renderer.setSize(width, height, false);
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.domElement.style.display = 'block';
-    this.renderer.domElement.style.width = '100%';
-    this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.style.touchAction = 'none';
-    container.appendChild(this.renderer.domElement);
 
     const boundsCfg = WORLD_BOUNDS_CONFIGS.OIL_THERMOREGULATOR;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b1017);
     this.scene.fog = new THREE.Fog(0x0b1017, boundsCfg.fogNear, boundsCfg.fogFar);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const roomEnv = new RoomEnvironment();
-    this.envTexture = pmrem.fromScene(roomEnv, 0.04).texture;
-    this.scene.environment = this.envTexture;
-    roomEnv.dispose();
-    pmrem.dispose();
+    this.envTexture = attachStudioEnvironment(this.renderer, this.scene);
 
     const preset = THERMO_CAMERA_PRESETS.ISOMETRIC;
     this.camera = new THREE.PerspectiveCamera(42, width / height, 0.05, 50);

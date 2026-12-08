@@ -322,15 +322,94 @@ export function buildInjectionValvesAssembly(
     manifoldSteelMat,
   );
 
-  // Bottom brass hex inlet raccords receiving the 3 live flexibles from the base bulkhead
+  // Bottom brass hex inlet raccords on valve block + Lower Carriage Raccord Junction Block (`Bloc porte-raccords inférieur`)
+  // implementing: Stationary Raccord Block -> Flexibles -> Carriage Raccord Block -> Rigid Vertical Pipes -> Valve Block!
+  const lowerFeedRaccordBlock = addMesh(
+    rootGroup,
+    partId,
+    trackGeo(new THREE.BoxGeometry(0.54, 0.085, 0.13)),
+    manifoldSteelMat,
+    true,
+  );
+  lowerFeedRaccordBlock.position.set(-0.04, -0.33, 0.02);
+
   for (const bx of [-0.24, -0.04, 0.16]) {
-    placeRaccordAlong({ x: bx, y: -0.17, z: 0.02 }, { x: 0, y: 1, z: 0 });
+    // Bottom brass raccords on lower raccord block (receives flexible hoses at world y = 1.81, z = 0.86)
+    placeRaccordAlong({ x: bx, y: -0.39, z: 0.02 }, { x: 0, y: -1, z: 0 });
+    // Top brass raccords on lower raccord block + bottom brass raccords on main valve manifold + rigid vertical steel pipe
+    addStrict90ValvePipe(
+      [
+        { x: bx, y: -0.28, z: 0.02 },
+        { x: bx, y: -0.17, z: 0.02 },
+      ],
+      0.02,
+      pipeSteelMat,
+    );
   }
 
-  // Right-flank brass hex bulkhead raccords feeding the twin motor flexibles (`motorHoseA` / `motorHoseB`)
-  for (const by of [-0.06, 0.06]) {
-    placeRaccordAlong({ x: 0.58, y: by, z: -0.04 }, { x: 1, y: 0, z: 0 });
-  }
+  // Upper Rear-Portal Fixed Metal Raccord Block (`Bloc porte-raccords fixe côté portique arrière`)
+  // Bolted solidly to the front-outer cheek of the Rear Portal Pillar (local x=0.82, y=0.86, z=0.01 -> world 5.44 + carriageShiftX, 3.06, 0.85)
+  // Twin strictly-90° rigid steel risers climb from Valve Block Station 3 (YV11 / Clapet roue libre) into this block;
+  // its 2 downward-facing (-Y) parallel brass raccords hang natural-gravity U-catenary flexibles cleanly above the valve block!
+  const fixedMotorBracket = addMesh(
+    rootGroup,
+    partId,
+    trackGeo(new THREE.BoxGeometry(0.2, 0.14, 0.26)),
+    bracketMat,
+    false,
+  );
+  fixedMotorBracket.position.set(0.82, 0.86, -0.11);
+
+  const fixedMotorRaccordBlock = addMesh(
+    rootGroup,
+    partId,
+    trackGeo(new THREE.BoxGeometry(0.22, 0.15, 0.17)),
+    manifoldSteelMat,
+    true,
+  );
+  fixedMotorRaccordBlock.position.set(0.82, 0.86, 0.01);
+
+  // Rigid 90° Line A (P): Valve Block right upper port (0.57, 0.05, -0.03) -> Fixed Portal Raccord Block (0.78, 0.86, -0.03)
+  addStrict90ValvePipe(
+    [
+      { x: 0.57, y: 0.05, z: -0.03 },
+      { x: 0.72, y: 0.05, z: -0.03 },
+      { x: 0.72, y: 0.72, z: -0.03 },
+      { x: 0.78, y: 0.72, z: -0.03 },
+      { x: 0.78, y: 0.8, z: -0.03 },
+    ],
+    0.021,
+    pipeSteelMat,
+  );
+
+  // Rigid 90° Line B (T): Valve Block right lower port (0.57, -0.07, -0.03) -> Fixed Portal Raccord Block (0.86, 0.86, +0.04)
+  addStrict90ValvePipe(
+    [
+      { x: 0.57, y: -0.07, z: -0.03 },
+      { x: 0.86, y: -0.07, z: -0.03 },
+      { x: 0.86, y: 0.72, z: -0.03 },
+      { x: 0.86, y: 0.72, z: 0.04 },
+      { x: 0.86, y: 0.8, z: 0.04 },
+    ],
+    0.021,
+    pipeSteelMat,
+  );
+
+  // Twin-pipe green Stauff clamp anchoring the 2 vertical rigid steel risers cleanly to the Rear Portal Pillar flank
+  const riserStauffClamp = addMesh(
+    rootGroup,
+    partId,
+    trackGeo(new THREE.BoxGeometry(0.22, 0.07, 0.09)),
+    trackMat(new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.56, metalness: 0.08 })),
+    false,
+  );
+  riserStauffClamp.position.set(0.79, 0.42, -0.03);
+
+  // Parallel downward-facing (-Y) brass hex output raccords on bottom face of Fixed Portal Raccord Block:
+  //   * Port A: local (0.78, 0.74, -0.03) -> world (5.40 + carriageShiftX, 2.94, 0.81)
+  //   * Port B: local (0.86, 0.74, +0.04) -> world (5.48 + carriageShiftX, 2.94, 0.88)
+  placeRaccordAlong({ x: 0.78, y: 0.74, z: -0.03 }, { x: 0, y: -1, z: 0 });
+  placeRaccordAlong({ x: 0.86, y: 0.74, z: 0.04 }, { x: 0, y: -1, z: 0 });
 
   // 4 stainless corner socket-head bolts
   const boltGeo = trackGeo(new THREE.CylinderGeometry(0.016, 0.016, 0.02, 8));
@@ -460,9 +539,11 @@ export function buildInjectionValvesAssembly(
   );
   needleCap.rotation.x = Math.PI / 2;
 
-  // Machined port boss on Front Injection Cylinder front barrel just behind Rear Yoke pillar (x=5.82, y=2.64, z=0.66 -> local 1.20, 0.44, -0.18)
+  // Machined port bosses on BOTH Front (z=+0.66 -> local -0.18) & Rear (z=-0.66 -> local -1.50) Injection Cylinders front barrels
   const cylBossBp = addMesh(rootGroup, partId, portBossGeo, manifoldSteelMat, false);
   cylBossBp.position.set(1.2, 0.44, -0.18);
+  const cylBossBpRear = addMesh(rootGroup, partId, portBossGeo, manifoldSteelMat, false);
+  cylBossBpRear.position.set(1.2, 0.44, -1.5);
   addStrict90ValvePipe(
     [
       { x: bpX, y: 0.17, z: -0.05 },
@@ -472,6 +553,17 @@ export function buildInjectionValvesAssembly(
       { x: 1.2, y: 0.42, z: -0.18 },
     ],
     0.02,
+    copperPipeMat,
+  );
+  // Symmetrical 90° cross-over pipe feeding the Rear Injection Cylinder front port (z = -0.66)
+  addStrict90ValvePipe(
+    [
+      { x: 1.2, y: 0.36, z: -0.18 },
+      { x: 1.2, y: -0.26, z: -0.18 },
+      { x: 1.2, y: -0.26, z: -1.5 },
+      { x: 1.2, y: 0.42, z: -1.5 },
+    ],
+    0.019,
     copperPipeMat,
   );
 
@@ -527,9 +619,11 @@ export function buildInjectionValvesAssembly(
   );
   flowIndexMarker.position.set(0, 0.068, 0.008);
 
-  // Machined port boss on Front Injection Cylinder rear cap (x=6.56, y=2.66, z=0.66 -> local 1.94, 0.46, -0.18)
+  // Machined port bosses on BOTH Front (z=+0.66 -> local -0.18) & Rear (z=-0.66 -> local -1.50) Injection Cylinders rear caps
   const cylBossFlow = addMesh(rootGroup, partId, portBossGeo, manifoldSteelMat, false);
   cylBossFlow.position.set(1.94, 0.46, -0.18);
+  const cylBossFlowRear = addMesh(rootGroup, partId, portBossGeo, manifoldSteelMat, false);
+  cylBossFlowRear.position.set(1.94, 0.46, -1.5);
   addStrict90ValvePipe(
     [
       { x: flowX, y: 0.17, z: -0.05 },
@@ -539,6 +633,17 @@ export function buildInjectionValvesAssembly(
       { x: 1.94, y: 0.44, z: -0.18 },
     ],
     0.022,
+    pipeSteelMat,
+  );
+  // Symmetrical 90° cross-over pipe across rear tie yoke feeding Rear Injection Cylinder rear cap (z = -0.66)
+  addStrict90ValvePipe(
+    [
+      { x: 1.94, y: 0.28, z: -0.18 },
+      { x: 1.94, y: -0.32, z: -0.18 },
+      { x: 1.94, y: -0.32, z: -1.5 },
+      { x: 1.94, y: 0.44, z: -1.5 },
+    ],
+    0.021,
     pipeSteelMat,
   );
 

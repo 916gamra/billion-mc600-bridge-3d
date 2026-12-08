@@ -42,11 +42,6 @@ function trackMat<T extends THREE.Material>(bag: ResourceBag, m: T): T {
   return m;
 }
 
-function trackTex<T extends THREE.Texture>(bag: ResourceBag, t: T): T {
-  bag.textures.add(t);
-  return t;
-}
-
 function createExtrudedForgedArmGeometry(
   bag: ResourceBag,
   length: number,

@@ -12,7 +12,6 @@ import {
   Thermometer,
   Wind,
   Wrench,
-  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -25,6 +24,7 @@ import {
   InspectorDrawerShell,
   InspectorSection,
 } from './InspectorShell';
+import { ImageLightboxModal } from './ImageLightboxModal';
 import {
   BillionCycleStageId,
   HYDRAULIC_CENTRAL_PARTS,
@@ -87,7 +87,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
   const [accumCutaway, setAccumCutaway] = useState(
     INITIAL_HYDRAULIC_CENTRAL_STATE.accumCutaway,
   );
-  const [tankCutaway, setTankCutaway] = useState(
+  const [tankCutaway] = useState(
     INITIAL_HYDRAULIC_CENTRAL_STATE.tankCutaway,
   );
   const [n2PrechargeBar, setN2PrechargeBar] = useState(
@@ -1086,41 +1086,14 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
 
       {/* Reference Asset Modal */}
       {activeModalAsset && activeModalAsset.path && (
-        <div
-          className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-4"
-          onClick={() => setModalAssetPath(null)}
-        >
-          <div
-            className="max-w-3xl w-full max-h-[90vh] bg-[#101722] border border-slate-700 rounded-xl overflow-hidden flex flex-col shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-100">
-                  {activeModalAsset.title}
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  {activeModalAsset.subtitle}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalAssetPath(null)}
-                aria-label="إغلاق المعاينة"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-auto p-3 flex justify-center bg-[#0a0f16]">
-              <img
-                src={activeModalAsset.path}
-                alt={activeModalAsset.title}
-                className="max-h-[75vh] w-auto object-contain rounded-lg border border-slate-800 bg-white"
-              />
-            </div>
-          </div>
-        </div>
+        <ImageLightboxModal
+          src={activeModalAsset.path}
+          alt={activeModalAsset.title}
+          title={activeModalAsset.title}
+          subtitle={activeModalAsset.subtitle}
+          lightImageBg
+          onClose={() => setModalAssetPath(null)}
+        />
       )}
     </div>
   );

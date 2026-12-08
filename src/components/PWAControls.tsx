@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Download, Share, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -10,6 +10,17 @@ import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
+
+  useEffect(() => {
+    if (!showGuide) return undefined;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowGuide(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showGuide]);
 
   if (isInstalled) return null;
 
@@ -33,13 +44,15 @@ export const PWAInstallButton: React.FC = () => {
           aria-modal="true"
           aria-labelledby="pwa-install-guide-title"
           data-testid="pwa-install-modal"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
-          onClick={() => setShowGuide(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
         >
-          <div
-            className="w-full max-w-md rounded-xl bg-[#111822] border border-slate-700 p-5 shadow-2xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <button
+            type="button"
+            aria-label="إغلاق نافذة التثبيت"
+            onClick={() => setShowGuide(false)}
+            className="absolute inset-0 w-full h-full bg-black/75 cursor-default border-0 p-0"
+          />
+          <div className="relative z-10 w-full max-w-md rounded-xl bg-[#111822] border border-slate-700 p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h2
                 id="pwa-install-guide-title"

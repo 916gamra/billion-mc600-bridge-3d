@@ -37,10 +37,10 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({
   useEffect(() => {
     let active = true;
 
-    const fontsPromise =
-      typeof document !== 'undefined' && document.fonts?.ready
-        ? document.fonts.ready.catch(() => undefined)
-        : Promise.resolve();
+    const fontSet = typeof document !== 'undefined' ? document.fonts : undefined;
+    const fontsPromise = fontSet
+      ? fontSet.ready.catch(() => undefined)
+      : Promise.resolve();
 
     void fontsPromise.then(() => {
       if (active) setFontsReady(true);

@@ -142,5 +142,119 @@ test('injection_valves and hydraulic_oil_tank buses stay 90° orthogonal and cle
   assert.ok(injValvesRoute[6].y > topDeckMaxY);
 });
 
+test('carriage-shift cylinder (YV8/YV9) and moving motor sled raccord-block pipes are strictly 90° orthogonal and collision-free', () => {
+  const yv8ManifoldToRaccordBlock = [
+    { x: -1.77, y: 1.19, z: 1.12 },
+    { x: -1.77, y: 1.32, z: 1.12 },
+    { x: -1.77, y: 1.32, z: 1.19 },
+    { x: 1.09, y: 1.32, z: 1.19 },
+    { x: 1.09, y: 1.63, z: 1.19 },
+    { x: 1.09, y: 1.63, z: 0.96 },
+  ];
+  const yv9ManifoldToRaccordBlock = [
+    { x: -1.61, y: 1.19, z: 1.12 },
+    { x: -1.61, y: 1.38, z: 1.12 },
+    { x: -1.61, y: 1.38, z: 1.19 },
+    { x: 1.27, y: 1.38, z: 1.19 },
+    { x: 1.27, y: 1.63, z: 1.19 },
+    { x: 1.27, y: 1.63, z: 0.96 },
+  ];
+  const yv8FrontBranch = [
+    { x: 1.09, y: 1.68, z: 0.86 },
+    { x: 1.09, y: 1.78, z: 0.86 },
+    { x: 0.58, y: 1.78, z: 0.86 },
+    { x: 0.58, y: 1.78, z: 0.5 },
+    { x: 0.58, y: 2.13, z: 0.5 },
+  ];
+  const yv8RearCrossOver = [
+    { x: 0.58, y: 1.78, z: 0.5 },
+    { x: 0.58, y: 1.63, z: 0.5 },
+    { x: 0.58, y: 1.63, z: -0.5 },
+    { x: 0.58, y: 2.13, z: -0.5 },
+  ];
+  const yv9RearCrossOver = [
+    { x: 1.76, y: 1.78, z: 0.5 },
+    { x: 1.92, y: 1.78, z: 0.5 },
+    { x: 1.92, y: 1.63, z: 0.5 },
+    { x: 1.92, y: 1.63, z: -0.5 },
+    { x: 1.76, y: 1.63, z: -0.5 },
+    { x: 1.76, y: 2.13, z: -0.5 },
+  ];
+
+  assert.ok(isPipeStrictly90Orthogonal(yv8ManifoldToRaccordBlock));
+  assert.ok(isPipeStrictly90Orthogonal(yv9ManifoldToRaccordBlock));
+  assert.ok(isPipeStrictly90Orthogonal(yv8FrontBranch));
+  assert.ok(isPipeStrictly90Orthogonal(yv8RearCrossOver));
+  assert.ok(isPipeStrictly90Orthogonal(yv9RearCrossOver));
+
+  // Verify cross-over x positions clear barrelSupportSaddle travel envelope [1.10, 1.84]
+  assert.ok(yv8RearCrossOver[2].x < 1.1);
+  assert.ok(yv9RearCrossOver[2].x > 1.84);
+
+  // Moving Sled Upper & Lower Raccord Blocks -> 5-Star Radial Motor Rear Rotary Distributor rigid 90° pipes
+  const sledPipeP = [
+    { x: -0.06, y: 0.44, z: 0.77 },
+    { x: -0.06, y: 0.44, z: 0.24 },
+    { x: 0.63, y: 0.44, z: 0.24 },
+    { x: 0.63, y: 0.44, z: 0.09 },
+    { x: 0.63, y: 0.25, z: 0.09 },
+  ];
+  const sledPipeT = [
+    { x: 0.02, y: 0.44, z: 0.77 },
+    { x: 0.02, y: 0.44, z: 0.32 },
+    { x: 0.73, y: 0.44, z: 0.32 },
+    { x: 0.73, y: 0.44, z: 0.09 },
+    { x: 0.73, y: 0.25, z: 0.09 },
+  ];
+  const sledPipeDrain = [
+    { x: -0.1, y: -0.42, z: 0.56 },
+    { x: -0.1, y: -0.42, z: 0.0 },
+    { x: 0.67, y: -0.42, z: 0.0 },
+    { x: 0.67, y: -0.22, z: 0.0 },
+  ];
+  assert.ok(isPipeStrictly90Orthogonal(sledPipeP), 'Motor P pipe must be strictly 90° orthogonal');
+  assert.ok(isPipeStrictly90Orthogonal(sledPipeT), 'Motor T pipe must be strictly 90° orthogonal');
+  assert.ok(isPipeStrictly90Orthogonal(sledPipeDrain), 'Motor Drain pipe must be strictly 90° orthogonal');
+});
+
+test('radial motor gravity U-loop flexibles stay strictly parallel and clear valve block across Dosage & Injection stroke', () => {
+  const valveBlockTopY = 2.37;
+  const axisY = 2.74;
+
+  for (const screwShiftX of [0, -0.41, -0.82]) {
+    const ptsA = buildFlexibleHosePoints(
+      { x: 5.4, y: 2.94, z: 0.81 },
+      { x: 5.1 + screwShiftX, y: axisY + 0.32, z: 0.81 },
+      { x: 0, y: -1, z: 0 },
+      { x: 0, y: -1, z: 0 },
+      0.13,
+      0.0,
+      20,
+    );
+    const ptsB = buildFlexibleHosePoints(
+      { x: 5.48, y: 2.94, z: 0.88 },
+      { x: 5.18 + screwShiftX, y: axisY + 0.32, z: 0.88 },
+      { x: 0, y: -1, z: 0 },
+      { x: 0, y: -1, z: 0 },
+      0.17,
+      0.0,
+      20,
+    );
+
+    const minYA = Math.min(...ptsA.map((p) => p.y));
+    const minYB = Math.min(...ptsB.map((p) => p.y));
+    assert.ok(minYA < 2.94, `Hose A must sag smoothly under gravity at shift=${screwShiftX}`);
+    assert.ok(minYB < 2.94, `Hose B must sag smoothly under gravity at shift=${screwShiftX}`);
+    assert.ok(minYA > valveBlockTopY + 0.15, `Hose A (${minYA.toFixed(3)}) must clear valve block top (${valveBlockTopY})`);
+    assert.ok(minYB > valveBlockTopY + 0.15, `Hose B (${minYB.toFixed(3)}) must clear valve block top (${valveBlockTopY})`);
+
+    for (let i = 0; i < ptsA.length; i++) {
+      assert.ok(Math.abs(ptsA[i].z - 0.81) < 1e-6);
+      assert.ok(Math.abs(ptsB[i].z - 0.88) < 1e-6);
+    }
+  }
+});
+
+
 
 

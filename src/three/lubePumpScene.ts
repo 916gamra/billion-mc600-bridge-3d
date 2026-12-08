@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  attachStudioEnvironment,
+  createStudioWebGLRenderer,
+  detectSoftwareWebGL,
+} from './webglUtils';
 import {
   LubricationPumpHandle,
   buildLubricationPumpAssembly,
@@ -47,20 +51,6 @@ const LUBE_CAMERA_PRESETS: Record<
   JUNCTION_BOX: { pos: [-0.1, 0.68, -0.82], target: [-0.07, 0.63, -0.15] },
 };
 
-function detectSoftwareWebGL(): boolean {
-  try {
-    const probe = document.createElement('canvas');
-    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-    if (!gl) return true;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param) || '');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-  } catch {
-    return true;
-  }
-}
 
 /**
  * Dedicated studio Three.js scene controller for inspecting the modular 3L 220V AC
@@ -119,25 +109,13 @@ export class LubePumpSceneController {
     this.lastWidth = width;
     this.lastHeight = height;
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
-      powerPreference: 'high-performance',
-      alpha: false,
-      preserveDrawingBuffer: true,
+    this.renderer = createStudioWebGLRenderer({
+      container,
+      width,
+      height,
+      isSoftwareGl: this.isSoftwareGl,
+      exposure: 1.12,
     });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
-    );
-    this.renderer.setSize(width, height, false);
-    this.renderer.domElement.style.width = '100%';
-    this.renderer.domElement.style.height = '100%';
-    this.renderer.domElement.style.display = 'block';
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    container.appendChild(this.renderer.domElement);
 
     // Industrial Inspection Bench Scene
     this.scene = new THREE.Scene();
@@ -148,12 +126,7 @@ export class LubePumpSceneController {
       WORLD_BOUNDS_CONFIGS.LUBE_PUMP.fogFar,
     );
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const roomEnv = new RoomEnvironment();
-    this.envTexture = pmrem.fromScene(roomEnv, 0.04).texture;
-    this.scene.environment = this.envTexture;
-    roomEnv.dispose();
-    pmrem.dispose();
+    this.envTexture = attachStudioEnvironment(this.renderer, this.scene);
 
     const iso = LUBE_CAMERA_PRESETS.ISOMETRIC;
     this.camera = new THREE.PerspectiveCamera(36, width / height, 0.05, 40);

@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  attachStudioEnvironment,
+  createStudioWebGLRenderer,
+  detectSoftwareWebGL,
+} from './webglUtils';
 import {
   CABINET_SCHEMA,
   CabinetSchema,
@@ -71,20 +75,6 @@ const PRESET_GOALS: Record<
   STRONG: { pos: [6.22, -0.18, 10.8], target: [6.22, -0.22, 0.25], zoom: 1.1 },
 };
 
-function detectSoftwareWebGL(): boolean {
-  try {
-    const probe = document.createElement('canvas');
-    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-    if (!gl) return true;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param) || '');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-  } catch {
-    return true;
-  }
-}
 
 /**
  * Full Three.js scene controller for the BILLION H 485/140 — PORCHESON MC600AM + EK112T
@@ -152,25 +142,13 @@ export class CabinetSceneController {
     this.lastWidth = width;
     this.lastHeight = height;
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
-      powerPreference: 'high-performance',
-      alpha: false,
-      preserveDrawingBuffer: true,
+    this.renderer = createStudioWebGLRenderer({
+      container,
+      width,
+      height,
+      isSoftwareGl: this.isSoftwareGl,
+      exposure: 1.08,
     });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
-    );
-    this.renderer.setSize(width, height, false);
-    this.renderer.domElement.style.width = '100%';
-    this.renderer.domElement.style.height = '100%';
-    this.renderer.domElement.style.display = 'block';
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    container.appendChild(this.renderer.domElement);
 
     // Scene & Studio Environment Map
     this.scene = new THREE.Scene();
@@ -181,12 +159,7 @@ export class CabinetSceneController {
       WORLD_BOUNDS_CONFIGS.ARMOIRE.fogFar,
     );
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const roomEnv = new RoomEnvironment();
-    this.envTexture = pmrem.fromScene(roomEnv, 0.04).texture;
-    this.scene.environment = this.envTexture;
-    roomEnv.dispose();
-    pmrem.dispose();
+    this.envTexture = attachStudioEnvironment(this.renderer, this.scene);
 
     // Cameras (Perspective 3D + Orthographic Engineering Drafting)
     const aspect = width / height;

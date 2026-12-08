@@ -10,7 +10,6 @@ import {
   Sliders,
   Thermometer,
   Wrench,
-  X,
 } from 'lucide-react';
 import {
   DockButton,
@@ -23,6 +22,7 @@ import {
   InspectorMetricCell,
   InspectorSection,
 } from './InspectorShell';
+import { ImageLightboxModal } from './ImageLightboxModal';
 import {
   BAKELITE_SCREW_PARTS,
   BAKELITE_SCREW_REFERENCE_ASSETS,
@@ -793,42 +793,13 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
 
       {/* Reference Photo Lightbox Modal */}
       {activeModalAsset && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={activeModalAsset.titleAr}
-          className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-4"
-          onClick={() => setModalAssetPath(null)}
-        >
-          <div
-            className="max-w-3xl w-full rounded-xl bg-[#101722] border border-slate-700 overflow-hidden shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
-              <div className="text-sm font-bold text-slate-100">
-                {activeModalAsset.titleAr}
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalAssetPath(null)}
-                aria-label="إغلاق الصورة"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-3 bg-[#090d14] flex justify-center">
-              <img
-                src={activeModalAsset.path}
-                alt={activeModalAsset.titleAr}
-                className="max-h-[72vh] object-contain rounded-lg"
-              />
-            </div>
-            <div className="px-4 py-2.5 text-xs text-slate-300 border-t border-slate-800">
-              {activeModalAsset.caption}
-            </div>
-          </div>
-        </div>
+        <ImageLightboxModal
+          src={activeModalAsset.path}
+          alt={activeModalAsset.titleAr}
+          title={activeModalAsset.titleAr}
+          footer={activeModalAsset.caption}
+          onClose={() => setModalAssetPath(null)}
+        />
       )}
     </div>
   );

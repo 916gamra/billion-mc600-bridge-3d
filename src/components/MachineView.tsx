@@ -30,6 +30,7 @@ import {
   InspectorDrawerShell,
   InspectorSection,
 } from './InspectorShell';
+import { ImageLightboxModal } from './ImageLightboxModal';
 import {
   MACHINE_GROUPS,
   MACHINE_MANUAL_DIAGRAM_PATH,
@@ -1763,42 +1764,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
       {/* Authentic BILLION Manual Sheet 5-18 Reference Lightbox */}
       {manualModalOpen && (
-        <div
-          data-testid="machine-manual-modal"
-          className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-4"
-          onClick={() => setManualModalOpen(false)}
-        >
-          <div
-            className="max-w-4xl w-full max-h-[90vh] bg-[#101722] border border-slate-700 rounded-xl overflow-hidden flex flex-col shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-100">
-                  المقطع الجانبي الأصلي — دليل الصيانة BILLION H 280/90 à H 1925/300
-                </h3>
-                <p className="text-[11px] text-slate-400 font-mono" dir="ltr">
-                  Feuillet 5-18 · Entretien - Périodicités · Mobilux EP1 / Mobil Vactra 3 / Mobil DTE 25 HM 46
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setManualModalOpen(false)}
-                aria-label="إغلاق المخطط"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-auto p-3 flex justify-center bg-[#0a0f16]">
-              <img
-                src={MACHINE_MANUAL_DIAGRAM_PATH}
-                alt="مقطع جانبي لآلة BILLION H-series من دليل الصيانة الأصلي Feuillet 5-18"
-                className="max-h-[76vh] w-auto object-contain rounded-lg border border-slate-800"
-              />
-            </div>
-          </div>
-        </div>
+        <ImageLightboxModal
+          src={MACHINE_MANUAL_DIAGRAM_PATH}
+          alt="مقطع جانبي لآلة BILLION H-series من دليل الصيانة الأصلي Feuillet 5-18"
+          title="المقطع الجانبي الأصلي — دليل الصيانة BILLION H 280/90 à H 1925/300"
+          subtitle="Feuillet 5-18 · Entretien - Périodicités · Mobilux EP1 / Mobil Vactra 3 / Mobil DTE 25 HM 46"
+          testId="machine-manual-modal"
+          onClose={() => setManualModalOpen(false)}
+        />
       )}
     </div>
   );

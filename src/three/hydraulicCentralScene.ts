@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  attachStudioEnvironment,
+  createStudioWebGLRenderer,
+  detectSoftwareWebGL,
+} from './webglUtils';
 import {
   HydraulicCentralAssemblyHandle,
   buildHydraulicCentralAssembly,
@@ -49,20 +53,6 @@ const HYDRAULIC_CENTRAL_PRESETS: Record<
   TANK_COOLER_BLEED: { pos: [2.05, 1.65, 2.35], target: [1.65, 0.68, -0.10] },
 };
 
-function detectSoftwareWebGL(): boolean {
-  try {
-    const probe = document.createElement('canvas');
-    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-    if (!gl) return true;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-    const gpu = String(gl.getParameter(param) || '');
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-  } catch {
-    return true;
-  }
-}
 
 /**
  * Standalone Three.js studio scene controller for the Hydraulic Power Pack,
@@ -121,25 +111,13 @@ export class HydraulicCentralSceneController {
     this.lastWidth = width;
     this.lastHeight = height;
 
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
-      powerPreference: 'high-performance',
-      alpha: false,
-      preserveDrawingBuffer: true,
+    this.renderer = createStudioWebGLRenderer({
+      container,
+      width,
+      height,
+      isSoftwareGl: this.isSoftwareGl,
+      exposure: 1.12,
     });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2),
-    );
-    this.renderer.setSize(width, height, false);
-    this.renderer.domElement.style.width = '100%';
-    this.renderer.domElement.style.height = '100%';
-    this.renderer.domElement.style.display = 'block';
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0d1219);
@@ -149,12 +127,7 @@ export class HydraulicCentralSceneController {
       WORLD_BOUNDS_CONFIGS.HYDRAULIC_CENTRAL.fogFar,
     );
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const roomEnv = new RoomEnvironment();
-    this.envTexture = pmrem.fromScene(roomEnv, 0.04).texture;
-    this.scene.environment = this.envTexture;
-    roomEnv.dispose();
-    pmrem.dispose();
+    this.envTexture = attachStudioEnvironment(this.renderer, this.scene);
 
     const iso = HYDRAULIC_CENTRAL_PRESETS.ISOMETRIC;
     this.camera = new THREE.PerspectiveCamera(36, width / height, 0.05, 45);

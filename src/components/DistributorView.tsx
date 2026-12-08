@@ -10,7 +10,6 @@ import {
   Scissors,
   Square,
   Wrench,
-  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -24,6 +23,7 @@ import {
   InspectorMetricCell,
   InspectorSection,
 } from './InspectorShell';
+import { ImageLightboxModal } from './ImageLightboxModal';
 import {
   ActuatorTechnology,
   BANK_STATION_SPECS,
@@ -545,42 +545,15 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
 
       {/* Zoom Modal for Reference Photos */}
       {activeModalAsset && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          data-testid="distributor-photo-modal"
-          className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-4"
-          onClick={() => setModalAssetPath(null)}
-        >
-          <div
-            className="max-w-3xl w-full rounded-xl bg-[#101722] border border-slate-700 overflow-hidden shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between gap-2">
-              <div className="text-sm font-bold text-slate-100">
-                {activeModalAsset.title}
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalAssetPath(null)}
-                aria-label="إغلاق الصورة"
-                className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="bg-white flex items-center justify-center max-h-[72vh] overflow-hidden">
-              <img
-                src={activeModalAsset.path}
-                alt={activeModalAsset.title}
-                className="max-h-[70vh] w-auto object-contain"
-              />
-            </div>
-            <div className="px-4 py-2.5 text-xs text-slate-300 bg-[#0d1420]">
-              {activeModalAsset.subtitle}
-            </div>
-          </div>
-        </div>
+        <ImageLightboxModal
+          src={activeModalAsset.path}
+          alt={activeModalAsset.title}
+          title={activeModalAsset.title}
+          footer={activeModalAsset.subtitle}
+          testId="distributor-photo-modal"
+          lightImageBg
+          onClose={() => setModalAssetPath(null)}
+        />
       )}
 
       {/* Unified Bottom Interactive Collapsible Control Dock */}
