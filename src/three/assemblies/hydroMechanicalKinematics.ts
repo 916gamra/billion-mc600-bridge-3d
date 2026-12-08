@@ -60,6 +60,30 @@ export const HYDRO_CLAMP_CONSTANTS = {
   degassingOpenToggleProgress: 0.72,
   /** Stationary X coordinate of FC2 roller switch mounted on front platen bracket */
   fc2SwitchX: -4.34,
+  /**
+   * Horizontal Inverted L-Bar (Barre en L couchée réglable à 4 vis) & Dual Plunger Limit Switches:
+   *  - Stationary L-bar downward striker tip base center X (at lBarOffsetMm = 0)
+   *  - Both switches (FC_VER Left & FC_DEVER Right) are FIXED on the translating plunger carrier!
+   *  - Inverted contact geometry:
+   *      • Advance (+X, YV4): LEFT switch FC_VER strikes left face of L-bar -> Mold Locked!
+   *      • Retract (-X, YV18): RIGHT switch FC_DEVER strikes right face of L-bar -> Mold Open / Stop Retract!
+   */
+  lBarTipBaseX: -4.34,
+  lBarTipHalfWidth: 0.028,
+  lBarRollerRadius: 0.036,
+  /** Local X of LEFT translating switch FC_VER (hits left face of L-bar at nominal lock shift 0.18) */
+  fcVerLocalX: -4.57,
+  /** Local X of RIGHT translating switch FC_DEVER (hits right face of L-bar at open shift 0.00) */
+  fcDeverLocalX: -4.29,
+  /** Manual L-bar slide range in mm (-15 mm thicker mold .. +22 mm thinner mold / over-advance risk) */
+  lBarMinOffsetMm: -15,
+  lBarMaxOffsetMm: 22,
+  /** World X shift (scene units) per 1 mm of L-bar slider adjustment */
+  lBarMmToShiftX: 0.0034,
+  /** Threshold (+12 mm) beyond which FC_DEVER halts plunger too far forward and V-Toggle crushes mold before FC1! */
+  lBarCrushDangerMm: 12,
+  /** Toggle progress where mold halves collide prematurely if plunger was stopped too far forward */
+  toggleCrushImpactProgress: 0.86,
 } as const;
 
 export interface HydroMechanicalClampSolution {
@@ -95,26 +119,80 @@ export interface HydroMechanicalClampSolution {
   fc2Tripped: boolean;
   /** True when mold halves have closed to nominal locking contact */
   moldKissed: boolean;
+  /** Clamped horizontal L-Bar setting in mm (-15 .. +22 mm) */
+  lBarOffsetMm: number;
+  /** World X translation applied to the stationary sliding L-Bar through the 4-bolt clamp */
+  lBarShiftX: number;
+  /** World X of the vertical downward striker leg of the inverted L-Bar */
+  lBarTipWorldX: number;
+  /** World X of LEFT translating switch FC_VER roller center */
+  fcVerWorldX: number;
+  /** World X of RIGHT translating switch FC_DEVER roller center */
+  fcDeverWorldX: number;
+  /** Physical roller contact penetration (> 0 means physical touch on left face of L-bar!) */
+  fcVerOverlap: number;
+  /** Physical roller contact penetration (> 0 means physical touch on right face of L-bar!) */
+  fcDeverOverlap: number;
+  /** True ONLY when LEFT switch FC_VER physically touches the L-Bar striker leg (Mold Closed/Locked) */
+  fcVerTripped: boolean;
+  /** True ONLY when RIGHT switch FC_DEVER physically touches the L-Bar striker leg (Mold Open/Retract Stop) */
+  fcDeverTripped: boolean;
+  /** Normalized plunger retraction stop dictated by FC_DEVER hitting the L-Bar [0 .. 0.45] */
+  plungerRetractStopProgress: number;
+  /** Normalized plunger locking target dictated by FC_VER + BP03 (capped strictly at FC2 safety limit) */
+  plungerLockTargetProgress: number;
+  /** True when L-Bar is slid dangerously far forward (> +12 mm), risking blind V-Toggle mold crush with BP03 = 0 Bar! */
+  toggleCrushRisk: boolean;
+  /** Percentage of Plunger opening stroke saved by advancing the L-Bar (0..38%) */
+  cycleStrokeSavedPct: number;
 }
 
 /**
  * Pure rigid-body trigonometric solver for the two-stage BILLION Hydro-Mechanical
- * clamping train (Single V-Toggle + translating Massive Plunger Ram Carrier).
+ * clamping train (Single V-Toggle + translating Massive Plunger Ram Carrier +
+ * Stationary Horizontal Inverted L-Bar & Dual Translating Limit Switches FC_VER / FC_DEVER).
  *
  * Invariants verified by unit tests:
  *  - rearLinkLength === frontLinkLength === HYDRO_CLAMP_CONSTANTS.armLength at all states.
  *  - When plungerProgress increases while toggleProgress === 1, rearLug, knuckle,
  *    movLug, movingPlatenX, and approachCylPivot translate identically by +plungerShiftX.
- *  - At toggleProgress = 1 and plungerProgress = nominalLockPlunger,
- *    movingPlatenX === MACHINE_DIMENSIONS.movingPlatenClosedX (-1.62).
+ *  - At toggleProgress = 1, plungerProgress = nominalLockPlunger, lBarOffsetMm = 0:
+ *    movingPlatenX === MACHINE_DIMENSIONS.movingPlatenClosedX (-1.62) and fcVerTripped === true.
+ *  - At plungerProgress = 0, lBarOffsetMm = 0: fcDeverTripped === true and fcVerTripped === false.
  */
 export function solveHydroMechanicalClamping(
   toggleProgressInput: number,
   plungerProgressInput: number,
+  lBarOffsetMmInput = 0,
 ): HydroMechanicalClampSolution {
   const C = HYDRO_CLAMP_CONSTANTS;
   const toggleProgress = Math.max(0, Math.min(1, toggleProgressInput));
   const plungerProgress = Math.max(0, Math.min(1, plungerProgressInput));
+  const lBarOffsetMm = Math.max(
+    C.lBarMinOffsetMm,
+    Math.min(C.lBarMaxOffsetMm, lBarOffsetMmInput),
+  );
+
+  const lBarShiftX = lBarOffsetMm * C.lBarMmToShiftX;
+  const lBarShiftProgress = lBarShiftX / C.plungerMaxStroke;
+  const plungerRetractStopProgress = Math.max(
+    0,
+    Math.min(0.45, lBarShiftProgress),
+  );
+  const plungerLockTargetProgress = Math.max(
+    0.35,
+    Math.min(C.fc2OvertravelThreshold, C.nominalLockPlunger + lBarShiftProgress),
+  );
+  const toggleCrushRisk = lBarOffsetMm > C.lBarCrushDangerMm;
+  const cycleStrokeSavedPct =
+    lBarOffsetMm > 0
+      ? Math.min(
+          38,
+          Math.round(
+            (plungerRetractStopProgress / C.nominalLockPlunger) * 100,
+          ),
+        )
+      : 0;
 
   const plungerShiftX = plungerProgress * C.plungerMaxStroke;
   const plungerRamFrontX = C.thrustPlateRearBaseX + plungerShiftX;
@@ -177,10 +255,32 @@ export function solveHydroMechanicalClamping(
     y: C.lugY + 0.24,
   };
 
+  // Inverted Horizontal L-Bar & Dual Translating Limit Switches (FC_VER Left & FC_DEVER Right)
+  const lBarTipWorldX = C.lBarTipBaseX + lBarShiftX;
+  const lBarLeftFaceX = lBarTipWorldX - C.lBarTipHalfWidth;
+  const lBarRightFaceX = lBarTipWorldX + C.lBarTipHalfWidth;
+
+  const fcVerWorldX = C.fcVerLocalX + plungerShiftX;
+  const fcDeverWorldX = C.fcDeverLocalX + plungerShiftX;
+
+  // FC_VER (LEFT switch) strikes the LEFT face of the stationary L-Bar when plunger advances (+X)
+  const fcVerOverlap = Math.max(
+    0,
+    fcVerWorldX + C.lBarRollerRadius - lBarLeftFaceX,
+  );
+  // FC_DEVER (RIGHT switch) strikes the RIGHT face of the stationary L-Bar when plunger retracts (-X)
+  const fcDeverOverlap = Math.max(
+    0,
+    lBarRightFaceX - (fcDeverWorldX - C.lBarRollerRadius),
+  );
+
+  const fcVerTripped = fcVerOverlap >= 0.004;
+  const fcDeverTripped = fcDeverOverlap >= 0.004;
+
   const fc1Tripped = toggleProgress >= C.fc1StraightThreshold;
   const fc2Tripped = plungerProgress >= C.fc2OvertravelThreshold;
   const moldKissed =
-    fc1Tripped && plungerProgress >= C.nominalLockPlunger - 0.015;
+    fc1Tripped && plungerProgress >= plungerLockTargetProgress - 0.015;
 
   return {
     toggleProgress,
@@ -203,5 +303,18 @@ export function solveHydroMechanicalClamping(
     fc1Tripped,
     fc2Tripped,
     moldKissed,
+    lBarOffsetMm,
+    lBarShiftX,
+    lBarTipWorldX,
+    fcVerWorldX,
+    fcDeverWorldX,
+    fcVerOverlap,
+    fcDeverOverlap,
+    fcVerTripped,
+    fcDeverTripped,
+    plungerRetractStopProgress,
+    plungerLockTargetProgress,
+    toggleCrushRisk,
+    cycleStrokeSavedPct,
   };
 }

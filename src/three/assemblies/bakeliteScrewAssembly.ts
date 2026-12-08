@@ -668,11 +668,12 @@ export function buildBakeliteScrewAssembly(
   );
   coldJacketFront.position.set(hopperCenterX, axisY, 0);
 
-  // Brass Cold-Water Feed Fittings on Zone Froide jacket
-  const waterPortGeo = trackGeo(new THREE.CylinderGeometry(0.02, 0.02, 0.06, 8));
-  for (const wx of [hopperCenterX - 0.14, hopperCenterX + 0.14]) {
+  // Brass Cold-Water Feed Fittings on rear flank of Zone Froide jacket (strictly x >= 0.63, clear of hot oil at x <= 0.44!)
+  const waterPortGeo = trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.065, 8));
+  waterPortGeo.rotateX(Math.PI / 2);
+  for (const wx of [hopperCenterX - 0.09, hopperCenterX + 0.09]) {
     const wp = addMesh(carriageGroup, 'feed_hopper', waterPortGeo, brassFittingMat, false);
-    wp.position.set(wx, axisY + barrelOuterR + 0.05, -0.09);
+    wp.position.set(wx, axisY - 0.03, -(barrelOuterR + 0.045));
   }
 
   // Rear half-shell Bakelite Powder (Zone froide under hopper) -> Molten Paste (Zone 2) trough bed
@@ -879,14 +880,15 @@ export function buildBakeliteScrewAssembly(
   };
 
   // Twin parallel 90° Copper Supply (Aller, z=-0.20) & Return (Retour, z=-0.34) Headers riding with Carriage
+  // Terminates strictly at x=0.44 / 0.36 right behind Zone 2/3 coils, 100% CLEAR of Zone Froide (`x=0.52..0.92`)!
   buildStrict90TubeFromPts(
     carriageGroup,
     [
       { x: -0.98, y: axisY + 0.24, z: -0.2 },
       { x: -0.98, y: axisY + 0.34, z: -0.2 },
-      { x: 1.56, y: axisY + 0.34, z: -0.2 },
-      { x: 1.56, y: 0.34, z: -0.2 },
-      { x: 1.56, y: 0.34, z: -0.44 },
+      { x: 0.44, y: axisY + 0.34, z: -0.2 },
+      { x: 0.44, y: 0.34, z: -0.2 },
+      { x: 0.44, y: 0.34, z: -0.44 },
     ],
     0.024,
     headerCopperMat,
@@ -895,11 +897,11 @@ export function buildBakeliteScrewAssembly(
   buildStrict90TubeFromPts(
     carriageGroup,
     [
-      { x: -0.73, y: axisY + 0.24, z: -0.34 },
-      { x: -0.73, y: axisY + 0.24, z: -0.34 },
-      { x: 1.68, y: axisY + 0.24, z: -0.34 },
-      { x: 1.68, y: 0.22, z: -0.34 },
-      { x: 1.68, y: 0.22, z: -0.44 },
+      { x: -0.78, y: axisY + 0.24, z: -0.34 },
+      { x: -0.78, y: axisY + 0.24, z: -0.34 },
+      { x: 0.36, y: axisY + 0.24, z: -0.34 },
+      { x: 0.36, y: 0.22, z: -0.34 },
+      { x: 0.36, y: 0.22, z: -0.44 },
     ],
     0.024,
     headerCopperMat,
@@ -934,9 +936,9 @@ export function buildBakeliteScrewAssembly(
     );
   }
 
-  // Green Stauff dual-pipe clamp blocks anchoring parallel headers to carriage
+  // Green Stauff dual-pipe clamp blocks anchoring parallel headers within heated zone (clear of Zone Froide!)
   const stauffBodyGeo = trackGeo(new THREE.BoxGeometry(0.065, 0.16, 0.22));
-  for (const cx of [-0.42, 0.24, 1.08]) {
+  for (const cx of [-0.42, 0.14]) {
     const clamp = addMesh(
       carriageGroup,
       'thermoregulator_headers',
@@ -947,7 +949,7 @@ export function buildBakeliteScrewAssembly(
     clamp.position.set(cx, axisY + 0.29, -0.27);
   }
 
-  // --- 2B. Stationary Thermal-Oil Thermoregulator Boiler & Circulation Pump (`Pompe d'huile`) ---
+  // --- 2B. Stationary 380V Thermal-Oil Thermoregulator (`Thermorégulateur d'huile caloporteuse`) ---
   const pumpUnitGroup = new THREE.Group();
   pumpUnitGroup.name = 'BakeliteOilThermoregulatorPump';
   pumpUnitGroup.position.set(2.18, 0, -0.68);
@@ -956,26 +958,141 @@ export function buildBakeliteScrewAssembly(
   const pumpSkid = addMesh(
     pumpUnitGroup,
     'oil_pump_unit',
-    trackGeo(new THREE.BoxGeometry(0.68, 0.06, 0.44)),
+    trackGeo(new THREE.BoxGeometry(0.84, 0.06, 0.48)),
     pumpSteelMat,
   );
   pumpSkid.position.set(0, 0.03, 0);
 
-  const boilerTank = addMesh(
+  // Translucent Thermal-Oil Reservoir (`Réservoir Huile caloporteuse`) + Amber Oil + Internal Copper Serpentin
+  const unitAmberOilMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xd97706,
+      emissive: 0x92400e,
+      emissiveIntensity: 0.22,
+      roughness: 0.22,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.78,
+    }),
+  );
+  const unitFloatRodMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.25,
+      metalness: 0.88,
+    }),
+  );
+  const unitGlowHeaterMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      emissive: 0xea580c,
+      emissiveIntensity: 0.9,
+      roughness: 0.25,
+      metalness: 0.3,
+    }),
+  );
+
+  const resFill = addMesh(
     pumpUnitGroup,
     'oil_pump_unit',
-    trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.46, 20)),
+    trackGeo(new THREE.BoxGeometry(0.32, 0.28, 0.26)),
+    unitAmberOilMat,
+    false,
+  );
+  resFill.position.set(-0.2, 0.2, -0.04);
+
+  const resGlass = addMesh(
+    pumpUnitGroup,
+    'oil_pump_unit',
+    trackGeo(new THREE.BoxGeometry(0.34, 0.42, 0.28)),
+    clearGlassMat,
+    false,
+  );
+  resGlass.position.set(-0.2, 0.27, -0.04);
+
+  const resLid = addMesh(
+    pumpUnitGroup,
+    'oil_pump_unit',
+    trackGeo(new THREE.BoxGeometry(0.36, 0.03, 0.3)),
+    hydDarkSteelMat,
+    false,
+  );
+  resLid.position.set(-0.2, 0.49, -0.04);
+
+  // Submerged copper Serpentin cooling coil inside reservoir
+  const unitSerpGeo = trackGeo(new THREE.TorusGeometry(0.085, 0.012, 8, 18));
+  unitSerpGeo.rotateX(Math.PI / 2);
+  for (let s = 0; s < 4; s++) {
+    const sc = addMesh(pumpUnitGroup, 'oil_pump_unit', unitSerpGeo, headerCopperMat, false);
+    sc.position.set(-0.24, 0.12 + s * 0.055, -0.04);
+  }
+
+  // Float Ball + Vertical Rod + Elevated Dry `Fin de course` above the hot lid!
+  const unitFloatBall = addMesh(
+    pumpUnitGroup,
+    'oil_pump_unit',
+    trackGeo(new THREE.SphereGeometry(0.042, 14, 12)),
+    unitGlowHeaterMat,
+    false,
+  );
+  unitFloatBall.position.set(-0.11, 0.34, 0.02);
+
+  const unitFloatRod = addMesh(
+    pumpUnitGroup,
+    'oil_pump_unit',
+    trackGeo(new THREE.CylinderGeometry(0.008, 0.008, 0.38, 10)),
+    unitFloatRodMat,
+    false,
+  );
+  unitFloatRod.position.set(-0.11, 0.54, 0.02);
+
+  const unitFcBody = addMesh(
+    pumpUnitGroup,
+    'oil_pump_unit',
+    trackGeo(new THREE.BoxGeometry(0.065, 0.09, 0.055)),
+    hydMotorBlueMat,
+  );
+  unitFcBody.position.set(-0.19, 0.7, 0.02);
+
+  const unitFcArm = addMesh(
+    pumpUnitGroup,
+    'oil_pump_unit',
+    trackGeo(new THREE.BoxGeometry(0.075, 0.014, 0.016)),
+    unitFloatRodMat,
+    false,
+  );
+  unitFcArm.position.set(-0.14, 0.72, 0.02);
+
+  // Cutaway 380V Chaudière Boiler w/ Thermoplongeurs (`x = +0.20`)
+  const boilerShell = addMesh(
+    pumpUnitGroup,
+    'oil_pump_unit',
+    trackGeo(
+      new THREE.CylinderGeometry(0.12, 0.12, 0.42, 20, 1, true, Math.PI * 0.45, Math.PI * 1.15),
+    ),
     pumpBodyOrangeMat,
   );
-  boilerTank.position.set(0.16, 0.29, -0.03);
+  boilerShell.position.set(0.2, 0.27, -0.02);
 
-  const expansionCap = addMesh(
+  for (const ex of [0.16, 0.2, 0.24]) {
+    const rod = addMesh(
+      pumpUnitGroup,
+      'oil_pump_unit',
+      trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 10)),
+      unitGlowHeaterMat,
+      false,
+    );
+    rod.position.set(ex, 0.27, 0);
+  }
+
+  // Compact 380V Coffret + Analog Oil Thermometer Gauge on top right
+  const coffretBox = addMesh(
     pumpUnitGroup,
     'oil_pump_unit',
-    trackGeo(new THREE.CylinderGeometry(0.095, 0.095, 0.12, 16)),
-    pumpSteelMat,
+    trackGeo(new THREE.BoxGeometry(0.28, 0.26, 0.2)),
+    hydDarkSteelMat,
   );
-  expansionCap.position.set(0.16, 0.58, -0.03);
+  coffretBox.position.set(0.2, 0.62, 0.02);
 
   const oilDialTex = createOilPumpDialTexture(maxAnisotropy);
   textures.add(oilDialTex);
@@ -983,48 +1100,49 @@ export function buildBakeliteScrewAssembly(
   const dialBezel = addMesh(
     pumpUnitGroup,
     'oil_pump_unit',
-    trackGeo(new THREE.CylinderGeometry(0.085, 0.085, 0.04, 20)),
+    trackGeo(new THREE.CylinderGeometry(0.082, 0.082, 0.036, 20)),
     pumpImpellerMat,
     false,
   );
   dialBezel.rotation.x = Math.PI / 2;
-  dialBezel.position.set(0.16, 0.4, 0.125);
+  dialBezel.position.set(0.2, 0.62, 0.125);
 
   const dialFace = addMesh(
     pumpUnitGroup,
     'oil_pump_unit',
-    trackGeo(new THREE.CircleGeometry(0.075, 20)),
+    trackGeo(new THREE.CircleGeometry(0.072, 20)),
     oilDialMat,
     false,
   );
-  dialFace.position.set(0.16, 0.4, 0.147);
+  dialFace.position.set(0.2, 0.62, 0.145);
 
   const oilDialNeedlePivot = new THREE.Group();
-  oilDialNeedlePivot.position.set(0.16, 0.4, 0.151);
+  oilDialNeedlePivot.position.set(0.2, 0.62, 0.149);
   pumpUnitGroup.add(oilDialNeedlePivot);
   const oilNeedle = addMesh(
     oilDialNeedlePivot,
     'oil_pump_unit',
-    trackGeo(new THREE.BoxGeometry(0.008, 0.056, 0.004)),
+    trackGeo(new THREE.BoxGeometry(0.008, 0.054, 0.004)),
     leakGlowMat,
     false,
   );
   oilNeedle.position.set(0, 0.022, 0);
 
-  const pumpMotorGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.1, 0.26, 18));
+  // Gear Circulation Pump (`Pompe à engrenages`) & Motor (`y = 0.15`)
+  const pumpMotorGeo = trackGeo(new THREE.CylinderGeometry(0.085, 0.085, 0.22, 18));
   pumpMotorGeo.rotateZ(Math.PI / 2);
   const pumpMotor = addMesh(pumpUnitGroup, 'oil_pump_unit', pumpMotorGeo, pumpSteelMat);
-  pumpMotor.position.set(-0.08, 0.18, 0.08);
+  pumpMotor.position.set(-0.02, 0.15, 0.14);
 
-  const pumpVoluteGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 18));
+  const pumpVoluteGeo = trackGeo(new THREE.CylinderGeometry(0.095, 0.095, 0.07, 18));
   pumpVoluteGeo.rotateZ(Math.PI / 2);
   const pumpVolute = addMesh(pumpUnitGroup, 'oil_pump_unit', pumpVoluteGeo, pumpBodyOrangeMat);
-  pumpVolute.position.set(-0.25, 0.18, 0.08);
+  pumpVolute.position.set(-0.18, 0.15, 0.14);
 
   const oilPumpSpinGroup = new THREE.Group();
-  oilPumpSpinGroup.position.set(-0.22, 0.18, 0.08);
+  oilPumpSpinGroup.position.set(-0.15, 0.15, 0.14);
   pumpUnitGroup.add(oilPumpSpinGroup);
-  const impellerFinGeo = trackGeo(new THREE.BoxGeometry(0.02, 0.16, 0.025));
+  const impellerFinGeo = trackGeo(new THREE.BoxGeometry(0.018, 0.14, 0.022));
   for (let b = 0; b < 3; b++) {
     const blade = addMesh(
       oilPumpSpinGroup,
@@ -1034,22 +1152,22 @@ export function buildBakeliteScrewAssembly(
       false,
     );
     blade.rotation.x = (b * Math.PI) / 3;
-    blade.position.x = 0.25;
+    blade.position.x = 0.22;
   }
 
   const pumpValveBlock = addMesh(
     pumpUnitGroup,
     'oil_pump_unit',
-    trackGeo(new THREE.BoxGeometry(0.24, 0.14, 0.1)),
+    trackGeo(new THREE.BoxGeometry(0.22, 0.14, 0.1)),
     brassFittingMat,
   );
-  pumpValveBlock.position.set(-0.2, 0.25, 0.14);
+  pumpValveBlock.position.set(-0.2, 0.28, 0.14);
 
-  const handwheelGeo = trackGeo(new THREE.TorusGeometry(0.036, 0.008, 8, 16));
+  const handwheelGeo = trackGeo(new THREE.TorusGeometry(0.032, 0.007, 8, 16));
   for (const vx of [-0.26, -0.14]) {
     const hw = addMesh(pumpUnitGroup, 'oil_pump_unit', handwheelGeo, pumpBodyOrangeMat, false);
     hw.rotation.x = Math.PI / 2;
-    hw.position.set(vx, 0.35, 0.14);
+    hw.position.set(vx, 0.37, 0.14);
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1090,14 +1208,14 @@ export function buildBakeliteScrewAssembly(
     lev.position.set(vx + 0.025, 0.26, 0.07);
   }
 
-  // Strict 90° Cold-Water Supply & Return Rigid Headers feeding the bench manifold
+  // Strict 90° Cold-Water Supply & Return Rigid Headers feeding Zone Froide AND Thermorégulateur Serpentin
   buildStrict90TubeFromPts(
     rootGroup,
     [
       { x: 0.62, y: 0.14, z: -0.74 },
       { x: 0.62, y: 0.14, z: -0.92 },
-      { x: 1.72, y: 0.14, z: -0.92 },
-      { x: 1.72, y: 0.05, z: -0.92 },
+      { x: 1.9, y: 0.14, z: -0.92 },
+      { x: 1.9, y: 0.14, z: -0.76 },
     ],
     0.017,
     coldWaterJacketMat,
@@ -1109,12 +1227,23 @@ export function buildBakeliteScrewAssembly(
       { x: 0.86, y: 0.14, z: -0.74 },
       { x: 0.86, y: 0.07, z: -0.74 },
       { x: 0.86, y: 0.07, z: -0.84 },
-      { x: 1.6, y: 0.07, z: -0.84 },
+      { x: 2.02, y: 0.07, z: -0.84 },
+      { x: 2.02, y: 0.12, z: -0.84 },
+      { x: 2.02, y: 0.12, z: -0.76 },
     ],
     0.017,
     coldWaterReturnMat,
     'feed_hopper',
   );
+  // Solenoid water cooling valve (`Électrovanne d'eau`) feeding the Thermorégulateur Serpentin
+  const screwWaterSolenoid = addMesh(
+    rootGroup,
+    'oil_pump_unit',
+    trackGeo(new THREE.BoxGeometry(0.08, 0.09, 0.08)),
+    hydMotorBlueMat,
+    false,
+  );
+  screwWaterSolenoid.position.set(1.9, 0.18, -0.86);
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 3. CONICAL BAKELITE FEED HOPPER (`Trémie`) WITH LIVE DEPLETING POWDER LEVEL
@@ -1910,37 +2039,38 @@ export function buildBakeliteScrewAssembly(
       0.1,
       0.14,
     );
+    // Live-flexing Hot-Oil Hoses terminating cleanly at x=0.44/0.36 (100% clear of Zone Froide water hoses!)
     oilDynHoseAller.updateEnd(
-      { x: reculX + 1.56, y: 0.34, z: -0.44 },
-      { x: 1.92, y: 0.28, z: -0.5 },
-      { x: 0, y: 0, z: -1 },
+      { x: reculX + 0.44, y: 0.34, z: -0.44 },
+      { x: 1.92, y: 0.32, z: -0.5 },
+      { x: 0.9, y: 0, z: -0.35 },
       { x: -1, y: 0, z: 0.2 },
       0.04,
       -0.06,
     );
     oilDynHoseRetour.updateEnd(
-      { x: reculX + 1.68, y: 0.22, z: -0.44 },
-      { x: 2.04, y: 0.2, z: -0.5 },
-      { x: 0, y: 0, z: -1 },
+      { x: reculX + 0.36, y: 0.22, z: -0.44 },
+      { x: 2.04, y: 0.22, z: -0.5 },
+      { x: 0.9, y: 0, z: -0.35 },
       { x: -1, y: 0, z: 0.2 },
       0.03,
       -0.08,
     );
 
-    // Live-flexing Blue Cold-Water Cooling Hoses tracking Carriage `Recul buse` into Zone Froide brass ports!
+    // Live-flexing Blue Cold-Water Cooling Hoses tracking Carriage `Recul buse` into rear Zone Froide brass ports (100% clear of copper oil!)
     waterDynHoseIn.updateEnd(
       { x: 0.62, y: 0.48, z: -0.68 },
-      { x: reculX + hopperCenterX - 0.14, y: axisY + barrelOuterR + 0.07, z: -0.09 },
+      { x: reculX + hopperCenterX - 0.09, y: axisY - 0.03, z: -(barrelOuterR + 0.06) },
       { x: 0, y: 1, z: 0 },
-      { x: 0, y: 0.85, z: -0.52 },
+      { x: 0, y: 0, z: -1 },
       0.04,
       -0.08,
     );
     waterDynHoseOut.updateEnd(
       { x: 0.86, y: 0.48, z: -0.68 },
-      { x: reculX + hopperCenterX + 0.14, y: axisY + barrelOuterR + 0.07, z: -0.09 },
+      { x: reculX + hopperCenterX + 0.09, y: axisY - 0.03, z: -(barrelOuterR + 0.06) },
       { x: 0, y: 1, z: 0 },
-      { x: 0, y: 0.85, z: -0.52 },
+      { x: 0, y: 0, z: -1 },
       0.05,
       -0.1,
     );

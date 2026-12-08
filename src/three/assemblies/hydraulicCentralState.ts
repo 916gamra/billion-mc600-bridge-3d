@@ -51,13 +51,86 @@ export type HydraulicCircuitPhase =
   | 'PURGED'
   | 'RELIEF_DUMP';
 
+export type BillionCycleStageId =
+  | 'IDLE'
+  | 'STAGE_1_TOGGLE'
+  | 'STAGE_2_LOCK_140T'
+  | 'STAGE_3_INJECT_ACCUM'
+  | 'STAGE_4_DOSAGE_CP'
+  | 'STAGE_5_UNLOCK_OPEN';
+
+export interface BillionCycleStageSpec {
+  id: BillionCycleStageId;
+  stageNum: number;
+  titleAr: string;
+  valves: string;
+  flowPathAr: string;
+  engineeringNoteAr: string;
+  recommendedDemand: HydraulicDemandMode;
+}
+
+export const BILLION_HYDRAULIC_STAGES: readonly BillionCycleStageSpec[] = [
+  {
+    id: 'STAGE_1_TOGGLE',
+    stageNum: 1,
+    titleAr: 'إغلاق القالب بالركبة (Genouillère)',
+    valves: 'YV3 / YV10',
+    flowPathAr: 'المضخة ← الموزع (YV3) ← فيرانات الركبة السريعة',
+    engineeringNoteAr:
+      'ضغط منخفض وتدفق عالٍ (سريع) لتقريب القالب وتقليل زمن الدورة، ثم يهدأ عند لمس وجهي القالب.',
+    recommendedDemand: 'CLAMP_FAST',
+  },
+  {
+    id: 'STAGE_2_LOCK_140T',
+    stageNum: 2,
+    titleAr: 'القفل بـ 140 طن (الفيران الكبير + Clapet piloté)',
+    valves: 'YV4 / YV18 + Clapet anti-retour piloté',
+    flowPathAr: 'المضخة ← YV4 ← Clapet anti-retour piloté ← الفيران الكبير (140T)',
+    engineeringNoteAr:
+      'الـ Clapet anti-retour piloté يُغلق أوتوماتيكياً خلف الزيت ليحجز ضغط القفل (140 طن) كالحارس، فلا ينفتح القالب أبداً أثناء الحقن.',
+    recommendedDemand: 'CLAMP_FAST',
+  },
+  {
+    id: 'STAGE_3_INJECT_ACCUM',
+    stageNum: 3,
+    titleAr: 'تقدم الطاولة + الحقن الخاطف (Accumulateur + المضخة)',
+    valves: 'YV8 + YV5 + Régulateur de débit',
+    flowPathAr: 'المضخة (68 L/min) + قارورة N2 (135 L/min) ← YV5 ← فيران الحقن',
+    engineeringNoteAr:
+      'تتضاعف السرعة بتوحيد تدفق المضخة مع طاقة الآزوت المخزّنة، ثم يتحول النظام لضغط الإمساك (Maintien) لمنع انكماش القطعة.',
+    recommendedDemand: 'INJECT_BURST',
+  },
+  {
+    id: 'STAGE_4_DOSAGE_CP',
+    stageNum: 4,
+    titleAr: 'التعمار / تدوير الفيس + الضغط العكسي (Contre-pression)',
+    valves: 'YV11 + Limiteur contre-pression',
+    flowPathAr: 'المضخة ← YV11 ← المحرك الهيدروليكي للفيس (مع كبح رجوع الزيت)',
+    engineeringNoteAr:
+      'يدور الفيس لإذابة البلاستيك بينما يقاوم صمام Contre-pression تراجع الفيس للخلف لطرد فقاعات الهواء وتجانس المادة.',
+    recommendedDemand: 'COOLING_CHARGE',
+  },
+  {
+    id: 'STAGE_5_UNLOCK_OPEN',
+    stageNum: 5,
+    titleAr: 'فك قفل الكلابيط + فتح القالب + القذف (Éjection)',
+    valves: 'YV18 (إشارة Pilotage) ← YV10 ← YV14',
+    flowPathAr: 'خط Pilotage متقطع يفتح الـ Clapet ← سحب الفيران ← فتح الركبة ← YV14 للقذف',
+    engineeringNoteAr:
+      'تُرسل إشارة ضغط عبر خط التوجيه المتقطع (Trait pointillé) لفتح Clapet anti-retour piloté وتحرير الزيت المحجوز بأمان قبل فتح القالب وإخراج القطعة.',
+    recommendedDemand: 'CLAMP_FAST',
+  },
+] as const;
+
 export interface HydraulicCentralState {
   motorRunning: boolean;
   /** Toggles between assembled and exploded CAD view of Motor + Jaw Coupling + Lanterne + Vane Pump */
   motorExplodedView: boolean;
+  /** Maintenance exploded mode: unbolts the 4 rear CHC bolts and slides out the PV2R1 elliptical 10-vane Cartouche */
+  pumpCartridgeExploded: boolean;
   /** Suction ball valve opening percentage (0..100). <95% trips Fin de course motor lockout! */
   suctionValveOpenPct: number;
-  /** Cutaway reveals internal rotating rotor, vanes, Clapet anti-retour & Distributor Tiroir spool */
+  /** Cutaway reveals internal rotating rotor, vanes, Clapet anti-retour, Limiteur poppet & Distributor Tiroir spool */
   pumpCutaway: boolean;
   /** Cutaway reveals internal inward-indenting black N2 Vessie, red oil volume & anti-extrusion poppet */
   accumCutaway: boolean;
@@ -67,16 +140,24 @@ export interface HydraulicCentralState {
   n2PrechargeBar: number;
   /** Pressostat target charge pressure in Bar (nominal 158 Bar; triggers Électrovanne de mise à vide) */
   pressostatSetpointBar: number;
+  /** Limiteur de pression général adjustable spring setpoint in Bar (120..190 Bar, nominal 185 Bar) */
+  reliefSetpointBar: number;
   /** Fault: ruptured rubber Vessie leaks N2 out / fills gas bag with oil */
   rupturedBladderFault: boolean;
   /** Bloc de sécurité: Vanne d'isolement closed -> isolates Accumulator from P bus while holding trapped pressure */
   accumIsolated: boolean;
   /** Bloc de sécurité: Vanne de purge / décharge open -> safely dumps Accumulator oil to Tank T (0 Bar) */
   accumSafetyPurged: boolean;
-  /** Fault: blocked downstream passage forces Limiteur de pression général to dump pump flow to Tank T at 185 Bar */
+  /** Fault: blocked downstream passage forces Limiteur de pression général to dump pump flow to Tank T */
   circuitBlockedFault: boolean;
   /** Fault: choked Filtre haute pression after Clapet anti-retour raises pump back-pressure & restricts flow */
   hpFilterCloggedFault: boolean;
+  /** Fault: burnt 24V distributor solenoid coil — tests electrical vs mechanical fault using Commande manuelle */
+  distributorCoilFault: boolean;
+  /** Emergency mechanical push-pin (Commande manuelle de secours) on distributor coil end */
+  manualOverrideActive: boolean;
+  /** Selected stage in the 5-stage BILLION hydraulic machine sequence (synced with live ISO 1219 schematic) */
+  machineCycleStage: BillionCycleStageId;
   /** Hydraulic oil temperature °C (40–55°C ideal; >60°C reduces viscosity -> internal leaks) */
   oilTempC: number;
   /** Water cooling valve to Radiateur / Échangeur eau/huile */
@@ -111,6 +192,10 @@ export interface HydraulicCentralState {
   pressostatTripped: boolean;
   /** Limiteur de pression général open dumping overpressure to Tank T */
   reliefValveDumping: boolean;
+  /** Continuous conical poppet lift (0..1) inside the cutaway Limiteur de pression */
+  reliefValveLift01: number;
+  /** Pilot-operated check valve (Clapet anti-retour piloté) holding 140T clamp lock pressure */
+  pilotCheckLocked: boolean;
   /** Soupape de sécurité plombée on Accumulator open (> 192 Bar) */
   accumSafetyReliefOpen: boolean;
   /** High-pressure filter ΔP after Clapet anti-retour */
@@ -224,22 +309,34 @@ export const HYDRAULIC_CENTRAL_REFERENCE_ASSETS: readonly HydraulicCentralRefere
     path: '/assets/aistudio/hyd_ref_accum_cutaway.jpg',
   },
   {
-    id: 'ref_vane_pump_ext',
-    title: 'مضخة الريش الهيدروليكية ومقطعها الهندسي (Pompe à palettes PV2R1)',
-    subtitle: 'جسم الزهر بـ 4 براغي CHC + منافذ السحب والدفع + المقطع الطولي والعرضي Section X-X/Y-Y',
-    path: '/assets/aistudio/hyd_ref_vane_pump_ext.jpg',
+    id: 'ref_vane_pump_poocca_struct',
+    title: 'هيكل مضخة الريش POOCCA PV2R1 (Section X-X و Y-Y و4 براغي CHC)',
+    subtitle: 'جسم الزهر بـ 4 براغي خلفية ولوحة زرقاء + منفذا SAE علويان + خرطوشة 10 ريش إهليلجية وصمام جانبي',
+    path: '/assets/aistudio/Screenshot_20261208-005815_Chrome_Dev_78f78609.jpg',
   },
   {
-    id: 'ref_vane_pump_schematic',
-    title: 'مبدأ عمل مضخة الريش (Rotor excentré · Palettes · Came)',
-    subtitle: 'اللامركزية وتمدد حجم السحب (Aspiration) ثم الانضغاط عند الطرد (Refoulement)',
-    path: '/assets/aistudio/hyd_ref_vane_pump_schematic.jpg',
+    id: 'ref_vane_pump_atos_pfe31',
+    title: 'المقطع الداخلي لمضخة الريش ATOS PFE-31 (210 Bar · 1–7)',
+    subtitle: '(1) الجسم (2)(3) الروتور والكامة الإهليلجية المتوازنة (4) صفائح التوازن (5) العمود (6) ENTRADA (7) SALIDA',
+    path: '/assets/aistudio/Screenshot_20261208-005910_Chrome_Dev_cb5be75e.jpg',
   },
   {
-    id: 'ref_vane_pump_cutaway',
-    title: 'مقطع مضخة الريش (سحب أزرق Inlet / ضغط أحمر Outlet)',
-    subtitle: 'حلقة الكامة الإهليلجية وغرف السحب المنخفض الضغط مقابل غرف الدفع عالي الضغط',
-    path: '/assets/aistudio/hyd_ref_vane_pump_cutaway.jpg',
+    id: 'ref_vane_pump_pv2r1_dims',
+    title: 'الأبعاد الهندسية لمضخة PV2R1 (فلانشة أمامية ببرغيين + منفذا SAE علويان)',
+    subtitle: 'منفذ سحب علوي خلفي كبير Ø28mm (4 براغي) ومنفذ دفع علوي أمامي أصغر Ø15mm (4 براغي)',
+    path: '/assets/aistudio/Screenshot_20261208-010030_Chrome_Dev_11f53cf5.jpg',
+  },
+  {
+    id: 'ref_vane_pump_views',
+    title: 'المساقط الأربعة لمضخة الريش PV2R1 (أمامي · علوي · خلفي · جانبي)',
+    subtitle: 'تموضع منافذ السحب والدفع العلوية بـ 4 براغي SAE والفلانشة الأمامية الماسية والغطاء الخلفي',
+    path: '/assets/aistudio/Screenshot_20261208-005846_Chrome_Dev_00f41a08.jpg',
+  },
+  {
+    id: 'ref_vane_pump_doosan_detail',
+    title: 'تفصيل السطح المصقول لفلانشة SAE العلوية وعمود الخابور (Keyed Shaft)',
+    subtitle: 'الفرق البصري بين منفذ السحب الواسع الخلفي ومنفذ الضغط الضيق الأمامي على أعلى جسم الزهر',
+    path: '/assets/aistudio/Screenshot_20261208-010054_Chrome_Dev_bb8d038a.jpg',
   },
   {
     id: 'ref_motor_bell_real',
@@ -360,14 +457,14 @@ export const HYDRAULIC_CENTRAL_PARTS: readonly HydraulicCentralPartSpec[] = [
   },
   {
     id: 'vane_pump',
-    arabicTitle: 'مضخة الريش الرئيسية بأنبوبي السحب والدفع (Pompe à palettes)',
-    frenchName: 'Pompe Hydraulique à Palettes (Bride Aspiration SAE 4-vis & Orifice P)',
+    arabicTitle: 'مضخة الريش المتوازنة PV2R1 / ATOS PFE-31 (10 ريش · خرطوشة قابلة للفك)',
+    frenchName: 'Pompe à Palettes Équilibrée PV2R1 (Orifices SAE Supérieurs · Cartouche 10 Palettes)',
     accent: '#0ea5e9',
     cameraPreset: 'VANE_PUMP_CUTAWAY',
     roleArabic:
-      'مضخة ريش بخرطوشة مربعة وغطاء خلفي مثبت بـ 4 براغي CHC: تسحب الزيت عبر فلانشة السحب الجانبية (بعد فانة SFERALOCK) وتدفعه من المنفذ العلوي مباشرة نحو كتلة المضخة (Bloc de pompe).',
+      'القاعدة الذهبية: المضخة تصنع التدفق (Débit) فقط، والضغط ينشأ من المقاومة! تصميم حقيقي بجسم زهر وفلانشة أمامية ببرغيين ومنفذي SAE علويين (سحب خلفي واسع Ø28 ودفع أمامي ضيق Ø15)، مع حلقة كامة إهليلجية متوازنة (غرفتا سحب + غرفتا دفع متقابلتان لإلغاء الإجهاد على الرولمان) و10 ريش منزلقة داخل خرطوشة (Cartouche) تُفك في 15 دقيقة بفتح 4 براغي CHC الخلفية!',
     safetyNoteArabic:
-      'حسّاسة جداً للجفاف والتكهّف (Cavitation): دقيقة واحدة من التشغيل بدون زيت أو بوجود فقاعات هواء تكفي لخدش حلقة الكامة (Came) وإتلاف الريش.',
+      'حسّاسة جداً للتكهّف (Cavitation) والهواء: إذا سُمِع صوت صفير أو اهتزاز، افحص فانة SFERALOCK ومستوى الزيت فوراً قبل خدش الكامة والريش.',
   },
   {
     id: 'pump_valve_block',
@@ -382,14 +479,14 @@ export const HYDRAULIC_CENTRAL_PARTS: readonly HydraulicCentralPartSpec[] = [
   },
   {
     id: 'pressure_relief_valve',
-    arabicTitle: 'صمام الأمان العام للضغط (Limiteur de pression général)',
-    frenchName: 'Limiteur de Pression Principal (160–185 Bar → T)',
+    arabicTitle: 'صمام الأمان العام للضغط (Limiteur de pression — مقطع مخروط ونابض)',
+    frenchName: 'Limiteur de Pression Principal (Clapet Conique + Ressort Taré + Pilotage Pointillé → T)',
     accent: '#f59e0b',
     cameraPreset: 'BLOC_POMPE_DISTRIB',
     roleArabic:
-      'مركب على جانب Bloc de pompe؛ إذا وقع انسداد أو بلوكاج وارتفع الضغط فوق الحد المضبوط (185 Bar)، يفتح فوراً ويصرف الزيت الزائد عبر خط T للخزان لمنع انفجار الأنابيب.',
+      'الحارس الشخصي للدائرة الهيدروليكية: يراقب خط الضغط P عبر قناة توجيه داخلية (Trait pointillé في الشيمه ISO). ما دام الضغط تحت حد النابض المضبوط يبقى المخروط (Clapet) مغلقاً، وبمجرد بلوغ الحد (120–190 Bar) يتغلب الضغط على النابض ويرفع المخروط ليُصرف الزيت الفائض فوراً نحو الخزان T!',
     safetyNoteArabic:
-      'عدم العبث بمسمار الضبط بدون مانومتر معاير؛ انسداده يرفع الضغط للحد المدمّر ويسخن الزيت بسرعة.',
+      'عند إبقاء الصمام يصرف باستمرار (انسداد الدائرة) تتحول الطاقة إلى حرارة عالية جداً ترفع حرارة زيت HM 46 بسرعة — اضبطه دائماً بمانوميتر معاير.',
   },
   {
     id: 'suction_ball_valve',
@@ -398,20 +495,20 @@ export const HYDRAULIC_CENTRAL_PARTS: readonly HydraulicCentralPartSpec[] = [
     accent: '#22c55e',
     cameraPreset: 'SUCTION_INTERLOCK',
     roleArabic:
-      'صمام كروي سداسي الأطراف مركب على أنبوب السحب بين الخزان وفلانشة المضخة، بذراع أزرق SFERALOCK وحامل أحمر على شكل C يحمل علبة قاطع SOLDO بقبة دوارة (أخضر OPEN / أحمر CLOSED).',
+      'صمام كروي سداسي الأطراف مركب على أنبوب السحب بين الخزان وفلانشة المضخة العلوية، بذراع أزرق SFERALOCK وحامل أحمر على شكل C يحمل علبة قاطع SOLDO بقبة دوارة (أخضر OPEN / أحمر CLOSED).',
     safetyNoteArabic:
       'إنترلوك حماية إجباري: بمجرد تحريك ذراع الفانة عن OPEN يفصل قاطع Fin de course المحرك 18.5 kW فوراً لحماية المضخة من السحب الجاف!',
   },
   {
     id: 'distributor_block',
-    arabicTitle: 'كتلة الموزع التوجيهي (P · T · A · B) ببوبينة واحدة + نابض إرجاع',
-    frenchName: 'Bloc Distributeur 4WE 4/2 (Embase P, T, A, B · 1 Bobine 24V + Ressort)',
+    arabicTitle: 'كتلة الموزع التوجيهي (P · T · A · B) + زر التشغيل اليدوي الطارئ',
+    frenchName: 'Bloc Distributeur 4WE 4/2 (Embase P, T, A, B · Bobine 24V + Commande Manuelle)',
     accent: '#2563eb',
     cameraPreset: 'BLOC_POMPE_DISTRIB',
     roleArabic:
-      'يتركّب الموزع الأزرق 4WE بـ 4 براغي فوق قاعدة التوزيع المعدنية (Embase) ذات المنافذ P وT وA وB. يضمّ بوبينة كهربائية واحدة 24V فقط مع مقبس DIN شفاف وصامولة مسنّنة على اليمين، مقابل غطاء نابض الإرجاع السداسي (Ressort de rappel) على اليسار: عند تغذية البوبينة ينزاح الـ Tiroir ليضغط النابض ويمرر الزيت (P→A، B→T)، وعند فصلها يُرجع النابض الـ Tiroir فوراً.',
+      'يتركّب الموزع الأزرق 4WE بـ 4 براغي فوق قاعدة Embase ذات المنافذ P وT وA وB. يضمّ بوبينة 24V ومقبس DIN شفاف وصامولة مسنّنة بها زر الدفع اليدوي الطارئ (Commande manuelle de secours): عند الدفع بـ Clé Allen يتحرك الـ Tiroir ميكانيكياً لفصل العطل الكهربائي (بوبينة محروقة) عن العطل الميكانيكي (Tiroir مبلوكي)!',
     safetyNoteArabic:
-      'تُحفر الحروف العالمية P (الضغط)، T (الرجوع للخزان)، و A/B (غرفتا الفيران) بوضوح بجانب كل منفذ، ويوجد زر تشغيل يدوي طارئ في طرف البوبينة لاختبار حركة الـ Tiroir بدون كهرباء.',
+      'قاعدة تشخيص الورشات: جرّب زر الدفع اليدوي بحذر؛ إن تحرك الفيران فالبوبينة/PLC بها عطل كهربائي، وإن لم يتحرك فالـ Tiroir عالق بسبب وسخ الزيت.',
   },
   {
     id: 'oil_tank_sg127',
@@ -458,17 +555,22 @@ export function findHydraulicCentralPartById(
 export const INITIAL_HYDRAULIC_CENTRAL_STATE: HydraulicCentralState = {
   motorRunning: true,
   motorExplodedView: false,
+  pumpCartridgeExploded: false,
   suctionValveOpenPct: 100,
   pumpCutaway: true,
   accumCutaway: true,
   tankCutaway: true,
   n2PrechargeBar: 90,
   pressostatSetpointBar: 158,
+  reliefSetpointBar: HYDRAULIC_CENTRAL_CONSTANTS.reliefValveLimitBar,
   rupturedBladderFault: false,
   accumIsolated: false,
   accumSafetyPurged: false,
   circuitBlockedFault: false,
   hpFilterCloggedFault: false,
+  distributorCoilFault: false,
+  manualOverrideActive: false,
+  machineCycleStage: 'IDLE',
   oilTempC: 46,
   coolerWaterOn: true,
   oilLevelPct: 86,
@@ -487,6 +589,8 @@ export const INITIAL_HYDRAULIC_CENTRAL_STATE: HydraulicCentralState = {
   unloadingValveOpen: false,
   pressostatTripped: false,
   reliefValveDumping: false,
+  reliefValveLift01: 0,
+  pilotCheckLocked: false,
   accumSafetyReliefOpen: false,
   hpFilterDeltaPBar: 0.4,
   distributorSpoolPos: 0,
@@ -567,19 +671,32 @@ export function stepHydraulicCentral(
   next.cavitationActive =
     next.motorRunning && (prev.cavitationDemoFault || effectiveOilLevel < 35);
 
-  // 3. Distributor Tiroir Spool Kinematics (P->A / B->T during ATTACK, 0 neutral in IDLE/CHARGE)
-  const isAttackDemand =
+  // 3. Distributor Tiroir Spool Kinematics (P->A / B->T during ATTACK or Commande Manuelle override)
+  const electricalAttackCmd =
     prev.demandMode === 'CLAMP_FAST' || prev.demandMode === 'INJECT_BURST';
-  const targetSpoolPos = !next.motorRunning && prev.systemPressureBar < 25
-    ? 0
-    : prev.demandMode === 'INJECT_BURST'
-      ? 1.0
-      : prev.demandMode === 'CLAMP_FAST'
-        ? 0.8
-        : 0;
+  const coilBlockedByFault =
+    prev.distributorCoilFault && !prev.manualOverrideActive;
+  const isAttackDemand =
+    prev.manualOverrideActive || (electricalAttackCmd && !coilBlockedByFault);
+
+  const targetSpoolPos = prev.manualOverrideActive
+    ? 1.0
+    : (!next.motorRunning && prev.systemPressureBar < 25) || coilBlockedByFault
+      ? 0
+      : prev.demandMode === 'INJECT_BURST'
+        ? 1.0
+        : prev.demandMode === 'CLAMP_FAST'
+          ? 0.8
+          : 0;
   next.distributorSpoolPos = Number(
     moveToward(prev.distributorSpoolPos, targetSpoolPos, dt * 6.5).toFixed(2),
   );
+
+  // Pilot-operated check valve state for the 5-stage BILLION clamping lock sequence
+  next.pilotCheckLocked =
+    prev.machineCycleStage === 'STAGE_2_LOCK_140T' ||
+    prev.machineCycleStage === 'STAGE_3_INJECT_ACCUM' ||
+    prev.machineCycleStage === 'STAGE_4_DOSAGE_CP';
 
   // 4. Oil Temperature Thermal Balance, PT100 Sonde & Water/Oil Radiator
   //    Notice: When Électrovanne de mise à vide unloads pump at ~6 Bar, heat generation drops sharply!
@@ -687,13 +804,17 @@ export function stepHydraulicCentral(
       ? 4.2
       : Number((0.35 + (next.pumpFlowLpm / 68) * 0.2).toFixed(2));
 
-  // Pump Header Pressure (BEFORE Clapet anti-retour) & Limiteur de pression général
+  // Pump Header Pressure (BEFORE Clapet anti-retour) & Limiteur de pression général (adjustable 120..190 Bar)
+  const reliefLimitBar = Math.max(
+    120,
+    Math.min(190, prev.reliefSetpointBar ?? C.reliefValveLimitBar),
+  );
   let targetPumpHeaderBar = 0;
   if (!next.motorRunning) {
     targetPumpHeaderBar = 0;
     next.reliefValveDumping = false;
   } else if (prev.circuitBlockedFault) {
-    targetPumpHeaderBar = C.reliefValveLimitBar;
+    targetPumpHeaderBar = reliefLimitBar;
     next.reliefValveDumping = true;
   } else if (next.unloadingValveOpen) {
     targetPumpHeaderBar = C.unloadedIdlePressureBar;
@@ -702,20 +823,33 @@ export function stepHydraulicCentral(
     const rawDriveTarget = isAttackDemand
       ? (prev.demandMode === 'INJECT_BURST' ? 156 : 142)
       : setpointBar + 3;
+    const unconstrainedTarget =
+      rawDriveTarget +
+      (prev.hpFilterCloggedFault ? 24 : 2) -
+      leakPenaltyBar -
+      cavPenaltyBar;
     targetPumpHeaderBar = Math.max(
       35,
-      Math.min(
-        C.reliefValveLimitBar,
-        rawDriveTarget +
-          (prev.hpFilterCloggedFault ? 24 : 2) -
-          leakPenaltyBar -
-          cavPenaltyBar,
-      ),
+      Math.min(reliefLimitBar, unconstrainedTarget),
     );
-    next.reliefValveDumping = targetPumpHeaderBar >= C.reliefValveLimitBar - 1;
+    next.reliefValveDumping = unconstrainedTarget >= reliefLimitBar - 1;
   }
   next.pumpHeaderPressureBar = Math.round(
     moveToward(prev.pumpHeaderPressureBar, targetPumpHeaderBar, dt * 190),
+  );
+
+  // Continuous conical poppet lift inside cutaway Limiteur de pression (0 = seated, 1 = wide open dumping to T)
+  const targetReliefLift = !next.motorRunning
+    ? 0
+    : prev.circuitBlockedFault
+      ? 1.0
+      : next.reliefValveDumping
+        ? Math.min(1, Math.max(0.45, (next.pumpHeaderPressureBar - (reliefLimitBar - 12)) / 14))
+        : next.pumpHeaderPressureBar > reliefLimitBar - 10
+          ? Math.max(0, (next.pumpHeaderPressureBar - (reliefLimitBar - 10)) / 18)
+          : 0;
+  next.reliefValveLift01 = Number(
+    moveToward(prev.reliefValveLift01 ?? 0, targetReliefLift, dt * 5.5).toFixed(2),
   );
 
   // Downstream P Bus Pressure & Accumulator Pressure (held by Clapet anti-retour & Vanne d'isolement!)
@@ -750,16 +884,19 @@ export function stepHydraulicCentral(
       prev.demandMode === 'CLAMP_FAST'
         ? (accumCanSupply && effectivePrecharge >= 55 ? 142 : 96)
         : Math.round(156 * (0.56 + 0.44 * Math.max(0.25, n2Health)));
-    targetSysPressureBar = Math.max(
-      42,
-      baseAttackP - leakPenaltyBar - cavPenaltyBar - hpFilterThrottleBar,
+    targetSysPressureBar = Math.min(
+      reliefLimitBar,
+      Math.max(
+        42,
+        baseAttackP - leakPenaltyBar - cavPenaltyBar - hpFilterThrottleBar,
+      ),
     );
   } else if (canOpenCheckValve) {
     // Charging phase: Pump pushes through Clapet anti-retour & Filtre HP to charge Accumulator to setpoint
     targetSysPressureBar = Math.max(
       45,
       Math.min(
-        C.reliefValveLimitBar,
+        reliefLimitBar,
         setpointBar - leakPenaltyBar - cavPenaltyBar - hpFilterThrottleBar * 0.5,
       ),
     );
@@ -895,8 +1032,14 @@ export function stepHydraulicCentral(
     next.statusArabic =
       'Vanne de purge مفتوحة: تفريغ زيت القارورة للخزان T (0 Bar) والكيس ممدد P0/V0 بأمان للصيانة';
   } else if (next.reliefValveDumping) {
+    next.statusArabic = `صمام الأمان Limiteur de pression مفتوح عند ${reliefLimitBar} Bar (ارتفاع المخروط ${Math.round(next.reliefValveLift01 * 100)}%): تصريف الزيت الزائد للخزان T لحماية الدائرة!`;
+  } else if (prev.manualOverrideActive) {
+    next.statusArabic = prev.distributorCoilFault
+      ? 'اختبار Commande manuelle ناجح! الـ Tiroir تحرك ميكانيكياً رغم عطل البوبينة 24V ← العطل كهربائي وليس انسداداً!'
+      : 'تشغيل يدوي طارئ (Commande manuelle): دفع محور الـ Tiroir بـ Clé Allen لفتح المسار P→A و B→T';
+  } else if (coilBlockedByFault && electricalAttackCmd) {
     next.statusArabic =
-      'انسداد الدائرة: صمام الأمان Limiteur de pression يفتح عند 185 Bar ويصرف الزيت للخزان T لحماية الأنابيب!';
+      'عطل بوبينة الموزع 24V (Bobine grillée): أمر التشغيل لم يحرك الـ Tiroir! اضغط زر «دفع يدوي طارئ» للتأكد أن الـ Tiroir سليم ميكانيكياً.';
   } else if (prev.rupturedBladderFault) {
     next.statusArabic =
       'عطل تمزق كيس الآزوت (Vessie déchirée): فقدان شحنة N2 وضعف شديد في سرعة الحقن!';

@@ -743,6 +743,60 @@ export function buildMachinePipingAssembly(
     0.03,
   );
 
+  // Counter-Current Radiator Water Piping (`Contre-courant`):
+  //   - Cold Water IN (Blue) enters RIGHT bonnet (4.88, 0.80, 1.19) through Électrovanne d'eau -> Nourrice Supply (2.72, -1.16)
+  //   - Warm Water OUT (Cyan) exits LEFT bonnet (4.32, 0.88, 1.19) -> Nourrice Return (3.00, -1.16)
+  const evWaterBody = addMesh(
+    'hydraulic_oil_tank',
+    trackGeo(new THREE.BoxGeometry(0.11, 0.12, 0.1)),
+    brassUnionMat,
+    false,
+  );
+  evWaterBody.position.set(4.88, 0.58, 1.24);
+  const evWaterCoil = addMesh(
+    'hydraulic_oil_tank',
+    trackGeo(new THREE.BoxGeometry(0.085, 0.085, 0.085)),
+    waterManifoldBodyMat,
+    false,
+  );
+  evWaterCoil.position.set(4.88, 0.58, 1.32);
+
+  addRigid90Pipe(
+    'hydraulic_oil_tank',
+    [
+      { x: 4.88, y: 0.8, z: 1.19 },
+      { x: 4.88, y: 0.8, z: 1.24 },
+      { x: 4.88, y: 0.34, z: 1.24 },
+      { x: 2.64, y: 0.34, z: 1.24 },
+      { x: 2.64, y: 0.54, z: 1.24 },
+      { x: 2.64, y: 0.54, z: -1.16 },
+      { x: 2.72, y: 0.54, z: -1.16 },
+    ],
+    0.02,
+    coldWaterSupplyPipeMat,
+    0.05,
+  );
+  addRigid90Pipe(
+    'hydraulic_oil_tank',
+    [
+      { x: 4.32, y: 0.88, z: 1.19 },
+      { x: 4.32, y: 0.88, z: 1.28 },
+      { x: 4.32, y: 0.24, z: 1.28 },
+      { x: 2.74, y: 0.24, z: 1.28 },
+      { x: 2.74, y: 0.46, z: 1.28 },
+      { x: 2.74, y: 0.46, z: -1.16 },
+      { x: 3.0, y: 0.46, z: -1.16 },
+    ],
+    0.02,
+    coldWaterReturnPipeMat,
+    0.05,
+  );
+  addStauffClamp('hydraulic_oil_tank', 3.72, 0.29, 1.26, 0.08, 0.16, 0.09);
+
+  // Brass Drain de carter return bulkhead union atop Hydraulic Oil Tank (world 5.45, 1.38, 0.46)
+  const motorDrainTankUnion = addMesh('screw_hyd_motor', smallUnionGeo, brassUnionMat, false);
+  motorDrainTankUnion.position.set(5.45, 1.38, 0.46);
+
   // Injection Valves Feed Bus: runs parallel at z = 1.15, y = 1.24 (clears oilTank 1.03 & framePillar 1.12),
   // steps out to z = 1.22 (outside topDeck 1.16) to climb cleanly atop topDeck (y = 1.63) into bulkheadBlock!
   addRigid90Pipe(
@@ -791,28 +845,30 @@ export function buildMachinePipingAssembly(
     false,
   );
 
+  // Suction flexible: SFERALOCK valve outlet (2.61, 0.86, 0.14) -> PV2R1 Top-Rear LARGE SAE Suction pad (2.39, 1.045, 0.12)
   addStaticBraidedFlexible(
     'hydraulic_power_pack',
     { x: 2.61, y: 0.86, z: 0.14 },
-    { x: 2.33, y: 0.86, z: 0.305 },
-    { x: -1, y: 0, z: 0 },
-    { x: 0, y: 0, z: -1 },
+    { x: 2.39, y: 1.045, z: 0.12 },
+    { x: -0.7, y: 0.7, z: 0 },
+    { x: 0, y: -1, z: 0 },
     0.036,
     braidedHydHoseMat,
+    0.1,
     0.09,
-    0.08,
   );
 
+  // Discharge flexible: PV2R1 Top-Front SMALL SAE Discharge pad (2.25, 1.045, 0.12) -> Bloc de pompe inlet (2.43, 0.94, 0.52)
   addStaticBraidedFlexible(
     'hydraulic_power_pack',
-    { x: 2.33, y: 0.99, z: 0.14 },
-    { x: 2.43, y: 0.88, z: 0.52 },
-    { x: 0, y: 0.3, z: 1 },
-    { x: 0, y: 0.2, z: -1 },
-    0.03,
+    { x: 2.25, y: 1.045, z: 0.12 },
+    { x: 2.43, y: 0.94, z: 0.52 },
+    { x: 0, y: 0.85, z: 0.5 },
+    { x: 0, y: 0.15, z: -1 },
+    0.028,
     braidedHydHoseMat,
-    0.08,
-    0.06,
+    0.11,
+    0.09,
   );
 
   // =========================================================================
@@ -821,8 +877,8 @@ export function buildMachinePipingAssembly(
   addRigid90Pipe(
     'oil_thermoregulator',
     [
-      { x: 7.39, y: 1.44, z: -0.27 },
-      { x: 7.39, y: 1.76, z: -0.27 },
+      { x: 7.39, y: 1.44, z: -0.77 },
+      { x: 7.39, y: 1.76, z: -0.77 },
       { x: 7.39, y: 1.76, z: -1.1 },
       { x: 3.68, y: 1.76, z: -1.1 },
       { x: 3.68, y: 2.12, z: -1.1 },
@@ -835,8 +891,8 @@ export function buildMachinePipingAssembly(
   addRigid90Pipe(
     'oil_thermoregulator',
     [
-      { x: 7.55, y: 1.44, z: -0.27 },
-      { x: 7.55, y: 1.66, z: -0.27 },
+      { x: 7.55, y: 1.44, z: -0.77 },
+      { x: 7.55, y: 1.66, z: -0.77 },
       { x: 7.55, y: 1.66, z: -1.22 },
       { x: 3.54, y: 1.66, z: -1.22 },
       { x: 3.54, y: 2.12, z: -1.22 },
@@ -933,8 +989,8 @@ export function buildMachinePipingAssembly(
     ),
   }));
 
-  // D6 & D7: Moving Injection Valve Block right brass raccords (5.20, 2.26/2.14, 0.80)
-  //          -> Moving 5-Star Radial Motor Crankcase Flange brass ports (5.36 + carriageShiftX + screwShiftX)
+  // D6, D7 & D7b: Moving Injection Valve Block right brass raccords (5.20, 2.26/2.14, 0.80)
+  //               -> Moving 5-Star Radial Motor (Thick P, Thick T, AND Thin 3rd Drain de carter hose -> Oil Tank!)
   const motorHoseA = addDynamicBraidedFlexible(
     'screw_hyd_motor',
     0.024,
@@ -957,8 +1013,19 @@ export function buildMachinePipingAssembly(
     { x: 0.96, y: 0.12, z: -0.18 },
     { x: -0.22, y: -0.35, z: 0.91 },
   );
+  const motorHoseDrain = addDynamicBraidedFlexible(
+    'screw_hyd_motor',
+    0.013,
+    thermalFlexHoseMat,
+    0.24,
+    0.18,
+    { x: 5.45, y: 1.38, z: 0.46 },
+    { x: 5.46, y: D.axisY - 0.3, z: 0.22 },
+    { x: 0, y: 1, z: 0 },
+    { x: 0.15, y: -0.92, z: 0.35 },
+  );
 
-  // D8 & D9: Fixed Rear Copper Bulkhead -> Moving Hot-Oil Barrel Headers (tracks carriageShiftX!)
+  // D8 & D9: Fixed Rear Copper Bulkhead -> Moving Hot-Oil Barrel Headers (tracks carriageShiftX, ends at x=2.55 clear of Zone Froide!)
   const thermalFlexSupply = addDynamicBraidedFlexible(
     'oil_thermoregulator',
     0.027,
@@ -966,7 +1033,7 @@ export function buildMachinePipingAssembly(
     0.16,
     -0.14,
     { x: 3.68, y: 2.12, z: -1.1 },
-    { x: 3.06, y: D.axisY + 0.34, z: -0.14 },
+    { x: 2.55, y: D.axisY + 0.34, z: -0.18 },
     { x: 0, y: 1, z: 0 },
     { x: 0.45, y: 0, z: -0.85 },
   );
@@ -977,7 +1044,7 @@ export function buildMachinePipingAssembly(
     0.18,
     -0.18,
     { x: 3.54, y: 2.12, z: -1.22 },
-    { x: 3.06, y: D.axisY + 0.22, z: -0.26 },
+    { x: 2.55, y: D.axisY + 0.22, z: -0.28 },
     { x: 0, y: 1, z: 0 },
     { x: 0.45, y: 0, z: -0.85 },
   );
@@ -1046,8 +1113,43 @@ export function buildMachinePipingAssembly(
   addStauffClamp('barrel_hopper', 1.1, 0.36, -1.16, 0.08, 0.2, 0.08);
   addStauffClamp('barrel_hopper', -0.65, 0.36, -1.16, 0.08, 0.2, 0.08);
 
+  // Twin 90° Cold-Water Cooling Branches -> Standalone Oil Thermoregulator Serpentin (`x=7.24/7.38, z=-0.96`) + inline Électrovanne d'eau
+  addRigid90Pipe(
+    'oil_thermoregulator',
+    [
+      { x: 2.72, y: 0.42, z: -1.16 },
+      { x: 2.72, y: 0.42, z: -1.38 },
+      { x: 7.24, y: 0.42, z: -1.38 },
+      { x: 7.24, y: 0.42, z: -0.96 },
+    ],
+    0.018,
+    coldWaterSupplyPipeMat,
+    0.06,
+    true,
+  );
+  addRigid90Pipe(
+    'oil_thermoregulator',
+    [
+      { x: 3.0, y: 0.3, z: -1.16 },
+      { x: 3.0, y: 0.3, z: -1.46 },
+      { x: 7.38, y: 0.3, z: -1.46 },
+      { x: 7.38, y: 0.3, z: -0.96 },
+    ],
+    0.018,
+    coldWaterReturnPipeMat,
+    0.06,
+    true,
+  );
+  const thermoWaterSolenoid = addMesh(
+    'oil_thermoregulator',
+    trackGeo(new THREE.BoxGeometry(0.11, 0.14, 0.11)),
+    waterManifoldBodyMat,
+    false,
+  );
+  thermoWaterSolenoid.position.set(7.24, 0.46, -1.18);
+
   // D10 & D11: Twin Live-Flexing Blue Braided Cold-Water Hoses (`Flexibles Eau Froide`)
-  //            Stationary Nourrice (2.72 / 3.00, 1.91, -1.16) -> Moving Zone Froide Brass Ports (tracks carriageShiftX!)
+  //            Stationary Nourrice (2.72 / 3.00, 1.91, -1.16) -> Moving Zone Froide Brass Ports (x = 2.74 / 2.98, z = -0.26)
   const coldWaterFlexIn = addDynamicBraidedFlexible(
     'barrel_hopper',
     0.022,
@@ -1055,7 +1157,7 @@ export function buildMachinePipingAssembly(
     0.15,
     -0.14,
     { x: 2.72, y: 1.91, z: -1.16 },
-    { x: D.hopperCenterX - 0.14, y: D.axisY + 0.14, z: -0.27 },
+    { x: D.hopperCenterX - 0.12, y: D.axisY + 0.14, z: -0.26 },
     { x: 0, y: 1, z: 0 },
     { x: 0, y: 0.15, z: -0.98 },
   );
@@ -1066,7 +1168,7 @@ export function buildMachinePipingAssembly(
     0.18,
     -0.18,
     { x: 3.0, y: 1.91, z: -1.16 },
-    { x: D.hopperCenterX + 0.14, y: D.axisY + 0.14, z: -0.27 },
+    { x: D.hopperCenterX + 0.12, y: D.axisY + 0.14, z: -0.26 },
     { x: 0, y: 1, z: 0 },
     { x: 0, y: 0.15, z: -0.98 },
   );
@@ -1117,7 +1219,7 @@ export function buildMachinePipingAssembly(
       );
     }
 
-    // 3. Update Moving Injection Valve Block -> Moving 5-Star Radial Motor flexibles (tracks carriageShiftX + screwShiftX!)
+    // 3. Update Moving Injection Valve Block -> Moving 5-Star Radial Motor flexibles (P, T & thin Drain de carter!)
     const motorPortX = 5.36 + carriageShiftX + screwShiftX;
     motorHoseA.updateEndpoints(
       { x: 5.2 + carriageShiftX, y: 2.26, z: 0.8 },
@@ -1131,31 +1233,37 @@ export function buildMachinePipingAssembly(
       { x: 0.96, y: 0.12, z: -0.18 },
       { x: -0.22, y: -0.35, z: 0.91 },
     );
+    motorHoseDrain.updateEndpoints(
+      { x: 5.45, y: 1.38, z: 0.46 },
+      { x: 5.46 + carriageShiftX + screwShiftX, y: D.axisY - 0.3, z: 0.22 },
+      { x: 0, y: 1, z: 0 },
+      { x: 0.15, y: -0.92, z: 0.35 },
+    );
 
-    // 4. Update Fixed Rear Copper Bulkhead -> Moving Hot-Oil Barrel Header flexibles
+    // 4. Update Fixed Rear Copper Bulkhead -> Moving Hot-Oil Barrel Header flexibles (ends cleanly at x=2.55 + carriageShiftX!)
     thermalFlexSupply.updateEndpoints(
       { x: 3.68, y: 2.12, z: -1.1 },
-      { x: 3.06 + carriageShiftX, y: D.axisY + 0.34, z: -0.14 },
+      { x: 2.55 + carriageShiftX, y: D.axisY + 0.34, z: -0.18 },
       { x: 0, y: 1, z: 0 },
       { x: 0.45, y: 0, z: -0.85 },
     );
     thermalFlexReturn.updateEndpoints(
       { x: 3.54, y: 2.12, z: -1.22 },
-      { x: 3.06 + carriageShiftX, y: D.axisY + 0.22, z: -0.26 },
+      { x: 2.55 + carriageShiftX, y: D.axisY + 0.22, z: -0.28 },
       { x: 0, y: 1, z: 0 },
       { x: 0.45, y: 0, z: -0.85 },
     );
 
-    // 5. Update Stationary Cold-Water Nourrice -> Moving Zone Froide Brass Ports (tracks carriageShiftX!)
+    // 5. Update Stationary Cold-Water Nourrice -> Moving Zone Froide Brass Ports (x=2.74/2.98 + carriageShiftX)
     coldWaterFlexIn.updateEndpoints(
       { x: 2.72, y: 1.91, z: -1.16 },
-      { x: D.hopperCenterX - 0.14 + carriageShiftX, y: D.axisY + 0.14, z: -0.27 },
+      { x: D.hopperCenterX - 0.12 + carriageShiftX, y: D.axisY + 0.14, z: -0.26 },
       { x: 0, y: 1, z: 0 },
       { x: 0, y: 0.15, z: -0.98 },
     );
     coldWaterFlexOut.updateEndpoints(
       { x: 3.0, y: 1.91, z: -1.16 },
-      { x: D.hopperCenterX + 0.14 + carriageShiftX, y: D.axisY + 0.14, z: -0.27 },
+      { x: D.hopperCenterX + 0.12 + carriageShiftX, y: D.axisY + 0.14, z: -0.26 },
       { x: 0, y: 1, z: 0 },
       { x: 0, y: 0.15, z: -0.98 },
     );

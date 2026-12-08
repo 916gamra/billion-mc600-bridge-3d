@@ -129,6 +129,52 @@ function createBp03DialTexture(
   return tex;
 }
 
+function createLBarScaleTexture(
+  bag: ResourceBag,
+  maxAniso: number,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#d97706';
+  ctx.fillRect(0, 0, 512, 64);
+
+  // Dark recessed adjustment slot in the upper half
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(22, 10, 380, 16);
+  ctx.strokeStyle = '#92400e';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(22, 10, 380, 16);
+
+  // Red crush-warning band on right adjustment extreme (> +12mm)
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(410, 4, 96, 56);
+
+  // Millimeter tick marks along lower half
+  ctx.strokeStyle = '#0f172a';
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 16px monospace';
+  ctx.textAlign = 'center';
+  for (let i = 0; i <= 20; i++) {
+    const x = 32 + i * 22;
+    const major = i % 5 === 0;
+    ctx.lineWidth = major ? 3 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, 62);
+    ctx.lineTo(x, major ? 36 : 48);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('L-BAR', 458, 38);
+
+  const tex = trackTex(bag, new THREE.CanvasTexture(canvas));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
 /**
  * Modular 3D Assembly: Massive Rear Plunger Locking Cylinder (Vérin Plongeur 140T)
  *
@@ -552,6 +598,178 @@ export function buildPlungerLockCylinderAssembly(
   );
   housingGroup.add(fc2Bracket);
 
+  // ─── 4B. Stationary 4-Bolt Clamp Bracket (Bride à 4 vis) & Sliding Inverted Horizontal L-Bar ───
+  // Mounted at eye-level mid-flank (y = 2.86..3.06, z = 1.12) proudly clearing all vertical
+  // hydraulic pipes (z = 1.00), both chrome tie-bars (y = 2.06 & 3.42), and FC2 (z = 0.86).
+  // Stand-off anchor sits cleanly at x = -5.18 right between the x = -5.32 and x = -5.04 pipes!
+  const lBarRollerY = 2.86;
+  const lBarRollerZ = 1.12;
+  const lBarArmY = 3.05;
+  const clampBracketX = -5.18;
+
+  // Narrow heavy steel stand-off pedestal bolted flush onto Rear Platen between vertical pipes (-5.32 & -5.04)
+  const clampStandoff = makeMesh(
+    'field_sensors',
+    trackGeo(bag, new THREE.BoxGeometry(0.11, 0.22, 0.22)),
+    machinedSteelMat,
+  );
+  clampStandoff.position.set(clampBracketX, lBarArmY, lBarRollerZ - 0.14);
+  housingGroup.add(clampStandoff);
+
+  // Rear backing block directly behind the sliding L-Bar arm (proud of all vertical pipes at z = 1.05..1.10)
+  const clampBase = makeMesh(
+    'field_sensors',
+    trackGeo(bag, new THREE.BoxGeometry(0.28, 0.2, 0.05)),
+    machinedSteelMat,
+  );
+  clampBase.position.set(clampBracketX, lBarArmY, lBarRollerZ - 0.048);
+  housingGroup.add(clampBase);
+
+  // Front steel clamping plate holding the L-Bar horizontal arm (loosen 4 bolts -> slide -> tighten)
+  const clampPlate = makeMesh(
+    'field_sensors',
+    trackGeo(bag, new THREE.BoxGeometry(0.28, 0.17, 0.03)),
+    castSteelMat,
+  );
+  clampPlate.position.set(clampBracketX, lBarArmY, lBarRollerZ + 0.038);
+  housingGroup.add(clampPlate);
+
+  // 4 Authentic Hex Clamp Bolts (4 Vis de serrage) clearly visible from outside the machine
+  const clampBoltGeo = trackGeo(
+    bag,
+    new THREE.CylinderGeometry(0.018, 0.018, 0.044, 6),
+  );
+  clampBoltGeo.rotateX(Math.PI / 2);
+  const clampWasherGeo = trackGeo(
+    bag,
+    new THREE.CylinderGeometry(0.026, 0.026, 0.009, 12),
+  );
+  clampWasherGeo.rotateX(Math.PI / 2);
+  for (const bx of [-0.09, 0.09]) {
+    for (const by of [-0.052, 0.052]) {
+      const washer = makeMesh(
+        'field_sensors',
+        clampWasherGeo,
+        brassFittingMat,
+        false,
+      );
+      washer.position.set(
+        clampBracketX + bx,
+        lBarArmY + by,
+        lBarRollerZ + 0.056,
+      );
+      housingGroup.add(washer);
+
+      const bolt = makeMesh(
+        'field_sensors',
+        clampBoltGeo,
+        chromeRamMat,
+        false,
+      );
+      bolt.position.set(
+        clampBracketX + bx,
+        lBarArmY + by,
+        lBarRollerZ + 0.074,
+      );
+      housingGroup.add(bolt);
+    }
+  }
+
+  // Crisp engraved nameplate mounted cleanly atop the 4-bolt clamp bracket (zero pipe occlusion!)
+  const clampBadgeTex = createBadgeTexture(
+    bag,
+    maxAnisotropy,
+    'BARRE L',
+    '4 VIS RÉGLAGE',
+    '#0f172a',
+    '#f59e0b',
+    '#fbbf24',
+  );
+  const clampBadgeMat = trackMat(
+    bag,
+    new THREE.MeshBasicMaterial({ map: clampBadgeTex }),
+  );
+  const clampBadge = makeMesh(
+    'field_sensors',
+    trackGeo(bag, new THREE.PlaneGeometry(0.28, 0.105)),
+    clampBadgeMat,
+    false,
+  );
+  clampBadge.position.set(clampBracketX, lBarArmY + 0.145, lBarRollerZ + 0.042);
+  housingGroup.add(clampBadge);
+
+  // Sliding Horizontal Inverted L-Bar (Barre en L couchée) — translates along X by solution.lBarShiftX
+  const lBarGroup = new THREE.Group();
+  lBarGroup.name = 'AdjustableInvertedLBar';
+  lBarGroup.position.set(initialSolution.lBarShiftX, 0, 0);
+  housingGroup.add(lBarGroup);
+
+  const lBarScaleTex = createLBarScaleTexture(bag, maxAnisotropy);
+  const lBarScaleMat = trackMat(
+    bag,
+    new THREE.MeshStandardMaterial({
+      map: lBarScaleTex,
+      color: 0xffffff,
+      roughness: 0.34,
+      metalness: 0.55,
+    }),
+  );
+
+  // Long horizontal arm passing cleanly through the 4-bolt clamp bracket (x = -5.56 .. -4.31)
+  const lBarArmLen = 1.25;
+  const lBarArmCenterX = C.lBarTipBaseX + C.lBarTipHalfWidth - lBarArmLen * 0.5;
+  const lBarArm = makeMesh(
+    'field_sensors',
+    trackGeo(bag, new THREE.BoxGeometry(lBarArmLen, 0.056, 0.044)),
+    bronzeSealMat,
+  );
+  lBarArm.position.set(lBarArmCenterX, lBarArmY, lBarRollerZ);
+  lBarGroup.add(lBarArm);
+
+  // Graduated slotted scale face on front (+Z) side of long horizontal arm
+  const lBarScaleFace = makeMesh(
+    'field_sensors',
+    trackGeo(bag, new THREE.PlaneGeometry(lBarArmLen - 0.04, 0.05)),
+    lBarScaleMat,
+    false,
+  );
+  lBarScaleFace.position.set(lBarArmCenterX, lBarArmY, lBarRollerZ + 0.023);
+  lBarGroup.add(lBarScaleFace);
+
+  // Short downward vertical striker leg (exact inverted L tip sitting BETWEEN FC_VER & FC_DEVER!)
+  const lBarLegHeight = lBarArmY - (lBarRollerY - 0.075);
+  const lBarLeg = makeMesh(
+    'field_sensors',
+    trackGeo(
+      bag,
+      new THREE.BoxGeometry(C.lBarTipHalfWidth * 2, lBarLegHeight, 0.052),
+    ),
+    brassFittingMat,
+  );
+  lBarLeg.position.set(
+    C.lBarTipBaseX,
+    lBarArmY - lBarLegHeight * 0.5 + 0.022,
+    lBarRollerZ,
+  );
+  lBarGroup.add(lBarLeg);
+
+  // Hardened steel impact cheeks on left (FC_VER) & right (FC_DEVER) faces of the short L-Bar leg
+  const cheekStripGeo = trackGeo(bag, new THREE.BoxGeometry(0.008, 0.12, 0.056));
+  for (const side of [-1, 1]) {
+    const impactCheek = makeMesh(
+      'field_sensors',
+      cheekStripGeo,
+      chromeRamMat,
+      false,
+    );
+    impactCheek.position.set(
+      C.lBarTipBaseX + side * (C.lBarTipHalfWidth + 0.001),
+      lBarRollerY,
+      lBarRollerZ,
+    );
+    lBarGroup.add(impactCheek);
+  }
+
   // ─── 5. Translating Massive Solid Chrome Plunger Ram + 4-Column Guided Thrust Plate + Carrier Bridge ───
   // Entire group translates along +X by solution.plungerShiftX (0 .. 0.23)!
   const plungerCarrierGroup = new THREE.Group();
@@ -683,6 +901,70 @@ export function buildPlungerLockCylinderAssembly(
   strikerCam.position.set(fc2CamTipBaseX - 0.06, fc2CamY, fc2CamZ);
   plungerCarrierGroup.add(strikerCam);
 
+  // ─── 5B. Dual Translating Limit Switches (FC_VER Left / LOCK & FC_DEVER Right / OPEN) ───
+  // Both switches are bolted rigidly onto the translating Plunger Carrier so they move WITH the ram
+  // and straddle the stationary inverted L-Bar tip:
+  //   • Plunger advances (+X) -> LEFT switch FC_VER hits left face of L-Bar -> Mold Locked!
+  //   • Plunger retracts (-X) -> RIGHT switch FC_DEVER hits right face of L-Bar -> Mold Open / Retract Stop!
+  const fcVerSwitch = buildAdjustableRollerLeverSwitch({
+    bag,
+    partId: 'field_sensors',
+    code: 'FC_VER',
+    subLabel: 'LOCK / سد',
+    accentHex: '#22c55e',
+    leverLength: 0.145,
+    maxAniso: maxAnisotropy,
+    enableShadows,
+    interactables,
+    registerMat,
+  });
+  fcVerSwitch.group.position.set(
+    C.fcVerLocalX,
+    lBarRollerY - fcVerSwitch.rollerCenterY,
+    lBarRollerZ - 0.066,
+  );
+  plungerCarrierGroup.add(fcVerSwitch.group);
+
+  const fcDeverSwitch = buildAdjustableRollerLeverSwitch({
+    bag,
+    partId: 'field_sensors',
+    code: 'FC_DEVER',
+    subLabel: 'OPEN / فتح',
+    accentHex: '#38bdf8',
+    leverLength: 0.145,
+    maxAniso: maxAnisotropy,
+    enableShadows,
+    interactables,
+    registerMat,
+  });
+  fcDeverSwitch.group.position.set(
+    C.fcDeverLocalX,
+    lBarRollerY - fcDeverSwitch.rollerCenterY,
+    lBarRollerZ - 0.066,
+  );
+  plungerCarrierGroup.add(fcDeverSwitch.group);
+
+  // Heavy cantilevered steel switch carrier rail bolted solidly to the Plunger Thrust Plate front flank
+  const dualRailY = lBarRollerY - fcVerSwitch.rollerCenterY - 0.125;
+  const dualRailCenterX = (C.fcVerLocalX + C.fcDeverLocalX) * 0.5;
+  const dualRailLen = C.fcDeverLocalX - C.fcVerLocalX + 0.18;
+  const dualSwitchRail = makeMesh(
+    'field_sensors',
+    trackGeo(bag, new THREE.BoxGeometry(dualRailLen, 0.055, 0.14)),
+    sensorDarkMat,
+  );
+  dualSwitchRail.position.set(dualRailCenterX, dualRailY, lBarRollerZ - 0.07);
+  plungerCarrierGroup.add(dualSwitchRail);
+
+  // Solid transverse gusset arm anchoring the translating switch rail directly into the Plunger Thrust Plate (+Z face at z=0.82)
+  const dualRailStrut = makeMesh(
+    'field_sensors',
+    trackGeo(bag, new THREE.BoxGeometry(0.18, 0.085, 0.34)),
+    machinedSteelMat,
+  );
+  dualRailStrut.position.set(thrustPlateCenterX - 0.02, dualRailY, 0.94);
+  plungerCarrierGroup.add(dualRailStrut);
+
   // Translating Rear-Side Overhead Carrier Frame (supports Small Approach Cylinder & FC1
   // so they translate rigidly WITH the Plunger Ram, leaving the +Z operator view 100% open!)
   const upperBridgeY = D.axisY + D.tieBarHalfY + 0.2; // 3.62 (clears upper tie-bars cleanly!)
@@ -751,8 +1033,11 @@ export function buildPlungerLockCylinderAssembly(
     solution: HydroMechanicalClampSolution,
     snapshot: MachineKinematicSnapshot,
   ) => {
-    // Translate massive chrome Plunger Ram + Thrust Plate + Overhead Carrier rigidly
+    // Translate massive chrome Plunger Ram + Thrust Plate + Overhead Carrier + Dual Switches rigidly
     plungerCarrierGroup.position.x = solution.plungerShiftX;
+
+    // Slide the stationary Horizontal Inverted L-Bar through its 4-bolt clamp bracket
+    lBarGroup.position.x = solution.lBarShiftX;
 
     // Live BP03 pressure gauge needle (0 Bar = +135° / 2.35 rad, 200 Bar = -135° / -2.35 rad)
     const pNorm = Math.max(0, Math.min(1, snapshot.plungerPressureBar / 200));
@@ -787,6 +1072,18 @@ export function buildPlungerLockCylinderAssembly(
       bp03LedMat.emissive.setHex(0x000000);
       bp03LedMat.emissiveIntensity = 0;
     }
+
+    // Live FC_VER (LEFT switch -> deflects LEFT +rad when moving +X into stationary L-Bar left face!)
+    const fcVerDeflection = solution.fcVerTripped
+      ? Math.min(0.56, Math.max(0.32, solution.fcVerOverlap * 24))
+      : 0;
+    fcVerSwitch.setDeflection(fcVerDeflection, solution.fcVerTripped, false);
+
+    // Live FC_DEVER (RIGHT switch -> deflects RIGHT -rad when moving -X into stationary L-Bar right face!)
+    const fcDeverDeflection = solution.fcDeverTripped
+      ? -Math.min(0.56, Math.max(0.32, solution.fcDeverOverlap * 24))
+      : 0;
+    fcDeverSwitch.setDeflection(fcDeverDeflection, solution.fcDeverTripped, false);
 
     // Live FC2 Telemecanique ZCY45 Safety Switch: deflects & lights RED ONLY when striker cam physically contacts rubber roller!
     const camFrontX = fc2CamTipBaseX + solution.plungerShiftX;

@@ -334,13 +334,13 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     frenchName: 'Plateau Arrière / Sommier',
     englishName: 'Stationary Rear Platen & Tie-Bar Locknuts',
     accent: '#94a3b8',
-    spec: 'صفيحة زهر/فولاذ مصبوب عالية السماكة · 4 صواميل ضبط وتثبيت للأعمدة · حاضنة الفيران Plongeur العملاق وطوق الجوانات البرونزي (Joints Plongeur) وحامل قاطع الأمان FC2',
+    spec: 'صفيحة زهر/فولاذ مصبوب عالية السماكة · 4 صواميل ضبط وتثبيت للأعمدة · حاضنة الفيران Plongeur العملاق وطوق الجوانات البرونزي (Joints Plongeur) · حامل قاطع الأمان FC2 · مشبك التثبيت بـ 4 براغي (Bride à 4 vis) لبارة حرف L المقلوبة القابلة للضبط من خارج منطقة الخطر',
     bakeliteRole:
-      'تمثل نقطة الارتكاز الخلفية لأسطوانة الفيران Plongeur العملاق (140 طن)، وتتحمل كامل رد فعل شد الأعمدة الأربعة أثناء ضغط الإحكام (160 Bar) لمنع أي فتح أو رايش في قالب الباكيليت.',
+      'تمثل نقطة الارتكاز الخلفية لأسطوانة الفيران Plongeur العملاق (140 طن)، وتحمل على جانبها الخارجي مشبك الأربعة براغي (Bride à 4 vis) المثبّت للبارة الأفقية بشكل حرف L المقلوب لضبط شوط الغلق والفتح حسب سُمك القالب بأمان تام من خارج الآلة.',
     kinematicRole: 'ثابتة هيكلياً على الطرف الأيسر للشاسيه وتمر عبر مركزها ساق الفيران Plongeur الصلبة المطلية بالكروم.',
     cameraPreset: 'CLAMPING',
     phase2ReadyNote:
-      'تحمل على وجهها الأمامي طوق الجوانات البرونزي (Presse-étoupe / Joints) وحساس الأمان الثابت FC2 لإيقاف الفيران قبل خروجه.',
+      'تحمل على وجهها الأمامي طوق الجوانات البرونزي، وحساس الأمان الثابت FC2، ومشبك البراغي الأربعة لبارة L الثابتة.',
     maintenancePoints: [
       {
         code: '4–5',
@@ -458,20 +458,25 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     frenchName: 'Fermeture Hydro-Mécanique: Vérin Plongeur 140T, Genouillère V & Clapet Piloté',
     englishName: 'BILLION Hydro-Mechanical Clamping (Approach Cylinder + 140T Plunger Ram + Pilot Check Valve)',
     accent: '#fb923c',
-    spec: 'أسطوانة صغيرة سريعة (Vérin d’approche · YV3/YV10) لفرد ركبة V حتى FC1 · فيران خلفي عملاق (Vérin plongeur 140T) مزوّد بمسامير تنفيس هواء نحاسية (Purgeurs d’air) في أعلى قمة الأسطوانة لطرد جيوب الهواء المسببة للرعشة (Broutage) · صمام Clapet piloté · BP03 (160 Bar) · FC2',
+    spec: 'أسطوانة صغيرة سريعة (Vérin d’approche · YV3/YV10) لفرد ركبة V حتى FC1 · فيران خلفي عملاق (Vérin plongeur 140T) بمسامير تنفيس هواء (Purgeurs d’air) · بارة L نائمة قابلة للضبط بمشبك 4 براغي بين قاطعين متحركين معكوسين: FC_VER (الشمال = القالب مسدود) و FC_DEVER (اليمين = القالب مفتوح) · صمام Clapet piloté · BP03 (160 Bar) · قاطع الأمان FC2',
     bakeliteRole:
-      'بعد استقامة ركبة V وتفعيل FC1، يدفع الفيران Plongeur حتى 160 Bar (140 طن) فيُغلق صمام Clapet لمنع تنفس القالب. تنفيس الهواء عبر Purgeurs d’air في أعلى نقطة يضمن حركة ناعمة خالية من الاهتزاز.',
+      'منطق العمل المعكوس: البارة L ثابتة في الشاسيه بينما يتحرك القاطعان FC_VER و FC_DEVER مع حامل الفيران؛ فعند تقدم الفيران (YV4) يصطدم القاطع الشمال FC_VER بلسان البارة L ليؤكد الغلق مع BP03 (160 Bar)، وعند التراجع (YV18) يصطدم القاطع اليمين FC_DEVER فيوقف التراجع مبكراً لتوفير الوقت والزيت. تحذير ميكانيكي حرج: إذا تقدّمت البارة L أكثر من اللازم (+12 mm) فإن الفيران لا يرجع كفاية، فتصطدم الركبة بالقالب قبل استقامتها FC1 بقوة ميكانيكية عمياء (Cric) وحساس BP03 = 0 Bar لا يراقب فيران الركبة!',
     kinematicRole:
-      'وحدتان معياريتان (plungerLockCylinderAssembly + vToggleApproachAssembly): تسلسل YV3→FC1→YV4→BP03/Clapet عند الغلق، وإنترلوك X14 لحماية الطاردة.',
+      'وحدتان معياريتان (plungerLockCylinderAssembly + vToggleApproachAssembly): تسلسل YV3→FC1→YV4→FC_VER/BP03/Clapet عند الغلق، و YV18→FC_DEVER→YV10 عند الفتح، مع حماية ALM-TOGGLE-CRUSH و FC2 و X14.',
     cameraPreset: 'CLAMPING',
     phase2ReadyNote:
-      'يدعم اختبار أمان FC2 (بدون قالب) وحماية التداخل الميكانيكي عبر X14.',
+      'القاعدة الذهبية لريغلاج البارة L: (1) إبقاء Plongeur متراجعاً وفرد الركبة يدوياً حتى FC1 مع وجود خلوص 2–5 mm بين نصفي القالب؛ (2) تقديم Plongeur ببطء حتى التلامس ووصول BP03 إلى 160 Bar؛ (3) فك البراغي الأربعة من الخارج وتمرير البارة L حتى يلمس طرفها القاطع الشمال FC_VER ثم إعادة الشد.',
     maintenancePoints: [
       {
         code: '6, 8–10',
         interval: 'كل 300 ساعة',
         lubricant: 'MOBILUX EP1',
         taskArabic: 'تشحيم مشاحم مفاصل الركبة ومراقبة إحكام الجوانات البرونزية للفيران Plongeur وعدم تسرّب صمام Clapet.',
+      },
+      {
+        code: 'BARRE-L',
+        interval: 'عند كل تغيير قالب',
+        taskArabic: 'ضبط بارة حرف L بمشبك الـ 4 براغي وفق القاعدة الذهبية للتحقق من عدم اصطدام الركبة قبل FC1 وحماية القالب من التهرّس.',
       },
     ],
   },
@@ -652,19 +657,19 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
     frenchName: 'Fins de Course Telemecanique (ZCP21/ZCY45), Pressostat BP03 & Règles AD1/AD2',
     englishName: 'Authentic Telemecanique ZCP21 (Compression) & ZCY45 (Sliding) Switches, BP03, LS1–LS4, AD1/AD2 & K0–K5',
     accent: '#22c55e',
-    spec: 'قاطع ضغط مباشر Telemecanique ZCP21 (Poussoir à roulette) لـ FC1 فوق مفصل ركبة V · قواطع ذراع بعجلة قابلة للضبط Telemecanique ZCY45 (Levier à roulette réglable) للانزلاق المماسي في FC2 و FC_INJ و FC_DOS و X06 و X07 · حساس ضغط القفل BP03 (160 Bar) · قواطع الأبواب LS1–LS4 · مسطرتا AD1/AD2 · حساس B5 · ثيرموكبلات K0–K5',
+    spec: 'قاطع ضغط مباشر ZCP21 لـ FC1 فوق ركبة V · قاطعا بارة L المتحركان مع الفيران (Telemecanique ZCY45): FC_VER (الشمال = غلق القالب) و FC_DEVER (اليمين = فتح القالب وتقليص الشوط) يحصران طرف البارة L الثابتة بمشبك 4 براغي · قاطع الأمان الأحمر FC2 (خط أحمر لحماية الجوانات) · حساس BP03 (160 Bar) · مساطر الحقن (FC_INJ/FC_DOS/X06/X07) · قواطع الأبواب LS1–LS4 · AD1/AD2 · B5 · K0–K5',
     bakeliteRole:
-      'قاعدة هندسية صارمة بالورشة: يُستخدم قاطع الدفع المباشر (ZCP21) في مناطق الانضغاط العمودي مثل استقامة الركبة FC1، بينما يُستخدم قاطع الذراع المنزلق (ZCY45) في مناطق الانزلاق الجانبي مثل الفيران FC2 ومساطر البريمة والفوهة؛ ولا يُضيء أي مؤشر إلا عند التلامس الميكانيكي الحقيقي.',
+      'تفرّق الآلة بدقة بين قواطع الإنتاج اليومي (FC_VER و FC_DEVER على البارة L لتكييف الشوط مع سُمك القالب وتوفير وقت الدورة وزيت الهيدروليك) وبين قاطع الأمان الحرج FC2 الذي يقطع YV4 فوراً قبل خروج الفيران من الجوانات حتى لو أُسيء ضبط البارة L أو فُكّ القالب.',
     kinematicRole:
-      'تنضغط أسطوانة FC1 وتنحرف أذرع ZCY45 لحظياً عند اصطدام الكامات الفعلي بدون أي تفعيل وهمي عن بُعد.',
+      'تنضغط أسطوانة FC1 وتنحرف أذرع ZCY45 (بما فيها FC_VER نحو اليسار عند الغلق و FC_DEVER نحو اليمين عند الفتح) لحظياً عند الاصطدام الفيزيائي الفعلي بطرف البارة L.',
     cameraPreset: 'CLAMPING',
     phase2ReadyNote:
-      'تغطي كافة نقاط الأمان والتزامن في الآلة: الغلق (FC1/FC2/BP03)، الحقن (FC_INJ/FC_DOS/X06/X07)، الأبواب (LS1–LS4)، والدوران (B5).',
+      'تغطي كافة نقاط الأمان والتزامن في الآلة: الغلق والبارة L (FC1 / FC_VER / FC_DEVER / BP03 / FC2)، الحقن (FC_INJ/FC_DOS/X06/X07)، الأبواب (LS1–LS4)، والدوران (B5).',
     maintenancePoints: [
       {
-        code: 'FC1 / FC2 / BP03',
-        interval: 'كل 300 ساعة',
-        taskArabic: 'اختبار استجابة قاطع أمان الفيران FC2 (بدون ضغط)، معايرة نقطة فصل BP03 عند 160 Bar، وتنظيف عجلات ZCP21/ZCY45 وحساس B5.',
+        code: 'FC_VER / FC_DEVER / FC2',
+        interval: 'كل 300 ساعة وعند تغيير القالب',
+        taskArabic: 'التأكد من إحكام البراغي الأربعة للبارة L، والتحقق من تلامس FC_DEVER عند الفتح و FC_VER عند 160 Bar، واختبار استجابة قاطع الأمان FC2.',
       },
     ],
   },
@@ -694,23 +699,23 @@ export const MACHINE_PARTS: readonly MachinePartSpec[] = [
   {
     id: 'oil_thermoregulator',
     groupId: 'baseGroup',
-    arabicTitle: 'وحدة تسخين وضخ الزيت المستقلة (Chaudière d’huile autonome)',
-    frenchName: 'Chaudière d’Huile Thermique Autonome & Pompe de Circulation',
-    englishName: 'Standalone External Thermal Oil Boiler & Circulator (Off-Cabinet)',
+    arabicTitle: 'مسخّن ومبرّد الزيت الحراري 380V (Thermorégulateur d’huile)',
+    frenchName: 'Thermorégulateur 380V · Huile Caloporteuse · Flotteur FC & Serpentin Eau',
+    englishName: 'Standalone 380V Thermal-Oil Thermoregulator (Closed-Loop Heat & Water Cooling)',
     accent: '#ea580c',
-    spec: 'وحدة تسخين زيت حراري خارجية مستقلة بمضخة تدوير ولوحة تحكم ومنظم حرارة خاص بها (غير مربوطة بخزانة الكهرباء الرئيسية) · تغذي الأنابيب النحاسية حول الأسطوانة والفوهة',
+    spec: 'وحدة 380V مستقلة تعمل بـ Huile caloporteuse في دائرة مغلقة مستمرة: مضخة تروس (Pompe à engrenages) ← شوديير بمقاومات غاطسة (Thermoplongeurs 380V) ← فوهة وأنبوب الحقن ← خزان + عوامة ميكانيكية بقضيب يرفع Fin de course في الهواء البارد + سيرپونتان تبريد بالماء وصمام آلي (Électrovanne)',
     bakeliteRole:
-      'تسخّن الزيت الحراري وتضخّه باستمرار عبر الأنابيب النحاسية الملتفة حول الفوهة وأسطوانة التلدين (Fourreau) للحفاظ على استقرار حرارة عجينة الباكيليت دون تدخّل بطاقة MC600AM.',
+      'تضخّ الزيت الحراري باستمرار من الثانية الأولى لتسخين العجينة عند البدء، ثم تفتح تلقائياً صمام الماء البارد داخل السيرپونتان النحاسي عند ارتفاع الحرارة بفعل احتكاك لولب الباكيليت.',
     kinematicRole:
-      'وحدة أرضية مستقلة متمركزة بجانب/خلف وحدة الحقن ومربوطة بخرطومي ذهاب وعودة حراريين إلى مجمع الأنابيب النحاسية.',
+      'وحدة أرضية مستقلة متمركزة بجانب وحدة الحقن ومربوطة بخرطومي ذهاب وعودة حراريين مفصولين 100% عن خراطيم الماء البارد لـ Zone froide.',
     cameraPreset: 'INJECTION',
     phase2ReadyNote:
-      'وحدة مستقلة تماماً (Standalone / Autonome): لها قاطعها وإعداداتها ومنظّمها الحراري الخاص خارج خزانة BILLION الكهربائية.',
+      'تمت إضافة استوديو 3D مخصص لمسخن الزيت (تبويب «مسخن الزيت») يتيح فحص العوّامة وقطع 380V وتجربة هبوط الزيت وتبريد السيرپونتان.',
     maintenancePoints: [
       {
-        code: 'CHAUD.',
-        interval: 'كل 50 ساعة',
-        taskArabic: 'فحص مستوى الزيت الحراري في خزان Chaudière d’huile وسلامة مضخة التدوير وضبط حرارة الذهاب (75–95°C) حسب نوع مسحوق الباكيليت.',
+        code: 'FC-NIV / 380V',
+        interval: 'أسبوعياً',
+        taskArabic: 'استخدام زيت Huile caloporteuse فقط (مقاوم للتفحم حتى 200°C)، فحص حرية حركة العوّامة وقاطع Fin de course العلوي البعيد عن الحرارة، ونظافة صمام الماء البارد.',
       },
     ],
   },

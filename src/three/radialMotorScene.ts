@@ -281,6 +281,7 @@ export class RadialMotorSceneController {
       this.state.direction === 'REVERSE_CHARGE',
       this.state.drainBlockedFault,
       this.state.b5PulseActive,
+      this.state.flowValvePct,
     );
   }
 

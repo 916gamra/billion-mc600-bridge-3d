@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  BILLION_HYDRAULIC_STAGES,
   HYDRAULIC_CENTRAL_CONSTANTS,
   HYDRAULIC_CENTRAL_PARTS,
   HYDRAULIC_CENTRAL_REFERENCE_ASSETS,
@@ -12,9 +13,10 @@ import {
   stepHydraulicCentral,
 } from './hydraulicCentralState';
 
-test('all 12 hydraulic central sub-parts and all 20 local reference photos exist on disk', () => {
+test('all 12 hydraulic central sub-parts and all 22 local reference photos exist on disk', () => {
   assert.equal(HYDRAULIC_CENTRAL_PARTS.length, 12);
-  assert.equal(HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length, 20);
+  assert.equal(HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length, 22);
+  assert.equal(BILLION_HYDRAULIC_STAGES.length, 5);
   for (const part of HYDRAULIC_CENTRAL_PARTS) {
     assert.ok(findHydraulicCentralPartById(part.id));
     assert.ok(part.roleArabic.length > 15);
@@ -220,4 +222,47 @@ test('High oil temperature (>60°C) raises PT100 sonde resistance and internal l
   assert.equal(purged.accumBladderIndentationPct, 0);
   assert.equal(purged.accumPressureBar, 0);
   assert.ok(purged.systemPressureBar <= 25);
+});
+
+test('Adjustable Limiteur de pression lifts conical poppet and caps pressure at setpoint, and Commande manuelle overrides burnt 24V coil', () => {
+  // Lower relief setpoint to 135 Bar -> conical poppet lifts & caps pressure at <= 135 Bar
+  let rel: HydraulicCentralState = {
+    ...INITIAL_HYDRAULIC_CENTRAL_STATE,
+    reliefSetpointBar: 135,
+    demandMode: 'COOLING_CHARGE',
+    pressostatTripped: false,
+    unloadingValveOpen: false,
+  };
+  for (let i = 0; i < 20; i++) rel = stepHydraulicCentral(rel, 0.08);
+  assert.equal(rel.reliefValveDumping, true);
+  assert.ok(rel.reliefValveLift01 >= 0.45, 'Conical poppet lifts when pressure meets relief setpoint');
+  assert.ok(rel.pumpHeaderPressureBar <= 136, 'Header pressure capped cleanly at relief setpoint');
+
+  // Burnt 24V coil blocks electrical INJECT_BURST command -> Tiroir stays at 0
+  let burnt: HydraulicCentralState = {
+    ...INITIAL_HYDRAULIC_CENTRAL_STATE,
+    distributorCoilFault: true,
+    manualOverrideActive: false,
+    demandMode: 'INJECT_BURST',
+  };
+  for (let i = 0; i < 12; i++) burnt = stepHydraulicCentral(burnt, 0.08);
+  assert.equal(burnt.distributorSpoolPos, 0, 'Burnt coil fails to shift Tiroir electrically');
+
+  // Pressing Commande manuelle de secours shifts Tiroir mechanically to 1.0 even with burnt coil!
+  burnt = { ...burnt, manualOverrideActive: true };
+  for (let i = 0; i < 12; i++) burnt = stepHydraulicCentral(burnt, 0.08);
+  assert.equal(burnt.distributorSpoolPos, 1.0, 'Commande manuelle shifts Tiroir mechanically');
+  assert.ok(burnt.statusArabic.includes('Commande manuelle'));
+
+  // 5-Stage BILLION Clapet anti-retour piloté lock/unlock transitions
+  const lockedStage = stepHydraulicCentral(
+    { ...INITIAL_HYDRAULIC_CENTRAL_STATE, machineCycleStage: 'STAGE_2_LOCK_140T' },
+    0.05,
+  );
+  assert.equal(lockedStage.pilotCheckLocked, true);
+  const unlockedStage = stepHydraulicCentral(
+    { ...lockedStage, machineCycleStage: 'STAGE_5_UNLOCK_OPEN' },
+    0.05,
+  );
+  assert.equal(unlockedStage.pilotCheckLocked, false);
 });

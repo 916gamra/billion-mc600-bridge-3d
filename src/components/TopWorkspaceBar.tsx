@@ -11,6 +11,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
+  Thermometer,
   X,
 } from 'lucide-react';
 import { PWAInstallButton } from './PWAControls';
@@ -23,7 +24,8 @@ export type WorkspaceMode =
   | 'RADIAL_MOTOR'
   | 'BAKELITE_SCREW'
   | 'HYDRAULIC_CENTRAL'
-  | 'DISTRIBUTOR';
+  | 'DISTRIBUTOR'
+  | 'OIL_THERMOREGULATOR';
 
 export interface TopBarSearchItem {
   key: string;
@@ -120,6 +122,17 @@ const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
     inspectorTestId: 'toggle-distributor-inspector-btn',
     inspectorLabel: 'المفتش والصور',
     inspectorAccent: 'text-cyan-300',
+  },
+  {
+    id: 'OIL_THERMOREGULATOR',
+    testId: 'workspace-tab-oil-thermoregulator',
+    label: 'مسخن الزيت',
+    icon: Thermometer,
+    activeIconColor: 'text-orange-600',
+    inactiveIconColor: 'text-orange-300/80',
+    inspectorTestId: 'toggle-oil-thermo-inspector-btn',
+    inspectorLabel: 'المكونات والقياسات',
+    inspectorAccent: 'text-orange-300',
   },
 ];
 
@@ -232,7 +245,7 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
           {/* Zone 2: Uniform One UI 8 Capsule Workspace Tabs */}
           <nav
             aria-label="التبديل بين مساحات العمل ثلاثية الأبعاد"
-            className="oneui-capsule-track flex-1 min-w-0 max-w-[920px] rounded-full p-1 flex items-center gap-0.5 xl:gap-1 overflow-x-auto no-scrollbar"
+            className="oneui-capsule-track flex-1 min-w-0 max-w-[1040px] rounded-full p-1 flex items-center gap-0.5 xl:gap-1 overflow-x-auto no-scrollbar"
           >
             {WORKSPACE_TABS.map((tab) => {
               const Icon = tab.icon;

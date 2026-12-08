@@ -41,7 +41,7 @@ test('clampOrbitState leaves valid in-bounds camera and target untouched', () =>
   assert.deepEqual(target, { x: 1.95, y: -1.32, z: 0.2 });
 });
 
-test('all 7 workspaces enforce calibrated low sensitivity and geometrically sound room bounds', () => {
+test('all 8 workspaces enforce calibrated low sensitivity and geometrically sound room bounds', () => {
   const ids: WorkspaceBoundsId[] = [
     'ARMOIRE',
     'MACHINE',
@@ -50,6 +50,7 @@ test('all 7 workspaces enforce calibrated low sensitivity and geometrically soun
     'BAKELITE_SCREW',
     'HYDRAULIC_CENTRAL',
     'DISTRIBUTOR',
+    'OIL_THERMOREGULATOR',
   ];
 
   for (const id of ids) {

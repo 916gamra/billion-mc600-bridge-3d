@@ -521,8 +521,8 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
               <RefreshCw className="w-3.5 h-3.5 text-amber-300" />
               <span>
                 {direction === 'REVERSE_CHARGE'
-                  ? 'الاتجاه: تعبئة عكسية ↺'
-                  : 'الاتجاه: تفريغ أمامي ↻'}
+                  ? 'تعمير باكيليت (Dosage · 1 بوبينة ↺)'
+                  : 'اختبار عكسي (Purge يدوي ↻)'}
               </span>
             </DockButton>
 
@@ -570,14 +570,14 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
         {/* Row 2: Vitesse Vis Flow Tuning | Standardized Camera Rail */}
         <div className="flex flex-wrap items-stretch gap-2">
           <DockSection
-            label="ضبط تدفق سرعة الفيس (Vitesse Vis)"
+            label="منظّم التدفق 0–10 (Vitesse Vis) · Clapet roue libre · 3 خطوط (P / T / Drain)"
             icon={<Sliders className="w-3.5 h-3.5" />}
             accentClass="text-sky-300"
             className="flex-1 min-w-[280px]"
           >
             <div className="flex items-center gap-3 w-full px-1 py-0.5 text-[11px]">
               <label htmlFor="radial-flow-slider" className="text-slate-300 shrink-0">
-                نسبة التدفق:
+                تدريج 0–10:
               </label>
               <input
                 id="radial-flow-slider"
@@ -590,8 +590,8 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
                 onChange={(e) => setFlowValvePct(Number(e.target.value))}
                 className="flex-1 accent-sky-400 cursor-pointer"
               />
-              <span className="font-mono font-bold text-sky-300 w-10 text-left" dir="ltr">
-                {flowValvePct}%
+              <span className="font-mono font-bold text-sky-300 w-20 text-left" dir="ltr">
+                {(flowValvePct / 10).toFixed(1)} ({flowValvePct}%)
               </span>
             </div>
           </DockSection>

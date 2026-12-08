@@ -36,6 +36,7 @@ const loadRadialMotorView = () => import('./components/RadialMotorView');
 const loadBakeliteScrewView = () => import('./components/BakeliteScrewView');
 const loadHydraulicCentralView = () => import('./components/HydraulicCentralView');
 const loadDistributorView = () => import('./components/DistributorView');
+const loadOilThermoregulatorView = () => import('./components/OilThermoregulatorView');
 
 const MachineView = lazy(() =>
   loadMachineView().then((m) => ({ default: m.MachineView })),
@@ -54,6 +55,9 @@ const HydraulicCentralView = lazy(() =>
 );
 const DistributorView = lazy(() =>
   loadDistributorView().then((m) => ({ default: m.DistributorView })),
+);
+const OilThermoregulatorView = lazy(() =>
+  loadOilThermoregulatorView().then((m) => ({ default: m.OilThermoregulatorView })),
 );
 
 const WorkspaceSuspenseFallback: React.FC = () => (
@@ -91,6 +95,7 @@ export default function App() {
   const [bakeliteScrewInspectorOpen, setBakeliteScrewInspectorOpen] = useState(false);
   const [hydraulicCentralInspectorOpen, setHydraulicCentralInspectorOpen] = useState(false);
   const [distributorInspectorOpen, setDistributorInspectorOpen] = useState(false);
+  const [oilThermoInspectorOpen, setOilThermoInspectorOpen] = useState(false);
 
   const [cycleState, dispatchCycle] = useReducer(
     cycleReducer,
@@ -227,6 +232,7 @@ export default function App() {
       loadBakeliteScrewView,
       loadRadialMotorView,
       loadLubricationPumpView,
+      loadOilThermoregulatorView,
     ]);
   }, [showSplash]);
 
@@ -369,7 +375,9 @@ export default function App() {
               ? bakeliteScrewInspectorOpen
               : activeWorkspace === 'HYDRAULIC_CENTRAL'
                 ? hydraulicCentralInspectorOpen
-                : distributorInspectorOpen;
+                : activeWorkspace === 'DISTRIBUTOR'
+                  ? distributorInspectorOpen
+                  : oilThermoInspectorOpen;
 
   const handleToggleActiveInspector = useCallback(() => {
     switch (activeWorkspace) {
@@ -393,6 +401,9 @@ export default function App() {
         break;
       case 'DISTRIBUTOR':
         setDistributorInspectorOpen((v) => !v);
+        break;
+      case 'OIL_THERMOREGULATOR':
+        setOilThermoInspectorOpen((v) => !v);
         break;
     }
   }, [activeWorkspace]);
@@ -481,6 +492,7 @@ export default function App() {
                 onOpenBakeliteScrewView={() => setActiveWorkspace('BAKELITE_SCREW')}
                 onOpenHydraulicCentralView={() => setActiveWorkspace('HYDRAULIC_CENTRAL')}
                 onOpenDistributorView={() => setActiveWorkspace('DISTRIBUTOR')}
+                onOpenOilThermoregulatorView={() => setActiveWorkspace('OIL_THERMOREGULATOR')}
               />
             </div>
           ) : activeWorkspace === 'LUBE_PUMP' ? (
@@ -511,11 +523,18 @@ export default function App() {
                 onInspectorOpenChange={setHydraulicCentralInspectorOpen}
               />
             </div>
-          ) : (
+          ) : activeWorkspace === 'DISTRIBUTOR' ? (
             <div className="absolute inset-0 w-full h-full">
               <DistributorView
                 inspectorOpen={distributorInspectorOpen}
                 onInspectorOpenChange={setDistributorInspectorOpen}
+              />
+            </div>
+          ) : (
+            <div className="absolute inset-0 w-full h-full">
+              <OilThermoregulatorView
+                inspectorOpen={oilThermoInspectorOpen}
+                onInspectorOpenChange={setOilThermoInspectorOpen}
               />
             </div>
           )}

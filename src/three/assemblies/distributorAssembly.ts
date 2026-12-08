@@ -1096,6 +1096,16 @@ export function buildDistributorAssembly(
       nut.position.set(sx, 0.44 + dir * 0.235, 0.415);
       bankGroup.add(nut);
 
+      // Recessed chrome manual emergency override pin (`Commande manuelle de secours`)
+      const overridePin = makeMesh(
+        'manual_override_pin',
+        trackGeo(new THREE.CylinderGeometry(0.011, 0.011, 0.016, 10)),
+        coilASilverMat,
+        false,
+      );
+      overridePin.position.set(sx, 0.44 + dir * 0.256, 0.415);
+      bankGroup.add(overridePin);
+
       const dBase = makeMesh('din_plug_led', bankDinBaseGeo, dinBaseMat, false);
       dBase.position.set(sx, cy, 0.466);
       bankGroup.add(dBase);
@@ -1111,6 +1121,18 @@ export function buildDistributorAssembly(
       const dLed = makeMesh('din_plug_led', bankLedGeo, ledMat, false);
       dLed.position.set(sx, cy, 0.504);
       bankGroup.add(dLed);
+    }
+
+    // Station 2 (YV4/YV18 · Verrouillage 140T): Modular Clapet anti-retour piloté sandwich plate
+    if (idx === 1) {
+      const pilotPlate = makeMesh(
+        'subplate_manifold',
+        trackGeo(new THREE.BoxGeometry(0.19, 0.21, 0.042)),
+        brassMat,
+        false,
+      );
+      pilotPlate.position.set(sx, 0.44, 0.355);
+      bankGroup.add(pilotPlate);
     }
   });
 

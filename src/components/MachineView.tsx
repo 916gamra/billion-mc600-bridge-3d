@@ -69,6 +69,7 @@ interface MachineViewProps {
   onOpenBakeliteScrewView?: () => void;
   onOpenHydraulicCentralView?: () => void;
   onOpenDistributorView?: () => void;
+  onOpenOilThermoregulatorView?: () => void;
 }
 
 const CAMERA_PRESET_BUTTONS: { id: MachineCameraPresetId; label: string }[] = [
@@ -88,6 +89,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
   onOpenBakeliteScrewView,
   onOpenHydraulicCentralView,
   onOpenDistributorView,
+  onOpenOilThermoregulatorView,
 }) => {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<MachineSceneController | null>(null);
@@ -402,6 +404,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
     }));
   };
 
+  const handleUpdateLBarOffset = (lBarOffsetMm: number) => {
+    updateControl((prev) => ({
+      ...prev,
+      overtravelTestActive: false,
+      lBarOffsetMm,
+    }));
+  };
+
   const selectedPart = useMemo(
     () => findMachinePartById(selectedPartId),
     [selectedPartId],
@@ -457,6 +467,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
       data-plunger-progress={telemetry.plungerProgress.toFixed(2)}
       data-fc1={telemetry.fc1ToggleStraight ? 'true' : 'false'}
       data-fc2={telemetry.fc2PlungerMaxLimit ? 'true' : 'false'}
+      data-fc-ver={telemetry.fcVerLocked ? 'true' : 'false'}
+      data-fc-dever={telemetry.fcDeverUnlocked ? 'true' : 'false'}
+      data-lbar-mm={String(controlState.lBarOffsetMm)}
       data-bp03={telemetry.bp03PressureReached ? 'true' : 'false'}
       data-clapet-locked={telemetry.pilotCheckValveLocked ? 'true' : 'false'}
       data-mold-seal-status={telemetry.moldSealStatus}
@@ -569,6 +582,24 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 </div>
               )}
 
+              {telemetry.alarmCode === 'ALM-TOGGLE-CRUSH' && (
+                <div
+                  role="alert"
+                  data-testid="alm-toggle-crush-alert"
+                  className="rounded-lg bg-rose-950/85 border border-rose-500/90 px-2.5 py-2 text-[11px] text-rose-100 flex items-start gap-2"
+                >
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="font-bold text-rose-200">
+                      خطر تهرّس القالب بالركبة (ALM-TOGGLE-CRUSH)
+                    </div>
+                    <p className="leading-relaxed text-rose-200/95">
+                      البارة L متقدمة أكثر من اللازم (+{controlState.lBarOffsetMm} mm) فأوقف FC_DEVER الفيران Plongeur مبكراً؛ فاصطدم القالب قبل استقامة الركبة FC1 بقوة ميكانيكية عمياء بينما BP03 = 0 Bar لا يراقب فيران الركبة!
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 <div
                   className={`rounded-lg px-2 py-1.5 border flex items-center justify-between ${
@@ -592,6 +623,32 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   <span>BP03 الضغط</span>
                   <span className="font-mono font-bold" dir="ltr">
                     {telemetry.plungerPressureBar} Bar
+                  </span>
+                </div>
+                <div
+                  data-testid="badge-fc-ver"
+                  className={`rounded-lg px-2 py-1.5 border flex items-center justify-between ${
+                    telemetry.fcVerLocked
+                      ? 'bg-emerald-950/55 border-emerald-500/70 text-emerald-200'
+                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                  }`}
+                >
+                  <span>FC_VER (شمال/سد)</span>
+                  <span className="font-mono font-bold" dir="ltr">
+                    {telemetry.fcVerLocked ? 'LOCK ON' : 'OFF'}
+                  </span>
+                </div>
+                <div
+                  data-testid="badge-fc-dever"
+                  className={`rounded-lg px-2 py-1.5 border flex items-center justify-between ${
+                    telemetry.fcDeverUnlocked
+                      ? 'bg-sky-950/55 border-sky-400/70 text-sky-200'
+                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                  }`}
+                >
+                  <span>FC_DEVER (يمين/فتح)</span>
+                  <span className="font-mono font-bold" dir="ltr">
+                    {telemetry.fcDeverUnlocked ? 'OPEN ON' : 'OFF'}
                   </span>
                 </div>
                 <div
@@ -644,6 +701,124 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       : 'IDLE'}
                   </div>
                 </div>
+              </div>
+            </InspectorSection>
+
+            {/* Horizontal Inverted L-Bar (Barre en L à 4 vis) & Dual Plunger Switch Calibration Card */}
+            <InspectorSection
+              testId="lbar-calibration-card"
+              title="ضبط بارة حرف L (سمك القالب وشوط Plongeur)"
+              meta={`${controlState.lBarOffsetMm > 0 ? '+' : ''}${controlState.lBarOffsetMm} mm`}
+              icon={<Wrench className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+            >
+              <div className="text-[11px] text-slate-300 leading-relaxed">
+                البارة <span className="font-mono text-amber-300" dir="ltr">L</span> ثابتة بمشبك <strong className="text-slate-100">4 براغي</strong> خارج منطقة الخطر، بينما يتحرك القاطعان مع الفيران بشكل معكوس: <span className="text-emerald-300 font-semibold">الشمال FC_VER للسد</span> و<span className="text-sky-300 font-semibold">اليمين FC_DEVER للفتح</span>.
+              </div>
+
+              <label className="block space-y-1 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-300">إزاحة بارة حرف L عبر مشبك الـ 4 براغي</span>
+                  <span
+                    className={`font-mono font-bold ${
+                      controlState.lBarOffsetMm > 12
+                        ? 'text-rose-400'
+                        : controlState.lBarOffsetMm > 0
+                          ? 'text-emerald-300'
+                          : 'text-amber-300'
+                    }`}
+                    dir="ltr"
+                  >
+                    {controlState.lBarOffsetMm > 0 ? '+' : ''}
+                    {controlState.lBarOffsetMm} mm
+                    {telemetry.cycleStrokeSavedPct > 0 && controlState.lBarOffsetMm <= 12
+                      ? ` (-${telemetry.cycleStrokeSavedPct}% شوط)`
+                      : ''}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-15}
+                  max={22}
+                  step={1}
+                  data-testid="lbar-offset-slider"
+                  aria-label="إزاحة بارة حرف L بالمليمتر"
+                  value={controlState.lBarOffsetMm}
+                  onChange={(e) => handleUpdateLBarOffset(Number(e.target.value))}
+                  className={`w-full cursor-pointer ${
+                    controlState.lBarOffsetMm > 12 ? 'accent-rose-500' : 'accent-amber-500'
+                  }`}
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                <button
+                  type="button"
+                  data-testid="lbar-preset-thick"
+                  onClick={() => handleUpdateLBarOffset(-10)}
+                  className={`px-2 py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                    controlState.lBarOffsetMm === -10
+                      ? 'bg-amber-500/20 border-amber-400/70 text-amber-100 font-semibold'
+                      : 'bg-[#0d1420] border-slate-800 text-slate-300 hover:bg-[#172233]'
+                  }`}
+                >
+                  قالب سميك (-10 mm)
+                </button>
+                <button
+                  type="button"
+                  data-testid="lbar-preset-nominal"
+                  onClick={() => handleUpdateLBarOffset(0)}
+                  className={`px-2 py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                    controlState.lBarOffsetMm === 0
+                      ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-100 font-semibold'
+                      : 'bg-[#0d1420] border-slate-800 text-slate-300 hover:bg-[#172233]'
+                  }`}
+                >
+                  ضبط قياسي (0 mm)
+                </button>
+                <button
+                  type="button"
+                  data-testid="lbar-preset-save"
+                  onClick={() => handleUpdateLBarOffset(8)}
+                  className={`px-2 py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                    controlState.lBarOffsetMm === 8
+                      ? 'bg-sky-500/20 border-sky-400/70 text-sky-100 font-semibold'
+                      : 'bg-[#0d1420] border-slate-800 text-slate-300 hover:bg-[#172233]'
+                  }`}
+                >
+                  ربح وقت وزيت (+8 mm)
+                </button>
+                <button
+                  type="button"
+                  data-testid="lbar-preset-crush"
+                  onClick={() => handleUpdateLBarOffset(18)}
+                  className={`px-2 py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                    controlState.lBarOffsetMm === 18
+                      ? 'bg-rose-500/25 border-rose-500/80 text-rose-100 font-semibold'
+                      : 'bg-[#0d1420] border-rose-900/60 text-rose-300 hover:bg-rose-950/50'
+                  }`}
+                >
+                  اختبار خطر الركبة (+18 mm)
+                </button>
+              </div>
+
+              {controlState.lBarOffsetMm > 12 && (
+                <div
+                  data-testid="lbar-danger-hint"
+                  className="rounded-lg bg-rose-950/60 border border-rose-500/60 px-2.5 py-1.5 text-[11px] text-rose-200 leading-relaxed"
+                >
+                  تحذير: تجاوز +12 mm يُبقي Plongeur متقدماً عند الفتح؛ عند الضغط على «غلق القالب» ستصطدم الركبة بالقالب قبل FC1 دون حماية BP03!
+                </div>
+              )}
+
+              <div className="rounded-lg bg-[#0d1420] border border-slate-800/90 p-2.5 space-y-1 text-[11px]">
+                <div className="font-bold text-amber-300">
+                  القاعدة الذهبية لريغلاج البارة L (3 خطوات أمان):
+                </div>
+                <ol className="list-decimal list-inside space-y-0.5 text-slate-300 leading-relaxed">
+                  <li>أرجِع Plongeur للخلف وافرد الركبة يدوياً حتى FC1 مع خلوص 2–5 mm بين القالبين.</li>
+                  <li>قدّم Plongeur ببطء حتى يتلامس القالب ويصل BP03 إلى 160 Bar (140T).</li>
+                  <li>أرخِ الـ 4 براغي من الخارج وادفع البارة L حتى تلمس FC_VER الشمال ثم أعد الشد.</li>
+                </ol>
               </div>
             </InspectorSection>
 
@@ -1082,6 +1257,17 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   </button>
                 )}
 
+                {selectedPart.id === 'oil_thermoregulator' && onOpenOilThermoregulatorView && (
+                  <button
+                    type="button"
+                    data-testid="machine-jump-oil-thermo"
+                    onClick={onOpenOilThermoregulatorView}
+                    className="w-full py-2 px-3 rounded-lg bg-orange-600/25 hover:bg-orange-600/35 border border-orange-400/65 text-xs font-bold text-orange-100 transition-colors cursor-pointer"
+                  >
+                    فتح استوديو مسخن الزيت 380V (العوّامة، الشوديير، السيرپونتان، الخراطيم)
+                  </button>
+                )}
+
                 {selectedPart.maintenancePoints.length > 0 && (
                   <div className="space-y-2 pt-1 border-t border-slate-800">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
@@ -1275,12 +1461,26 @@ export const MachineView: React.FC<MachineViewProps> = ({
               <span className="text-slate-600">|</span>
               <span
                 className={
-                  telemetry.fc2PlungerMaxLimit
+                  telemetry.fcVerLocked
+                    ? 'text-emerald-300 font-bold'
+                    : telemetry.fcDeverUnlocked
+                      ? 'text-sky-300 font-bold'
+                      : 'text-slate-400'
+                }
+              >
+                L:{telemetry.fcVerLocked ? 'VER' : telemetry.fcDeverUnlocked ? 'DEVER' : 'MID'}
+              </span>
+              <span className="text-slate-600">|</span>
+              <span
+                className={
+                  telemetry.fc2PlungerMaxLimit || telemetry.alarmCode === 'ALM-TOGGLE-CRUSH'
                     ? 'text-rose-400 font-bold'
                     : 'text-emerald-400'
                 }
               >
-                FC2:{telemetry.fc2PlungerMaxLimit ? 'ALARM' : 'OK'}
+                {telemetry.alarmCode === 'ALM-TOGGLE-CRUSH'
+                  ? 'ALM-CRUSH'
+                  : `FC2:${telemetry.fc2PlungerMaxLimit ? 'ALARM' : 'OK'}`}
               </span>
               <span className="text-slate-600">|</span>
               <span className="text-amber-200">

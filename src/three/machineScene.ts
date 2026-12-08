@@ -65,7 +65,7 @@ const MACHINE_CAMERA_PRESETS: Record<
 > = {
   ISOMETRIC: { pos: [-1.8, 5.1, 15.6], target: [0.65, 2.05, -0.1] },
   SIDE_MANUAL: { pos: [0.6, 2.25, 17.8], target: [0.6, 2.1, 0.0] },
-  CLAMPING: { pos: [-3.35, 3.45, 7.6], target: [-3.55, 2.55, 0.0] },
+  CLAMPING: { pos: [-4.35, 3.05, 7.65], target: [-4.45, 2.48, 0.25] },
   INJECTION: { pos: [4.15, 3.38, 8.2], target: [3.68, 2.65, 0.12] },
   RADIAL_MOTOR: { pos: [7.55, 3.65, 2.65], target: [5.52, 2.74, 0.0] },
   HYDRAULIC: { pos: [2.35, 2.55, 8.9], target: [1.55, 1.02, 0.05] },
@@ -424,10 +424,11 @@ export class MachineSceneController {
     this.machine.doorCamLedMat.emissive.setHex(camDepressed ? 0x22c55e : 0xef4444);
     this.machine.doorCamLedMat.emissiveIntensity = 0.95;
 
-    // 2. Two-Stage Hydro-Mechanical Clamping (Small V-Toggle Approach + Massive 140T Plunger Ram)
+    // 2. Two-Stage Hydro-Mechanical Clamping (Small V-Toggle Approach + Massive 140T Plunger Ram + Inverted L-Bar)
     const sol = solveHydroMechanicalClamping(
       snapshot.toggleProgress,
       snapshot.plungerProgress,
+      control.lBarOffsetMm,
     );
     this.machine.movingPlatenGroup.position.x = sol.movingPlatenX;
     this.machine.ad1WiperGroup.position.x = sol.movingPlatenX;

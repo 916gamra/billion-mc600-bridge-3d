@@ -543,10 +543,33 @@ export function buildInjectionValvesAssembly(
   );
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // STATION 3 (Right, x = +0.36): Régulateur Vitesse Vis (Screw RPM 20–100%)
+  // STATION 3 (Right, x = +0.36): Régulateur Vitesse Vis (0–10) + YV11 (1 Bobine) + Clapet roue libre
   // ═══════════════════════════════════════════════════════════════════════════
   const rpmX = 0.36;
-  addStationFace(rpmX, 'VITESSE VIS', 'MOT. YV11', '#10b981');
+  addStationFace(rpmX, 'VITESSE VIS 0–10', 'YV11 · ROUE LIBRE', '#10b981');
+
+  // Graduated 0–10 Dial Plate behind Vitesse Vis knob
+  const dialRing = addMesh(
+    rootGroup,
+    partId,
+    trackGeo(new THREE.CylinderGeometry(0.088, 0.088, 0.014, 20)),
+    chromeMat,
+    false,
+  );
+  dialRing.rotation.x = Math.PI / 2;
+  dialRing.position.set(rpmX, 0.045, 0.165);
+
+  const tickGeo = trackGeo(new THREE.BoxGeometry(0.008, 0.018, 0.008));
+  for (let t = 0; t <= 10; t++) {
+    const a = Math.PI * 0.75 - (t / 10) * Math.PI * 1.5;
+    const tk = addMesh(rootGroup, partId, tickGeo, darkValveBodyMat, false);
+    tk.position.set(
+      rpmX + Math.sin(-a) * 0.072,
+      0.045 + Math.cos(a) * 0.072,
+      0.175,
+    );
+    tk.rotation.z = a;
+  }
 
   const rpmCollar = addMesh(
     rootGroup,
@@ -556,11 +579,11 @@ export function buildInjectionValvesAssembly(
     false,
   );
   rpmCollar.rotation.x = Math.PI / 2;
-  rpmCollar.position.set(rpmX, 0.045, 0.18);
+  rpmCollar.position.set(rpmX, 0.045, 0.185);
 
   const screwRpmKnobGroup = new THREE.Group();
   screwRpmKnobGroup.name = 'ScrewRpmValveKnob';
-  screwRpmKnobGroup.position.set(rpmX, 0.045, 0.235);
+  screwRpmKnobGroup.position.set(rpmX, 0.045, 0.24);
   rootGroup.add(screwRpmKnobGroup);
 
   const rpmDrum = addMesh(
@@ -581,11 +604,49 @@ export function buildInjectionValvesAssembly(
   );
   rpmBar.position.set(0, 0, 0.014);
 
+  // Single-Solenoid YV11 4/2 Directional Cartridge (`1 Bobine 24V` + Return Spring Cap — single-direction Bakelite Dosage!)
+  const yv11SubBody = addMesh(
+    rootGroup,
+    partId,
+    trackGeo(new THREE.BoxGeometry(0.14, 0.11, 0.1)),
+    darkValveBodyMat,
+    false,
+  );
+  yv11SubBody.position.set(0.47, 0.21, 0.02);
+
+  const yv11Coil = addMesh(
+    rootGroup,
+    partId,
+    trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.095, 16)).rotateZ(Math.PI / 2),
+    flowBlueMat,
+    false,
+  );
+  yv11Coil.position.set(0.57, 0.21, 0.02);
+
+  const yv11DinPlug = addMesh(
+    rootGroup,
+    partId,
+    trackGeo(new THREE.BoxGeometry(0.048, 0.048, 0.052)),
+    darkValveBodyMat,
+    false,
+  );
+  yv11DinPlug.position.set(0.57, 0.27, 0.02);
+
+  // Anti-Reverse Freewheel Check Valve (`Clapet de roue libre`) protecting screw motor during Injection!
+  const freewheelCheckBlock = addMesh(
+    rootGroup,
+    partId,
+    trackGeo(new THREE.CylinderGeometry(0.044, 0.044, 0.095, 6)).rotateX(Math.PI / 2),
+    brassMat,
+    false,
+  );
+  freewheelCheckBlock.position.set(0.58, 0.08, -0.05);
+
   // Machined port boss feeding the moving 5-Star Radial Piston Motor flexible bulkhead
   const yokePortBoss = addMesh(rootGroup, partId, portBossGeo, manifoldSteelMat, false);
-  yokePortBoss.position.set(0.58, 0.02, -0.05);
+  yokePortBoss.position.set(0.58, 0.0, -0.05);
 
-  // Strictly 90° steel jumper from Station 3 down into right-flank motor hose bulkhead
+  // Strictly 90° steel jumper from Station 3 -> YV11 -> Clapet de roue libre -> motor hose bulkhead
   addStrict90ValvePipe(
     [
       { x: rpmX, y: 0.17, z: -0.05 },

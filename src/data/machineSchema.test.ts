@@ -512,3 +512,71 @@ test('Main machine CHARGING depletes Hopper Bakelite powder sight-glass and Ejec
   );
 });
 
+test('Horizontal Inverted L-Bar enforces inverted FC_VER (Left=Locked) / FC_DEVER (Right=Open) contact, cycle stroke saving, and ALM-TOGGLE-CRUSH protection', () => {
+  // 1. Nominal open state (plunger = 0, lBar = 0 mm): RIGHT switch FC_DEVER hits L-bar; LEFT switch FC_VER is clear!
+  const openSol = solveHydroMechanicalClamping(0, 0, 0);
+  assert.equal(openSol.fcDeverTripped, true, 'FC_DEVER (right switch) must contact L-Bar at open rest');
+  assert.equal(openSol.fcVerTripped, false, 'FC_VER (left switch) must NOT contact L-Bar at open rest');
+  assert.ok(openSol.fcVerWorldX < openSol.lBarTipWorldX, 'FC_VER must sit to the LEFT of L-Bar striker leg');
+  assert.ok(openSol.fcDeverWorldX > openSol.lBarTipWorldX, 'FC_DEVER must sit to the RIGHT of L-Bar striker leg');
+
+  // 2. Mid-stroke (plunger = 0.40): NEITHER switch touches the L-Bar tip!
+  const midSol = solveHydroMechanicalClamping(1, 0.4, 0);
+  assert.equal(midSol.fcVerTripped, false);
+  assert.equal(midSol.fcDeverTripped, false);
+
+  // 3. Nominal locked state (plunger = nominalLockPlunger, lBar = 0 mm): LEFT switch FC_VER hits L-Bar; RIGHT switch FC_DEVER is clear!
+  const lockSol = solveHydroMechanicalClamping(1, HYDRO_CLAMP_CONSTANTS.nominalLockPlunger, 0);
+  assert.equal(lockSol.fcVerTripped, true, 'FC_VER (left switch) must contact L-Bar at nominal 140T lock');
+  assert.equal(lockSol.fcDeverTripped, false, 'FC_DEVER (right switch) must be clear at nominal 140T lock');
+
+  // 4. Cycle-time & oil optimization (+8 mm): opening YV18 stops Plunger EARLY at FC_DEVER instead of 0!
+  let ctrl: MachineControlState = {
+    ...INITIAL_MACHINE_CONTROL_STATE,
+    clampTarget: 'OPEN',
+    lBarOffsetMm: 8,
+  };
+  let snap: MachineKinematicSnapshot = {
+    ...INITIAL_MACHINE_SNAPSHOT,
+    toggleProgress: 1,
+    plungerProgress: 0.85,
+    pilotCheckValveLocked: true,
+    plungerPressureBar: 160,
+  };
+  for (let i = 0; i < 45; i++) {
+    const res = stepMachineSimulation(ctrl, snap, 0.08);
+    ctrl = res.control;
+    snap = res.snapshot;
+  }
+  assert.ok(snap.toggleProgress <= 0.01, 'V-Toggle must fold open after FC_DEVER halts plunger');
+  assert.ok(
+    snap.plungerProgress > 0.08,
+    `Expected FC_DEVER to halt plunger early (>0.08) at +8mm L-Bar, got ${snap.plungerProgress}`,
+  );
+  assert.equal(snap.fcDeverUnlocked, true, 'FC_DEVER must be active at early retraction stop');
+  assert.ok(snap.cycleStrokeSavedPct > 0, 'Must report positive plunger stroke savings');
+  assert.ok(snap.activeInputs.includes('FC_DEVER'));
+
+  // 5. Dangerous over-advance (+18 mm > +12 mm): closing triggers ALM-TOGGLE-CRUSH BEFORE FC1 with BP03 = 0 Bar!
+  let crushCtrl: MachineControlState = {
+    ...INITIAL_MACHINE_CONTROL_STATE,
+    clampTarget: 'CLOSED',
+    lBarOffsetMm: 18,
+  };
+  let crushSnap: MachineKinematicSnapshot = {
+    ...INITIAL_MACHINE_SNAPSHOT,
+    toggleProgress: 0,
+    plungerProgress: 0.25,
+  };
+  for (let i = 0; i < 30; i++) {
+    const res = stepMachineSimulation(crushCtrl, crushSnap, 0.08);
+    crushCtrl = res.control;
+    crushSnap = res.snapshot;
+  }
+  assert.equal(crushSnap.alarmCode, 'ALM-TOGGLE-CRUSH');
+  assert.equal(crushSnap.moldSealStatus, 'TOGGLE_CRUSH_ALARM');
+  assert.equal(crushSnap.fc1ToggleStraight, false, 'Collision occurs BEFORE V-Toggle reaches FC1 straightness');
+  assert.equal(crushSnap.plungerPressureBar, 0, 'BP03 reads 0 Bar because it does not monitor the small V-Toggle cylinder');
+});
+
+

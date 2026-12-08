@@ -35,6 +35,7 @@ export interface RadialPistonMotorHandle {
     isReverseDirection?: boolean,
     drainFaultActive?: boolean,
     b5PulseOn?: boolean,
+    flowValvePct?: number,
   ) => void;
   dispose: () => void;
 }
@@ -280,15 +281,15 @@ export function buildRadialPistonMotorAssembly(
   flangeRing.position.set(0.14, 0, 0);
 
   if (!standaloneMode) {
-    // Permanent front crankcase manifold block & twin brass SAE ports (never hidden in cutaway mode!)
+    // Permanent front crankcase manifold block & 3 brass SAE ports (P, T + thin Drain de carter — never hidden in cutaway mode!)
     const sidePortBlock = addMesh(
       rootGroup,
       motorPart,
       'rotary_distributor',
-      trackGeo(new THREE.BoxGeometry(0.11, 0.22, 0.11)),
+      trackGeo(new THREE.BoxGeometry(0.14, 0.24, 0.12)),
       distributorBlockMat,
     );
-    sidePortBlock.position.set(0.16, -0.22, 0.28);
+    sidePortBlock.position.set(0.17, -0.22, 0.28);
 
     const sideFittingGeo = trackGeo(new THREE.CylinderGeometry(0.03, 0.032, 0.06, 6));
     sideFittingGeo.rotateX(Math.PI / 2);
@@ -303,6 +304,18 @@ export function buildRadialPistonMotorAssembly(
       );
       sf.position.set(0.16, py, 0.34);
     }
+
+    // 3rd permanent crankcase Drain de carter brass hex fitting (routes thin drain hose directly to Oil Tank)
+    const machDrainFitGeo = trackGeo(new THREE.CylinderGeometry(0.02, 0.022, 0.06, 6));
+    const machDrainFit = addMesh(
+      rootGroup,
+      motorPart,
+      'drain_plugs',
+      machDrainFitGeo,
+      brassPortMat,
+      false,
+    );
+    machDrainFit.position.set(0.26, -0.3, 0.22);
   }
 
   const crankcaseBackGeo = trackGeo(new THREE.CylinderGeometry(0.25, 0.25, 0.18, 10));
@@ -551,9 +564,9 @@ export function buildRadialPistonMotorAssembly(
   eccentricShaftGroup.position.set(starCenterX, 0, 0);
   internalGroup.add(eccentricShaftGroup);
 
-  const mainShaftGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.068, 0.56, 18));
+  const mainShaftGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.068, 0.44, 18));
   mainShaftGeo.rotateZ(Math.PI / 2);
-  addMesh(
+  const mainShaftMesh = addMesh(
     eccentricShaftGroup,
     motorPart,
     'eccentric_cam',
@@ -561,6 +574,7 @@ export function buildRadialPistonMotorAssembly(
     camSteelMat,
     false,
   );
+  mainShaftMesh.position.set(-0.02, 0, 0);
 
   const camLobeGeo = trackGeo(new THREE.CylinderGeometry(0.115, 0.115, 0.13, 22));
   camLobeGeo.rotateZ(Math.PI / 2);
@@ -584,11 +598,115 @@ export function buildRadialPistonMotorAssembly(
   );
   camMarker.position.set(0.045, C.eccentricity + 0.078, 0);
 
-  // Exposed front splined drive shaft (`Arbre moteur cannelé`) in standalone studio mode
-  // so engineers see the output shaft spinning smoothly even when exterior shell is closed!
+  // Coaxial Mechanical Rotary Distributor Spool (`Boisseau rotatif` — 100% mechanical, ZERO electrical wires!)
+  // Keyed directly to the rear of the Eccentric Cam Shaft so it spins 1:1 with the rotor.
+  const rotDistSpoolGeo = trackGeo(new THREE.CylinderGeometry(0.102, 0.102, 0.085, 20));
+  rotDistSpoolGeo.rotateZ(Math.PI / 2);
+  const rotDistSpool = addMesh(
+    eccentricShaftGroup,
+    motorPart,
+    'rotary_distributor',
+    rotDistSpoolGeo,
+    bronzeShoeMat,
+    false,
+  );
+  rotDistSpool.position.set(0.185, 0, 0);
+
+  const rotDistSlotGeo = trackGeo(new THREE.BoxGeometry(0.055, 0.024, 0.032));
+  for (let s = 0; s < 5; s++) {
+    const a = (s * Math.PI * 2) / 5;
+    const slot = addMesh(
+      eccentricShaftGroup,
+      motorPart,
+      'rotary_distributor',
+      rotDistSlotGeo,
+      s === 0 ? camIndexRedMat : crankcaseDarkMat,
+      false,
+    );
+    slot.position.set(0.19, Math.cos(a) * 0.098, Math.sin(a) * 0.098);
+    slot.rotation.x = a;
+  }
+
+  // Stationary Outer Stator Collar of `Glace de distribution` (open center so spinning bronze Boisseau & P/T crescents remain 100% visible!)
+  const glacePlateGeo = trackGeo(new THREE.TorusGeometry(0.16, 0.016, 10, 28));
+  glacePlateGeo.rotateY(Math.PI / 2);
+  const glacePlate = addMesh(
+    internalGroup,
+    motorPart,
+    'rotary_distributor',
+    glacePlateGeo,
+    distributorCastMat,
+    false,
+  );
+  glacePlate.position.set(starCenterX + 0.215, 0, 0);
+
+  const crescentPMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xdc2626,
+      emissiveIntensity: 0.72,
+      roughness: 0.22,
+    }),
+  );
+  const crescentTMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.68,
+      roughness: 0.22,
+    }),
+  );
+  const crescentGeo = trackGeo(new THREE.TorusGeometry(0.128, 0.017, 10, 20, Math.PI * 0.74));
+  crescentGeo.rotateY(Math.PI / 2);
+
+  const glaceCrescentsGroup = new THREE.Group();
+  glaceCrescentsGroup.position.set(starCenterX + 0.212, 0, 0);
+  internalGroup.add(glaceCrescentsGroup);
+
+  const crescentP = addMesh(
+    glaceCrescentsGroup,
+    motorPart,
+    'rotary_distributor',
+    crescentGeo,
+    crescentPMat,
+    false,
+  );
+  crescentP.rotation.x = Math.PI * 0.13;
+
+  const crescentT = addMesh(
+    glaceCrescentsGroup,
+    motorPart,
+    'rotary_distributor',
+    crescentGeo,
+    crescentTMat,
+    false,
+  );
+  crescentT.rotation.x = Math.PI * 1.13;
+
+  // Exposed front splined drive shaft (`Arbre moteur cannelé`) + Connected Single-Direction Valve Bench (standaloneMode)
   const frontSplinedShaftGroup = new THREE.Group();
   frontSplinedShaftGroup.name = 'FrontSplinedOutputShaft';
   frontSplinedShaftGroup.position.set(-0.08, 0, 0);
+
+  const yv11CoilLedMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+      roughness: 0.22,
+    }),
+  );
+  const drainPipeMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0x92400e,
+      emissiveIntensity: 0.25,
+      roughness: 0.34,
+      metalness: 0.55,
+    }),
+  );
+  const valveKnobPivot = new THREE.Group();
+
   if (standaloneMode) {
     rootGroup.add(frontSplinedShaftGroup);
 
@@ -616,6 +734,254 @@ export function buildRadialPistonMotorAssembly(
       tooth.position.set(-0.01, Math.cos(a) * 0.076, Math.sin(a) * 0.076);
       tooth.rotation.x = a;
     }
+
+    // Permanent Bottom-Rear Port Junction Block (`Embase P / T / Drain`) tucked cleanly below crankcase & outside cylinder clearance
+    const benchPortJunction = addMesh(
+      rootGroup,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.BoxGeometry(0.22, 0.12, 0.16)),
+      distributorBlockMat,
+    );
+    benchPortJunction.position.set(0.56, -0.35, 0.24);
+
+    const hexFitGeo = trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.06, 6));
+    hexFitGeo.rotateX(Math.PI / 2);
+    for (const [fx, fy, fz, pid] of [
+      [0.5, -0.35, 0.34, 'rotary_distributor'],
+      [0.62, -0.35, 0.34, 'rotary_distributor'],
+      [0.47, -0.37, 0.24, 'drain_plugs'],
+    ] as const) {
+      const fit = addMesh(rootGroup, motorPart, pid, hexFitGeo, brassPortMat, false);
+      fit.position.set(fx, fy, fz);
+    }
+
+    // Standalone Bakelite Dosage Hydraulic Control Bench offset cleanly forward/right of the 5-star motor
+    // Includes: YV11 Single-Solenoid 4/2 Valve (1 Bobine + Spring), Graduated 0–10 Régulateur de débit, Clapet de roue libre, & Tank T!
+    const valveBenchGroup = new THREE.Group();
+    valveBenchGroup.name = 'StandaloneBakeliteMotorValveBench';
+    const benchRotY = Math.PI * 0.28;
+    valveBenchGroup.position.set(0.74, -0.56, 0.64);
+    valveBenchGroup.rotation.y = benchRotY;
+    rootGroup.add(valveBenchGroup);
+
+    const manifoldPedestal = addMesh(
+      valveBenchGroup,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.BoxGeometry(0.46, 0.22, 0.24)),
+      crankcaseDarkMat,
+    );
+    manifoldPedestal.position.set(0, 0.11, 0);
+
+    // Front Engraved Engineering Plaque (`YV11 4/2 (1 BOBINE) · DÉBIT 0–10 · ROUE LIBRE`)
+    const plaqueCanvas = document.createElement('canvas');
+    plaqueCanvas.width = 512;
+    plaqueCanvas.height = 160;
+    const pCtx = plaqueCanvas.getContext('2d')!;
+    pCtx.fillStyle = '#0f172a';
+    pCtx.fillRect(0, 0, 512, 160);
+    pCtx.strokeStyle = '#38bdf8';
+    pCtx.lineWidth = 6;
+    pCtx.strokeRect(4, 4, 504, 152);
+    pCtx.fillStyle = '#38bdf8';
+    pCtx.font = 'bold 26px monospace';
+    pCtx.textAlign = 'center';
+    pCtx.fillText('BLOC DOSAGE BAKÉLITE', 256, 42);
+    pCtx.fillStyle = '#f8fafc';
+    pCtx.font = 'bold 22px monospace';
+    pCtx.fillText('YV11 (1 BOBINE) · RÉG. 0–10', 256, 86);
+    pCtx.fillStyle = '#f59e0b';
+    pCtx.font = 'bold 20px monospace';
+    pCtx.fillText('CLAPET ROUE LIBRE · P / T / DRAIN', 256, 128);
+    const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
+    plaqueTex.colorSpace = THREE.SRGBColorSpace;
+    textures.add(plaqueTex);
+    const plaqueMat = trackMat(new THREE.MeshBasicMaterial({ map: plaqueTex }));
+    const benchPlaque = addMesh(
+      valveBenchGroup,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.PlaneGeometry(0.42, 0.13)),
+      plaqueMat,
+      false,
+    );
+    benchPlaque.position.set(0, 0.11, 0.123);
+
+    // 1. Single-Solenoid 4/2 Valve YV11 (Blue body, 1 right solenoid coil + DIN LED, left return spring cap)
+    const yv11Body = addMesh(
+      valveBenchGroup,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.BoxGeometry(0.16, 0.11, 0.12)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.36, metalness: 0.45 })),
+    );
+    yv11Body.position.set(0.1, 0.275, 0);
+
+    const yv11SpringCap = addMesh(
+      valveBenchGroup,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.045, 6)).rotateZ(Math.PI / 2),
+      allenBoltMat,
+      false,
+    );
+    yv11SpringCap.position.set(0.0, 0.275, 0);
+
+    const yv11Coil = addMesh(
+      valveBenchGroup,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.095, 16)).rotateZ(Math.PI / 2),
+      sensorDarkMat,
+      false,
+    );
+    yv11Coil.position.set(0.22, 0.275, 0);
+
+    const yv11LedCap = addMesh(
+      valveBenchGroup,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.BoxGeometry(0.048, 0.045, 0.048)),
+      yv11CoilLedMat,
+      false,
+    );
+    yv11LedCap.position.set(0.21, 0.33, 0);
+
+    // 2. Graduated Flow Regulator 0–10 (`Régulateur de débit 0–10`) on Left of Manifold
+    const flowBody = addMesh(
+      valveBenchGroup,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.BoxGeometry(0.13, 0.11, 0.13)),
+      distributorBlockMat,
+    );
+    flowBody.position.set(-0.13, 0.275, 0);
+
+    const dialFace = addMesh(
+      valveBenchGroup,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.CylinderGeometry(0.058, 0.058, 0.015, 20)).rotateX(Math.PI / 2),
+      camSteelMat,
+      false,
+    );
+    dialFace.position.set(-0.13, 0.275, 0.072);
+
+    valveKnobPivot.position.set(-0.13, 0.275, 0.095);
+    valveBenchGroup.add(valveKnobPivot);
+    const dialKnob = addMesh(
+      valveKnobPivot,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.CylinderGeometry(0.04, 0.036, 0.035, 16)).rotateX(Math.PI / 2),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.3, metalness: 0.5 })),
+      false,
+    );
+    void dialKnob;
+    const dialPointer = addMesh(
+      valveKnobPivot,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.BoxGeometry(0.012, 0.048, 0.018)),
+      camIndexRedMat,
+      false,
+    );
+    dialPointer.position.set(0, 0.022, 0.014);
+
+    // 3. Inline Brass Anti-Reverse Check Valve (`Clapet de roue libre`) mounted atop Flow Outlet
+    const freewheelCheck = addMesh(
+      valveBenchGroup,
+      motorPart,
+      'rotary_distributor',
+      trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.085, 6)),
+      brassPortMat,
+      false,
+    );
+    freewheelCheck.position.set(-0.08, 0.365, -0.02);
+
+    // 4. Three Connected Physical Pipes from Bench -> Motor (`P` Red, `T` Blue, thin `Drain de carter` Amber):
+    const benchToRoot = (lx: number, ly: number, lz: number): [number, number, number] => {
+      const v = new THREE.Vector3(lx, ly, lz)
+        .applyAxisAngle(new THREE.Vector3(0, 1, 0), benchRotY)
+        .add(valveBenchGroup.position);
+      return [v.x, v.y, v.z];
+    };
+
+    const makeConnectedPipe = (
+      pts: [number, number, number][],
+      radius: number,
+      mat: THREE.Material,
+      pid: RadialMotorPartId,
+    ) => {
+      const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+      return addMesh(
+        rootGroup,
+        motorPart,
+        pid,
+        trackGeo(new THREE.TubeGeometry(curve, 24, radius, 10, false)),
+        mat,
+        false,
+      );
+    };
+
+    const pipePMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xdc2626,
+        emissive: 0x7f1d1d,
+        emissiveIntensity: 0.28,
+        roughness: 0.32,
+        metalness: 0.5,
+      }),
+    );
+    const pipeTMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        emissive: 0x0c4a6e,
+        emissiveIntensity: 0.22,
+        roughness: 0.32,
+        metalness: 0.5,
+      }),
+    );
+
+    // Pipe 1 (P — thick Red): Clapet de roue libre -> Motor Embase P
+    makeConnectedPipe(
+      [
+        benchToRoot(-0.08, 0.41, -0.02),
+        benchToRoot(-0.08, 0.44, -0.16),
+        [0.5, -0.26, 0.4],
+        [0.5, -0.35, 0.34],
+      ],
+      0.018,
+      pipePMat,
+      'rotary_distributor',
+    );
+
+    // Pipe 2 (T — thick Blue): Motor Embase T -> YV11 Return T
+    makeConnectedPipe(
+      [
+        [0.62, -0.35, 0.34],
+        [0.64, -0.29, 0.44],
+        benchToRoot(0.1, 0.34, -0.14),
+        benchToRoot(0.1, 0.31, -0.02),
+      ],
+      0.018,
+      pipeTMat,
+      'rotary_distributor',
+    );
+
+    // Pipe 3 (Drain de carter — thin Amber): Crankcase Drain Port -> Tank Return Header on Bench
+    makeConnectedPipe(
+      [
+        [0.47, -0.37, 0.24],
+        [0.45, -0.43, 0.36],
+        benchToRoot(-0.18, 0.14, -0.16),
+        benchToRoot(-0.14, 0.12, -0.1),
+      ],
+      0.01,
+      drainPipeMat,
+      'drain_plugs',
+    );
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -776,12 +1142,34 @@ export function buildRadialPistonMotorAssembly(
     isReverseDirection = true,
     drainFaultActive = false,
     b5PulseOn?: boolean,
+    flowValvePct = 65,
   ) => {
     cutawayShellGroup.visible = !cutawayOpen;
     internalGroup.visible = cutawayOpen;
 
     eccentricShaftGroup.rotation.x = shaftAngleRad;
     frontSplinedShaftGroup.rotation.x = shaftAngleRad;
+
+    // Flip Glace de distribution P (Red) and T (Blue) crescent arcs when direction switches
+    glaceCrescentsGroup.rotation.x = isReverseDirection ? 0 : Math.PI;
+
+    // Standalone YV11 Single-Solenoid LED + 0–10 Flow Dial rotation + Drain line warning glow
+    yv11CoilLedMat.color.setHex(isDriving ? 0x22c55e : 0x334155);
+    yv11CoilLedMat.emissive.setHex(isDriving ? 0x16a34a : 0x000000);
+    yv11CoilLedMat.emissiveIntensity = isDriving ? 1.25 : 0;
+
+    const flowNorm = Math.max(0, Math.min(1, (flowValvePct - 20) / 80));
+    valveKnobPivot.rotation.z = Math.PI * 0.75 - flowNorm * Math.PI * 1.5;
+
+    if (drainFaultActive) {
+      drainPipeMat.color.setHex(0xef4444);
+      drainPipeMat.emissive.setHex(0xdc2626);
+      drainPipeMat.emissiveIntensity = 0.85;
+    } else {
+      drainPipeMat.color.setHex(0xf59e0b);
+      drainPipeMat.emissive.setHex(0x92400e);
+      drainPipeMat.emissiveIntensity = 0.25;
+    }
 
     if (b5PulseOn !== undefined) {
       b5LedMat.color.setHex(b5PulseOn ? 0x22c55e : 0x334155);
@@ -830,7 +1218,7 @@ export function buildRadialPistonMotorAssembly(
     }
   };
 
-  update(0, false, false, true, false);
+  update(0, false, false, true, false, false, 65);
 
   const dispose = () => {
     for (const g of geometries) g.dispose();

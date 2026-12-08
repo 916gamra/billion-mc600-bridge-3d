@@ -8,7 +8,8 @@ export type WorkspaceBoundsId =
   | 'RADIAL_MOTOR'
   | 'BAKELITE_SCREW'
   | 'HYDRAULIC_CENTRAL'
-  | 'DISTRIBUTOR';
+  | 'DISTRIBUTOR'
+  | 'OIL_THERMOREGULATOR';
 
 export interface Vec3Tuple {
   readonly 0: number;
@@ -270,6 +271,36 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
     },
     fogNear: 7.5,
     fogFar: 19.5,
+  },
+  OIL_THERMOREGULATOR: {
+    id: 'OIL_THERMOREGULATOR',
+    center: [0.35, 0.0, -0.1],
+    floorY: 0.0,
+    stageWidth: 4.4,
+    stageDepth: 2.8,
+    roomWidth: 13.5,
+    roomDepth: 12.5,
+    roomHeight: 6.4,
+    targetBounds: {
+      min: [-1.4, 0.15, -1.2],
+      max: [2.1, 1.5, 1.0],
+    },
+    cameraBounds: {
+      min: [-6.1, 0.12, -5.6],
+      max: [6.4, 5.8, 5.6],
+    },
+    orbit: {
+      rotateSpeed: 0.36,
+      panSpeed: 0.44,
+      zoomSpeed: 0.56,
+      dampingFactor: 0.095,
+      minDistance: 0.72,
+      maxDistance: 5.8,
+      minPolarAngle: 0.14,
+      maxPolarAngle: Math.PI * 0.485,
+    },
+    fogNear: 6.8,
+    fogFar: 17.5,
   },
 };
 

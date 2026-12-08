@@ -394,7 +394,7 @@ function createOilBoilerFaceTexture(
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#18202c';
+  ctx.fillStyle = '#0f172a';
   ctx.fillRect(0, 0, 512, 512);
   ctx.strokeStyle = '#ea580c';
   ctx.lineWidth = 10;
@@ -404,54 +404,55 @@ function createOilBoilerFaceTexture(
   ctx.fillStyle = '#ea580c';
   ctx.fillRect(22, 22, 468, 92);
   ctx.fillStyle = '#0c0a09';
-  ctx.font = '900 32px "IBM Plex Mono", sans-serif';
+  ctx.font = '900 30px "IBM Plex Mono", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('CHAUDIÈRE D’HUILE', 256, 54);
-  ctx.font = '800 20px "IBM Plex Mono", monospace';
-  ctx.fillText('AUTONOME · HORS ARMOIRE', 256, 92);
+  ctx.fillText('THERMORÉGULATEUR 380V', 256, 54);
+  ctx.font = '800 18px "IBM Plex Mono", monospace';
+  ctx.fillText('HUILE CALOPORTEUSE · AUTONOME', 256, 92);
 
   // Dual digital PID temperature readout (PV / SV)
-  ctx.fillStyle = '#090d14';
-  ctx.fillRect(42, 138, 428, 152);
+  ctx.fillStyle = '#020617';
+  ctx.fillRect(42, 134, 428, 150);
   ctx.strokeStyle = '#334155';
   ctx.lineWidth = 4;
-  ctx.strokeRect(42, 138, 428, 152);
+  ctx.strokeRect(42, 134, 428, 150);
 
-  ctx.fillStyle = '#ef4444';
-  ctx.font = '900 62px "IBM Plex Mono", monospace';
+  ctx.fillStyle = '#fb923c';
+  ctx.font = '900 58px "IBM Plex Mono", monospace';
   ctx.textAlign = 'right';
-  ctx.fillText('85.0°C', 442, 194);
+  ctx.fillText('85.0°C', 442, 188);
   ctx.fillStyle = '#22c55e';
-  ctx.font = '800 38px "IBM Plex Mono", monospace';
-  ctx.fillText('SV 85°C', 442, 256);
+  ctx.font = '800 36px "IBM Plex Mono", monospace';
+  ctx.fillText('SV 85°C', 442, 248);
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#94a3b8';
-  ctx.font = '700 22px "IBM Plex Mono", monospace';
-  ctx.fillText('HUILE PV', 62, 186);
-  ctx.fillText('CONSIGNE', 62, 254);
+  ctx.font = '700 20px "IBM Plex Mono", monospace';
+  ctx.fillText('PV MESURE', 62, 182);
+  ctx.fillText('CONSIGNE', 62, 248);
 
-  // Status indicators (POMPE ON / CHAUFFE)
-  ctx.fillStyle = '#22c55e';
-  ctx.beginPath();
-  ctx.arc(96, 354, 18, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#f97316';
-  ctx.beginPath();
-  ctx.arc(286, 354, 18, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '700 24px "IBM Plex Mono", sans-serif';
-  ctx.fillText('POMPE', 128, 355);
-  ctx.fillText('CHAUFFE', 318, 355);
+  // Status indicators (POMPE / CHAUFFE 380V / EAU SERPENTIN / FLOTTEUR FC)
+  const badges = [
+    { x: 42, y: 304, label: 'POMPE ENGR.', fill: '#22c55e', fg: '#052e16' },
+    { x: 266, y: 304, label: 'CHAUFFE 380V', fill: '#f97316', fg: '#431407' },
+    { x: 42, y: 368, label: 'EAU SERPENTIN', fill: '#0ea5e9', fg: '#082f49' },
+    { x: 266, y: 368, label: 'FLOTTEUR FC OK', fill: '#10b981', fg: '#022c22' },
+  ];
+  for (const b of badges) {
+    ctx.fillStyle = b.fill;
+    ctx.fillRect(b.x, b.y, 204, 48);
+    ctx.fillStyle = b.fg;
+    ctx.font = '800 18px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(b.label, b.x + 102, b.y + 25);
+  }
 
   // Footer note
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fdba74';
-  ctx.font = '700 20px "IBM Plex Mono", monospace';
-  ctx.fillText('SERPENTIN CUIVRE → FOURREAU & BUSE', 256, 444);
+  ctx.font = '700 18px "IBM Plex Mono", monospace';
+  ctx.fillText('CIRCUIT FERMÉ · REFROID. EAU FROIDE', 256, 456);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -724,16 +725,16 @@ export function buildBillionMachine(
   }
 
   // Machined Injection Carriage Slideways (Glissières INJECTION, point 26)
-  const injSlideGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.072, 0.072, 5.15, 20));
+  const injSlideGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.072, 0.072, 5.3, 20));
   injSlideGeo.rotateZ(Math.PI / 2);
-  const injBedGeo = trackGeo(tracker, new THREE.BoxGeometry(5.2, 0.12, 0.22));
+  const injBedGeo = trackGeo(tracker, new THREE.BoxGeometry(5.32, 0.12, 0.22));
   for (const sz of [-0.62, 0.62]) {
     const bed = makeMesh('base_frame', injBedGeo, basePlinthMat);
-    bed.position.set(3.38, D.baseTopY + 0.06, sz);
+    bed.position.set(3.44, D.baseTopY + 0.06, sz);
     baseGroup.add(bed);
 
     const rod = makeMesh('base_frame', injSlideGeo, slidewayChromeMat);
-    rod.position.set(3.38, D.baseTopY + 0.16, sz);
+    rod.position.set(3.44, D.baseTopY + 0.16, sz);
     baseGroup.add(rod);
   }
 
@@ -1043,20 +1044,82 @@ export function buildBillionMachine(
   pumpBody.position.set(0.445, 0.44, 0);
   powerPackGroup.add(pumpBody);
 
-  // 4-Bolt SAE Suction Flange Pad on Vane Pump (+Z side facing SFERALOCK suction valve; kept flush at 0.58, 0.44, 0.175)
-  const pumpSaePad = makeMesh(
+  // Authentic Dual TOP 4-Bolt SAE Machined Pads on PV2R1 / ATOS PFE-31 Vane Pump:
+  //   (A) REAR (+X, local 0.64, 0.625, 0 -> world 2.39, 1.045, 0.12): LARGER 4-bolt SAE Suction pad (Ø28)
+  //   (B) FRONT (-X, local 0.50, 0.625, 0 -> world 2.25, 1.045, 0.12): SMALLER 4-bolt SAE Discharge pad (Ø15)
+  const addMachineTopSaePad = (
+    lx: number,
+    pw: number,
+    pd: number,
+    boreR: number,
+    bdx: number,
+    bdz: number,
+  ) => {
+    const riser = makeMesh(
+      'hydraulic_power_pack',
+      trackGeo(tracker, new THREE.BoxGeometry(pw + 0.014, 0.026, pd + 0.014)),
+      pumpCastMat,
+      false,
+    );
+    riser.position.set(lx, 0.612, 0);
+    powerPackGroup.add(riser);
+
+    const pad = makeMesh(
+      'hydraulic_power_pack',
+      trackGeo(tracker, new THREE.BoxGeometry(pw, 0.018, pd)),
+      powerChromeMat,
+      false,
+    );
+    pad.position.set(lx, 0.628, 0);
+    powerPackGroup.add(pad);
+
+    const bore = makeMesh(
+      'hydraulic_power_pack',
+      trackGeo(tracker, new THREE.CylinderGeometry(boreR, boreR, 0.022, 14)),
+      sensorBodyDarkMat,
+      false,
+    );
+    bore.position.set(lx, 0.632, 0);
+    powerPackGroup.add(bore);
+
+    const bGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.011, 0.011, 0.028, 8));
+    for (const [bx, bz] of [
+      [-bdx, -bdz],
+      [bdx, -bdz],
+      [-bdx, bdz],
+      [bdx, bdz],
+    ] as const) {
+      const bolt = makeMesh('hydraulic_power_pack', bGeo, sensorBodyDarkMat, false);
+      bolt.position.set(lx + bx, 0.638, bz);
+      powerPackGroup.add(bolt);
+    }
+  };
+  addMachineTopSaePad(0.64, 0.122, 0.172, 0.042, 0.04, 0.062);
+  addMachineTopSaePad(0.5, 0.092, 0.128, 0.026, 0.03, 0.042);
+
+  // Integrated Side Control/Relief Valve (`Section Y-Y`) on -Z flank of Vane Pump
+  const pumpSideValvePad = makeMesh(
     'hydraulic_power_pack',
-    trackGeo(tracker, new THREE.BoxGeometry(0.16, 0.2, 0.03)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.09, 0.1, 0.026)),
     powerChromeMat,
     false,
   );
-  pumpSaePad.position.set(0.58, 0.44, 0.175);
-  powerPackGroup.add(pumpSaePad);
+  pumpSideValvePad.position.set(0.62, 0.42, -0.172);
+  powerPackGroup.add(pumpSideValvePad);
+
+  const pumpSideValveHex = makeMesh(
+    'hydraulic_power_pack',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.026, 0.028, 0.05, 6)).rotateX(Math.PI / 2),
+    powerBrassMat,
+    false,
+  );
+  pumpSideValveHex.position.set(0.62, 0.42, -0.205);
+  powerPackGroup.add(pumpSideValveHex);
 
   const pumpRearCoverGeo = trackGeo(
     tracker,
-    new THREE.ExtrudeGeometry(makePumpRoundedRect(0.32, 0.33, 0.042), {
-      depth: 0.042,
+    new THREE.ExtrudeGeometry(makePumpRoundedRect(0.32, 0.33, 0.044), {
+      depth: 0.048,
       bevelEnabled: true,
       bevelThickness: 0.007,
       bevelSize: 0.007,
@@ -1075,28 +1138,19 @@ export function buildBillionMachine(
     [-0.12, -0.115],
   ] as const) {
     const rBolt = makeMesh('hydraulic_power_pack', pumpFlangeBoltGeo, sensorBodyDarkMat, false);
-    rBolt.position.set(0.755, 0.44 + cy, cz);
+    rBolt.position.set(0.76, 0.44 + cy, cz);
     powerPackGroup.add(rBolt);
   }
 
-  const pumpRearRoundCap = makeMesh(
+  // Blue POOCCA PV2R1 nameplate on rear cover face (+X)
+  const pumpBlueNameplate = makeMesh(
     'hydraulic_power_pack',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.1, 0.118, 0.045, 20)).rotateZ(-Math.PI / 2),
-    powerChromeMat,
+    trackGeo(tracker, new THREE.BoxGeometry(0.008, 0.085, 0.145)),
+    accumBlueMat,
     false,
   );
-  pumpRearRoundCap.position.set(0.775, 0.44, 0);
-  powerPackGroup.add(pumpRearRoundCap);
-
-  // Discharge riser collar atop Vane Pump feeding Bloc de pompe flexible (kept flush at 0.58, 0.61, 0.02)
-  const pumpDischargeCollar = makeMesh(
-    'hydraulic_power_pack',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.055, 0.06, 0.08, 12)),
-    powerChromeMat,
-    false,
-  );
-  pumpDischargeCollar.position.set(0.58, 0.61, 0.02);
-  powerPackGroup.add(pumpDischargeCollar);
+  pumpBlueNameplate.position.set(0.77, 0.44, 0);
+  powerPackGroup.add(pumpBlueNameplate);
 
   // Authentic SFERALOCK Suction Ball Valve + Red C-Shaped Steel Bracket + SOLDO SB01200-2 Switch Box (OPEN green)
   const suctionValveGroup = new THREE.Group();
@@ -1531,7 +1585,8 @@ export function buildBillionMachine(
   sgContactLed.position.set(0.91, 0.68, 1.055);
   oilTankGroup.add(sgContactLed);
 
-  // Multi-Tube Water/Oil Radiator (Radiateur / Échangeur thermique eau-huile) with exposed copper tube bundle & 4 explicit Oil/Water IN/OUT pipes
+  // Multi-Tube Water/Oil Radiator (Radiateur / Échangeur thermique eau-huile, Contre-courant)
+  // Bolted solidly to tank front wall via U-brackets, with internal brass Chicanes (baffles) & 6 copper tubes
   const coolerShell = makeMesh(
     'hydraulic_oil_tank',
     trackGeo(
@@ -1542,6 +1597,13 @@ export function buildBillionMachine(
   );
   coolerShell.position.set(0.24, 0.42, 1.08);
   oilTankGroup.add(coolerShell);
+
+  const coolerBracketGeo = trackGeo(tracker, new THREE.BoxGeometry(0.08, 0.24, 0.14));
+  for (const bx of [0.06, 0.42]) {
+    const cBracket = makeMesh('hydraulic_oil_tank', coolerBracketGeo, tankSteelMat, false);
+    cBracket.position.set(bx, 0.42, 1.01);
+    oilTankGroup.add(cBracket);
+  }
 
   for (const bx of [-0.04, 0.52]) {
     const bonnet = makeMesh(
@@ -1555,34 +1617,43 @@ export function buildBillionMachine(
   }
 
   for (const ty of [0.37, 0.42, 0.47]) {
-    const cTube = makeMesh(
-      'hydraulic_oil_tank',
-      trackGeo(tracker, new THREE.CylinderGeometry(0.016, 0.016, 0.48, 10)).rotateZ(Math.PI / 2),
-      coolerCopperMat,
-      false,
-    );
-    cTube.position.set(0.24, ty, 1.09);
-    oilTankGroup.add(cTube);
+    for (const tz of [1.055, 1.115]) {
+      const cTube = makeMesh(
+        'hydraulic_oil_tank',
+        trackGeo(tracker, new THREE.CylinderGeometry(0.014, 0.014, 0.48, 10)).rotateZ(Math.PI / 2),
+        coolerCopperMat,
+        false,
+      );
+      cTube.position.set(0.24, ty, tz);
+      oilTankGroup.add(cTube);
+    }
   }
 
-  // Water IN (Blue 90° pipe) & Water OUT (Cyan 90° pipe) on Radiator bonnets
-  const waterInPipe = makeMesh(
-    'hydraulic_oil_tank',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.024, 0.024, 0.22, 10)).rotateX(Math.PI / 2),
-    waterPortBlueMat,
-    false,
+  // Internal Brass Chicanes (baffles) forcing oil zigzag across copper water tubes
+  const radBaffleGeo = trackGeo(
+    tracker,
+    new THREE.CylinderGeometry(0.114, 0.114, 0.012, 16).rotateZ(Math.PI / 2),
   );
-  waterInPipe.position.set(-0.04, 0.38, 1.18);
-  oilTankGroup.add(waterInPipe);
+  for (const bx of [0.08, 0.2, 0.32, 0.42]) {
+    const baffle = makeMesh('hydraulic_oil_tank', radBaffleGeo, powerBrassMat, false);
+    baffle.position.set(bx, 0.42, 1.08);
+    oilTankGroup.add(baffle);
+  }
 
-  const waterOutPipe = makeMesh(
-    'hydraulic_oil_tank',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.024, 0.024, 0.22, 10)).rotateX(Math.PI / 2),
-    waterOutCyanMat,
-    false,
+  // Counter-Current Machined Brass Water Ports:
+  //   - RIGHT bonnet (local x = +0.52 -> world 4.88): Cold Water IN (Blue, enters where Cooled Oil exits)
+  //   - LEFT bonnet  (local x = -0.04 -> world 4.32): Warm Water OUT (Cyan, exits where Hot Oil entered)
+  const radWaterPortGeo = trackGeo(
+    tracker,
+    new THREE.CylinderGeometry(0.032, 0.032, 0.06, 6).rotateX(Math.PI / 2),
   );
-  waterOutPipe.position.set(0.52, 0.46, 1.18);
-  oilTankGroup.add(waterOutPipe);
+  const radWaterInBoss = makeMesh('hydraulic_oil_tank', radWaterPortGeo, waterPortBlueMat, false);
+  radWaterInBoss.position.set(0.52, 0.38, 1.19);
+  oilTankGroup.add(radWaterInBoss);
+
+  const radWaterOutBoss = makeMesh('hydraulic_oil_tank', radWaterPortGeo, waterOutCyanMat, false);
+  radWaterOutBoss.position.set(-0.04, 0.46, 1.19);
+  oilTankGroup.add(radWaterOutBoss);
 
   // Oil IN (from Return Bus T at world y=1.12) & Cooled Oil OUT (to Return Filter at world y=1.20)
   const radOilInRiser = makeMesh(
@@ -1835,6 +1906,29 @@ export function buildBillionMachine(
     const subPlate = makeMesh('hydraulic_manifold', padGeo, manifoldPadMat);
     subPlate.position.set(sx, 0, 0.23);
     manifoldGroup.add(subPlate);
+
+    // Station 2 (YV4/YV18 · Verrouillage 140T): Authentic Modular Clapet Anti-Retour Piloté Sandwich Block + Brass Caps
+    if (i === 1) {
+      const pilotCheckBlock = makeMesh(
+        'hydraulic_manifold',
+        trackGeo(tracker, new THREE.BoxGeometry(0.16, 0.165, 0.045)),
+        manifoldBrassMat,
+        false,
+      );
+      pilotCheckBlock.position.set(sx, 0, 0.252);
+      manifoldGroup.add(pilotCheckBlock);
+
+      for (const sideX of [-0.092, 0.092]) {
+        const cap = makeMesh(
+          'hydraulic_manifold',
+          trackGeo(tracker, new THREE.CylinderGeometry(0.022, 0.022, 0.028, 6)).rotateZ(Math.PI / 2),
+          powerChromeMat,
+          false,
+        );
+        cap.position.set(sx + sideX, 0, 0.252);
+        manifoldGroup.add(cap);
+      }
+    }
 
     // Blue CETOP 4/3 double-solenoid valve body mounted vertically along Y (zero X overlap!)
     const vBody = makeMesh('manifold_solenoids', cetopBodyGeo, valveBodyMat);
@@ -3355,6 +3449,30 @@ export function buildBillionMachine(
   purgeDropTray.position.set(3.48, 2.48, 0.06);
   carriageGroup.add(purgeDropTray);
 
+  // Symmetrical Front Guide Yoke Frame (`Flasque avant de guidage`, x = 3.80) bolted down onto frontFeedBase & frontSled:
+  // Anchors all 4 chrome guide columns (y = D.axisY ± 0.38, z = ±0.46) with zero floating ends!
+  const frontGuideCheekGeo = trackGeo(tracker, new THREE.BoxGeometry(0.16, 0.92, 0.34));
+  for (const gz of [-0.46, 0.46]) {
+    const fCheek = makeMesh('injection_carriage', frontGuideCheekGeo, carrBeigeMat);
+    fCheek.position.set(3.8, D.axisY, gz);
+    carriageGroup.add(fCheek);
+  }
+  const frontGuideTopBridge = makeMesh(
+    'injection_carriage',
+    trackGeo(tracker, new THREE.BoxGeometry(0.16, 0.16, 1.26)),
+    carrBeigeMat,
+  );
+  frontGuideTopBridge.position.set(3.8, D.axisY + 0.46, 0);
+  carriageGroup.add(frontGuideTopBridge);
+
+  const frontGuideLowerBridge = makeMesh(
+    'injection_carriage',
+    trackGeo(tracker, new THREE.BoxGeometry(0.18, 0.34, 1.48)),
+    carrSteelMat,
+  );
+  frontGuideLowerBridge.position.set(3.78, 2.1, 0);
+  carriageGroup.add(frontGuideLowerBridge);
+
   // Heavy cast clamping collar separating Heated Barrel from Cold Feed Throat & Rear Seal Sleeve (`x = 3.20`)
   const barrelMountCollarGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.28, 0.28, 0.12, 24));
   barrelMountCollarGeo.rotateZ(Math.PI / 2);
@@ -3366,34 +3484,72 @@ export function buildBillionMachine(
   barrelMountCollar.position.set(3.2, D.axisY, 0);
   carriageGroup.add(barrelMountCollar);
 
-  // Open-Center Rear Carriage U-Frame (`x = 5.42..5.66`) — central clearance allows 5-Star Radial Motor travel!
+  // Closed-Portal Rear Carriage Frame (`Cadre portique arrière`, x = 5.54) —
+  // Central opening (|z| < 0.52) clears the 5-Star Radial Motor travel while anchoring BOTH Twin Cylinders & all 4 Guide Columns!
   const rearYokeBase = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.3, 0.36, 1.56)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.32, 0.38, 1.6)),
     carrBeigeMat,
   );
   rearYokeBase.position.set(5.54, 2.09, 0);
   carriageGroup.add(rearYokeBase);
 
-  const rearPillarGeo = trackGeo(tracker, new THREE.BoxGeometry(0.3, 1.04, 0.28));
+  const rearPillarGeo = trackGeo(tracker, new THREE.BoxGeometry(0.32, 1.12, 0.28));
   for (const pz of [-0.66, 0.66]) {
     const pillar = makeMesh('injection_carriage', rearPillarGeo, carrBeigeMat);
-    pillar.position.set(5.54, 2.72, pz);
+    pillar.position.set(5.54, 2.75, pz);
     carriageGroup.add(pillar);
   }
 
-  // 4 Hardened Chrome Guide Columns (`Colonnes de guidage`) guiding the Moving Motor/Thrust Crosshead (x = 3.82..5.42)
-  const guideColGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.042, 0.042, 1.64, 14));
+  // Overhead Rear Portal Tie-Beam (`Traverse supérieure portique`) above 5-Star Motor (y = 3.33, clears motor r=0.46)
+  const rearTopPortalBeam = makeMesh(
+    'injection_carriage',
+    trackGeo(tracker, new THREE.BoxGeometry(0.32, 0.16, 1.6)),
+    carrBeigeMat,
+  );
+  rearTopPortalBeam.position.set(5.54, 3.33, 0);
+  carriageGroup.add(rearTopPortalBeam);
+
+  // 4 Machined Guide-Column Clamping Bosses & Cantilever Brackets at BOTH ends (x = 3.80 front, x = 5.50 rear)
+  const guideClampCollarGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.082, 0.082, 0.16, 16));
+  guideClampCollarGeo.rotateZ(Math.PI / 2);
+  const guideClampCapBoltGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.022, 0.022, 0.19, 8));
+  guideClampCapBoltGeo.rotateZ(Math.PI / 2);
+  const rearCantileverBracketGeo = trackGeo(tracker, new THREE.BoxGeometry(0.22, 0.16, 0.28));
+
+  // 4 Hardened Chrome Guide Columns (`Colonnes de guidage`) anchored rigidly between Front Yoke (3.80) & Rear Portal (5.52)
+  const guideColGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.044, 0.044, 1.72, 16));
   guideColGeo.rotateZ(Math.PI / 2);
   for (const gy of [D.axisY - 0.38, D.axisY + 0.38]) {
     for (const gz of [-0.46, 0.46]) {
       const col = makeMesh('injection_carriage', guideColGeo, carrChromeMat, false);
-      col.position.set(4.62, gy, gz);
+      col.position.set(4.66, gy, gz);
       carriageGroup.add(col);
+
+      // Front clamping collar + hex bolt on Front Guide Yoke (x = 3.80)
+      const fBoss = makeMesh('injection_carriage', guideClampCollarGeo, carrSteelMat, false);
+      fBoss.position.set(3.8, gy, gz);
+      carriageGroup.add(fBoss);
+      const fBolt = makeMesh('injection_carriage', guideClampCapBoltGeo, carrChromeMat, false);
+      fBolt.position.set(3.8, gy, gz);
+      carriageGroup.add(fBolt);
+
+      // Rear inward cantilever ear bracket spanning from pillar (z = ±0.66) to column (z = ±0.46) + clamping collar
+      const rArm = makeMesh('injection_carriage', rearCantileverBracketGeo, carrBeigeMat, false);
+      rArm.position.set(5.52, gy, gz > 0 ? 0.56 : -0.56);
+      carriageGroup.add(rArm);
+
+      const rBoss = makeMesh('injection_carriage', guideClampCollarGeo, carrSteelMat, false);
+      rBoss.position.set(5.5, gy, gz);
+      carriageGroup.add(rBoss);
+      const rBolt = makeMesh('injection_carriage', guideClampCapBoltGeo, carrChromeMat, false);
+      rBolt.position.set(5.5, gy, gz);
+      carriageGroup.add(rBolt);
     }
   }
 
-  // Twin Parallel Heavy Hydraulic Injection Cylinder Barrels (`Vérins d'injection`, mounted on Rear Yoke pillars at z = ±0.66, ZERO barrel/screw intersection!)
+  // Twin Parallel Heavy Hydraulic Injection Cylinder Barrels (`Vérins d'injection`)
+  // Supported solidly by: (1) Rear Portal Flange (x=5.46), (2) Welded Lower Cradle Sub-Frame, (3) Mid-Barrel Saddles, & (4) Rear Bolster Pedestals!
   const injCylGeo = trackGeo(
     tracker,
     new THREE.CylinderGeometry(0.145, 0.145, 1.24, 24),
@@ -3414,7 +3570,34 @@ export function buildBillionMachine(
     metalness: 0.86,
   });
 
+  // Heavy Welded Twin-Cylinder Cradle Sub-Frame (`Berceau support vérins d'injection`) extending x = 5.54..6.78
+  const cradleLongBeamGeo = trackGeo(tracker, new THREE.BoxGeometry(1.26, 0.24, 0.26));
+  const cradleMidSaddleGeo = trackGeo(tracker, new THREE.BoxGeometry(0.22, 0.64, 0.26));
+  const cradleRearPedestalGeo = trackGeo(tracker, new THREE.BoxGeometry(0.18, 0.72, 0.3));
+  const cradleGussetGeo = trackGeo(tracker, new THREE.BoxGeometry(0.76, 0.16, 0.18));
+
   for (const sz of [-0.66, 0.66]) {
+    // Longitudinal lower cradle rail bolted onto rearSled & rearYokeBase
+    const cradleRail = makeMesh('injection_carriage', cradleLongBeamGeo, carrSteelMat);
+    cradleRail.position.set(6.16, 1.84, sz);
+    carriageGroup.add(cradleRail);
+
+    // Angled knee gusset tying cradle rail cleanly into rearSled / rearYokeBase
+    const gusset = makeMesh('injection_carriage', cradleGussetGeo, carrSteelMat, false);
+    gusset.position.set(5.98, 2.02, sz);
+    gusset.rotation.z = -0.22;
+    carriageGroup.add(gusset);
+
+    // Mid-barrel steel saddle block cradling cylinder underside directly onto cradle rail
+    const midSaddle = makeMesh('injection_carriage', cradleMidSaddleGeo, carrBeigeMat);
+    midSaddle.position.set(6.08, 2.28, sz);
+    carriageGroup.add(midSaddle);
+
+    // Heavy rear cylinder pedestal bolted from cradle rail up to cylinder rear cap
+    const rearPedestal = makeMesh('injection_carriage', cradleRearPedestalGeo, carrBeigeMat);
+    rearPedestal.position.set(6.71, 2.28, sz);
+    carriageGroup.add(rearPedestal);
+
     const cyl = makeMesh('injection_carriage', injCylGeo, carrSteelMat);
     cyl.position.set(6.06, D.axisY, sz);
     carriageGroup.add(cyl);
@@ -3432,18 +3615,18 @@ export function buildBillionMachine(
     carriageGroup.add(pCap);
   }
 
-  // Rear Cylinder End Tie-Yoke (open center behind Motor, side caps at z=±0.66 tied along lower cross-bar)
+  // Rear Cylinder End Tie-Yoke resting squarely atop both Cradle Rails & Rear Pedestals
   const injRearLowerTie = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.14, 0.16, 1.56)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.18, 0.22, 1.6)),
     carrBeigeMat,
   );
-  injRearLowerTie.position.set(6.71, D.axisY - 0.24, 0);
+  injRearLowerTie.position.set(6.71, 1.88, 0);
   carriageGroup.add(injRearLowerTie);
-  const injRearCapGeo = trackGeo(tracker, new THREE.BoxGeometry(0.14, 0.42, 0.3));
+  const injRearCapGeo = trackGeo(tracker, new THREE.BoxGeometry(0.16, 0.44, 0.32));
   for (const sz of [-0.66, 0.66]) {
     const cap = makeMesh('injection_carriage', injRearCapGeo, carrBeigeMat);
-    cap.position.set(6.71, D.axisY - 0.04, sz);
+    cap.position.set(6.71, D.axisY, sz);
     carriageGroup.add(cap);
   }
 
@@ -3629,12 +3812,12 @@ export function buildBillionMachine(
     barrelGroup.add(groove);
   }
 
-  // Brass Cold-Water Inlet/Outlet Hex Ports on rear flank of Zone Froide Jacket (`x = 2.72, 3.00; z = -0.26`)
+  // Brass Cold-Water Inlet/Outlet Hex Ports on rear flank of Zone Froide Jacket (`x = 2.74, 2.98; z = -0.26`)
   const coldPortGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.034, 0.034, 0.09, 6));
   coldPortGeo.rotateX(Math.PI / 2);
-  for (const wx of [D.hopperCenterX - 0.14, D.hopperCenterX + 0.14]) {
+  for (const wx of [D.hopperCenterX - 0.12, D.hopperCenterX + 0.12]) {
     const wp = makeMesh('barrel_hopper', coldPortGeo, brassFittingMat, false);
-    wp.position.set(wx, D.axisY + 0.14, -0.255);
+    wp.position.set(wx, D.axisY + 0.14, -0.26);
     barrelGroup.add(wp);
   }
 
@@ -3647,7 +3830,7 @@ export function buildBillionMachine(
     barrelGroup.add(seal);
   }
 
-  // Copper Hot-Oil Coils strictly ahead of the Cold Feed Zone (`1.18 .. 2.46`)
+  // Copper Hot-Oil Coils strictly ahead of the Cold Feed Zone (`1.18 .. 2.40`)
   const barrelCoilXs = [
     1.18, 1.32, 1.46, 1.6,
     1.84, 1.98, 2.12, 2.26, 2.4,
@@ -3662,38 +3845,45 @@ export function buildBillionMachine(
     barrelFrontCutawayGroup.add(frontRing);
   }
 
-  // Twin Rear/Top Copper Supply (Aller) & Return (Retour) Oil Distribution Headers behind hopper clearance (`z=-0.28/-0.36`) to x=3.06
+  // Twin Rear/Top Copper Supply (Aller, z=-0.18) & Return (Retour, z=-0.28) Oil Distribution Headers
+  // Strictly span heated section x ∈ [1.13, 2.55], stopping cleanly BEFORE Zone Froide water ports (x = 2.74 / 2.98)!
   const jacketCentersX = [1.46, 1.98, 2.36];
-  const oilHeaderGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.03, 0.03, 1.94, 12));
+  const oilHeaderGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.03, 0.03, 1.42, 12));
   oilHeaderGeo.rotateZ(Math.PI / 2);
   const supplyHeader = makeMesh('barrel_hopper', oilHeaderGeo, copperOilTubeMat, false);
-  supplyHeader.position.set(2.1, D.axisY + 0.34, -0.14);
+  supplyHeader.position.set(1.84, D.axisY + 0.34, -0.18);
   barrelGroup.add(supplyHeader);
 
   const returnHeader = makeMesh('barrel_hopper', oilHeaderGeo, copperOilTubeMat, false);
-  returnHeader.position.set(2.1, D.axisY + 0.22, -0.26);
+  returnHeader.position.set(1.84, D.axisY + 0.22, -0.28);
   barrelGroup.add(returnHeader);
 
   const unionGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.04, 0.04, 0.14, 10));
-  const retBranchGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.022, 0.022, 0.14, 10));
+  const supBranchGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.022, 0.022, 0.12, 10));
+  supBranchGeo.rotateX(Math.PI / 2);
+  const retBranchGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.022, 0.022, 0.18, 10));
   retBranchGeo.rotateX(Math.PI / 2);
   const headerEndHexGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.042, 0.042, 0.06, 6));
   headerEndHexGeo.rotateZ(Math.PI / 2);
   for (const jx of [1.18, ...jacketCentersX]) {
     const riser = makeMesh('barrel_hopper', unionGeo, brassFittingMat, false);
-    riser.position.set(jx, D.axisY + 0.26, -0.14);
+    riser.position.set(jx, D.axisY + 0.27, -0.18);
     barrelGroup.add(riser);
+
+    const supBranch = makeMesh('barrel_hopper', supBranchGeo, copperOilTubeMat, false);
+    supBranch.position.set(jx, D.axisY + 0.24, -0.12);
+    barrelGroup.add(supBranch);
 
     const retBranch = makeMesh('barrel_hopper', retBranchGeo, copperOilTubeMat, false);
     retBranch.position.set(jx, D.axisY + 0.22, -0.19);
     barrelGroup.add(retBranch);
   }
   for (const [hy, hz] of [
-    [D.axisY + 0.34, -0.14],
-    [D.axisY + 0.22, -0.26],
+    [D.axisY + 0.34, -0.18],
+    [D.axisY + 0.22, -0.28],
   ] as const) {
     const endHex = makeMesh('barrel_hopper', headerEndHexGeo, brassFittingMat, false);
-    endHex.position.set(3.06, hy, hz);
+    endHex.position.set(2.55, hy, hz);
     barrelGroup.add(endHex);
   }
 
@@ -3775,6 +3965,43 @@ export function buildBillionMachine(
     roughness: 0.24,
     metalness: 0.9,
   });
+  const boilerGlowMat = createPartMat('oil_thermoregulator', {
+    color: 0xf97316,
+    emissive: 0xea580c,
+    emissiveIntensity: 0.85,
+    roughness: 0.3,
+    metalness: 0.25,
+  });
+  const boilerOilGlassMat = trackMat(
+    tracker,
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      roughness: 0.14,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    }),
+  );
+  const boilerAmberOilMat = createPartMat('oil_thermoregulator', {
+    color: 0xd97706,
+    emissive: 0x92400e,
+    emissiveIntensity: 0.22,
+    roughness: 0.2,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.78,
+  });
+  const boilerLimitBlueMat = createPartMat('oil_thermoregulator', {
+    color: 0x1d4ed8,
+    roughness: 0.36,
+    metalness: 0.32,
+  });
+  const boilerWaterPortMat = createPartMat('oil_thermoregulator', {
+    color: 0x0284c7,
+    roughness: 0.34,
+    metalness: 0.55,
+  });
   const boilerFaceMat = createPartMat('oil_thermoregulator', {
     map: createOilBoilerFaceTexture(tracker, maxAniso),
     roughness: 0.36,
@@ -3807,88 +4034,183 @@ export function buildBillionMachine(
     }
   }
 
-  // Main wheeled steel cabinet chassis (y = 0.10 -> 1.28)
-  const boilerCabinet = makeMesh(
+  // Heavy steel cabinet base platform (y = 0.10 -> 0.24) + back/top frame framing the cutaway bay
+  const boilerBaseDeck = makeMesh(
     'oil_thermoregulator',
-    trackGeo(tracker, new THREE.BoxGeometry(1.02, 1.18, 0.82)),
+    trackGeo(tracker, new THREE.BoxGeometry(1.06, 0.14, 0.84)),
     boilerDarkMat,
   );
-  boilerCabinet.position.set(0, 0.69, 0);
-  boilerGroup.add(boilerCabinet);
+  boilerBaseDeck.position.set(0, 0.17, 0);
+  boilerGroup.add(boilerBaseDeck);
 
-  // Side insulated orange-red thermal boiler panels
-  const boilerTrim = makeMesh(
+  const boilerRearPanel = makeMesh(
     'oil_thermoregulator',
-    trackGeo(tracker, new THREE.BoxGeometry(1.06, 0.84, 0.72)),
-    boilerOrangeMat,
-  );
-  boilerTrim.position.set(0, 0.66, 0);
-  boilerGroup.add(boilerTrim);
-
-  // Vertical insulated thermal oil heating vessel & top expansion tank
-  const boilerDrum = makeMesh(
-    'oil_thermoregulator',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.24, 0.24, 0.66, 22)),
-    boilerOrangeMat,
-  );
-  boilerDrum.position.set(-0.24, 1.56, -0.08);
-  boilerGroup.add(boilerDrum);
-
-  const expansionTank = makeMesh(
-    'oil_thermoregulator',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.16, 0.16, 0.24, 18)),
+    trackGeo(tracker, new THREE.BoxGeometry(1.04, 1.04, 0.12)),
     boilerDarkMat,
   );
-  expansionTank.position.set(-0.24, 1.98, -0.08);
-  boilerGroup.add(expansionTank);
+  boilerRearPanel.position.set(0, 0.76, -0.35);
+  boilerGroup.add(boilerRearPanel);
 
-  // Autonomous local control console on top right facing forward (+Z)
+  const boilerTopDeck = makeMesh(
+    'oil_thermoregulator',
+    trackGeo(tracker, new THREE.BoxGeometry(1.06, 0.08, 0.82)),
+    boilerOrangeMat,
+  );
+  boilerTopDeck.position.set(0, 1.28, 0);
+  boilerGroup.add(boilerTopDeck);
+
+  // Translucent Thermal-Oil Reservoir (`Réservoir Huile caloporteuse`) on left half (`x = -0.24`)
+  const resOilFill = makeMesh(
+    'oil_thermoregulator',
+    trackGeo(tracker, new THREE.BoxGeometry(0.46, 0.62, 0.5)),
+    boilerAmberOilMat,
+    false,
+  );
+  resOilFill.position.set(-0.24, 0.56, 0.02);
+  boilerGroup.add(resOilFill);
+
+  const resGlassShell = makeMesh(
+    'oil_thermoregulator',
+    trackGeo(tracker, new THREE.BoxGeometry(0.48, 0.86, 0.52)),
+    boilerOilGlassMat,
+    false,
+  );
+  resGlassShell.position.set(-0.24, 0.68, 0.02);
+  boilerGroup.add(resGlassShell);
+
+  // Submerged Helical Copper Cooling Coil (`Serpentin eau froide`) visible inside reservoir
+  const serpRingGeo = trackGeo(tracker, new THREE.TorusGeometry(0.15, 0.018, 10, 22));
+  serpRingGeo.rotateX(Math.PI / 2);
+  for (let s = 0; s < 4; s++) {
+    const sr = makeMesh('oil_thermoregulator', serpRingGeo, boilerCopperMat, false);
+    sr.position.set(-0.28, 0.34 + s * 0.11, 0.02);
+    boilerGroup.add(sr);
+  }
+
+  // Mechanical Lever Float (`Flotteur à boule + Tige verticale`) keeping Fin de course ABOVE hot lid!
+  const floatBall = makeMesh(
+    'oil_thermoregulator',
+    trackGeo(tracker, new THREE.SphereGeometry(0.068, 16, 14)),
+    boilerGlowMat,
+    false,
+  );
+  floatBall.position.set(-0.1, 0.86, 0.08);
+  boilerGroup.add(floatBall);
+
+  const floatRod = makeMesh(
+    'oil_thermoregulator',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.014, 0.014, 0.72, 10)),
+    boilerDarkMat,
+    false,
+  );
+  floatRod.position.set(-0.1, 1.24, 0.08);
+  boilerGroup.add(floatRod);
+
+  const floatGland = makeMesh(
+    'oil_thermoregulator',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.032, 0.032, 0.07, 10)),
+    boilerCopperMat,
+    false,
+  );
+  floatGland.position.set(-0.1, 1.33, 0.08);
+  boilerGroup.add(floatGland);
+
+  // Elevated Dry `Fin de course` Limit Switch mounted on cool-air standoff bracket (`y = 1.56`)
+  const fcStandoff = makeMesh(
+    'oil_thermoregulator',
+    trackGeo(tracker, new THREE.BoxGeometry(0.055, 0.28, 0.065)),
+    boilerDarkMat,
+    false,
+  );
+  fcStandoff.position.set(-0.22, 1.46, 0.08);
+  boilerGroup.add(fcStandoff);
+
+  const fcBody = makeMesh(
+    'oil_thermoregulator',
+    trackGeo(tracker, new THREE.BoxGeometry(0.095, 0.13, 0.08)),
+    boilerLimitBlueMat,
+  );
+  fcBody.position.set(-0.22, 1.58, 0.08);
+  boilerGroup.add(fcBody);
+
+  const fcLever = makeMesh(
+    'oil_thermoregulator',
+    trackGeo(tracker, new THREE.BoxGeometry(0.11, 0.02, 0.024)),
+    boilerCopperMat,
+    false,
+  );
+  fcLever.position.set(-0.14, 1.6, 0.08);
+  boilerGroup.add(fcLever);
+
+  // Cutaway 380V Chaudière Heating Chamber (`Corps de chauffe`, right half `x = +0.24`) w/ 3 glowing Thermoplongeurs
+  const boilerDrumShell = makeMesh(
+    'oil_thermoregulator',
+    trackGeo(
+      tracker,
+      new THREE.CylinderGeometry(0.17, 0.17, 0.56, 22, 1, true, Math.PI * 0.45, Math.PI * 1.15),
+    ),
+    boilerOrangeMat,
+  );
+  boilerDrumShell.position.set(0.24, 0.92, 0.02);
+  boilerGroup.add(boilerDrumShell);
+
+  for (const ex of [0.18, 0.24, 0.3]) {
+    const elem = makeMesh(
+      'oil_thermoregulator',
+      trackGeo(tracker, new THREE.CylinderGeometry(0.018, 0.018, 0.42, 10)),
+      boilerGlowMat,
+      false,
+    );
+    elem.position.set(ex, 0.92, 0.04);
+    boilerGroup.add(elem);
+  }
+
+  // Dedicated Gear Circulation Pump (`Pompe à engrenages`) & Motor on right flank (`y = 0.42`)
+  const circPumpGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.13, 0.13, 0.36, 18));
+  circPumpGeo.rotateZ(Math.PI / 2);
+  const circPump = makeMesh('oil_thermoregulator', circPumpGeo, boilerDarkMat);
+  circPump.position.set(0.26, 0.42, 0.12);
+  boilerGroup.add(circPump);
+
+  // Autonomous 380V Coffret Électrique (`Coffret 380V`) on top right facing forward (+Z)
   const boilerConsole = makeMesh(
     'oil_thermoregulator',
-    trackGeo(tracker, new THREE.BoxGeometry(0.46, 0.46, 0.34)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.48, 0.48, 0.36)),
     boilerDarkMat,
   );
-  boilerConsole.position.set(0.24, 1.5, 0.08);
+  boilerConsole.position.set(0.24, 1.56, 0.08);
   boilerGroup.add(boilerConsole);
 
   const boilerFace = makeMesh(
     'oil_thermoregulator',
-    trackGeo(tracker, new THREE.PlaneGeometry(0.42, 0.42)),
+    trackGeo(tracker, new THREE.PlaneGeometry(0.44, 0.44)),
     boilerFaceMat,
     false,
   );
-  boilerFace.position.set(0.24, 1.5, 0.256);
+  boilerFace.position.set(0.24, 1.56, 0.265);
   boilerGroup.add(boilerFace);
 
-  // Dedicated high-temperature oil circulation pump & finned motor mounted on right flank
-  const circPumpGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.14, 0.14, 0.38, 18));
-  circPumpGeo.rotateZ(Math.PI / 2);
-  const circPump = makeMesh('oil_thermoregulator', circPumpGeo, boilerDarkMat);
-  circPump.position.set(0.66, 0.56, 0);
-  boilerGroup.add(circPump);
+  // Brass Rear Cold-Water Cooling Ports (`Entrée / Sortie Eau Serpentin`, local z = -0.41 -> world -0.96)
+  const cwPortGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.032, 0.032, 0.08, 10));
+  cwPortGeo.rotateX(Math.PI / 2);
+  for (const [wx, wy] of [
+    [-0.21, 0.42],
+    [-0.07, 0.3],
+  ] as const) {
+    const wp = makeMesh('oil_thermoregulator', cwPortGeo, boilerWaterPortMat, false);
+    wp.position.set(wx, wy, -0.41);
+    boilerGroup.add(wp);
+  }
 
-  // Analog oil temperature dial on front of boiler
-  const boilerDial = makeMesh(
-    'oil_thermoregulator',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.11, 0.11, 0.05, 20)),
-    createPartMat('oil_thermoregulator', {
-      map: createGaugeDialTexture(tracker, 'OIL °C', '150 °C'),
-      roughness: 0.28,
-      metalness: 0.2,
-    }),
-  );
-  boilerDial.rotation.x = Math.PI / 2;
-  boilerDial.position.set(-0.24, 0.96, 0.42);
-  boilerGroup.add(boilerDial);
-
-  // Brass Supply (Aller) & Return (Retour) top outlet fittings on the Chaudière
+  // Brass Supply (Aller) & Return (Retour) top outlet fittings on the Thermorégulateur rear deck
+  // (Placed at local (-0.06 / +0.10, 1.36, -0.22) -> world (7.39 / 7.55, 1.44, -0.77), cleanly behind Coffret 380V!)
   for (const fx of [-0.06, 0.1]) {
     const port = makeMesh(
       'oil_thermoregulator',
       trackGeo(tracker, new THREE.CylinderGeometry(0.042, 0.042, 0.18, 12)),
       boilerCopperMat,
     );
-    port.position.set(fx, 1.36, 0.28);
+    port.position.set(fx, 1.36, -0.22);
     boilerGroup.add(port);
   }
 

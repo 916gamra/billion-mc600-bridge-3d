@@ -1589,13 +1589,17 @@ export function buildHydraulicCentralAssembly(
   lanterneSubGroup.add(lanterneFrontFlange);
 
   // =========================================================================
-  // VANE PUMP SUB-ASSEMBLY (POOCCA PV2R1 / CAD-Faithful Orientation & Coaxial X-Axis Cutaway)
-  //   - Front (-X): Keyed input shaft + pilot spigot + 2-bolt diamond flange clamping onto Lanterne
-  //   - Body: Rounded-corner cast-iron cartridge housing (x ∈ [-0.17, +0.13])
-  //   - Ports: +Z 4-Bolt SAE Suction Pad (world -0.68, 0.44, 0.46) & +Y Top Discharge Pad (world -0.68, 0.63, 0.28)
-  //   - Rear (+X): 4-corner bolted cover + protruding circular cartridge cap
-  //   - Cutaway: Front-upper-right shell opens to reveal Coaxial Rotor + 8 Sliding Brass Vanes
-  //              rotating around X in the EXACT same direction as Motor Fan & Coupling!
+  // VANE PUMP SUB-ASSEMBLY (Authentic POOCCA PV2R1 / ATOS PFE-31 Balanced Double-Acting)
+  //   - Front (-X): Keyed input shaft + pilot spigot (Ø82.55) + 2-bolt diamond flange + visible ball bearing
+  //   - Body: Rounded-shoulder dark cast-iron housing (`x ∈ [-0.16, +0.13]`)
+  //   - TOP (+Y): TWO machined 4-bolt SAE rectangular pads side-by-side:
+  //       • REAR (+X): LARGER 4-bolt SAE Suction pad (`ENTRADA Ø28`, world -0.595, 0.62, 0.28)
+  //       • FRONT (-X): SMALLER 4-bolt SAE Discharge pad (`SALIDA Ø15`, world -0.745, 0.62, 0.28)
+  //   - Side (-Z): Integrated Section Y-Y pilot/relief cartridge valve
+  //   - Rear (+X): Removable cover with 4 heavy corner CHC Allen bolts + blue POOCCA PV2R1 nameplate
+  //   - Internal Cartridge (`Cartouche` — slides out in 15-min maintenance mode!):
+  //       Balanced Elliptical (Bi-lobed) Cam Ring + 10 Sliding Brass Vanes + Balanced Bronze Pressure Plates
+  //       + 2 opposite Blue Suction crescents + 2 opposite Red Discharge crescents!
   // =========================================================================
   const pumpSubGroup = new THREE.Group();
   pumpSubGroup.position.set(0.66, 0, 0);
@@ -1607,7 +1611,7 @@ export function buildHydraulicCentralAssembly(
   pumpSubGroup.add(pumpShaftSpinGroup);
 
   const pumpShaftGeo = trackGeo(
-    new THREE.CylinderGeometry(0.036, 0.036, 0.2, 16),
+    new THREE.CylinderGeometry(0.036, 0.036, 0.22, 16),
   );
   pumpShaftGeo.rotateZ(Math.PI / 2);
   pumpShaftSpinGroup.add(
@@ -1622,9 +1626,9 @@ export function buildHydraulicCentralAssembly(
   pumpShaftKey.position.set(-0.02, 0.038, 0);
   pumpShaftSpinGroup.add(pumpShaftKey);
 
-  // Front Pilot Spigot + 2-Bolt Diamond Flange on Pump (-X, bolting flush to Lanterne)
+  // Front Pilot Spigot (Ø82.55 machined steel) + 2-Bolt Diamond Flange on Pump (-X, bolting flush to Lanterne)
   const pumpPilotSpigotGeo = trackGeo(
-    new THREE.CylinderGeometry(0.092, 0.092, 0.04, 24),
+    new THREE.CylinderGeometry(0.095, 0.095, 0.044, 24),
   ).rotateZ(Math.PI / 2);
   const pumpPilotSpigot = makeMesh(
     'vane_pump',
@@ -1636,14 +1640,14 @@ export function buildHydraulicCentralAssembly(
   pumpSubGroup.add(pumpPilotSpigot);
 
   const pumpDiamondShape = new THREE.Shape();
-  pumpDiamondShape.moveTo(-0.175, -0.025);
-  pumpDiamondShape.quadraticCurveTo(-0.195, 0, -0.175, 0.025);
-  pumpDiamondShape.lineTo(-0.07, 0.115);
-  pumpDiamondShape.quadraticCurveTo(0, 0.132, 0.07, 0.115);
-  pumpDiamondShape.lineTo(0.175, 0.025);
-  pumpDiamondShape.quadraticCurveTo(0.195, 0, 0.175, -0.025);
-  pumpDiamondShape.lineTo(0.07, -0.115);
-  pumpDiamondShape.quadraticCurveTo(0, -0.132, -0.07, -0.115);
+  pumpDiamondShape.moveTo(-0.18, -0.025);
+  pumpDiamondShape.quadraticCurveTo(-0.2, 0, -0.18, 0.025);
+  pumpDiamondShape.lineTo(-0.072, 0.118);
+  pumpDiamondShape.quadraticCurveTo(0, 0.135, 0.072, 0.118);
+  pumpDiamondShape.lineTo(0.18, 0.025);
+  pumpDiamondShape.quadraticCurveTo(0.2, 0, 0.18, -0.025);
+  pumpDiamondShape.lineTo(0.072, -0.118);
+  pumpDiamondShape.quadraticCurveTo(0, -0.135, -0.072, -0.118);
   pumpDiamondShape.closePath();
 
   const pumpFrontFlangeGeo = trackGeo(
@@ -1665,16 +1669,37 @@ export function buildHydraulicCentralAssembly(
   pumpSubGroup.add(pumpFrontFlange);
 
   const chcBoltGeo = trackGeo(
-    new THREE.CylinderGeometry(0.02, 0.02, 0.042, 12),
+    new THREE.CylinderGeometry(0.021, 0.021, 0.046, 12),
   );
   chcBoltGeo.rotateZ(Math.PI / 2);
-  for (const bz of [-0.145, 0.145]) {
+  for (const bz of [-0.15, 0.15]) {
     const bolt = makeMesh('vane_pump', chcBoltGeo, darkBoltMat, false);
     bolt.position.set(-0.22, 0, bz);
     pumpSubGroup.add(bolt);
   }
 
-  // Main Cast-Iron Pump Housing (rounded-corner extruded profile around X axis)
+  // Visible Front Input Ball Bearing (`Roulement à billes`) right behind pilot flange
+  const frontBearingRing = makeMesh(
+    'vane_pump',
+    trackGeo(new THREE.TorusGeometry(0.056, 0.012, 10, 20)).rotateY(Math.PI / 2),
+    rotorChromeMat,
+    false,
+  );
+  frontBearingRing.position.set(-0.155, 0, 0);
+  pumpSubGroup.add(frontBearingRing);
+  for (let bi = 0; bi < 8; bi++) {
+    const ba = (bi / 8) * Math.PI * 2;
+    const ball = makeMesh(
+      'vane_pump',
+      trackGeo(new THREE.SphereGeometry(0.011, 8, 8)),
+      sgChromeBoltMat,
+      false,
+    );
+    ball.position.set(-0.155, Math.cos(ba) * 0.056, Math.sin(ba) * 0.056);
+    pumpSubGroup.add(ball);
+  }
+
+  // Helper: Authentic Rounded-Corner Cast-Iron Pump Housing Profile (YZ plane extruded along X)
   const makeRoundedRectShape = (w: number, h: number, r: number) => {
     const s = new THREE.Shape();
     const hw = w * 0.5;
@@ -1691,78 +1716,103 @@ export function buildHydraulicCentralAssembly(
     return s;
   };
 
-  // Solid front-collar + rear-half housing (always visible; leaves front-right cutaway open when pumpCutaway=true!)
-  const pumpBodyFullShape = makeRoundedRectShape(0.33, 0.34, 0.055);
-  const pumpBoreHole = new THREE.Path();
-  pumpBoreHole.absarc(0.02, -0.01, 0.128, 0, Math.PI * 2, true);
-  pumpBodyFullShape.holes.push(pumpBoreHole);
+  // Full closed cast-iron housing sleeve (`!state.pumpCutaway`) using real rounded-shoulder ExtrudeGeometry
+  const pumpFullHousingShape = makeRoundedRectShape(0.33, 0.34, 0.052);
+  const pumpHousingBore = new THREE.Path();
+  pumpHousingBore.absarc(0, 0, 0.132, 0, Math.PI * 2, true);
+  pumpFullHousingShape.holes.push(pumpHousingBore);
 
-  const pumpBodySliceGeo = trackGeo(
-    new THREE.ExtrudeGeometry(pumpBodyFullShape, {
-      depth: 0.28,
+  const pumpFullHousingGeo = trackGeo(
+    new THREE.ExtrudeGeometry(pumpFullHousingShape, {
+      depth: 0.285,
       bevelEnabled: true,
       bevelThickness: 0.008,
       bevelSize: 0.008,
       bevelSegments: 2,
     }),
   );
-  pumpBodySliceGeo.rotateY(Math.PI / 2);
+  pumpFullHousingGeo.rotateY(Math.PI / 2);
 
-  // Back-side half shell (always visible even in cutaway, forms left/rear wall around rotor)
-  const pumpBodyRearHalfShape = new THREE.Shape();
-  pumpBodyRearHalfShape.moveTo(0.02, -0.17);
-  pumpBodyRearHalfShape.lineTo(0.12, -0.17);
-  pumpBodyRearHalfShape.quadraticCurveTo(0.165, -0.17, 0.165, -0.12);
-  pumpBodyRearHalfShape.lineTo(0.165, 0.12);
-  pumpBodyRearHalfShape.quadraticCurveTo(0.165, 0.17, 0.12, 0.17);
-  pumpBodyRearHalfShape.lineTo(-0.12, 0.17);
-  pumpBodyRearHalfShape.quadraticCurveTo(-0.165, 0.17, -0.165, 0.12);
-  pumpBodyRearHalfShape.lineTo(-0.165, -0.01);
-  pumpBodyRearHalfShape.absarc(0.02, -0.01, 0.128, Math.PI, Math.PI * 1.5, false);
-  pumpBodyRearHalfShape.closePath();
+  // Permanent rear/bottom cutaway cradle (`state.pumpCutaway === true`): keeps rear -Z wall, top bridge & bottom saddle solid
+  const pumpCutawayShellShape = new THREE.Shape();
+  pumpCutawayShellShape.moveTo(0.0, -0.17);
+  pumpCutawayShellShape.lineTo(0.115, -0.17);
+  pumpCutawayShellShape.quadraticCurveTo(0.165, -0.17, 0.165, -0.12);
+  pumpCutawayShellShape.lineTo(0.165, 0.12);
+  pumpCutawayShellShape.quadraticCurveTo(0.165, 0.17, 0.115, 0.17);
+  pumpCutawayShellShape.lineTo(-0.115, 0.17);
+  pumpCutawayShellShape.quadraticCurveTo(-0.165, 0.17, -0.165, 0.12);
+  pumpCutawayShellShape.lineTo(-0.165, 0.09);
+  pumpCutawayShellShape.lineTo(-0.128, 0.09);
+  pumpCutawayShellShape.absarc(0, 0, 0.132, Math.PI * 0.78, -Math.PI * 0.5, true);
+  pumpCutawayShellShape.closePath();
 
-  // Simpler & cleaner: Rear/Left Cast Wall always present (`x ∈ [-0.16, +0.13]`, `z < 0.02` + bottom base `y < -0.10`),
-  // while `pumpFrontCutawayCover` closes the front `+Z` & `+X` rear cover plate when `!state.pumpCutaway`!
-  const pumpBaseSaddle = makeMesh(
+  const pumpCutawayShellGeo = trackGeo(
+    new THREE.ExtrudeGeometry(pumpCutawayShellShape, {
+      depth: 0.285,
+      bevelEnabled: true,
+      bevelThickness: 0.007,
+      bevelSize: 0.007,
+      bevelSegments: 2,
+    }),
+  );
+  pumpCutawayShellGeo.rotateY(Math.PI / 2);
+  const pumpCutawayShellMesh = makeMesh(
     'vane_pump',
-    trackGeo(new THREE.BoxGeometry(0.28, 0.075, 0.33)),
+    pumpCutawayShellGeo,
     pumpCastMat,
   );
-  pumpBaseSaddle.position.set(-0.02, -0.135, 0);
-  pumpSubGroup.add(pumpBaseSaddle);
+  pumpCutawayShellMesh.position.set(-0.16, 0, 0);
+  pumpSubGroup.add(pumpCutawayShellMesh);
 
-  const pumpBackWall = makeMesh(
-    'vane_pump',
-    trackGeo(new THREE.BoxGeometry(0.28, 0.27, 0.15)),
-    pumpCastMat,
-  );
-  pumpBackWall.position.set(-0.02, 0.035, -0.09);
-  pumpSubGroup.add(pumpBackWall);
-
-  const pumpFrontRimCollar = makeMesh(
-    'vane_pump',
-    trackGeo(new THREE.BoxGeometry(0.09, 0.34, 0.19)),
-    pumpCastMat,
-  );
-  pumpFrontRimCollar.position.set(-0.115, 0, 0.075);
-  pumpSubGroup.add(pumpFrontRimCollar);
-
-  // Removable Front-Right Cutaway Cover (`pumpFrontCutawayCover`) — when OFF, reveals coaxial spinning cartridge!
+  // Front closed shell (visible ONLY when !state.pumpCutaway)
   const pumpFrontCutawayCover = new THREE.Group();
   pumpSubGroup.add(pumpFrontCutawayCover);
-
-  const pumpCoreFrontCover = makeMesh(
+  const pumpFullHousingMesh = makeMesh(
     'vane_pump',
-    trackGeo(new THREE.BoxGeometry(0.19, 0.34, 0.19)),
+    pumpFullHousingGeo,
     pumpCastMat,
   );
-  pumpCoreFrontCover.position.set(0.025, 0, 0.075);
-  pumpFrontCutawayCover.add(pumpCoreFrontCover);
+  pumpFullHousingMesh.position.set(-0.16, 0, 0);
+  pumpFrontCutawayCover.add(pumpFullHousingMesh);
 
-  // Rear Cover Plate + Protruding Circular Cartridge Cap (+X end, matching 20261206_020105 CAD!)
+  // Authentic Blue POOCCA PV2R1 Nameplate Texture for Rear Cover
+  const createPooccaPlateTexture = (): THREE.CanvasTexture => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(6, 6, 244, 116);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 28px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('POOCCA · ATOS', 128, 42);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.font = 'bold 24px monospace';
+      ctx.fillText('VANE PUMP PV2R1', 128, 76);
+      ctx.fillStyle = '#bfdbfe';
+      ctx.font = '18px monospace';
+      ctx.fillText('PMax 210 BAR · 10 PALETTES', 128, 108);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = maxAnisotropy;
+    bag.textures.add(tex);
+    return tex;
+  };
+
+  // Removable Rear Cover Assembly (`pumpRearCoverAssembly`): slides out along +X during 15-min Cartridge Maintenance!
+  const pumpRearCoverAssembly = new THREE.Group();
+  pumpRearCoverAssembly.position.set(0.13, 0, 0);
+  pumpSubGroup.add(pumpRearCoverAssembly);
+
   const pumpRearPlateGeo = trackGeo(
-    new THREE.ExtrudeGeometry(makeRoundedRectShape(0.32, 0.33, 0.045), {
-      depth: 0.055,
+    new THREE.ExtrudeGeometry(makeRoundedRectShape(0.32, 0.33, 0.046), {
+      depth: 0.056,
       bevelEnabled: true,
       bevelThickness: 0.008,
       bevelSize: 0.008,
@@ -1771,159 +1821,244 @@ export function buildHydraulicCentralAssembly(
   );
   pumpRearPlateGeo.rotateY(Math.PI / 2);
   const pumpRearCover = makeMesh('vane_pump', pumpRearPlateGeo, pumpCastMat);
-  pumpRearCover.position.set(0.13, 0, 0);
-  pumpFrontCutawayCover.add(pumpRearCover);
+  pumpRearCoverAssembly.add(pumpRearCover);
 
+  // 4 Heavy Corner CHC Allen Socket-Head Bolts clamping rear cover (matching POOCCA PV2R1 photo!)
+  const rearChcHexPocketGeo = trackGeo(
+    new THREE.CylinderGeometry(0.011, 0.011, 0.014, 6),
+  ).rotateZ(Math.PI / 2);
   for (const [cy, cz] of [
-    [0.125, 0.12],
-    [0.125, -0.12],
-    [-0.125, 0.12],
-    [-0.125, -0.12],
+    [0.118, 0.116],
+    [0.118, -0.116],
+    [-0.118, 0.116],
+    [-0.118, -0.116],
   ] as const) {
     const cornerBolt = makeMesh('vane_pump', chcBoltGeo, darkBoltMat, false);
-    cornerBolt.position.set(0.19, cy, cz);
-    pumpFrontCutawayCover.add(cornerBolt);
+    cornerBolt.position.set(0.062, cy, cz);
+    pumpRearCoverAssembly.add(cornerBolt);
+
+    const pocket = makeMesh(
+      'vane_pump',
+      rearChcHexPocketGeo,
+      sgChromeBoltMat,
+      false,
+    );
+    pocket.position.set(0.084, cy, cz);
+    pumpRearCoverAssembly.add(pocket);
   }
 
-  const rearRoundCapGeo = trackGeo(
-    new THREE.CylinderGeometry(0.1, 0.115, 0.045, 24),
-  );
-  rearRoundCapGeo.rotateZ(-Math.PI / 2); // tapers down toward +X rear end!
-  const rearRoundCap = makeMesh(
+  // Blue POOCCA PV2R1 Nameplate riveted on rear face (+X)
+  const pooccaPlateMesh = makeMesh(
     'vane_pump',
-    rearRoundCapGeo,
-    pumpMachinedPadMat,
-  );
-  rearRoundCap.position.set(0.21, 0, 0);
-  pumpFrontCutawayCover.add(rearRoundCap);
-
-  // Always-visible 4-Bolt SAE Suction Pad on +Z (`(-0.02, 0, +0.175)` -> world `(-0.68, 0.44, 0.455)`)
-  const saeSuctionPad = makeMesh(
-    'vane_pump',
-    trackGeo(new THREE.BoxGeometry(0.17, 0.21, 0.026)),
-    pumpMachinedPadMat,
-  );
-  saeSuctionPad.position.set(-0.02, 0, 0.172);
-  pumpSubGroup.add(saeSuctionPad);
-
-  const saeBoreGeo = trackGeo(
-    new THREE.CylinderGeometry(0.05, 0.05, 0.032, 18),
-  );
-  saeBoreGeo.rotateX(Math.PI / 2);
-  const saeBore = makeMesh('vane_pump', saeBoreGeo, darkBoltMat, false);
-  saeBore.position.set(-0.02, 0, 0.176);
-  pumpSubGroup.add(saeBore);
-
-  const saeHoleGeo = trackGeo(
-    new THREE.CylinderGeometry(0.014, 0.014, 0.032, 10),
-  );
-  saeHoleGeo.rotateX(Math.PI / 2);
-  for (const [hx, hy] of [
-    [-0.065, 0.065],
-    [0.025, 0.065],
-    [-0.065, -0.065],
-    [0.025, -0.065],
-  ] as const) {
-    const hole = makeMesh('vane_pump', saeHoleGeo, darkBoltMat, false);
-    hole.position.set(hx, hy, 0.176);
-    pumpSubGroup.add(hole);
-  }
-
-  // Always-visible Top Discharge Pad (`Orifice de refoulement P`) at +Y (`(-0.02, +0.185, 0)` -> world `(-0.68, 0.625, 0.28)`)
-  const topOutletBoss = makeMesh(
-    'vane_pump',
-    trackGeo(new THREE.BoxGeometry(0.18, 0.038, 0.17)),
-    pumpMachinedPadMat,
-  );
-  topOutletBoss.position.set(-0.02, 0.182, 0);
-  pumpSubGroup.add(topOutletBoss);
-
-  const topOutletPort = makeMesh(
-    'vane_pump',
-    trackGeo(new THREE.CylinderGeometry(0.038, 0.038, 0.044, 16)),
-    darkBoltMat,
+    trackGeo(new THREE.PlaneGeometry(0.155, 0.082)),
+    trackMat(new THREE.MeshBasicMaterial({ map: createPooccaPlateTexture() })),
     false,
   );
-  topOutletPort.position.set(-0.02, 0.186, 0);
-  pumpSubGroup.add(topOutletPort);
+  pooccaPlateMesh.rotation.y = Math.PI / 2;
+  pooccaPlateMesh.position.set(0.065, 0, 0);
+  pumpRearCoverAssembly.add(pooccaPlateMesh);
 
-  // COAXIAL X-AXIS INTERNAL VANE CARTRIDGE (`Rotor + 8 Sliding Brass Vanes + Eccentric Cam Ring`)
-  // Spins around X with rotation.x = -state.pumpShaftAngleRad (100% locked to Motor Fan & Jaw Coupling!)
-  // Flow sweeps Clockwise from +X view: -Y -> +Z (Blue Aspiration widens) -> +Y (Red Refoulement narrows)!
+  // Integrated Side Valve (`Section Y-Y` in Poocca schematic) mounted on -Z back flank
+  const sideValveFlange = makeMesh(
+    'vane_pump',
+    trackGeo(new THREE.BoxGeometry(0.095, 0.105, 0.028)),
+    pumpMachinedPadMat,
+    false,
+  );
+  sideValveFlange.position.set(0.04, -0.02, -0.175);
+  pumpSubGroup.add(sideValveFlange);
+  const sideValveCap = makeMesh(
+    'vane_pump',
+    trackGeo(new THREE.CylinderGeometry(0.028, 0.032, 0.055, 6)).rotateX(
+      Math.PI / 2,
+    ),
+    brassMat,
+    false,
+  );
+  sideValveCap.position.set(0.04, -0.02, -0.21);
+  pumpSubGroup.add(sideValveCap);
+
+  // =========================================================================
+  // DUAL TOP 4-BOLT SAE MACHINED FLANGE PADS (+Y, matching ALL 5 PV2R1 / ATOS / Doosan photos!)
+  //   (A) REAR (+X, local x = +0.065, y = +0.18, z = 0 -> world -0.595, 0.62, 0.28):
+  //       LARGER 4-bolt SAE Suction pad (`ENTRADA Ø28`)
+  //   (B) FRONT (-X, local x = -0.085, y = +0.18, z = 0 -> world -0.745, 0.62, 0.28):
+  //       SMALLER 4-bolt SAE Discharge pad (`SALIDA Ø15`)
+  // =========================================================================
+  const addTopSaePad = (
+    localX: number,
+    padW: number,
+    padD: number,
+    boreR: number,
+    boltDx: number,
+    boltDz: number,
+  ) => {
+    // Raised cast pedestal + bright machined steel SAE seating pad
+    const castRiser = makeMesh(
+      'vane_pump',
+      trackGeo(new THREE.BoxGeometry(padW + 0.014, 0.024, padD + 0.014)),
+      pumpCastMat,
+      false,
+    );
+    castRiser.position.set(localX, 0.168, 0);
+    pumpSubGroup.add(castRiser);
+
+    const machinedPad = makeMesh(
+      'vane_pump',
+      trackGeo(new THREE.BoxGeometry(padW, 0.018, padD)),
+      pumpMachinedPadMat,
+      false,
+    );
+    machinedPad.position.set(localX, 0.184, 0);
+    pumpSubGroup.add(machinedPad);
+
+    const boreMesh = makeMesh(
+      'vane_pump',
+      trackGeo(new THREE.CylinderGeometry(boreR, boreR, 0.024, 18)),
+      darkBoltMat,
+      false,
+    );
+    boreMesh.position.set(localX, 0.188, 0);
+    pumpSubGroup.add(boreMesh);
+
+    const padBoltGeo = trackGeo(
+      new THREE.CylinderGeometry(0.011, 0.011, 0.03, 8),
+    );
+    for (const [bx, bz] of [
+      [-boltDx, -boltDz],
+      [boltDx, -boltDz],
+      [-boltDx, boltDz],
+      [boltDx, boltDz],
+    ] as const) {
+      const b = makeMesh('vane_pump', padBoltGeo, darkBoltMat, false);
+      b.position.set(localX + bx, 0.194, bz);
+      pumpSubGroup.add(b);
+    }
+  };
+
+  // (A) Rear LARGE 4-Bolt SAE Suction Pad (`ENTRADA Ø28`)
+  addTopSaePad(0.065, 0.128, 0.176, 0.044, 0.042, 0.064);
+  // (B) Front SMALL 4-Bolt SAE Discharge Pad (`SALIDA Ø15`)
+  addTopSaePad(-0.085, 0.096, 0.132, 0.028, 0.032, 0.044);
+
+  // =========================================================================
+  // COAXIAL BALANCED ELLIPTICAL 10-VANE CARTRIDGE (`Cartouche` — slides out along +X in maintenance mode!)
+  //   • Exact analytical bi-lobed ellipse: semi-major `camSemiMajor = 0.122`, semi-minor `camSemiMinor = 0.095`
+  //   • 2 opposite Blue Suction crescents + 2 opposite Red Discharge crescents (true hydraulic balance!)
+  //   • Front & rear bronze balanced side pressure plates (`Platos equilibrados`)
+  //   • 10 radial sliding brass vanes kissing the exact ellipse wall `r(θ)` every frame!
+  // =========================================================================
   const internalCartridgeGroup = new THREE.Group();
-  internalCartridgeGroup.position.set(0.02, 0, 0);
+  internalCartridgeGroup.position.set(0.0, 0, 0);
   pumpSubGroup.add(internalCartridgeGroup);
 
-  const camOffsetY = -0.014;
-  const camOffsetZ = 0.026;
-  const camInnerRadius = 0.122;
+  const camSemiMajor = 0.122;
+  const camSemiMinor = 0.095;
+  const camEllipseTilt = Math.PI * 0.25;
+
+  // Real 3D extruded elliptical cam ring (`Anneau de came elliptique`)
+  const camOuterShape = new THREE.Shape();
+  camOuterShape.absarc(0, 0, 0.132, 0, Math.PI * 2, false);
+  const camInnerEllipse = new THREE.Path();
+  camInnerEllipse.absellipse(
+    0,
+    0,
+    camSemiMajor,
+    camSemiMinor,
+    0,
+    Math.PI * 2,
+    true,
+    camEllipseTilt,
+  );
+  camOuterShape.holes.push(camInnerEllipse);
 
   const camRingGeo = trackGeo(
-    new THREE.TorusGeometry(camInnerRadius + 0.014, 0.015, 10, 32),
+    new THREE.ExtrudeGeometry(camOuterShape, {
+      depth: 0.115,
+      bevelEnabled: true,
+      bevelThickness: 0.004,
+      bevelSize: 0.004,
+      bevelSegments: 2,
+      curveSegments: 32,
+    }),
   );
   camRingGeo.rotateY(Math.PI / 2);
   const camRing = makeMesh('vane_pump', camRingGeo, rotorChromeMat, false);
-  camRing.position.set(0.01, camOffsetY, camOffsetZ);
+  camRing.position.set(-0.06, 0, 0);
   internalCartridgeGroup.add(camRing);
 
-  // Blue Suction Crescent along lower-front +Z (`Aspiration` expanding gap) & Red Discharge Crescent along upper +Y (`Refoulement` shrinking gap)
-  const suctionCrescentGeo = trackGeo(
-    new THREE.RingGeometry(
-      0.084,
-      camInnerRadius,
-      18,
-      1,
-      Math.PI * 1.15,
-      Math.PI * 0.55,
-    ),
-  );
-  suctionCrescentGeo.rotateY(Math.PI / 2);
-  const suctionCrescentMesh = makeMesh(
+  // Balanced bronze side pressure plates (`Platos equilibrados` — front & rear of cartridge)
+  const pressurePlateGeo = trackGeo(
+    new THREE.CylinderGeometry(0.126, 0.126, 0.016, 28),
+  ).rotateZ(Math.PI / 2);
+  const frontPressurePlate = makeMesh(
     'vane_pump',
-    suctionCrescentGeo,
-    suctionBlueOilMat,
+    pressurePlateGeo,
+    brassMat,
     false,
   );
-  suctionCrescentMesh.position.set(0.048, camOffsetY, camOffsetZ);
-  internalCartridgeGroup.add(suctionCrescentMesh);
+  frontPressurePlate.position.set(-0.078, 0, 0);
+  internalCartridgeGroup.add(frontPressurePlate);
 
-  const pressureCrescentGeo = trackGeo(
-    new THREE.RingGeometry(
-      0.084,
-      camInnerRadius,
-      18,
-      1,
-      Math.PI * 0.12,
-      Math.PI * 0.55,
-    ),
-  );
-  pressureCrescentGeo.rotateY(Math.PI / 2);
-  const pressureCrescentMesh = makeMesh(
+  const rearPressurePlate = makeMesh(
     'vane_pump',
-    pressureCrescentGeo,
-    pressureRedOilMat,
+    trackGeo(new THREE.RingGeometry(0.068, 0.126, 28)).rotateY(Math.PI / 2),
+    brassMat,
     false,
   );
-  pressureCrescentMesh.position.set(0.048, camOffsetY, camOffsetZ);
-  internalCartridgeGroup.add(pressureCrescentMesh);
+  rearPressurePlate.position.set(0.064, 0, 0);
+  internalCartridgeGroup.add(rearPressurePlate);
 
-  // Coaxial Rotor (`X`-axis cylinder) + 8 Radial Sliding Brass Vanes
+  // 2 Opposite Blue Suction Crescents (`ENTRADA`) + 2 Opposite Red Discharge Crescents (`SALIDA`)
+  const addBalancedCrescent = (
+    startA: number,
+    spanA: number,
+    mat: THREE.Material,
+  ) => {
+    const g = trackGeo(
+      new THREE.RingGeometry(0.074, 0.116, 18, 1, startA, spanA),
+    );
+    g.rotateY(Math.PI / 2);
+    const m = makeMesh('vane_pump', g, mat, false);
+    m.position.set(0.056, 0, 0);
+    internalCartridgeGroup.add(m);
+  };
+  // Suction expanding lobes (2 opposite quadrants)
+  addBalancedCrescent(Math.PI * 0.05, Math.PI * 0.4, suctionBlueOilMat);
+  addBalancedCrescent(Math.PI * 1.05, Math.PI * 0.4, suctionBlueOilMat);
+  // Discharge compressing lobes (2 opposite quadrants)
+  addBalancedCrescent(Math.PI * 0.55, Math.PI * 0.4, pressureRedOilMat);
+  addBalancedCrescent(Math.PI * 1.55, Math.PI * 0.4, pressureRedOilMat);
+
+  // Coaxial Slotted Rotor + 10 Radial Sliding Brass Vanes (`Section X-X`)
   const vaneRotorGroup = new THREE.Group();
-  vaneRotorGroup.position.set(0.01, 0, 0);
+  vaneRotorGroup.position.set(0.0, 0, 0);
   internalCartridgeGroup.add(vaneRotorGroup);
 
   const rotorCylGeo = trackGeo(
-    new THREE.CylinderGeometry(0.082, 0.082, 0.095, 24),
+    new THREE.CylinderGeometry(0.074, 0.074, 0.108, 24),
   );
   rotorCylGeo.rotateZ(Math.PI / 2);
   vaneRotorGroup.add(
     makeMesh('vane_pump', rotorCylGeo, rotorChromeMat, false),
   );
 
+  // Central splined drive shaft journal inside rotor
+  const rotorSplineCore = makeMesh(
+    'vane_pump',
+    trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.132, 12)).rotateZ(
+      Math.PI / 2,
+    ),
+    darkBoltMat,
+    false,
+  );
+  vaneRotorGroup.add(rotorSplineCore);
+
   const vaneMeshes: THREE.Mesh[] = [];
-  const vaneGeo = trackGeo(new THREE.BoxGeometry(0.088, 0.052, 0.01));
-  for (let v = 0; v < 8; v++) {
-    const a = (v / 8) * Math.PI * 2;
+  const vaneLen = 0.048;
+  const vaneGeo = trackGeo(new THREE.BoxGeometry(0.102, vaneLen, 0.0085));
+  for (let v = 0; v < 10; v++) {
+    const a = (v / 10) * Math.PI * 2;
     const vm = makeMesh('vane_pump', vaneGeo, brassMat, false);
     vm.userData.baseAngle = a;
     vaneRotorGroup.add(vm);
@@ -1959,33 +2094,171 @@ export function buildHydraulicCentralAssembly(
   blocLeg.position.set(0.24, -0.535, -0.05);
   blocDePompeGroup.add(blocLeg);
 
-  // (1) Limiteur de pression général mounted on Left Flank (-0.43, 0, 0)
+  // (1) Cutaway Limiteur de pression général mounted on Left Flank (-0.43, 0, 0):
+  //     Real internal Conical Poppet (`Clapet conique`) + Helical Spring (`Ressort taré`) +
+  //     Dashed/Copper Pilot Line (`Pilotage P`) + Rotating Top Adjustment Knob (`Vis de réglage`)!
   const reliefGroup = new THREE.Group();
   reliefGroup.position.set(-0.43, 0.0, 0.0);
   blocDePompeGroup.add(reliefGroup);
 
-  reliefGroup.add(
+  // Rear/Side cutaway housing walls (leaves +Z window open when state.pumpCutaway === true)
+  const reliefBackWall = makeMesh(
+    'pressure_relief_valve',
+    trackGeo(new THREE.BoxGeometry(0.19, 0.21, 0.075)),
+    reliefMat,
+  );
+  reliefBackWall.position.set(0, 0, -0.055);
+  reliefGroup.add(reliefBackWall);
+
+  for (const sx of [-0.078, 0.078]) {
+    const wall = makeMesh(
+      'pressure_relief_valve',
+      trackGeo(new THREE.BoxGeometry(0.034, 0.21, 0.145)),
+      reliefMat,
+      false,
+    );
+    wall.position.set(sx, 0, 0.015);
+    reliefGroup.add(wall);
+  }
+  for (const sy of [-0.088, 0.088]) {
+    const cap = makeMesh(
+      'pressure_relief_valve',
+      trackGeo(new THREE.BoxGeometry(0.19, 0.034, 0.145)),
+      reliefMat,
+      false,
+    );
+    cap.position.set(0, sy, 0.015);
+    reliefGroup.add(cap);
+  }
+
+  // Removable front cutaway cover (visible only when !state.pumpCutaway)
+  const reliefFrontCover = makeMesh(
+    'pressure_relief_valve',
+    trackGeo(new THREE.BoxGeometry(0.19, 0.21, 0.028)),
+    reliefMat,
+    false,
+  );
+  reliefFrontCover.position.set(0, 0, 0.088);
+  reliefGroup.add(reliefFrontCover);
+
+  // Internal P gallery (right) + Brass Valve Seat + Live Dump Gallery (left -> T)
+  const reliefSeatRing = makeMesh(
+    'pressure_relief_valve',
+    trackGeo(new THREE.CylinderGeometry(0.042, 0.046, 0.022, 16)),
+    brassMat,
+    false,
+  );
+  reliefSeatRing.position.set(0, -0.048, 0.022);
+  reliefGroup.add(reliefSeatRing);
+
+  const reliefDumpGalleryMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+      roughness: 0.35,
+    }),
+  );
+  const reliefDumpGallery = makeMesh(
+    'pressure_relief_valve',
+    trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 0.085, 12)).rotateZ(
+      Math.PI / 2,
+    ),
+    reliefDumpGalleryMat,
+    false,
+  );
+  reliefDumpGallery.position.set(-0.042, -0.015, 0.022);
+  reliefGroup.add(reliefDumpGallery);
+
+  // Thin external copper pilot sense loop (`Pilotage`) tapping P pressure up under the conical poppet
+  const reliefPilotLoop = makeMesh(
+    'pressure_relief_valve',
+    trackGeo(new THREE.TorusGeometry(0.048, 0.007, 8, 16, Math.PI * 0.9)),
+    brassMat,
+    false,
+  );
+  reliefPilotLoop.position.set(0.055, -0.048, 0.072);
+  reliefPilotLoop.rotation.z = -Math.PI * 0.72;
+  reliefGroup.add(reliefPilotLoop);
+
+  // Moving Conical Poppet (`Clapet conique` — lifts smoothly along +Y with state.reliefValveLift01)
+  const reliefPoppetGroup = new THREE.Group();
+  reliefPoppetGroup.position.set(0, -0.022, 0.022);
+  reliefGroup.add(reliefPoppetGroup);
+
+  const reliefConeMesh = makeMesh(
+    'pressure_relief_valve',
+    trackGeo(new THREE.ConeGeometry(0.032, 0.042, 16)).rotateX(Math.PI),
+    sgChromeBoltMat,
+    false,
+  );
+  reliefPoppetGroup.add(reliefConeMesh);
+
+  const reliefStemMesh = makeMesh(
+    'pressure_relief_valve',
+    trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.055, 10)),
+    sgChromeBoltMat,
+    false,
+  );
+  reliefStemMesh.position.set(0, 0.036, 0);
+  reliefPoppetGroup.add(reliefStemMesh);
+
+  // Helical Steel Spring (`Ressort taré`) above poppet (compresses visually as poppet lifts or setpoint rises!)
+  const reliefSpringGroup = new THREE.Group();
+  reliefSpringGroup.position.set(0, 0.072, 0.022);
+  reliefGroup.add(reliefSpringGroup);
+  const reliefCoilRingGeo = trackGeo(
+    new THREE.TorusGeometry(0.026, 0.0055, 8, 18),
+  ).rotateX(Math.PI / 2);
+  for (let sc = 0; sc < 5; sc++) {
+    const coil = makeMesh(
+      'pressure_relief_valve',
+      reliefCoilRingGeo,
+      rotorChromeMat,
+      false,
+    );
+    coil.position.set(0, -0.016 - sc * 0.015, 0);
+    reliefSpringGroup.add(coil);
+  }
+
+  // Top Threaded Adjustment Screw + Red Knurled Handwheel (`Vis de réglage 120–190 Bar`)
+  const reliefKnobPivot = new THREE.Group();
+  reliefKnobPivot.position.set(0, 0.145, 0.015);
+  reliefGroup.add(reliefKnobPivot);
+
+  reliefKnobPivot.add(
     makeMesh(
       'pressure_relief_valve',
-      trackGeo(new THREE.BoxGeometry(0.18, 0.18, 0.18)),
-      reliefMat,
+      trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.075, 12)),
+      brassMat,
+      false,
     ),
   );
   const reliefKnob = makeMesh(
     'pressure_relief_valve',
-    trackGeo(new THREE.CylinderGeometry(0.048, 0.048, 0.11, 14)),
+    trackGeo(new THREE.CylinderGeometry(0.052, 0.052, 0.052, 16)),
     safetyRedMat,
   );
-  reliefKnob.position.set(0, 0.14, 0);
-  reliefGroup.add(reliefKnob);
+  reliefKnob.position.set(0, 0.038, 0);
+  reliefKnobPivot.add(reliefKnob);
+
+  // Fluted pointer marker on top handwheel so user visibly sees rotation when sliding setpoint!
+  const reliefKnobPointer = makeMesh(
+    'pressure_relief_valve',
+    trackGeo(new THREE.BoxGeometry(0.014, 0.016, 0.055)),
+    sgChromeBoltMat,
+    false,
+  );
+  reliefKnobPointer.position.set(0, 0.068, 0.02);
+  reliefKnobPivot.add(reliefKnobPointer);
 
   const reliefDumpLed = makeMesh(
     'pressure_relief_valve',
-    trackGeo(new THREE.BoxGeometry(0.05, 0.04, 0.04)),
+    trackGeo(new THREE.BoxGeometry(0.045, 0.034, 0.03)),
     reliefDumpLedMat,
     false,
   );
-  reliefDumpLed.position.set(0, 0.05, 0.1);
+  reliefDumpLed.position.set(0.065, 0.088, 0.095);
   reliefGroup.add(reliefDumpLed);
 
   // (2) Électrovanne de mise à vide + Pressostat on Front Face
@@ -2067,44 +2340,48 @@ export function buildHydraulicCentralAssembly(
   pumpNeedle.position.set(0, 0.022, 0);
   pumpNeedlePivot.add(pumpNeedle);
 
-  // (3) Cutaway Clapet Anti-Retour (top-center of Bloc de pompe: x = 0.14, y = 0.18, z = 0)
-  const clapetHousingRear = makeMesh(
+  // (3) Cutaway Clapet Anti-Retour (top-center of Bloc de pompe: x = 0.16, y = 0.18, z = 0)
+  // Solid U-cradle cutaway walls (back wall + floor saddle + left/right collars) so internals never look floating!
+  const clapetHousingGroup = new THREE.Group();
+  clapetHousingGroup.position.set(0.16, 0.18, 0);
+  blocDePompeGroup.add(clapetHousingGroup);
+
+  const clapetBackWall = makeMesh(
     'pump_valve_block',
-    trackGeo(
-      new THREE.CylinderGeometry(
-        0.082,
-        0.082,
-        0.2,
-        20,
-        1,
-        true,
-        Math.PI * 0.45,
-        Math.PI * 1.15,
-      ),
-    ).rotateZ(Math.PI / 2),
+    trackGeo(new THREE.BoxGeometry(0.22, 0.16, 0.04)),
     clapetSeatMat,
   );
-  clapetHousingRear.position.set(0.16, 0.18, 0);
-  blocDePompeGroup.add(clapetHousingRear);
+  clapetBackWall.position.set(0, 0, -0.068);
+  clapetHousingGroup.add(clapetBackWall);
+
+  const clapetBottomSaddle = makeMesh(
+    'pump_valve_block',
+    trackGeo(new THREE.BoxGeometry(0.22, 0.042, 0.16)),
+    clapetSeatMat,
+  );
+  clapetBottomSaddle.position.set(0, -0.068, 0);
+  clapetHousingGroup.add(clapetBottomSaddle);
+
+  for (const cx of [-0.095, 0.095]) {
+    const collar = makeMesh(
+      'pump_valve_block',
+      trackGeo(new THREE.CylinderGeometry(0.084, 0.084, 0.032, 20)).rotateZ(
+        Math.PI / 2,
+      ),
+      pumpBlockMat,
+      false,
+    );
+    collar.position.set(cx, 0, 0);
+    clapetHousingGroup.add(collar);
+  }
 
   const clapetFrontCover = makeMesh(
     'pump_valve_block',
-    trackGeo(
-      new THREE.CylinderGeometry(
-        0.082,
-        0.082,
-        0.2,
-        20,
-        1,
-        true,
-        -Math.PI * 0.55,
-        Math.PI * 1.1,
-      ),
-    ).rotateZ(Math.PI / 2),
+    trackGeo(new THREE.BoxGeometry(0.21, 0.16, 0.036)),
     clapetSeatMat,
   );
-  clapetFrontCover.position.set(0.16, 0.18, 0);
-  blocDePompeGroup.add(clapetFrontCover);
+  clapetFrontCover.position.set(0, 0, 0.068);
+  clapetHousingGroup.add(clapetFrontCover);
 
   // Internal Poppet Cone + Spring inside Clapet anti-retour
   const clapetSeatRing = makeMesh(
@@ -2932,31 +3209,93 @@ export function buildHydraulicCentralAssembly(
     radiatorGroup.add(baffle);
   }
 
-  // Water IN (Blue) & Water OUT (Cyan) 90° pipes on Radiator Bonnets
+  // Counter-Current Water IN (Blue, RIGHT bonnet where Cooled Oil exits) & Water OUT (Cyan, LEFT bonnet where Hot Oil entered)
+  // Physically connected via 90° rigid pipes & Électrovanne d'eau down to floor Workshop Water Headers!
+  const waterSolenoidLedMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x0ea5e9,
+      emissive: 0x0284c7,
+      emissiveIntensity: 1.1,
+      roughness: 0.22,
+    }),
+  );
+
+  // Cold Water IN (Blue) at RIGHT bonnet (+0.31 -> world x = 1.65) -> Électrovanne d'eau -> Floor Supply Header (y = -0.95)
   make90PipeToGroup(
     radiatorGroup,
     'oil_cooler_clogging',
     [
-      { x: -0.31, y: -0.06, z: 0.12 },
-      { x: -0.31, y: -0.06, z: 0.34 },
-      { x: -0.46, y: -0.06, z: 0.34 },
+      { x: 0.31, y: -0.06, z: 0.12 },
+      { x: 0.31, y: -0.06, z: 0.72 },
+      { x: 0.31, y: -0.93, z: 0.72 },
+      { x: 0.31, y: -0.93, z: 0.8 },
     ],
     0.024,
     waterInBlueMat,
     0.04,
   );
+
+  // Électrovanne d'eau (24V Water Solenoid Valve) inline on Cold Water IN vertical riser
+  const waterEvBody = makeMesh(
+    'oil_cooler_clogging',
+    trackGeo(new THREE.BoxGeometry(0.11, 0.12, 0.095)),
+    brassMat,
+    false,
+  );
+  waterEvBody.position.set(0.31, -0.44, 0.72);
+  radiatorGroup.add(waterEvBody);
+
+  const waterEvCoil = makeMesh(
+    'oil_cooler_clogging',
+    trackGeo(new THREE.BoxGeometry(0.085, 0.085, 0.085)),
+    soldoBlackMat,
+    false,
+  );
+  waterEvCoil.position.set(0.31, -0.44, 0.8);
+  radiatorGroup.add(waterEvCoil);
+
+  const waterEvLed = makeMesh(
+    'oil_cooler_clogging',
+    trackGeo(new THREE.BoxGeometry(0.036, 0.028, 0.02)),
+    waterSolenoidLedMat,
+    false,
+  );
+  waterEvLed.position.set(0.31, -0.44, 0.845);
+  radiatorGroup.add(waterEvLed);
+
+  // Warm Water OUT (Cyan, Counter-Current) at LEFT bonnet (-0.31 -> world x = 1.03) -> Floor Return Header
   make90PipeToGroup(
     radiatorGroup,
     'oil_cooler_clogging',
     [
-      { x: 0.31, y: 0.06, z: 0.12 },
-      { x: 0.31, y: 0.06, z: 0.34 },
-      { x: 0.12, y: 0.06, z: 0.34 },
+      { x: -0.31, y: 0.06, z: 0.12 },
+      { x: -0.31, y: 0.06, z: 0.72 },
+      { x: -0.31, y: -0.93, z: 0.72 },
+      { x: -0.31, y: -0.93, z: 0.8 },
     ],
     0.024,
     waterOutCyanMat,
     0.04,
   );
+
+  // Floor-bolted Water Manifold Block + Stauff clamps anchoring BOTH water pipes cleanly to the bench floor
+  const floorWaterHeader = makeMesh(
+    'oil_cooler_clogging',
+    trackGeo(new THREE.BoxGeometry(0.84, 0.1, 0.14)),
+    tankWallMat,
+    false,
+  );
+  floorWaterHeader.position.set(0, -0.95, 0.8);
+  radiatorGroup.add(floorWaterHeader);
+
+  const waterClamp = makeMesh(
+    'oil_cooler_clogging',
+    trackGeo(new THREE.BoxGeometry(0.74, 0.08, 0.08)),
+    stauffGreenMat,
+    false,
+  );
+  waterClamp.position.set(0, -0.7, 0.72);
+  radiatorGroup.add(waterClamp);
 
   // Mechanical Return Filter atop tank right (0.40, 0.62, -0.18) -> world (2.00, 1.04, 0.18)
   // Includes: Black Deformable Rubber Sleeve (Manchon) + Internal Fin de course + Spring By-pass Valve (Clapet de dérivation)
@@ -3184,16 +3523,21 @@ export function buildHydraulicCentralAssembly(
     pipeSuctionMat,
     0.05,
   );
+  // 7A. SFERALOCK Suction Valve Outlet (0.08, 0.44, 0.46) -> Top-Rear 4-Bolt SAE Suction Pad (-0.595, 0.62, 0.28)
+  //     Clean 90° riser stays at y = 0.69 (< Bloc de pompe bottom 0.81) with zero collisions!
   make90PipeToGroup(
     pipingGroup,
     'suction_ball_valve',
     [
       { x: 0.08, y: 0.44, z: 0.46 },
-      { x: -0.68, y: 0.44, z: 0.46 },
+      { x: -0.595, y: 0.44, z: 0.46 },
+      { x: -0.595, y: 0.695, z: 0.46 },
+      { x: -0.595, y: 0.695, z: 0.28 },
+      { x: -0.595, y: 0.62, z: 0.28 },
     ],
-    0.042,
+    0.036,
     pipeSuctionMat,
-    0.05,
+    0.042,
   );
 
   for (const cx of [-0.26, 0.48]) {
@@ -3207,19 +3551,19 @@ export function buildHydraulicCentralAssembly(
     pipingGroup.add(clamp);
   }
 
-  // 7B. Pump Top Discharge (-0.68, 0.63, 0.28) -> Bloc de pompe inlet (-0.68, 0.82, 0.14)
+  // 7B. Pump Top-Front 4-Bolt SAE Discharge Pad (-0.745, 0.62, 0.28) -> Bloc de pompe inlet (-0.745, 0.82, 0.14)
   make90PipeToGroup(
     pipingGroup,
     'vane_pump',
     [
-      { x: -0.68, y: 0.63, z: 0.28 },
-      { x: -0.68, y: 0.74, z: 0.28 },
-      { x: -0.68, y: 0.74, z: 0.14 },
-      { x: -0.68, y: 0.82, z: 0.14 },
+      { x: -0.745, y: 0.62, z: 0.28 },
+      { x: -0.745, y: 0.74, z: 0.28 },
+      { x: -0.745, y: 0.74, z: 0.14 },
+      { x: -0.745, y: 0.82, z: 0.14 },
     ],
-    0.032,
+    0.028,
     pipePressureMat,
-    0.04,
+    0.036,
   );
 
   // 7C. Filtre HP Top Outlet (-0.26, 1.18, 0.14) -> Tee P (-0.26, 1.24, -0.22)
@@ -3380,9 +3724,10 @@ export function buildHydraulicCentralAssembly(
 
   // ─── Live Update ───
   const update = (state: HydraulicCentralState) => {
-    // 1. Cutaways & Exploded Motor/Coupling/Lanterne/Pump CAD View
+    // 1. Cutaways & Exploded Motor/Coupling/Lanterne/Pump CAD View + 15-min Cartridge Explode
     accumCutawayCover.visible = !state.accumCutaway;
     pumpFrontCutawayCover.visible = !state.pumpCutaway;
+    reliefFrontCover.visible = !state.pumpCutaway;
     clapetFrontCover.visible = !state.pumpCutaway;
     cetopFrontCover.visible = !state.pumpCutaway;
     tankFrontCutawayCover.visible = !state.tankCutaway;
@@ -3398,6 +3743,10 @@ export function buildHydraulicCentralAssembly(
       lanterneSubGroup.position.x = 0.25;
       pumpSubGroup.position.x = 0.66;
     }
+
+    // 15-Minute Cartridge Maintenance Mode: unbolts 4 rear CHC bolts and slides rear cover + 10-vane Cartouche out along +X
+    pumpRearCoverAssembly.position.x = state.pumpCartridgeExploded ? 0.56 : 0.13;
+    internalCartridgeGroup.position.x = state.pumpCartridgeExploded ? 0.27 : 0.0;
 
     // 2. Accumulator N2 Bladder Inward Concave Indentation + Isolation / Purge Handles + Manometer
     const indentRatio = Math.max(
@@ -3426,7 +3775,8 @@ export function buildHydraulicCentralAssembly(
     accNeedlePivot.rotation.z = Math.PI * 0.75 - accPNorm * Math.PI * 1.5;
 
     // 3. Bloc de pompe: Pump Header Gauge (drops to ~6 Bar on Mise à vide!),
-    //    Clapet anti-retour Poppet Lift, Électrovanne mise à vide, Pressostat, Limiteur LED!
+    //    Clapet anti-retour Poppet Lift, Cutaway Limiteur Conical Poppet + Spring + Knob,
+    //    Électrovanne mise à vide, Pressostat!
     const pumpPNorm = Math.max(
       0,
       Math.min(1, state.pumpHeaderPressureBar / 250),
@@ -3435,6 +3785,29 @@ export function buildHydraulicCentralAssembly(
 
     // Clapet poppet visibly lifts +X off its seat when open, snaps left against seat when closed!
     clapetPoppetGroup.position.x = state.checkValveOpen ? 0.19 : 0.135;
+
+    // Cutaway Limiteur de pression: conical poppet lifts +Y, spring compresses, dump gallery glows amber/red, handwheel rotates!
+    const rLift = Math.max(0, Math.min(1, state.reliefValveLift01 ?? 0));
+    const setpointNorm = Math.max(
+      0,
+      Math.min(1, ((state.reliefSetpointBar ?? 185) - 120) / 70),
+    );
+    reliefPoppetGroup.position.y = -0.022 + rLift * 0.036;
+    reliefSpringGroup.scale.y = Math.max(
+      0.52,
+      1 - rLift * 0.36 - setpointNorm * 0.1,
+    );
+    reliefKnobPivot.rotation.y = setpointNorm * Math.PI * 2.5;
+    reliefKnobPivot.position.y = 0.155 - setpointNorm * 0.018;
+    reliefDumpGalleryMat.color.setHex(
+      state.reliefValveDumping ? 0xf59e0b : 0x334155,
+    );
+    reliefDumpGalleryMat.emissive.setHex(
+      state.reliefValveDumping ? 0xd97706 : 0x000000,
+    );
+    reliefDumpGalleryMat.emissiveIntensity = state.reliefValveDumping
+      ? 1.15
+      : 0;
 
     unloadLedMat.color.setHex(state.unloadingValveOpen ? 0x22c55e : 0x334155);
     unloadLedMat.emissive.setHex(state.unloadingValveOpen ? 0x22c55e : 0x000000);
@@ -3448,18 +3821,28 @@ export function buildHydraulicCentralAssembly(
     reliefDumpLedMat.emissive.setHex(state.reliefValveDumping ? 0xef4444 : 0x000000);
     reliefDumpLedMat.emissiveIntensity = state.reliefValveDumping ? 1.5 : 0;
 
-    // 4. Bloc des distributeurs: Single 24V Solenoid pulls Tiroir left (-X) against Return Spring!
+    // 4. Bloc des distributeurs: Single 24V Solenoid OR Commande Manuelle Pin shifts Tiroir left (-X) against Return Spring!
     tiroirSpoolGroup.position.x = -state.distributorSpoolPos * 0.044;
     distribSpringGroup.scale.x = Math.max(
       0.58,
       1 - Math.abs(state.distributorSpoolPos) * 0.38,
     );
-    const coilActive = Math.abs(state.distributorSpoolPos) > 0.25;
-    coilA_LedMat.color.setHex(coilActive ? 0x22c55e : 0x334155);
-    coilA_LedMat.emissive.setHex(coilActive ? 0x22c55e : 0x000000);
-    coilA_LedMat.emissiveIntensity = coilActive ? 1.6 : 0;
+    manualOverridePin.position.x = state.manualOverrideActive ? 0.312 : 0.33;
+    const coilActive =
+      !state.distributorCoilFault &&
+      !state.manualOverrideActive &&
+      Math.abs(state.distributorSpoolPos) > 0.25;
+    if (state.distributorCoilFault) {
+      coilA_LedMat.color.setHex(0xef4444);
+      coilA_LedMat.emissive.setHex(0x991b1b);
+      coilA_LedMat.emissiveIntensity = 0.65;
+    } else {
+      coilA_LedMat.color.setHex(coilActive ? 0x22c55e : 0x334155);
+      coilA_LedMat.emissive.setHex(coilActive ? 0x22c55e : 0x000000);
+      coilA_LedMat.emissiveIntensity = coilActive ? 1.6 : 0;
+    }
 
-    // 5. Electric Motor Fan + Motor Shaft + Jaw Coupling + Pump Shaft + Coaxial Vane Pump Rotor
+    // 5. Electric Motor Fan + Motor Shaft + Jaw Coupling + Pump Shaft + Coaxial 10-Vane Elliptical Rotor
     //    ALL rotate coaxially around X with the EXACT SAME direction (-state.pumpShaftAngleRad)!
     const shaftRotX = -state.pumpShaftAngleRad;
     motorFanSpinGroup.rotation.x = shaftRotX;
@@ -3468,18 +3851,19 @@ export function buildHydraulicCentralAssembly(
     pumpShaftSpinGroup.rotation.x = shaftRotX;
     vaneRotorGroup.rotation.x = shaftRotX;
 
+    // Exact analytical bi-lobed ellipse radius r(θ) so all 10 brass vanes ride flush along the elliptical cam track!
     for (const vm of vaneMeshes) {
       const localA = vm.userData.baseAngle as number;
-      const worldA = localA + shaftRotX;
+      const worldA = localA + shaftRotX - camEllipseTilt;
       const cosW = Math.cos(worldA);
       const sinW = Math.sin(worldA);
-      const b = camOffsetY * cosW + camOffsetZ * sinW;
-      const c =
-        camOffsetY * camOffsetY +
-        camOffsetZ * camOffsetZ -
-        camInnerRadius * camInnerRadius;
-      const camR = b + Math.sqrt(Math.max(0.002, b * b - c));
-      const vaneCenterR = Math.max(0.068, camR - 0.027);
+      const camR =
+        (camSemiMajor * camSemiMinor) /
+        Math.sqrt(
+          camSemiMinor * camSemiMinor * cosW * cosW +
+            camSemiMajor * camSemiMajor * sinW * sinW,
+        );
+      const vaneCenterR = Math.max(0.064, camR - vaneLen * 0.5);
       vm.position.set(
         0,
         Math.cos(localA) * vaneCenterR,
@@ -3555,7 +3939,11 @@ export function buildHydraulicCentralAssembly(
     cloggingPinMat.emissiveIntensity = state.filterCloggedTripped ? 1.5 : 0.65;
     cloggingPopPin.position.y = state.filterCloggedTripped ? 0.34 : 0.28;
 
-    // 9. Test Hydraulic Cylinder + Air Bubbles
+    // 9. Électrovanne d'eau (Water Solenoid) & Test Hydraulic Cylinder + Air Bubbles
+    waterSolenoidLedMat.color.setHex(state.coolerWaterOn ? 0x38bdf8 : 0x334155);
+    waterSolenoidLedMat.emissive.setHex(state.coolerWaterOn ? 0x0284c7 : 0x000000);
+    waterSolenoidLedMat.emissiveIntensity = state.coolerWaterOn ? 1.35 : 0;
+
     testPistonRod.position.x = 0.22 + state.testCylinderStroke * 0.38;
     airBubblesGroup.visible = state.airInCylindersFault;
   };

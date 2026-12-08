@@ -26,6 +26,7 @@ import {
   InspectorSection,
 } from './InspectorShell';
 import {
+  BillionCycleStageId,
   HYDRAULIC_CENTRAL_PARTS,
   HYDRAULIC_CENTRAL_REFERENCE_ASSETS,
   HydraulicCentralCameraPresetId,
@@ -39,6 +40,7 @@ import {
   HydraulicCentralHoverInfo,
   HydraulicCentralSceneController,
 } from '../three/hydraulicCentralScene';
+import { IsoHydraulicSchematic } from './IsoHydraulicSchematic';
 
 interface HydraulicCentralViewProps {
   inspectorOpen: boolean;
@@ -73,6 +75,9 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
   const [motorExplodedView, setMotorExplodedView] = useState(
     INITIAL_HYDRAULIC_CENTRAL_STATE.motorExplodedView,
   );
+  const [pumpCartridgeExploded, setPumpCartridgeExploded] = useState(
+    INITIAL_HYDRAULIC_CENTRAL_STATE.pumpCartridgeExploded,
+  );
   const [suctionValveOpenPct, setSuctionValveOpenPct] = useState(
     INITIAL_HYDRAULIC_CENTRAL_STATE.suctionValveOpenPct,
   );
@@ -88,6 +93,9 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
   const [n2PrechargeBar, setN2PrechargeBar] = useState(
     INITIAL_HYDRAULIC_CENTRAL_STATE.n2PrechargeBar,
   );
+  const [reliefSetpointBar, setReliefSetpointBar] = useState(
+    INITIAL_HYDRAULIC_CENTRAL_STATE.reliefSetpointBar,
+  );
   const [rupturedBladderFault, setRupturedBladderFault] = useState(false);
   const [accumIsolated, setAccumIsolated] = useState(
     INITIAL_HYDRAULIC_CENTRAL_STATE.accumIsolated,
@@ -99,6 +107,10 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
   const [hpFilterCloggedFault, setHpFilterCloggedFault] = useState(
     INITIAL_HYDRAULIC_CENTRAL_STATE.hpFilterCloggedFault,
   );
+  const [distributorCoilFault, setDistributorCoilFault] = useState(false);
+  const [manualOverrideActive, setManualOverrideActive] = useState(false);
+  const [machineCycleStage, setMachineCycleStage] =
+    useState<BillionCycleStageId>(INITIAL_HYDRAULIC_CENTRAL_STATE.machineCycleStage);
   const [oilTempC, setOilTempC] = useState(
     INITIAL_HYDRAULIC_CENTRAL_STATE.oilTempC,
   );
@@ -124,7 +136,9 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
   const [activePreset, setActivePreset] =
     useState<HydraulicCentralCameraPresetId>('ISOMETRIC');
   const [dockCollapsed, setDockCollapsed] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<'INSPECT' | 'FAULTS' | 'PARTS' | 'PHOTOS'>('INSPECT');
+  const [drawerTab, setDrawerTab] = useState<
+    'INSPECT' | 'ISO' | 'FAULTS' | 'PARTS' | 'PHOTOS'
+  >('INSPECT');
   const [modalAssetPath, setModalAssetPath] = useState<string | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
 
@@ -183,16 +197,21 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
     controllerRef.current?.applyControls({
       motorRunning,
       motorExplodedView,
+      pumpCartridgeExploded,
       suctionValveOpenPct,
       pumpCutaway,
       accumCutaway,
       tankCutaway,
       n2PrechargeBar,
+      reliefSetpointBar,
       rupturedBladderFault,
       accumIsolated,
       accumSafetyPurged,
       circuitBlockedFault,
       hpFilterCloggedFault,
+      distributorCoilFault,
+      manualOverrideActive,
+      machineCycleStage,
       oilTempC,
       coolerWaterOn,
       oilLevelPct,
@@ -205,16 +224,21 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
   }, [
     motorRunning,
     motorExplodedView,
+    pumpCartridgeExploded,
     suctionValveOpenPct,
     pumpCutaway,
     accumCutaway,
     tankCutaway,
     n2PrechargeBar,
+    reliefSetpointBar,
     rupturedBladderFault,
     accumIsolated,
     accumSafetyPurged,
     circuitBlockedFault,
     hpFilterCloggedFault,
+    distributorCoilFault,
+    manualOverrideActive,
+    machineCycleStage,
     oilTempC,
     coolerWaterOn,
     oilLevelPct,
@@ -273,6 +297,10 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
       data-unloading={telemetry.unloadingValveOpen ? 'ON' : 'OFF'}
       data-accum-isolated={telemetry.accumIsolated ? 'true' : 'false'}
       data-relief-dump={telemetry.reliefValveDumping ? 'true' : 'false'}
+      data-relief-setpoint={reliefSetpointBar}
+      data-cartridge-exploded={pumpCartridgeExploded ? 'true' : 'false'}
+      data-manual-override={manualOverrideActive ? 'true' : 'false'}
+      data-cycle-stage={machineCycleStage}
       className="relative w-full h-full bg-[#0d1219]"
     >
       <div
@@ -330,10 +358,13 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
         icon={<Gauge className="w-4 h-4" />}
         iconToneClass="bg-blue-500/15 text-blue-300 border-blue-400/25"
         activeTab={drawerTab}
-        onTabChange={(id) => setDrawerTab(id as 'INSPECT' | 'FAULTS' | 'PARTS' | 'PHOTOS')}
+        onTabChange={(id) =>
+          setDrawerTab(id as 'INSPECT' | 'ISO' | 'FAULTS' | 'PARTS' | 'PHOTOS')
+        }
         tabs={[
           { id: 'INSPECT', label: 'القياسات', testId: 'hyd-tab-inspect' },
-          { id: 'FAULTS', label: 'مختبر الأعطال', testId: 'hyd-tab-faults' },
+          { id: 'ISO', label: 'الشيمه ISO', testId: 'hyd-tab-iso' },
+          { id: 'FAULTS', label: 'الأعطال', testId: 'hyd-tab-faults' },
           { id: 'PARTS', label: 'المكونات', count: HYDRAULIC_CENTRAL_PARTS.length, testId: 'hyd-tab-parts' },
           { id: 'PHOTOS', label: 'الصور', count: HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length, testId: 'hyd-tab-photos' },
         ]}
@@ -449,6 +480,22 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
           </>
         )}
 
+        {drawerTab === 'ISO' && (
+          <InspectorSection
+            title="الشيمه الهيدروليكية الحية (ISO 1219)"
+            meta={`${telemetry.pumpHeaderPressureBar} / ${telemetry.systemPressureBar} Bar`}
+            icon={<Layers className="w-3.5 h-3.5 text-sky-300 shrink-0" />}
+          >
+            <IsoHydraulicSchematic
+              state={telemetry}
+              onSelectStage={(stage, recDemand) => {
+                setMachineCycleStage(stage);
+                setDemandMode(recDemand);
+              }}
+            />
+          </InspectorSection>
+        )}
+
         {drawerTab === 'FAULTS' && (
           <InspectorSection
             title="مختبر الأعطال والإنترلوك والفيزياء"
@@ -557,6 +604,35 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                 />
               </label>
 
+              <label className="block space-y-1">
+                <div className="flex justify-between text-[11px]">
+                  <span className="text-slate-300">
+                    ضبط صمام الأمان (Limiteur de pression)
+                  </span>
+                  <span
+                    className={`font-mono font-bold ${
+                      telemetry.reliefValveDumping
+                        ? 'text-rose-400'
+                        : 'text-amber-300'
+                    }`}
+                    dir="ltr"
+                  >
+                    {reliefSetpointBar} Bar · Lift {Math.round((telemetry.reliefValveLift01 ?? 0) * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={120}
+                  max={190}
+                  step={5}
+                  data-testid="slider-relief-setpoint"
+                  aria-label="ضبط حد صمام الأمان Limiteur de pression"
+                  value={reliefSetpointBar}
+                  onChange={(e) => setReliefSetpointBar(Number(e.target.value))}
+                  className="w-full accent-amber-500 cursor-pointer"
+                />
+              </label>
+
               <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
                 <button
                   type="button"
@@ -604,7 +680,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                       : 'oneui-soft-row text-slate-200'
                   }`}
                 >
-                  انسداد الدائرة (185B)
+                  انسداد الدائرة ({reliefSetpointBar}B)
                 </button>
                 <button
                   type="button"
@@ -629,6 +705,36 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                   }`}
                 >
                   {airInCylindersFault ? 'تنفيس Purgeur' : 'حقن هواء (Broutage)'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="fault-coil-burnt"
+                  onClick={() => setDistributorCoilFault((v) => !v)}
+                  className={`px-2.5 py-2 rounded-2xl border text-right cursor-pointer transition-colors ${
+                    distributorCoilFault
+                      ? 'bg-rose-500/25 border-rose-400/70 text-rose-100'
+                      : 'oneui-soft-row text-slate-200'
+                  }`}
+                >
+                  عطل بوبينة الموزع 24V
+                </button>
+                <button
+                  type="button"
+                  data-testid="hyd-manual-override-btn"
+                  aria-pressed={manualOverrideActive}
+                  onClick={() => {
+                    setManualOverrideActive((v) => !v);
+                    handleFocusPreset('BLOC_POMPE_DISTRIB');
+                  }}
+                  className={`px-2.5 py-2 rounded-2xl border text-right cursor-pointer transition-colors ${
+                    manualOverrideActive
+                      ? 'bg-amber-500/25 border-amber-400/70 text-amber-100 font-bold'
+                      : 'oneui-soft-row text-slate-200'
+                  }`}
+                >
+                  {manualOverrideActive
+                    ? 'إفلات الدفع اليدوي'
+                    : 'دفع يدوي طارئ (Clé Allen)'}
                 </button>
               </div>
             </div>
@@ -912,6 +1018,35 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
             >
               <Layers className="w-3.5 h-3.5" />
               <span>{motorExplodedView ? 'تجميع القارنة' : 'تفكيك القارنة'}</span>
+            </DockButton>
+
+            <DockButton
+              data-testid="hyd-cartridge-exploded-btn"
+              aria-pressed={pumpCartridgeExploded}
+              variant={pumpCartridgeExploded ? 'cutaway' : 'default'}
+              onClick={() => {
+                setPumpCartridgeExploded((v) => !v);
+                setPumpCutaway(true);
+                handleFocusPreset('VANE_PUMP_CUTAWAY');
+              }}
+            >
+              <Wrench className="w-3.5 h-3.5" />
+              <span>
+                {pumpCartridgeExploded ? 'تركيب الكارطوش' : 'فك الكارطوش (4 براغي)'}
+              </span>
+            </DockButton>
+
+            <DockButton
+              data-testid="hyd-iso-open-btn"
+              aria-pressed={inspectorOpen && drawerTab === 'ISO'}
+              variant={inspectorOpen && drawerTab === 'ISO' ? 'active' : 'default'}
+              onClick={() => {
+                setDrawerTab('ISO');
+                onInspectorOpenChange(true);
+              }}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>الشيمه ISO</span>
             </DockButton>
 
             <DockButton
