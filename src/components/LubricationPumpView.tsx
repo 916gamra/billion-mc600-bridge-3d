@@ -158,7 +158,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
         title="مضخة التشحيم المركزي 3L"
         subtitle="MC600AM OIL → EK112T X07 → R3 220V AC"
         icon={<Droplets className="w-4 h-4" />}
-        iconToneClass="bg-emerald-500/15 text-emerald-300 border-emerald-400/25"
+        iconToneClass="bg-emerald-500/12 text-emerald-700 border-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25"
         activeTab={drawerTab}
         onTabChange={(id) => setDrawerTab(id as 'INSPECT' | 'PARTS' | 'PHOTOS')}
         tabs={[
@@ -172,10 +172,10 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
             <InspectorSection
               title="سلسلة التغذية والإنذار بالورشة"
               meta={`${telemetry.pressureKgCm2.toFixed(1)} kg/cm²`}
-              icon={<Zap className="w-3.5 h-3.5 text-emerald-300 shrink-0" />}
+              icon={<Zap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300 shrink-0" />}
             >
               <div
-                className="text-[11px] font-mono text-amber-200 bg-black/30 border border-white/[0.07] rounded-2xl px-3 py-2"
+                className="text-[11px] font-mono text-amber-800 bg-slate-900/[0.04] border-slate-900/[0.08] dark:text-amber-200 dark:bg-black/30 border dark:border-white/[0.07] rounded-2xl px-3 py-2"
                 dir="ltr"
               >
                 MC600AM OIL → EK112T X07 → EK112T R3 (220V AC) → Domino 5P
@@ -184,17 +184,17 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
                 <InspectorMetricCell
                   label="خرج R3"
                   value={pumpRunning ? '220V ON' : 'OFF'}
-                  valueClass={pumpRunning ? 'text-emerald-300' : 'text-slate-400'}
+                  valueClass={pumpRunning ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}
                 />
                 <InspectorMetricCell
                   label="عوامة X10"
                   value={telemetry.x10LowOilActive ? 'ALARM' : 'OK'}
-                  valueClass={telemetry.x10LowOilActive ? 'text-rose-300' : 'text-emerald-300'}
+                  valueClass={telemetry.x10LowOilActive ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'}
                 />
                 <InspectorMetricCell
                   label="ضغط X11"
                   value={telemetry.x11PressureOk ? 'PRESS OK' : 'LOW'}
-                  valueClass={telemetry.x11PressureOk ? 'text-sky-300' : 'text-slate-400'}
+                  valueClass={telemetry.x11PressureOk ? 'text-sky-700 dark:text-sky-300' : 'text-slate-500 dark:text-slate-400'}
                 />
               </div>
             </InspectorSection>
@@ -205,7 +205,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
                 frenchName={selectedPart.frenchName}
                 contextLabel="المسار الكهربائي/الميكانيكي"
                 contextValue={selectedPart.electricalPath}
-                contextValueClass="font-mono text-emerald-300"
+                contextValueClass="font-mono text-emerald-700 dark:text-emerald-300"
                 contextLtr
                 bodyText={selectedPart.spec}
                 noteTitle="توصية الصيانة بالورشة"
@@ -214,7 +214,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
               />
             ) : (
               <InspectorSection>
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   انقر على أي جزء في المجسم ثلاثي الأبعاد (الخزان الشفاف، الغطاء الأصفر،
                   المانومتر، العوامة X10، أو علبة التوصيل الداخلية) أو اختره من تبويب «المكونات» لعرض مواصفاته الهندسية.
                 </p>
@@ -226,12 +226,12 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
         {drawerTab === 'PARTS' && (
           <InspectorSection
             title={`المكونات المعيارية للمضخة (${LUBE_PUMP_PARTS.length} أجزاء)`}
-            icon={<Box className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+            icon={<Box className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />}
           >
             <StudioPartsList
               parts={LUBE_PUMP_PARTS}
               selectedPartId={selectedPartId}
-              activeClassName="bg-emerald-500/18 border border-emerald-400/50 text-emerald-100"
+              activeClassName="bg-emerald-500/14 border border-emerald-500/45 text-emerald-950 dark:bg-emerald-500/18 dark:border-emerald-400/50 dark:text-emerald-100"
               onSelect={(part) => {
                 setSelectedPartId(part.id);
                 if (part.id === 'junction_box_internal' && !junctionBoxOpen) {
@@ -247,7 +247,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
         {drawerTab === 'PHOTOS' && (
           <InspectorSection
             title="صور الورشة المرجعية (Offline)"
-            icon={<ImageIcon className="w-3.5 h-3.5 text-sky-400 shrink-0" />}
+            icon={<ImageIcon className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />}
           >
             <div className="grid grid-cols-2 gap-2.5">
               {LUBE_PUMP_REFERENCE_ASSETS.map((asset) => (
@@ -257,7 +257,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
                   alt={asset.titleAr}
                   title={asset.titleAr}
                   onClick={() => setModalAssetPath(asset.path)}
-                  className="border-white/[0.08] hover:border-emerald-400/50"
+                  className="border-slate-900/10 hover:border-emerald-500/50 dark:border-white/[0.08] dark:hover:border-emerald-400/50"
                   imgClassName="w-full h-24 object-cover bg-slate-900 group-hover:scale-105 transition-transform duration-200"
                 />
               ))}
@@ -270,7 +270,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
       <UnifiedControlDock
         title="مختبر مضخة التشحيم 3L · 220V AC"
         icon={<Droplets className="w-3.5 h-3.5" />}
-        accentClass="text-emerald-300"
+        accentClass="text-emerald-700 dark:text-emerald-300"
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         positionClass={
@@ -280,13 +280,13 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
         toggleTestId="lube-dock-toggle"
         telemetry={
           <>
-            <span className="font-mono text-slate-300" dir="ltr">
-              <Gauge className="w-3 h-3 inline mr-1 text-sky-400" />
+            <span className="font-mono text-slate-700 dark:text-slate-300" dir="ltr">
+              <Gauge className="w-3 h-3 inline mr-1 text-sky-600 dark:text-sky-400" />
               {telemetry.pressureKgCm2.toFixed(1)} kg/cm² ({(telemetry.pressureKgCm2 * 0.1).toFixed(2)} MPa)
             </span>
             <span
               className={`font-mono ${
-                telemetry.x10LowOilActive ? 'text-rose-300 font-bold' : 'text-emerald-300'
+                telemetry.x10LowOilActive ? 'text-rose-600 dark:text-rose-300 font-bold' : 'text-emerald-700 dark:text-emerald-300'
               }`}
               dir="ltr"
             >
@@ -299,7 +299,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
           <DockSection
             label="التشغيل والمحاكاة"
             icon={<Power className="w-3.5 h-3.5" />}
-            accentClass="text-emerald-300"
+            accentClass="text-emerald-700 dark:text-emerald-300"
             className="flex-1 min-w-[280px]"
           >
             <DockButton
@@ -330,7 +330,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
           <DockSection
             label="المقاطع والعلبة الداخلية"
             icon={<Scissors className="w-3.5 h-3.5" />}
-            accentClass="text-amber-300"
+            accentClass="text-amber-700 dark:text-amber-300"
           >
             <DockButton
               data-testid="lube-junction-btn"
@@ -355,7 +355,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
             }))}
             activeId={activePreset}
             onSelect={handleFocusPreset}
-            accentClass="text-emerald-300"
+            accentClass="text-emerald-700 dark:text-emerald-300"
           />
         </div>
       </UnifiedControlDock>

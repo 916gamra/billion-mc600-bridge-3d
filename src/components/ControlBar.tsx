@@ -107,7 +107,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
     <UnifiedControlDock
       title="خزانة التحكم الكهربائية 3D (MC600AM · EK112T · VFD-VJ)"
       icon={<Cpu className="w-3.5 h-3.5" />}
-      accentClass="text-amber-300"
+      accentClass="text-amber-600 dark:text-amber-300"
       collapsed={collapsed}
       onToggleCollapsed={onToggleCollapsed}
       shortcutHint="H"
@@ -118,14 +118,14 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       toggleTestId="cabinet-dock-toggle"
       telemetry={
         <>
-          <span className="text-slate-100 font-semibold whitespace-nowrap">
+          <span className="text-slate-900 dark:text-slate-100 font-semibold whitespace-nowrap">
             {phase.titleAr}
           </span>
-          <span aria-hidden="true" className="text-slate-600">
+          <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">
             ·
           </span>
           <span
-            className="font-mono text-amber-300 tabular-nums whitespace-nowrap"
+            className="font-mono text-amber-700 dark:text-amber-300 font-semibold tabular-nums whitespace-nowrap"
             dir="ltr"
           >
             {phase.keySignals.join(' · ')}
@@ -138,7 +138,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
         <DockSection
           label="المحاكاة ومراحل الدورة"
           icon={<Play className="w-3.5 h-3.5" />}
-          accentClass="text-amber-300"
+          accentClass="text-amber-600 dark:text-amber-300"
         >
           <DockButton
             variant={isRunning ? 'cutaway' : 'primary'}
@@ -200,7 +200,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                 className={`w-7 h-7 rounded-full font-mono text-xs font-bold tabular-nums transition-all duration-150 cursor-pointer ${
                   currentStep === s
                     ? 'oneui-active-capsule'
-                    : 'text-slate-400 hover:text-white hover:bg-white/[0.08]'
+                    : 'text-slate-600 hover:text-slate-950 hover:bg-white/60 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.08]'
                 }`}
               >
                 {s}
@@ -208,7 +208,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             ))}
           </div>
 
-          <span className="text-[11px] text-slate-300 truncate max-w-[230px] hidden sm:inline">
+          <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-[230px] hidden sm:inline">
             {phase.subtitleAr}
           </span>
         </DockSection>
@@ -216,7 +216,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
         <DockSection
           label="تصفية الإشارات"
           icon={<SlidersHorizontal className="w-3.5 h-3.5" />}
-          accentClass="text-sky-300"
+          accentClass="text-sky-600 dark:text-sky-300"
         >
           <div
             className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5 flex-wrap"
@@ -232,7 +232,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                 className={`h-7 px-2.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap ${
                   categoryFilter === opt.id
                     ? 'oneui-active-capsule'
-                    : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
+                    : 'text-slate-600 hover:text-slate-950 hover:bg-white/60 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/[0.08]'
                 }`}
               >
                 {opt.label}
@@ -247,7 +247,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
         <DockSection
           label="المقاطع والطبقات والعرض"
           icon={<Layers className="w-3.5 h-3.5" />}
-          accentClass="text-emerald-300"
+          accentClass="text-emerald-600 dark:text-emerald-300"
         >
           <div
             className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5"
@@ -261,7 +261,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               className={`h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 cameraMode === '3D'
                   ? 'oneui-active-capsule'
-                  : 'text-slate-300 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
               <Box className="w-3.5 h-3.5" />
@@ -274,7 +274,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               className={`h-7 px-2.5 rounded-full inline-flex items-center gap-1 text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 cameraMode === 'DRAFTING'
                   ? 'oneui-active-capsule'
-                  : 'text-slate-300 hover:text-white'
+                  : 'text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white'
               }`}
             >
               <SquareDashed className="w-3.5 h-3.5" />
@@ -327,7 +327,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
 
         <DockCameraRail
           label="زوايا الكاميرا والوحدات"
-          accentClass="text-amber-300"
+          accentClass="text-amber-600 dark:text-amber-300"
           options={CABINET_CAMERA_OPTIONS}
           activeId={activePreset}
           onSelect={(preset) => {

@@ -254,7 +254,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
         title="لولب الحقن والكلابيط"
         subtitle="Bakélite Thermodur · Huile 80–100°C · Clapet Bague/Siège"
         icon={<Flame className="w-4 h-4" />}
-        iconToneClass="bg-orange-500/15 text-orange-300 border-orange-400/25"
+        iconToneClass="bg-orange-500/12 text-orange-700 border-orange-500/25 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-400/25"
         activeTab={drawerTab}
         onTabChange={(id) => setDrawerTab(id as 'INSPECT' | 'PARTS' | 'PHOTOS')}
         tabs={[
@@ -268,27 +268,27 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
             <InspectorSection
               title={PHASE_LABELS[telemetry.phase]}
               meta={`${telemetry.meltTempC.toFixed(1)}°C`}
-              icon={<Flame className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+              icon={<Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />}
             >
               <div className="grid grid-cols-3 gap-2">
                 <InspectorMetricCell
                   label="الوسادة Matelas"
                   value={`${Math.round(telemetry.meltCushionNorm * 120)} mm`}
-                  valueClass="text-amber-300"
+                  valueClass="text-amber-700 dark:text-amber-300"
                 />
                 <InspectorMetricCell
                   label="القالب 175°C"
                   value={`${Math.round(telemetry.moldFillNorm * 100)}%`}
                   valueClass={
                     wornClapetFault && telemetry.moldFillNorm > 0.1
-                      ? 'text-rose-300'
-                      : 'text-emerald-300'
+                      ? 'text-rose-600 dark:text-rose-300'
+                      : 'text-emerald-700 dark:text-emerald-300'
                   }
                 />
                 <InspectorMetricCell
                   label="الضغط"
                   value={`${telemetry.hydraulicPressureBar.toFixed(0)} Bar`}
-                  valueClass="text-sky-300"
+                  valueClass="text-sky-700 dark:text-sky-300"
                 />
               </div>
 
@@ -296,10 +296,10 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                 <div
                   className={`rounded-2xl px-3 py-2 border flex items-center justify-between gap-2 ${
                     telemetry.clapetState === 'LEAKING_WORN'
-                      ? 'bg-rose-500/15 border-rose-400/50 text-rose-100'
+                      ? 'bg-rose-50 border-rose-300 text-rose-900 dark:bg-rose-500/15 dark:border-rose-400/50 dark:text-rose-100'
                       : telemetry.clapetState === 'SEALED_INJECTION'
-                        ? 'bg-emerald-500/14 border-emerald-400/40 text-emerald-100'
-                        : 'bg-amber-500/12 border-amber-400/35 text-amber-100'
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-900 dark:bg-emerald-500/14 dark:border-emerald-400/40 dark:text-emerald-100'
+                        : 'bg-amber-50 border-amber-300 text-amber-900 dark:bg-amber-500/12 dark:border-amber-400/35 dark:text-amber-100'
                   }`}
                 >
                   <span className="font-semibold">الكلابيط (Clapet):</span>
@@ -309,11 +309,11 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                 <div
                   className={`rounded-2xl px-3 py-2 border flex items-center justify-between gap-2 ${
                     telemetry.thermalCureSeizure
-                      ? 'bg-rose-500/20 border-rose-400 text-rose-100 font-bold'
-                      : 'bg-black/25 border-white/[0.07] text-slate-200'
+                      ? 'bg-rose-50 border-rose-400 text-rose-900 dark:bg-rose-500/20 dark:border-rose-400 dark:text-rose-100 font-bold'
+                      : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-800 dark:bg-black/25 dark:border-white/[0.07] dark:text-slate-200'
                   }`}
                 >
-                  <span className="text-slate-400">زيت التسخين:</span>
+                  <span className="text-slate-500 dark:text-slate-400">زيت التسخين:</span>
                   <span>{oilBandStatus}</span>
                 </div>
 
@@ -321,7 +321,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                   <InspectorMetricCell
                     label="مضخة الزيت"
                     value={`${telemetry.oilFlowLpm.toFixed(1)} L/m`}
-                    valueClass="text-orange-300"
+                    valueClass="text-orange-700 dark:text-orange-300"
                   />
                   <InspectorMetricCell
                     label="دوران اللولب"
@@ -330,24 +330,24 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                         ? '0 (ARRÊT)'
                         : `${telemetry.screwMotorRpm} REV`
                     }
-                    valueClass={telemetry.screwMotorRpm < 0 ? 'text-sky-300' : 'text-slate-400'}
+                    valueClass={telemetry.screwMotorRpm < 0 ? 'text-sky-700 dark:text-sky-300' : 'text-slate-500 dark:text-slate-400'}
                   />
                   <InspectorMetricCell
                     label="فصل الفوهة"
                     value={telemetry.nozzleRetracted ? 'معزول' : 'ملتصق 175°'}
-                    valueClass={telemetry.nozzleRetracted ? 'text-emerald-300' : 'text-amber-300'}
+                    valueClass={telemetry.nozzleRetracted ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}
                     ltr={false}
                   />
                   <InspectorMetricCell
                     label="الطاردة Éjection"
                     value={`${Math.round(telemetry.ejectorNorm * 100)}%`}
-                    valueClass="text-sky-300"
+                    valueClass="text-sky-700 dark:text-sky-300"
                   />
                 </div>
               </div>
 
               {telemetry.thermalCureSeizure && (
-                <div className="rounded-2xl bg-rose-500/18 border border-rose-400/55 px-3 py-2 text-[11px] text-rose-100 leading-relaxed">
+                <div className="rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 dark:bg-rose-500/18 dark:border-rose-400/55 px-3 py-2 text-[11px] dark:text-rose-100 leading-relaxed">
                   إنذار حرج (ALM-CURE): تجاوزت عجينة الباكيليت 116°C فتصلّبت كيميائياً
                   داخل الأنبوب! أوقف التدوير في المكان نفسه، فعّل التبريد 50°C واخفض حرارة
                   الزيت إلى 80–100°C مع إجراء Purge à l’air.
@@ -355,7 +355,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
               )}
 
               {wornClapetFault && (
-                <div className="rounded-2xl bg-amber-500/15 border border-amber-400/50 px-3 py-2 text-[11px] text-amber-100 leading-relaxed">
+                <div className="rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 dark:bg-amber-500/15 dark:border-amber-400/50 px-3 py-2 text-[11px] dark:text-amber-100 leading-relaxed">
                   عطل الكلابيط نشط: لاحظ تسريب المادة للخلف بين الـ Bague والـ Siège،
                   وهبوط الوسادة (Matelas) حتى الصفر مع خروج القطعة ناقصة (Short-Shot ≈ 66%)!
                 </div>
@@ -368,7 +368,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                 frenchName={selectedPart.frenchName}
                 contextLabel="الدور الحراري والميكانيكي"
                 contextValue={selectedPart.thermalMechanicalRole}
-                contextValueClass="text-amber-200"
+                contextValueClass="text-amber-800 dark:text-amber-200"
                 bodyText={selectedPart.spec}
                 noteTitle="توصية التشغيل والصيانة"
                 noteText={selectedPart.maintenanceNote}
@@ -376,7 +376,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
               />
             ) : (
               <InspectorSection>
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   انقر على أي جزء في المجسم ثلاثي الأبعاد (القمع، الأنبوب، لفائف النحاس،
                   اللولب، الكلابيط الذهبي، أو القالب الساخن) لعرض شرحه الهندسي.
                 </p>
@@ -388,12 +388,12 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
         {drawerTab === 'PARTS' && (
           <InspectorSection
             title={`المكونات المعيارية للولب (${BAKELITE_SCREW_PARTS.length} أجزاء)`}
-            icon={<Box className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+            icon={<Box className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />}
           >
             <StudioPartsList
               parts={BAKELITE_SCREW_PARTS}
               selectedPartId={selectedPartId}
-              activeClassName="bg-orange-500/18 border border-orange-400/50 text-orange-100"
+              activeClassName="bg-orange-500/14 border border-orange-500/45 text-orange-950 dark:bg-orange-500/18 dark:border-orange-400/50 dark:text-orange-100"
               getTestId={(part) => `screw-part-btn-${part.id}`}
               onSelect={(part) => {
                 setSelectedPartId(part.id);
@@ -415,7 +415,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
           <InspectorSection
             testId="screw-reference-photos"
             title="المخططات المرجعية المحلية (Offline)"
-            icon={<ImageIcon className="w-3.5 h-3.5 text-sky-400 shrink-0" />}
+            icon={<ImageIcon className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />}
           >
             <div className="grid grid-cols-2 gap-2.5">
               {BAKELITE_SCREW_REFERENCE_ASSETS.map((asset) => (
@@ -425,7 +425,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                   alt={asset.titleAr}
                   title={asset.titleAr}
                   onClick={() => setModalAssetPath(asset.path)}
-                  className="border-white/[0.08] hover:border-orange-400/50"
+                  className="border-slate-900/10 hover:border-orange-500/50 dark:border-white/[0.08] dark:hover:border-orange-400/50"
                   imgClassName={`w-full h-28 object-contain p-1 ${asset.objectPositionClass} bg-white`}
                 />
               ))}
@@ -438,7 +438,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
       <UnifiedControlDock
         title="مختبر لولب الباكيليت والكلابيط (Vis + Clapet)"
         icon={<Flame className="w-3.5 h-3.5" />}
-        accentClass="text-amber-300"
+        accentClass="text-amber-700 dark:text-amber-300"
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         positionClass={
@@ -448,11 +448,11 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
         toggleTestId="screw-dock-toggle"
         telemetry={
           <>
-            <span className="font-mono text-slate-200" dir="ltr">
+            <span className="font-mono text-slate-800 dark:text-slate-200" dir="ltr">
               OIL {oilTempSetpointC}°C ({telemetry.oilFlowLpm.toFixed(1)} L/m) → MELT{' '}
               {telemetry.meltTempC.toFixed(1)}°C
             </span>
-            <span className="font-mono text-sky-300" dir="ltr">
+            <span className="font-mono text-sky-700 dark:text-sky-300" dir="ltr">
               VIS: {telemetry.screwMotorRpm === 0 ? '0 RPM' : `${telemetry.screwMotorRpm} RPM (عكسي)`} · MATELAS:{' '}
               {Math.round(telemetry.meltCushionNorm * 120)}mm · MOULE:{' '}
               {Math.round(telemetry.moldFillNorm * 100)}% · TRÉMIE:{' '}
@@ -465,7 +465,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
           <DockSection
             label="مراحل الحقن والمحاكاة"
             icon={<Play className="w-3.5 h-3.5" />}
-            accentClass="text-amber-300"
+            accentClass="text-amber-700 dark:text-amber-300"
             className="flex-1 min-w-[440px]"
           >
             <DockButton
@@ -505,7 +505,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
           <DockSection
             label="المقاطع والأعطال"
             icon={<Scissors className="w-3.5 h-3.5" />}
-            accentClass="text-sky-300"
+            accentClass="text-sky-700 dark:text-sky-300"
           >
             <DockButton
               data-testid="screw-cutaway-btn"
@@ -581,16 +581,16 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
           <DockSection
             label="ضبط الحرارة والضغط المعاكس"
             icon={<Sliders className="w-3.5 h-3.5" />}
-            accentClass="text-orange-300"
+            accentClass="text-orange-700 dark:text-orange-300"
             className="flex-1 min-w-[360px]"
           >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full px-1 py-0.5 text-[11px]">
               <div className="flex items-center gap-2">
                 <label
                   htmlFor="screw-oil-temp-slider"
-                  className="inline-flex items-center gap-1 text-slate-300 shrink-0"
+                  className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-300 shrink-0"
                 >
-                  <Thermometer className="w-3.5 h-3.5 text-orange-400" />
+                  <Thermometer className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
                   <span>الزيت (80–100°C):</span>
                 </label>
                 <input
@@ -606,15 +606,15 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                     setCooldown50Mode(val <= 55);
                     setOilTempSetpointC(val);
                   }}
-                  className="flex-1 accent-orange-400 cursor-pointer"
+                  className="flex-1 accent-orange-500 dark:accent-orange-400 cursor-pointer"
                 />
                 <span
                   className={`font-mono w-10 text-left font-bold ${
                     oilTempSetpointC >= 112
-                      ? 'text-rose-300'
+                      ? 'text-rose-600 dark:text-rose-300'
                       : oilTempSetpointC >= 80 && oilTempSetpointC <= 100
-                        ? 'text-emerald-300'
-                        : 'text-amber-300'
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-amber-700 dark:text-amber-300'
                   }`}
                   dir="ltr"
                 >
@@ -625,9 +625,9 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
               <div className="flex items-center gap-2">
                 <label
                   htmlFor="screw-backpressure-slider"
-                  className="inline-flex items-center gap-1 text-slate-300 shrink-0"
+                  className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-300 shrink-0"
                 >
-                  <Sliders className="w-3.5 h-3.5 text-sky-400" />
+                  <Sliders className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                   <span>الضغط المعاكس:</span>
                 </label>
                 <input
@@ -639,9 +639,9 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                   step={1}
                   value={backPressureBar}
                   onChange={(e) => setBackPressureBar(Number(e.target.value))}
-                  className="flex-1 accent-sky-400 cursor-pointer"
+                  className="flex-1 accent-sky-600 dark:accent-sky-400 cursor-pointer"
                 />
-                <span className="font-mono font-bold text-sky-300 w-12 text-left" dir="ltr">
+                <span className="font-mono font-bold text-sky-700 dark:text-sky-300 w-12 text-left" dir="ltr">
                   {backPressureBar} Bar
                 </span>
               </div>
@@ -656,7 +656,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
             }))}
             activeId={activePreset}
             onSelect={handleFocusPreset}
-            accentClass="text-amber-300"
+            accentClass="text-amber-700 dark:text-amber-300"
           />
         </div>
       </UnifiedControlDock>

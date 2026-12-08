@@ -124,15 +124,15 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
   const modeBadge = useMemo(() => {
     switch (telemetry.mode) {
       case 'LOW_OIL_LOCKOUT':
-        return { text: 'إنذار مستوى منخفض — قطع 380V', color: 'text-rose-300' };
+        return { text: 'إنذار مستوى منخفض — قطع 380V', color: 'text-rose-600 dark:text-rose-300' };
       case 'COOLING_WATER_ACTIVE':
-        return { text: 'تبريد بالماء البارد نشط (Serpentin)', color: 'text-sky-300' };
+        return { text: 'تبريد بالماء البارد نشط (Serpentin)', color: 'text-sky-700 dark:text-sky-300' };
       case 'HEATING':
-        return { text: 'تسخين مستمر — Thermoplongeurs 380V', color: 'text-orange-300' };
+        return { text: 'تسخين مستمر — Thermoplongeurs 380V', color: 'text-orange-700 dark:text-orange-300' };
       case 'THERMAL_HOLD':
-        return { text: 'استقرار حراري — المضخة تدور', color: 'text-emerald-300' };
+        return { text: 'استقرار حراري — المضخة تدور', color: 'text-emerald-700 dark:text-emerald-300' };
       default:
-        return { text: 'القاطع 380V متوقف (OFF)', color: 'text-slate-400' };
+        return { text: 'القاطع 380V متوقف (OFF)', color: 'text-slate-500 dark:text-slate-400' };
     }
   }, [telemetry.mode]);
 
@@ -162,7 +162,7 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
         title="مسخن الزيت 380V (Thermorégulateur)"
         subtitle="Huile caloporteuse · Flotteur hors huile · Serpentin"
         icon={<Thermometer className="w-4 h-4" />}
-        iconToneClass="bg-orange-500/15 text-orange-300 border-orange-400/25"
+        iconToneClass="bg-orange-500/12 text-orange-700 border-orange-500/25 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-400/25"
         ariaLabel="مفتش مسخن الزيت 380V"
         testId="oil-thermoregulator-inspector"
         tabs={[
@@ -179,27 +179,27 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
                 <InspectorMetricCell
                   label="حرارة الزيت PV"
                   value={`${telemetry.oilTempC.toFixed(1)} °C`}
-                  valueClass={telemetry.coolingSolenoidOpen ? 'text-sky-300' : 'text-amber-300'}
+                  valueClass={telemetry.coolingSolenoidOpen ? 'text-sky-700 dark:text-sky-300' : 'text-amber-700 dark:text-amber-300'}
                 />
                 <InspectorMetricCell
                   label="الهدف SV"
                   value={`${telemetry.setpointC.toFixed(0)} °C`}
-                  valueClass="text-emerald-300"
+                  valueClass="text-emerald-700 dark:text-emerald-300"
                 />
                 <InspectorMetricCell
                   label="مضخة التروس"
                   value={`${telemetry.oilFlowLpm.toFixed(0)} L/min`}
-                  valueClass={telemetry.pumpRunning ? 'text-emerald-300' : 'text-rose-300'}
+                  valueClass={telemetry.pumpRunning ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'}
                 />
                 <InspectorMetricCell
                   label="العوامة (FC)"
                   value={telemetry.floatSwitchOk ? 'OK (مغمور)' : 'TRIPPED!'}
-                  valueClass={telemetry.floatSwitchOk ? 'text-emerald-300' : 'text-rose-300'}
+                  valueClass={telemetry.floatSwitchOk ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600 dark:text-rose-300'}
                 />
               </div>
-              <div className="mt-2.5 text-[11px] leading-relaxed text-slate-300 bg-black/30 rounded-xl p-2.5 border border-white/[0.06]">
-                يعمل الجهاز في <strong className="text-amber-300">دائرة مغلقة مستمرة</strong>:
-                تدفع المضخة زيت <span className="font-mono text-amber-200">Huile caloporteuse</span>{' '}
+              <div className="mt-2.5 text-[11px] leading-relaxed text-slate-700 bg-slate-900/[0.04] border-slate-900/[0.08] dark:text-slate-300 dark:bg-black/30 rounded-xl p-2.5 border dark:border-white/[0.06]">
+                يعمل الجهاز في <strong className="text-amber-700 dark:text-amber-300">دائرة مغلقة مستمرة</strong>:
+                تدفع المضخة زيت <span className="font-mono text-amber-800 dark:text-amber-200">Huile caloporteuse</span>{' '}
                 عبر الشوديير ثم مباشرة نحو لويات أنبوب الحقن، ليعود للخزان عبر خط Retour.
                 وعند ارتفاع الحرارة بفعل احتكاك الفيس يفتح صمام الماء البارد تلقائياً داخل السيرپونتان النحاسي.
               </div>
@@ -209,17 +209,17 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
               <StudioPartInspectCard
                 title={selectedSpec.arabicTitle}
                 frenchName={selectedSpec.frenchName}
-                frenchNameClass="text-orange-300"
+                frenchNameClass="text-orange-700 dark:text-orange-300"
                 contextLabel="المواصفات"
                 contextValue={selectedSpec.spec}
-                contextValueClass="text-slate-200"
+                contextValueClass="text-slate-800 dark:text-slate-200"
                 bodyText={selectedSpec.engineeringPrinciple}
                 noteTitle="الأمان والحماية"
                 noteText={selectedSpec.safetyNote}
                 onFocus={() => handleFocusPreset(selectedSpec.cameraPreset)}
               />
             ) : (
-              <div className="text-xs text-slate-400 text-center py-4">
+              <div className="text-xs text-slate-500 dark:text-slate-400 text-center py-4">
                 اضغط على أي جزء في المشهد ثلاثي الأبعاد (العوّامة، الشوديير، السيرپونتان، الخراطيم) لعرض تفاصيله الهندسية.
               </div>
             )}
@@ -229,7 +229,7 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
             parts={OIL_THERMOREGULATOR_PARTS}
             selectedPartId={selectedPartId}
             subtitleKey="frenchName"
-            activeClassName="bg-orange-500/15 border border-orange-400/50 text-white"
+            activeClassName="bg-orange-500/14 border border-orange-500/45 text-orange-950 dark:bg-orange-500/15 dark:border-orange-400/50 dark:text-white"
             onSelect={(part) => {
               setSelectedPartId(part.id);
               controllerRef.current?.setSelectedPart(part.id);
@@ -246,9 +246,9 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
         dockTestId="oil-thermoregulator-dock"
         title="مسخن الزيت 380V (Thermorégulateur)"
         icon={<Thermometer className="w-4 h-4" />}
-        accentClass="text-orange-400"
+        accentClass="text-orange-700 dark:text-orange-400"
         telemetry={
-          <span className="flex items-center gap-2 font-mono" dir="ltr">
+          <span className="flex items-center gap-2 font-mono text-slate-700 dark:text-slate-200" dir="ltr">
             <span className={modeBadge.color}>{modeBadge.text}</span>
             <span>·</span>
             <span>PV:{telemetry.oilTempC.toFixed(1)}°C</span>
@@ -262,7 +262,7 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
           <DockSection
             label="التحكم والتجارب الهندسية (380V & Sécurité)"
             icon={<Wrench className="w-3.5 h-3.5" />}
-            accentClass="text-orange-300"
+            accentClass="text-orange-700 dark:text-orange-300"
           >
             <DockButton
               onClick={() => setPowerOn((v) => !v)}
@@ -300,9 +300,9 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
               <span>{lowOilFault ? 'إنهاء هبوط الزيت' : 'تجربة هبوط الزيت (FC)'}</span>
             </DockButton>
 
-            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.08]">
-              <Flame className="w-3.5 h-3.5 text-orange-400 shrink-0" />
-              <span className="text-[11px] font-semibold text-slate-200 whitespace-nowrap">
+            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/[0.05] border border-slate-900/[0.09] dark:bg-white/[0.06] dark:border-white/[0.08]">
+              <Flame className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400 shrink-0" />
+              <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
                 حرارة SV: {setpointC}°C
               </span>
               <input

@@ -8,14 +8,17 @@ import {
   Flame,
   Gauge,
   GitBranch,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
+  Sun,
   Thermometer,
   X,
 } from 'lucide-react';
 import { PWAInstallButton } from './PWAControls';
 import { BillionBrandIcon } from './BillionBrandIcon';
+import { UiTheme } from '../utils/uiTheme';
 
 export type WorkspaceMode =
   | 'ARMOIRE'
@@ -52,10 +55,10 @@ const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
     label: 'الخزانة 3D',
     icon: Cpu,
     activeIconColor: 'text-amber-600',
-    inactiveIconColor: 'text-amber-300/80',
+    inactiveIconColor: 'text-amber-600/85 dark:text-amber-300/80',
     inspectorTestId: 'toggle-inspector-btn',
     inspectorLabel: 'المفتش و I/O',
-    inspectorAccent: 'text-amber-300',
+    inspectorAccent: 'text-amber-600 dark:text-amber-300',
   },
   {
     id: 'MACHINE',
@@ -63,10 +66,10 @@ const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
     label: 'الآلة 3D',
     icon: Cog,
     activeIconColor: 'text-rose-600',
-    inactiveIconColor: 'text-rose-300/80',
+    inactiveIconColor: 'text-rose-600/85 dark:text-rose-300/80',
     inspectorTestId: 'toggle-machine-inspector-btn',
     inspectorLabel: 'أجزاء الآلة',
-    inspectorAccent: 'text-rose-300',
+    inspectorAccent: 'text-rose-600 dark:text-rose-300',
   },
   {
     id: 'LUBE_PUMP',
@@ -74,10 +77,10 @@ const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
     label: 'مضخة التشحيم',
     icon: Droplets,
     activeIconColor: 'text-emerald-600',
-    inactiveIconColor: 'text-emerald-300/80',
+    inactiveIconColor: 'text-emerald-600/85 dark:text-emerald-300/80',
     inspectorTestId: 'toggle-lube-inspector-btn',
     inspectorLabel: 'المضخة والصور',
-    inspectorAccent: 'text-emerald-300',
+    inspectorAccent: 'text-emerald-600 dark:text-emerald-300',
   },
   {
     id: 'RADIAL_MOTOR',
@@ -85,10 +88,10 @@ const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
     label: 'محرك الفيس',
     icon: Disc3,
     activeIconColor: 'text-sky-600',
-    inactiveIconColor: 'text-sky-300/80',
+    inactiveIconColor: 'text-sky-600/85 dark:text-sky-300/80',
     inspectorTestId: 'toggle-radial-motor-inspector-btn',
     inspectorLabel: 'المحرك والقياسات',
-    inspectorAccent: 'text-sky-300',
+    inspectorAccent: 'text-sky-600 dark:text-sky-300',
   },
   {
     id: 'BAKELITE_SCREW',
@@ -96,10 +99,10 @@ const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
     label: 'لولب الحقن',
     icon: Flame,
     activeIconColor: 'text-orange-600',
-    inactiveIconColor: 'text-orange-300/80',
+    inactiveIconColor: 'text-orange-600/85 dark:text-orange-300/80',
     inspectorTestId: 'toggle-screw-inspector-btn',
     inspectorLabel: 'اللولب والكلابيط',
-    inspectorAccent: 'text-orange-300',
+    inspectorAccent: 'text-orange-600 dark:text-orange-300',
   },
   {
     id: 'HYDRAULIC_CENTRAL',
@@ -107,10 +110,10 @@ const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
     label: 'المضخة والآزوت',
     icon: Gauge,
     activeIconColor: 'text-blue-600',
-    inactiveIconColor: 'text-blue-300/80',
+    inactiveIconColor: 'text-blue-600/85 dark:text-blue-300/80',
     inspectorTestId: 'toggle-hydraulic-central-inspector-btn',
     inspectorLabel: 'المركزية والآزوت',
-    inspectorAccent: 'text-blue-300',
+    inspectorAccent: 'text-blue-600 dark:text-blue-300',
   },
   {
     id: 'DISTRIBUTOR',
@@ -118,10 +121,10 @@ const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
     label: 'الموزعات 4/3',
     icon: GitBranch,
     activeIconColor: 'text-cyan-700',
-    inactiveIconColor: 'text-cyan-300/80',
+    inactiveIconColor: 'text-cyan-700/85 dark:text-cyan-300/80',
     inspectorTestId: 'toggle-distributor-inspector-btn',
     inspectorLabel: 'المفتش والصور',
-    inspectorAccent: 'text-cyan-300',
+    inspectorAccent: 'text-cyan-700 dark:text-cyan-300',
   },
   {
     id: 'OIL_THERMOREGULATOR',
@@ -129,16 +132,18 @@ const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
     label: 'مسخن الزيت',
     icon: Thermometer,
     activeIconColor: 'text-orange-600',
-    inactiveIconColor: 'text-orange-300/80',
+    inactiveIconColor: 'text-orange-600/85 dark:text-orange-300/80',
     inspectorTestId: 'toggle-oil-thermo-inspector-btn',
     inspectorLabel: 'المكونات والقياسات',
-    inspectorAccent: 'text-orange-300',
+    inspectorAccent: 'text-orange-600 dark:text-orange-300',
   },
 ];
 
 export interface TopWorkspaceBarProps {
   activeWorkspace: WorkspaceMode;
   onSelectWorkspace: (ws: WorkspaceMode) => void;
+  uiTheme: UiTheme;
+  onToggleTheme: () => void;
   inspectorOpen: boolean;
   onToggleInspector: () => void;
   // Armoire-only search & active trace/fault actions
@@ -154,12 +159,13 @@ export interface TopWorkspaceBarProps {
 
 /**
  * Samsung One UI 8 inspired floating capsule top navigation bar.
- * Visually decoupled from the 3D WebGL viewport via frosted glass depth,
- * specular top highlight, ambient drop shadow, and uniform equal-height capsule tabs.
+ * Supports both crisp frosted Light mode and deep Dark glass mode while preserving exact geometry.
  */
 export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
   activeWorkspace,
   onSelectWorkspace,
+  uiTheme,
+  onToggleTheme,
   inspectorOpen,
   onToggleInspector,
   searchQuery,
@@ -211,7 +217,7 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
       {/* Subtle top ambient vignette separating UI layer from bright 3D geometry */}
       <div
         aria-hidden="true"
-        className="fixed top-0 inset-x-0 h-20 z-20 pointer-events-none bg-gradient-to-b from-[#06090f]/75 via-[#06090f]/25 to-transparent"
+        className="fixed top-0 inset-x-0 h-20 z-20 pointer-events-none bg-gradient-to-b from-[#06090f]/28 via-[#06090f]/8 to-transparent dark:from-[#06090f]/75 dark:via-[#06090f]/25"
       />
 
       <header
@@ -224,17 +230,20 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
             <BillionBrandIcon
               data-testid="topbar-brand-icon"
               variant="squircle"
-              className="w-8 h-8 xl:w-9 xl:h-9 shrink-0 drop-shadow-[0_3px_10px_rgba(0,0,0,0.5)]"
+              className="w-8 h-8 xl:w-9 xl:h-9 shrink-0 drop-shadow-[0_3px_10px_rgba(15,23,42,0.28)] dark:drop-shadow-[0_3px_10px_rgba(0,0,0,0.5)]"
             />
             <div className="flex flex-col leading-none">
               <h1
-                className="text-[11.5px] xl:text-[13px] font-bold text-slate-50 whitespace-nowrap shrink-0 font-mono tracking-tight"
+                className="text-[11.5px] xl:text-[13px] font-bold text-slate-900 dark:text-slate-50 whitespace-nowrap shrink-0 font-mono tracking-tight"
                 dir="ltr"
               >
-                BILLION <span className="text-rose-400 font-semibold hidden xl:inline">3D</span>
+                BILLION{' '}
+                <span className="text-rose-600 dark:text-rose-400 font-semibold hidden xl:inline">
+                  3D
+                </span>
               </h1>
               <span
-                className="hidden 2xl:block text-[9.5px] font-mono text-slate-400 tracking-wide mt-0.5"
+                className="hidden 2xl:block text-[9.5px] font-mono text-slate-500 dark:text-slate-400 tracking-wide mt-0.5"
                 dir="ltr"
               >
                 H 485/140 · MC600AM
@@ -257,10 +266,10 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
                   data-testid={tab.testId}
                   aria-pressed={isActive}
                   onClick={() => onSelectWorkspace(tab.id)}
-                  className={`flex-1 min-w-fit h-9 px-2 xl:px-3 2xl:px-3.5 rounded-full inline-flex items-center justify-center gap-1.5 text-[11px] xl:text-xs font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 ${
+                  className={`flex-1 min-w-fit h-9 px-2 xl:px-3 2xl:px-3.5 rounded-full inline-flex items-center justify-center gap-1.5 text-[11px] xl:text-xs font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 ${
                     isActive
                       ? 'oneui-active-capsule'
-                      : 'text-slate-300 hover:text-white hover:bg-white/[0.08] active:scale-[0.98]'
+                      : 'text-slate-600 hover:text-slate-950 hover:bg-white/60 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/[0.08] active:scale-[0.98]'
                   }`}
                 >
                   <Icon
@@ -274,7 +283,7 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: Unified Action Capsules (Search Popover + Trace/Fault + PWA + Inspector) */}
+          {/* Zone 3: Unified Action Capsules (Search + Trace/Fault + Theme + PWA + Inspector) */}
           <div className="flex items-center gap-1.5 shrink-0">
             {activeWorkspace === 'ARMOIRE' && (
               <div ref={searchContainerRef} className="relative">
@@ -287,8 +296,8 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
                   title="بحث عن سلك أو نقطة I/O"
                   className={`h-9 w-9 xl:w-auto xl:px-3 rounded-full inline-flex items-center justify-center gap-1.5 text-xs font-semibold border transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
                     searchOpen || searchQuery
-                      ? 'bg-amber-400/20 border-amber-400/60 text-amber-200'
-                      : 'bg-white/[0.08] hover:bg-white/[0.15] border-white/[0.12] text-slate-200'
+                      ? 'bg-amber-500/18 border-amber-500/45 text-amber-900 dark:bg-amber-400/20 dark:border-amber-400/60 dark:text-amber-200'
+                      : 'bg-slate-900/[0.055] hover:bg-slate-900/[0.11] border-slate-900/[0.1] text-slate-700 dark:bg-white/[0.08] dark:hover:bg-white/[0.15] dark:border-white/[0.12] dark:text-slate-200'
                   }`}
                 >
                   <Search className="w-3.5 h-3.5 shrink-0" />
@@ -312,14 +321,14 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
                         value={searchQuery}
                         onChange={(e) => onSearchQueryChange(e.target.value)}
                         placeholder="ابحث عن LRS-350، KM1، X05، YV02، CAN..."
-                        className="w-full h-10 pr-10 pl-9 rounded-full bg-black/45 border border-white/[0.12] text-xs text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-400/75"
+                        className="w-full h-10 pr-10 pl-9 rounded-full bg-slate-900/[0.055] border border-slate-900/[0.12] text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none focus:border-amber-500/75 dark:bg-black/45 dark:border-white/[0.12] dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:border-amber-400/75"
                       />
                       {searchQuery && (
                         <button
                           type="button"
                           onClick={() => onSearchQueryChange('')}
                           aria-label="مسح البحث"
-                          className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                          className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -330,7 +339,7 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
                       <div
                         role="listbox"
                         aria-label="نتائج البحث"
-                        className="mt-2.5 max-h-[260px] overflow-y-auto tech-scroll rounded-2xl bg-black/35 border border-white/[0.08] divide-y divide-white/[0.06]"
+                        className="mt-2.5 max-h-[260px] overflow-y-auto tech-scroll rounded-2xl bg-white/80 border border-slate-900/[0.08] divide-y divide-slate-900/[0.06] dark:bg-black/35 dark:border-white/[0.08] dark:divide-white/[0.06]"
                       >
                         {searchResults.map((item) => (
                           <button
@@ -341,13 +350,13 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
                               onSelectSearchItem(item.key);
                               setSearchOpen(false);
                             }}
-                            className="w-full text-right px-3.5 py-2.5 hover:bg-white/[0.08] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                            className="w-full text-right px-3.5 py-2.5 hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.08] flex items-center justify-between gap-2 transition-colors cursor-pointer"
                           >
-                            <span className="text-xs font-medium text-slate-100 truncate">
+                            <span className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
                               {item.label}
                             </span>
                             <span
-                              className="text-[11px] text-slate-400 shrink-0 font-mono"
+                              className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0 font-mono"
                               dir="ltr"
                             >
                               {item.sublabel}
@@ -366,7 +375,7 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
                 <button
                   type="button"
                   onClick={onClearFault}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-rose-500/25 hover:bg-rose-500/35 border border-rose-400/60 text-xs font-semibold text-rose-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-rose-500/15 hover:bg-rose-500/22 border border-rose-500/45 text-xs font-semibold text-rose-900 dark:bg-rose-500/25 dark:hover:bg-rose-500/35 dark:border-rose-400/60 dark:text-rose-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <AlertTriangle className="w-3.5 h-3.5" />
                   <span>إنهاء {activeFaultCode}</span>
@@ -377,13 +386,33 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
                   <button
                     type="button"
                     onClick={onClearTrace}
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-xs font-semibold text-amber-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-amber-500/16 hover:bg-amber-500/24 border border-amber-500/45 text-xs font-semibold text-amber-950 dark:bg-amber-500/20 dark:hover:bg-amber-500/30 dark:border-amber-400/60 dark:text-amber-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <GitBranch className="w-3.5 h-3.5" />
                     <span>تتبع ({tracedCount})</span>
                   </button>
                 )
               ))}
+
+            <button
+              type="button"
+              data-testid="theme-toggle-btn"
+              onClick={onToggleTheme}
+              aria-pressed={uiTheme === 'light'}
+              aria-label={
+                uiTheme === 'light'
+                  ? 'التبديل إلى الوضع الداكن (One UI 8 Dark)'
+                  : 'التبديل إلى الوضع الفاتح (One UI 8 Light)'
+              }
+              title={uiTheme === 'light' ? 'الوضع الداكن' : 'الوضع الفاتح (Light)'}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-slate-900/[0.055] hover:bg-slate-900/[0.11] active:scale-[0.97] border border-slate-900/[0.1] text-slate-700 hover:text-slate-950 dark:bg-white/[0.08] dark:hover:bg-white/[0.15] dark:border-white/[0.12] dark:text-amber-200 dark:hover:text-white transition-all duration-150 cursor-pointer shrink-0"
+            >
+              {uiTheme === 'light' ? (
+                <Moon className="w-4 h-4 text-slate-700" />
+              ) : (
+                <Sun className="w-4 h-4 text-amber-300" />
+              )}
+            </button>
 
             <PWAInstallButton />
 
@@ -394,12 +423,12 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
               aria-expanded={inspectorOpen}
               className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-xs font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.98] ${
                 inspectorOpen
-                  ? 'oneui-active-capsule'
-                  : 'bg-white/[0.1] hover:bg-white/[0.18] border border-white/[0.14] text-slate-50'
+                  ? 'oneui-primary-cta'
+                  : 'bg-slate-900/[0.06] hover:bg-slate-900/[0.12] border border-slate-900/[0.11] text-slate-900 dark:bg-white/[0.1] dark:hover:bg-white/[0.18] dark:border-white/[0.14] dark:text-slate-50'
               }`}
             >
               {inspectorOpen ? (
-                <PanelLeftClose className="w-3.5 h-3.5 text-slate-900 shrink-0" />
+                <PanelLeftClose className="w-3.5 h-3.5 shrink-0" />
               ) : (
                 <PanelLeftOpen className={`w-3.5 h-3.5 shrink-0 ${activeMeta.inspectorAccent}`} />
               )}

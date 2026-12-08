@@ -1264,18 +1264,18 @@ export function buildBillionMachine(
     baseGroup.add(pil);
   }
 
-  // Side BILLION H 485/140 Identification Nameplate (upper front left skirt)
+  // Side BILLION H 485/140 Identification Nameplate (mounted cleanly on upper topDeck front face)
   const nameplate = makeMesh(
     'base_frame',
-    trackGeo(tracker, new THREE.BoxGeometry(1.38, 0.21, 0.04)),
+    trackGeo(tracker, new THREE.BoxGeometry(1.38, 0.16, 0.028)),
     nameplateMat,
     false,
   );
-  nameplate.position.set(-5.27, 1.26, D.baseWidth * 0.5 - 0.018);
+  nameplate.position.set(-5.27, D.baseTopY - 0.09, D.baseWidth * 0.5 + 0.014);
   baseGroup.add(nameplate);
 
   // Authentic Color-Coded BILLION Preventive Maintenance Schedule Plaque (5–2 Entretien – Périodicités)
-  // Mounted at true 1.52:1 factory sticker proportion on a brushed backing frame with 4 corner rivets;
+  // Centered vertically on leftSkirt (y = 0.42..1.38) with generous clearance above subPlinth and below topDeck;
   // clicking it opens the full Feuillet 5–18 preventive document.
   const plaqueBezelMat = trackMat(
     tracker,
@@ -1287,12 +1287,12 @@ export function buildBillionMachine(
   );
   const plaqueBezel = makeMesh(
     'base_frame',
-    trackGeo(tracker, new THREE.BoxGeometry(1.22, 0.81, 0.022)),
+    trackGeo(tracker, new THREE.BoxGeometry(1.26, 0.84, 0.024)),
     plaqueBezelMat,
     false,
   );
   plaqueBezel.userData.openPreventiveDoc = true;
-  plaqueBezel.position.set(-5.27, 0.74, D.baseWidth * 0.5 - 0.025);
+  plaqueBezel.position.set(-5.27, 0.9, D.baseWidth * 0.5 - 0.024);
   baseGroup.add(plaqueBezel);
 
   const preventivePlaqueMat = trackMat(
@@ -1306,25 +1306,25 @@ export function buildBillionMachine(
   );
   const preventivePlaque = makeMesh(
     'base_frame',
-    trackGeo(tracker, new THREE.BoxGeometry(1.16, 0.76, 0.012)),
+    trackGeo(tracker, new THREE.BoxGeometry(1.2, 0.78, 0.012)),
     preventivePlaqueMat,
     false,
   );
   preventivePlaque.name = 'BillionPreventiveMaintenancePlaque';
   preventivePlaque.userData.openPreventiveDoc = true;
-  preventivePlaque.position.set(-5.27, 0.74, D.baseWidth * 0.5 - 0.008);
+  preventivePlaque.position.set(-5.27, 0.9, D.baseWidth * 0.5 - 0.008);
   baseGroup.add(preventivePlaque);
 
   const plaqueRivetGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.014, 0.014, 0.018, 12));
   for (const [rx, ry] of [
-    [-5.85, 1.11],
-    [-4.69, 1.11],
-    [-5.85, 0.37],
-    [-4.69, 0.37],
+    [-5.87, 1.285],
+    [-4.67, 1.285],
+    [-5.87, 0.515],
+    [-4.67, 0.515],
   ]) {
     const rivet = makeMesh('base_frame', plaqueRivetGeo, slidewayChromeMat, false);
     rivet.rotation.x = Math.PI * 0.5;
-    rivet.position.set(rx, ry, D.baseWidth * 0.5 - 0.006);
+    rivet.position.set(rx, ry, D.baseWidth * 0.5 - 0.004);
     baseGroup.add(rivet);
   }
 

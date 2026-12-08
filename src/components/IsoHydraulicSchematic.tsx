@@ -63,10 +63,10 @@ export const IsoHydraulicSchematic: React.FC<IsoHydraulicSchematicProps> = ({
   return (
     <div className="space-y-3" data-testid="iso-hydraulic-schematic">
       {/* Golden Rule Engineering Callout */}
-      <div className="rounded-2xl bg-sky-500/[0.09] border border-sky-400/25 px-3 py-2 text-[11px] leading-relaxed text-sky-100">
-        <span className="font-bold text-sky-300">القاعدة الذهبية: </span>
-        المضخة تصنع <span className="font-mono font-bold text-cyan-200">التدفق (Débit)</span> فقط —{' '}
-        <span className="font-mono font-bold text-amber-300">الضغط (Pression)</span> ينشأ من مقاومة
+      <div className="rounded-2xl bg-sky-500/10 border border-sky-500/25 text-sky-950 dark:bg-sky-500/[0.09] dark:border-sky-400/25 px-3 py-2 text-[11px] leading-relaxed dark:text-sky-100">
+        <span className="font-bold text-sky-700 dark:text-sky-300">القاعدة الذهبية: </span>
+        المضخة تصنع <span className="font-mono font-bold text-cyan-800 dark:text-cyan-200">التدفق (Débit)</span> فقط —{' '}
+        <span className="font-mono font-bold text-amber-700 dark:text-amber-300">الضغط (Pression)</span> ينشأ من مقاومة
         القالب أو صمام الأمان <span className="font-mono">Limiteur</span>!
       </div>
 
@@ -479,13 +479,13 @@ export const IsoHydraulicSchematic: React.FC<IsoHydraulicSchematicProps> = ({
 
       {/* 5-Stage BILLION Machine Cycle Interactive Stepper */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-[11px] font-bold text-slate-200">
+        <div className="flex items-center justify-between text-[11px] font-bold text-slate-800 dark:text-slate-200">
           <span>تسلسل الدورة الهيدروليكية (5 مراحل BILLION)</span>
           {state.machineCycleStage !== 'IDLE' && (
             <button
               type="button"
               onClick={() => onSelectStage('IDLE', 'IDLE')}
-              className="text-[10px] text-sky-300 hover:underline cursor-pointer"
+              className="text-[10px] text-sky-700 dark:text-sky-300 hover:underline cursor-pointer"
             >
               إرجاع للاستعداد
             </button>
@@ -504,22 +504,22 @@ export const IsoHydraulicSchematic: React.FC<IsoHydraulicSchematicProps> = ({
                 onClick={() => onSelectStage(stage.id, stage.recommendedDemand)}
                 className={`w-full text-right rounded-2xl border px-3 py-2 transition-colors cursor-pointer ${
                   active
-                    ? 'bg-blue-500/20 border-blue-400/60 text-white'
-                    : 'bg-black/25 border-white/[0.07] text-slate-200 hover:bg-white/[0.06]'
+                    ? 'bg-blue-500/14 border-blue-500/50 text-blue-950 dark:bg-blue-500/20 dark:border-blue-400/60 dark:text-white'
+                    : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-800 hover:bg-slate-900/[0.07] dark:bg-black/25 dark:border-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.06]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 text-[11px]">
                   <span className="font-bold">
                     {stage.stageNum}. {stage.titleAr}
                   </span>
-                  <span className="font-mono text-[10px] text-sky-300 shrink-0" dir="ltr">
+                  <span className="font-mono text-[10px] text-sky-700 dark:text-sky-300 shrink-0" dir="ltr">
                     {stage.valves}
                   </span>
                 </div>
                 {active && (
                   <div className="mt-1.5 space-y-1 text-[10.5px] leading-relaxed">
-                    <div className="text-amber-200 font-medium">{stage.flowPathAr}</div>
-                    <div className="text-slate-300">{stage.engineeringNoteAr}</div>
+                    <div className="text-amber-800 dark:text-amber-200 font-medium">{stage.flowPathAr}</div>
+                    <div className="text-slate-700 dark:text-slate-300">{stage.engineeringNoteAr}</div>
                   </div>
                 )}
               </button>
@@ -528,7 +528,7 @@ export const IsoHydraulicSchematic: React.FC<IsoHydraulicSchematicProps> = ({
         </div>
 
         {!activeStageSpec && (
-          <p className="text-[10.5px] text-slate-400 leading-relaxed px-1">
+          <p className="text-[10.5px] text-slate-500 dark:text-slate-400 leading-relaxed px-1">
             اختر أي مرحلة أعلاه لمشاهدة مسار الزيت الحقيقي وإشارات الـ Pilotage المتقطعة وعمل قارورة
             الآزوت N2 وClapet anti-retour piloté مباشرة على الشيمه ISO وعلى المجسم ثلاثي الأبعاد.
           </p>

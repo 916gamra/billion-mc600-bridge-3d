@@ -520,7 +520,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
       {/* Floating Hover Tooltip */}
       {hoverInfo && hoveredPart && (
         <div
-          className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[310px]"
+          className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-2xl oneui-floating-bar max-w-[310px]"
           style={{
             left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 320),
             top: Math.max(64, hoverInfo.screenY - 52),
@@ -535,14 +535,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   : hoveredPart.accent,
               }}
             />
-            <span className="text-xs font-semibold text-slate-100 truncate">
+            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
               {hoverInfo.isPreventivePlaque
                 ? 'بطاقة الصيانة الوقائية BILLION (5–18)'
                 : hoveredPart.arabicTitle}
             </span>
           </div>
           <div
-            className="text-[11px] text-slate-400 truncate mt-0.5 font-mono"
+            className="text-[11px] text-slate-600 dark:text-slate-400 truncate mt-0.5 font-mono"
             dir={hoverInfo.isPreventivePlaque ? 'rtl' : 'ltr'}
           >
             {hoverInfo.isPreventivePlaque
@@ -562,7 +562,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
         title="آلة BILLION H 485/140"
         subtitle={`Hydro-Mechanical · Plongeur 140T · ${MACHINE_PARTS.length} Assemblies`}
         icon={<Cpu className="w-4 h-4" />}
-        iconToneClass="bg-rose-500/15 text-rose-300 border-rose-400/25"
+        iconToneClass="bg-rose-500/12 text-rose-700 border-rose-500/25 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25"
         activeTab={drawerTab}
         onTabChange={(id) => setDrawerTab(id as 'TELEMETRY' | 'PART' | 'TREE')}
         tabs={[
@@ -577,10 +577,10 @@ export const MachineView: React.FC<MachineViewProps> = ({
             <InspectorSection
               title="حالة PLC المباشرة (MC600AM)"
               meta={`${Math.round(telemetry.barrelTempC)}°C · ${telemetry.systemPressureBar} Bar`}
-              icon={<Cpu className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+              icon={<Cpu className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />}
             >
 
-              <div className="text-xs text-slate-200 bg-[#0d1420] border border-slate-800 rounded-lg px-2.5 py-1.5">
+              <div className="text-xs text-slate-800 bg-slate-900/[0.04] border border-slate-900/[0.08] dark:text-slate-200 dark:bg-[#0d1420] dark:border-slate-800 rounded-lg px-2.5 py-1.5">
                 {telemetry.statusArabic}
               </div>
 
@@ -588,9 +588,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <div
                   role="alert"
                   data-testid="alm-eject-alert"
-                  className="rounded-lg bg-rose-950/80 border border-rose-500/80 px-2.5 py-2 text-[11px] text-rose-200 flex items-start gap-2"
+                  className="rounded-lg bg-rose-50 border border-rose-500/60 px-2.5 py-2 text-[11px] text-rose-900 dark:bg-rose-950/80 dark:border-rose-500/80 dark:text-rose-200 flex items-start gap-2"
                 >
-                  <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                  <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                   <span>
                     إنذار أمان الطاردة X14 (ALM-EJECT): القالب محمي من الانطباق حتى تتراجع الطاردة بالكامل.
                   </span>
@@ -601,14 +601,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <div
                   role="alert"
                   data-testid="alm-toggle-crush-alert"
-                  className="rounded-lg bg-rose-950/85 border border-rose-500/90 px-2.5 py-2 text-[11px] text-rose-100 flex items-start gap-2"
+                  className="rounded-lg bg-rose-50 border border-rose-500/75 px-2.5 py-2 text-[11px] text-rose-950 dark:bg-rose-950/85 dark:border-rose-500/90 dark:text-rose-100 flex items-start gap-2"
                 >
-                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                   <div className="space-y-1">
-                    <div className="font-bold text-rose-200">
+                    <div className="font-bold text-rose-800 dark:text-rose-200">
                       خطر تهرّس القالب بالركبة (ALM-TOGGLE-CRUSH)
                     </div>
-                    <p className="leading-relaxed text-rose-200/95">
+                    <p className="leading-relaxed text-rose-900/95 dark:text-rose-200/95">
                       البارة L متقدمة أكثر من اللازم (+{controlState.lBarOffsetMm} mm) فأوقف FC_DEVER الفيران Plongeur مبكراً؛ فاصطدم القالب قبل استقامة الركبة FC1 بقوة ميكانيكية عمياء بينما BP03 = 0 Bar لا يراقب فيران الركبة!
                     </p>
                   </div>
@@ -619,8 +619,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <div
                   className={`rounded-lg px-2 py-1.5 border flex items-center justify-between ${
                     telemetry.fc1ToggleStraight
-                      ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-200'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                      ? 'bg-emerald-50 border-emerald-500/45 text-emerald-900 dark:bg-emerald-950/50 dark:border-emerald-500/60 dark:text-emerald-200'
+                      : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
                   <span>FC1 الركبة</span>
@@ -631,8 +631,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <div
                   className={`rounded-lg px-2 py-1.5 border flex items-center justify-between ${
                     telemetry.bp03PressureReached
-                      ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-200'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                      ? 'bg-emerald-50 border-emerald-500/45 text-emerald-900 dark:bg-emerald-950/50 dark:border-emerald-500/60 dark:text-emerald-200'
+                      : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
                   <span>BP03 الضغط</span>
@@ -644,8 +644,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   data-testid="badge-fc-ver"
                   className={`rounded-lg px-2 py-1.5 border flex items-center justify-between ${
                     telemetry.fcVerLocked
-                      ? 'bg-emerald-950/55 border-emerald-500/70 text-emerald-200'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                      ? 'bg-emerald-50 border-emerald-500/50 text-emerald-900 dark:bg-emerald-950/55 dark:border-emerald-500/70 dark:text-emerald-200'
+                      : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
                   <span>FC_VER (شمال/سد)</span>
@@ -657,8 +657,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   data-testid="badge-fc-dever"
                   className={`rounded-lg px-2 py-1.5 border flex items-center justify-between ${
                     telemetry.fcDeverUnlocked
-                      ? 'bg-sky-950/55 border-sky-400/70 text-sky-200'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                      ? 'bg-sky-50 border-sky-500/50 text-sky-900 dark:bg-sky-950/55 dark:border-sky-400/70 dark:text-sky-200'
+                      : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
                   <span>FC_DEVER (يمين/فتح)</span>
@@ -669,8 +669,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <div
                   className={`rounded-lg px-2 py-1.5 border flex items-center justify-between ${
                     telemetry.pilotCheckValveLocked
-                      ? 'bg-cyan-950/55 border-cyan-400/65 text-cyan-200'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                      ? 'bg-cyan-50 border-cyan-500/50 text-cyan-900 dark:bg-cyan-950/55 dark:border-cyan-400/65 dark:text-cyan-200'
+                      : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
                   <span>Clapet الإحكام</span>
@@ -681,8 +681,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <div
                   className={`rounded-lg px-2 py-1.5 border flex items-center justify-between ${
                     telemetry.fc2PlungerMaxLimit
-                      ? 'bg-rose-950/80 border-rose-500 text-rose-200'
-                      : 'bg-[#0d1420] border-slate-800 text-emerald-300'
+                      ? 'bg-rose-50 border-rose-500/70 text-rose-900 dark:bg-rose-950/80 dark:border-rose-500 dark:text-rose-200'
+                      : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-emerald-700 dark:bg-[#0d1420] dark:border-slate-800 dark:text-emerald-300'
                   }`}
                 >
                   <span>FC2 أمان</span>
@@ -692,25 +692,25 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-lg bg-[#0d1420] border border-slate-800 px-2.5 py-1.5 flex items-center justify-between text-[11px]">
-                <span className="text-slate-400">قوة الغلق الفعلية (Plongeur):</span>
-                <span className="font-mono font-bold text-amber-300" dir="ltr">
+              <div className="rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 px-2.5 py-1.5 flex items-center justify-between text-[11px]">
+                <span className="text-slate-600 dark:text-slate-400">قوة الغلق الفعلية (Plongeur):</span>
+                <span className="font-mono font-bold text-amber-700 dark:text-amber-300" dir="ltr">
                   {telemetry.clampingTonnageT} T / 140 T
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-[11px]">
-                <div className="bg-[#0d1420] border border-slate-800 rounded-lg p-2">
-                  <div className="text-slate-400 mb-1">مداخل PLC (X / FC / BP):</div>
-                  <div className="font-mono text-emerald-300 break-words" dir="ltr">
+                <div className="bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 rounded-lg p-2">
+                  <div className="text-slate-500 dark:text-slate-400 mb-1">مداخل PLC (X / FC / BP):</div>
+                  <div className="font-mono text-emerald-700 dark:text-emerald-300 break-words" dir="ltr">
                     {telemetry.activeInputs.length > 0
                       ? telemetry.activeInputs.join(' · ')
                       : '—'}
                   </div>
                 </div>
-                <div className="bg-[#0d1420] border border-slate-800 rounded-lg p-2">
-                  <div className="text-slate-400 mb-1">بوبينات الصمامات (YV):</div>
-                  <div className="font-mono text-amber-300 break-words" dir="ltr">
+                <div className="bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 rounded-lg p-2">
+                  <div className="text-slate-500 dark:text-slate-400 mb-1">بوبينات الصمامات (YV):</div>
+                  <div className="font-mono text-amber-700 dark:text-amber-300 break-words" dir="ltr">
                     {telemetry.activeSolenoids.length > 0
                       ? telemetry.activeSolenoids.join(' · ')
                       : 'IDLE'}
@@ -724,22 +724,22 @@ export const MachineView: React.FC<MachineViewProps> = ({
               testId="lbar-calibration-card"
               title="ضبط بارة حرف L (سمك القالب وشوط Plongeur)"
               meta={`${controlState.lBarOffsetMm > 0 ? '+' : ''}${controlState.lBarOffsetMm} mm`}
-              icon={<Wrench className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+              icon={<Wrench className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />}
             >
-              <div className="text-[11px] text-slate-300 leading-relaxed">
-                البارة <span className="font-mono text-amber-300" dir="ltr">L</span> ثابتة بمشبك <strong className="text-slate-100">4 براغي</strong> خارج منطقة الخطر، بينما يتحرك القاطعان مع الفيران بشكل معكوس: <span className="text-emerald-300 font-semibold">الشمال FC_VER للسد</span> و<span className="text-sky-300 font-semibold">اليمين FC_DEVER للفتح</span>.
+              <div className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
+                البارة <span className="font-mono font-bold text-amber-700 dark:text-amber-300" dir="ltr">L</span> ثابتة بمشبك <strong className="text-slate-950 dark:text-slate-100">4 براغي</strong> خارج منطقة الخطر، بينما يتحرك القاطعان مع الفيران بشكل معكوس: <span className="text-emerald-700 dark:text-emerald-300 font-semibold">الشمال FC_VER للسد</span> و<span className="text-sky-700 dark:text-sky-300 font-semibold">اليمين FC_DEVER للفتح</span>.
               </div>
 
               <label className="block space-y-1 text-[11px]">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-300">إزاحة بارة حرف L عبر مشبك الـ 4 براغي</span>
+                  <span className="text-slate-700 dark:text-slate-300">إزاحة بارة حرف L عبر مشبك الـ 4 براغي</span>
                   <span
                     className={`font-mono font-bold ${
                       controlState.lBarOffsetMm > 12
-                        ? 'text-rose-400'
+                        ? 'text-rose-600 dark:text-rose-400'
                         : controlState.lBarOffsetMm > 0
-                          ? 'text-emerald-300'
-                          : 'text-amber-300'
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-amber-700 dark:text-amber-300'
                     }`}
                     dir="ltr"
                   >
@@ -772,8 +772,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   onClick={() => handleUpdateLBarOffset(-10)}
                   className={`px-2 py-1.5 rounded-lg border transition-colors cursor-pointer ${
                     controlState.lBarOffsetMm === -10
-                      ? 'bg-amber-500/20 border-amber-400/70 text-amber-100 font-semibold'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-300 hover:bg-[#172233]'
+                      ? 'bg-amber-500/15 border-amber-500/60 text-amber-950 dark:bg-amber-500/20 dark:border-amber-400/70 dark:text-amber-100 font-semibold'
+                      : 'bg-white/80 border-slate-900/[0.09] text-slate-700 hover:bg-white dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-300 dark:hover:bg-[#172233]'
                   }`}
                 >
                   قالب سميك (-10 mm)
@@ -784,8 +784,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   onClick={() => handleUpdateLBarOffset(0)}
                   className={`px-2 py-1.5 rounded-lg border transition-colors cursor-pointer ${
                     controlState.lBarOffsetMm === 0
-                      ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-100 font-semibold'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-300 hover:bg-[#172233]'
+                      ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-950 dark:bg-emerald-500/20 dark:border-emerald-400/70 dark:text-emerald-100 font-semibold'
+                      : 'bg-white/80 border-slate-900/[0.09] text-slate-700 hover:bg-white dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-300 dark:hover:bg-[#172233]'
                   }`}
                 >
                   ضبط قياسي (0 mm)
@@ -796,8 +796,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   onClick={() => handleUpdateLBarOffset(8)}
                   className={`px-2 py-1.5 rounded-lg border transition-colors cursor-pointer ${
                     controlState.lBarOffsetMm === 8
-                      ? 'bg-sky-500/20 border-sky-400/70 text-sky-100 font-semibold'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-300 hover:bg-[#172233]'
+                      ? 'bg-sky-500/15 border-sky-500/60 text-sky-950 dark:bg-sky-500/20 dark:border-sky-400/70 dark:text-sky-100 font-semibold'
+                      : 'bg-white/80 border-slate-900/[0.09] text-slate-700 hover:bg-white dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-300 dark:hover:bg-[#172233]'
                   }`}
                 >
                   ربح وقت وزيت (+8 mm)
@@ -808,8 +808,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   onClick={() => handleUpdateLBarOffset(18)}
                   className={`px-2 py-1.5 rounded-lg border transition-colors cursor-pointer ${
                     controlState.lBarOffsetMm === 18
-                      ? 'bg-rose-500/25 border-rose-500/80 text-rose-100 font-semibold'
-                      : 'bg-[#0d1420] border-rose-900/60 text-rose-300 hover:bg-rose-950/50'
+                      ? 'bg-rose-500/20 border-rose-500/75 text-rose-950 dark:bg-rose-500/25 dark:border-rose-500/80 dark:text-rose-100 font-semibold'
+                      : 'bg-rose-50/60 border-rose-500/30 text-rose-800 hover:bg-rose-50 dark:bg-[#0d1420] dark:border-rose-900/60 dark:text-rose-300 dark:hover:bg-rose-950/50'
                   }`}
                 >
                   اختبار خطر الركبة (+18 mm)
@@ -819,17 +819,17 @@ export const MachineView: React.FC<MachineViewProps> = ({
               {controlState.lBarOffsetMm > 12 && (
                 <div
                   data-testid="lbar-danger-hint"
-                  className="rounded-lg bg-rose-950/60 border border-rose-500/60 px-2.5 py-1.5 text-[11px] text-rose-200 leading-relaxed"
+                  className="rounded-lg bg-rose-50 border border-rose-500/50 px-2.5 py-1.5 text-[11px] text-rose-900 dark:bg-rose-950/60 dark:border-rose-500/60 dark:text-rose-200 leading-relaxed"
                 >
                   تحذير: تجاوز +12 mm يُبقي Plongeur متقدماً عند الفتح؛ عند الضغط على «غلق القالب» ستصطدم الركبة بالقالب قبل FC1 دون حماية BP03!
                 </div>
               )}
 
-              <div className="rounded-lg bg-[#0d1420] border border-slate-800/90 p-2.5 space-y-1 text-[11px]">
-                <div className="font-bold text-amber-300">
+              <div className="rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800/90 p-2.5 space-y-1 text-[11px]">
+                <div className="font-bold text-amber-700 dark:text-amber-300">
                   القاعدة الذهبية لريغلاج البارة L (3 خطوات أمان):
                 </div>
-                <ol className="list-decimal list-inside space-y-0.5 text-slate-300 leading-relaxed">
+                <ol className="list-decimal list-inside space-y-0.5 text-slate-700 dark:text-slate-300 leading-relaxed">
                   <li>أرجِع Plongeur للخلف وافرد الركبة يدوياً حتى FC1 مع خلوص 2–5 mm بين القالبين.</li>
                   <li>قدّم Plongeur ببطء حتى يتلامس القالب ويصل BP03 إلى 160 Bar (140T).</li>
                   <li>أرخِ الـ 4 براغي من الخارج وادفع البارة L حتى تلمس FC_VER الشمال ثم أعد الشد.</li>
@@ -842,7 +842,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
               testId="bakelite-injection-tuning-card"
               title="ضبط صمامات الحقن والمساطر (Bakelite)"
               meta={`${Math.round((controlState.injectionTuning.dosageStopPct / 100) * 485)} cm³`}
-              icon={<SlidersHorizontal className="w-3.5 h-3.5 text-sky-300 shrink-0" />}
+              icon={<SlidersHorizontal className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300 shrink-0" />}
             >
 
               {/* 4 Live Physical Contact Badges (Telemecanique ZCY45 on Screw & Carriage Réglettes) */}
@@ -850,8 +850,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <div
                   className={`rounded-lg px-2 py-1 border flex items-center justify-between ${
                     telemetry.fcInjContact
-                      ? 'bg-emerald-950/55 border-emerald-500/65 text-emerald-200'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                      ? 'bg-emerald-50 border-emerald-500/50 text-emerald-900 dark:bg-emerald-950/55 dark:border-emerald-500/65 dark:text-emerald-200'
+                      : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
                   <span className="font-mono" dir="ltr">FC_INJ</span>
@@ -862,8 +862,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <div
                   className={`rounded-lg px-2 py-1 border flex items-center justify-between ${
                     telemetry.fcDosContact
-                      ? 'bg-amber-950/55 border-amber-500/65 text-amber-200'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                      ? 'bg-amber-50 border-amber-500/50 text-amber-900 dark:bg-amber-950/55 dark:border-amber-500/65 dark:text-amber-200'
+                      : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
                   <span className="font-mono" dir="ltr">FC_DOS</span>
@@ -874,8 +874,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <div
                   className={`rounded-lg px-2 py-1 border flex items-center justify-between ${
                     telemetry.fcBuseAvContact
-                      ? 'bg-sky-950/55 border-sky-400/65 text-sky-200'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                      ? 'bg-sky-50 border-sky-500/50 text-sky-900 dark:bg-sky-950/55 dark:border-sky-400/65 dark:text-sky-200'
+                      : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
                   <span className="font-mono" dir="ltr">X06 BUSE AV</span>
@@ -886,8 +886,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <div
                   className={`rounded-lg px-2 py-1 border flex items-center justify-between ${
                     telemetry.fcBuseArContact
-                      ? 'bg-emerald-950/55 border-emerald-500/65 text-emerald-200'
-                      : 'bg-[#0d1420] border-slate-800 text-slate-400'
+                      ? 'bg-emerald-50 border-emerald-500/50 text-emerald-900 dark:bg-emerald-950/55 dark:border-emerald-500/65 dark:text-emerald-200'
+                      : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
                   <span className="font-mono" dir="ltr">X07 BUSE AR</span>
@@ -901,14 +901,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
               <div className="space-y-2 text-[11px]">
                 <label className="block space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-300">
+                    <span className="text-slate-700 dark:text-slate-300">
                       الضغط المعاكس (Contre-pression)
                     </span>
                     <span
                       className={`font-mono font-bold ${
                         controlState.injectionTuning.backPressureBar > 22
-                          ? 'text-rose-400'
-                          : 'text-amber-300'
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-amber-700 dark:text-amber-300'
                       }`}
                       dir="ltr"
                     >
@@ -934,15 +934,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
                 <label className="block space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-300">
+                    <span className="text-slate-700 dark:text-slate-300">
                       سرعة وتدفق الحقن (Débit d’injection)
                     </span>
                     <span
                       className={`font-mono font-bold ${
                         controlState.injectionTuning.injectionFlowPct < 30 ||
                         controlState.injectionTuning.injectionFlowPct > 85
-                          ? 'text-rose-400'
-                          : 'text-sky-300'
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-sky-700 dark:text-sky-300'
                       }`}
                       dir="ltr"
                     >
@@ -968,10 +968,10 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
                 <label className="block space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-300">
+                    <span className="text-slate-700 dark:text-slate-300">
                       سرعة دوران اللولب (Vitesse Vis)
                     </span>
-                    <span className="font-mono font-bold text-emerald-300" dir="ltr">
+                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300" dir="ltr">
                       {controlState.injectionTuning.screwRpmPct}%
                     </span>
                   </div>
@@ -994,10 +994,10 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
                 <label className="block space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-300">
+                    <span className="text-slate-700 dark:text-slate-300">
                       كامة التعبئة على المسطرة (Cale FC_DOS)
                     </span>
-                    <span className="font-mono font-bold text-cyan-300" dir="ltr">
+                    <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300" dir="ltr">
                       {controlState.injectionTuning.dosageStopPct}%
                     </span>
                   </div>
@@ -1014,7 +1014,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         dosageStopPct: Number(e.target.value),
                       })
                     }
-                    className="w-full accent-cyan-400 cursor-pointer"
+                    className="w-full accent-cyan-500 dark:accent-cyan-400 cursor-pointer"
                   />
                 </label>
               </div>
@@ -1023,9 +1023,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <div
                   role="status"
                   data-testid="bakelite-process-warning"
-                  className="rounded-lg bg-amber-950/70 border border-amber-500/70 px-2.5 py-2 text-[11px] text-amber-200 leading-relaxed flex items-start gap-2"
+                  className="rounded-lg bg-amber-50 border border-amber-500/60 px-2.5 py-2 text-[11px] text-amber-950 dark:bg-amber-950/70 dark:border-amber-500/70 dark:text-amber-200 leading-relaxed flex items-start gap-2"
                 >
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
                   <span>{telemetry.bakeliteWarningArabic}</span>
                 </div>
               )}
@@ -1045,17 +1045,17 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         className="w-2.5 h-2.5 rounded-xs shrink-0"
                         style={{ backgroundColor: selectedPart.accent }}
                       />
-                      <h3 className="text-sm font-bold text-slate-100 leading-snug">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">
                         {selectedPart.arabicTitle}
                       </h3>
                     </div>
                     <p
-                      className="text-[11px] text-amber-300/90 font-mono mt-1"
+                      className="text-[11px] text-amber-700 dark:text-amber-300/90 font-mono mt-1"
                       dir="ltr"
                     >
                       {selectedPart.frenchName}
                     </p>
-                    <p className="text-[11px] text-slate-400 font-mono" dir="ltr">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono" dir="ltr">
                       {selectedPart.englishName}
                     </p>
                   </div>
@@ -1063,7 +1063,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     type="button"
                     onClick={() => handleFocusPreset(selectedPart.cameraPreset)}
                     title="تركيز الكاميرا على هذا المكون"
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#1d2a3d] hover:bg-[#263750] border border-slate-700 text-[11px] text-sky-300 shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-sky-500/12 hover:bg-sky-500/20 border border-sky-500/30 text-[11px] text-sky-700 dark:bg-[#1d2a3d] dark:hover:bg-[#263750] dark:border-slate-700 dark:text-sky-300 shrink-0 cursor-pointer"
                   >
                     <Crosshair className="w-3.5 h-3.5" />
                     <span>تركيز</span>
@@ -1071,33 +1071,33 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 </div>
 
                 {selectedGroupMeta && (
-                  <div className="px-2.5 py-1.5 rounded-lg bg-[#0e1520] border border-slate-800 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-400">مجموعة الحركة:</span>
-                    <span className="font-mono text-amber-300" dir="ltr">
+                  <div className="px-2.5 py-1.5 rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0e1520] dark:border-slate-800 flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500 dark:text-slate-400">مجموعة الحركة:</span>
+                    <span className="font-mono text-amber-700 dark:text-amber-300" dir="ltr">
                       {selectedGroupMeta.threeGroupName}
                     </span>
                   </div>
                 )}
 
                 <div className="space-y-1.5 text-xs">
-                  <div className="text-slate-400 font-semibold">المواصفات الميكانيكية</div>
-                  <p className="text-slate-200 leading-relaxed">{selectedPart.spec}</p>
+                  <div className="text-slate-500 dark:text-slate-400 font-semibold">المواصفات الميكانيكية</div>
+                  <p className="text-slate-800 dark:text-slate-200 leading-relaxed">{selectedPart.spec}</p>
                 </div>
 
                 <div className="space-y-1.5 text-xs">
-                  <div className="text-slate-400 font-semibold">
+                  <div className="text-slate-500 dark:text-slate-400 font-semibold">
                     الدور في حقن الباكيليت (Thermodur)
                   </div>
-                  <p className="text-slate-200 leading-relaxed">
+                  <p className="text-slate-800 dark:text-slate-200 leading-relaxed">
                     {selectedPart.bakeliteRole}
                   </p>
                 </div>
 
-                <div className="p-2.5 rounded-lg bg-sky-950/35 border border-sky-800/50 space-y-1 text-xs">
-                  <div className="text-sky-300 font-semibold">
+                <div className="p-2.5 rounded-lg bg-sky-500/10 border border-sky-500/25 dark:bg-sky-950/35 dark:border-sky-800/50 space-y-1 text-xs">
+                  <div className="text-sky-700 dark:text-sky-300 font-semibold">
                     الربط الكهربائي والحركي
                   </div>
-                  <p className="text-slate-300 leading-relaxed">
+                  <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
                     {selectedPart.phase2ReadyNote}
                   </p>
                 </div>
@@ -1107,13 +1107,13 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   selectedPart.id === 'injection_reglettes') && (
                   <div
                     data-testid="telemecanique-reference-photos"
-                    className="rounded-lg bg-[#0d1420] border border-slate-700/80 p-2.5 space-y-2"
+                    className="rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-700/80 p-2.5 space-y-2"
                   >
-                    <div className="text-[11px] font-bold text-cyan-300">
+                    <div className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300">
                       مرجع قواطع Telemecanique الفعلية بالورشة
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      <figure className="rounded-md bg-[#131d2d] border border-slate-800 overflow-hidden">
+                      <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
                         <img
                           src={TELEMECANIQUE_ZCP21_PHOTO_PATH}
                           alt="Telemecanique ZCP21 Poussoir à roulette"
@@ -1122,15 +1122,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
                           className="w-full h-32 object-contain p-1 bg-white"
                         />
                         <figcaption className="p-1.5 text-[10px] leading-snug">
-                          <div className="font-mono font-bold text-emerald-300" dir="ltr">
+                          <div className="font-mono font-bold text-emerald-700 dark:text-emerald-300" dir="ltr">
                             ZCP21 (Poussoir)
                           </div>
-                          <div className="text-slate-300">
+                          <div className="text-slate-700 dark:text-slate-300">
                             للضغط المباشر (FC1 الركبة)
                           </div>
                         </figcaption>
                       </figure>
-                      <figure className="rounded-md bg-[#131d2d] border border-slate-800 overflow-hidden">
+                      <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
                         <img
                           src={TELEMECANIQUE_ZCY45_PHOTO_PATH}
                           alt="Telemecanique ZCY45 Levier à roulette réglable"
@@ -1139,10 +1139,10 @@ export const MachineView: React.FC<MachineViewProps> = ({
                           className="w-full h-32 object-contain p-1 bg-white"
                         />
                         <figcaption className="p-1.5 text-[10px] leading-snug">
-                          <div className="font-mono font-bold text-sky-300" dir="ltr">
+                          <div className="font-mono font-bold text-sky-700 dark:text-sky-300" dir="ltr">
                             ZCY45 (Levier)
                           </div>
-                          <div className="text-slate-300">
+                          <div className="text-slate-700 dark:text-slate-300">
                             للانزلاق (FC2 والمساطر)
                           </div>
                         </figcaption>
@@ -1154,13 +1154,13 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 {selectedPart.id === 'screw_hyd_motor' && (
                   <div
                     data-testid="radial-motor-reference-photos"
-                    className="rounded-lg bg-[#0d1420] border border-slate-700/80 p-2.5 space-y-2"
+                    className="rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-700/80 p-2.5 space-y-2"
                   >
-                    <div className="text-[11px] font-bold text-cyan-300">
+                    <div className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300">
                       مرجع محرك الفيس النجمي ذي الـ 5 مكابس (Moteur à pistons radiaux)
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      <figure className="rounded-md bg-[#131d2d] border border-slate-800 overflow-hidden">
+                      <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
                         <img
                           src={RADIAL_MOTOR_EXTERIOR_PHOTO_PATH}
                           alt="Moteur hydraulique à pistons radiaux INTERMOT 5 cylindres"
@@ -1169,15 +1169,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
                           className="w-full h-28 object-contain p-1 bg-white"
                         />
                         <figcaption className="p-1.5 text-[10px] leading-snug">
-                          <div className="font-mono font-bold text-amber-300" dir="ltr">
+                          <div className="font-mono font-bold text-amber-700 dark:text-amber-300" dir="ltr">
                             INTERMOT 5-Star
                           </div>
-                          <div className="text-slate-300">
+                          <div className="text-slate-700 dark:text-slate-300">
                             5 أسطوانات شعاعية + موزع خلفي
                           </div>
                         </figcaption>
                       </figure>
-                      <figure className="rounded-md bg-[#131d2d] border border-slate-800 overflow-hidden">
+                      <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
                         <img
                           src={RADIAL_MOTOR_CUTAWAY_PHOTO_PATH}
                           alt="Coupe moteur à pistons radiaux: Admission rouge et Refoulement bleu"
@@ -1186,16 +1186,16 @@ export const MachineView: React.FC<MachineViewProps> = ({
                           className="w-full h-28 object-contain p-1 bg-white"
                         />
                         <figcaption className="p-1.5 text-[10px] leading-snug">
-                          <div className="font-mono font-bold text-sky-300" dir="ltr">
+                          <div className="font-mono font-bold text-sky-700 dark:text-sky-300" dir="ltr">
                             Coupe Hydraulique
                           </div>
-                          <div className="text-slate-300">
+                          <div className="text-slate-700 dark:text-slate-300">
                             ضغط أحمر · رجوع أزرق · Carter أصفر
                           </div>
                         </figcaption>
                       </figure>
                     </div>
-                    <figure className="rounded-md bg-[#131d2d] border border-slate-800 overflow-hidden">
+                    <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
                       <img
                         src={RADIAL_MOTOR_DIAGRAM_PHOTO_PATH}
                         alt="Schéma Came excentrique, Bielle et Boisseau cylindrique"
@@ -1203,9 +1203,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         decoding="async"
                         className="w-full h-40 object-contain p-1 bg-white"
                       />
-                      <figcaption className="px-2 py-1 text-[10px] text-slate-300 flex items-center justify-between">
+                      <figcaption className="px-2 py-1 text-[10px] text-slate-700 dark:text-slate-300 flex items-center justify-between">
                         <span>مقطع الكامة اللامركزية والبييلات والموزع</span>
-                        <span className="font-mono text-cyan-300" dir="ltr">
+                        <span className="font-mono text-cyan-700 dark:text-cyan-300" dir="ltr">
                           Came · Bielle · Boisseau
                         </span>
                       </figcaption>
@@ -1218,7 +1218,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     type="button"
                     data-testid="machine-jump-radial-motor"
                     onClick={onOpenRadialMotorView}
-                    className="w-full py-2 px-3 rounded-lg bg-sky-600/25 hover:bg-sky-600/35 border border-sky-400/65 text-xs font-bold text-sky-100 transition-colors cursor-pointer"
+                    className="w-full py-2 px-3 rounded-lg bg-sky-500/14 hover:bg-sky-500/22 border border-sky-500/45 text-xs font-bold text-sky-900 dark:bg-sky-600/25 dark:hover:bg-sky-600/35 dark:border-sky-400/65 dark:text-sky-100 transition-colors cursor-pointer"
                   >
                     فحص محرك الفيس النجمي 3D مستقلاً (المقطع والعزم واختبار Drain)
                   </button>
@@ -1229,7 +1229,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     type="button"
                     data-testid="machine-jump-bakelite-screw"
                     onClick={onOpenBakeliteScrewView}
-                    className="w-full py-2 px-3 rounded-lg bg-orange-600/25 hover:bg-orange-600/35 border border-orange-400/65 text-xs font-bold text-orange-100 transition-colors cursor-pointer"
+                    className="w-full py-2 px-3 rounded-lg bg-orange-500/14 hover:bg-orange-500/22 border border-orange-500/45 text-xs font-bold text-orange-900 dark:bg-orange-600/25 dark:hover:bg-orange-600/35 dark:border-orange-400/65 dark:text-orange-100 transition-colors cursor-pointer"
                   >
                     فحص لولب الباكيليت والكلابيط 3D مستقلاً (المناطق الثلاث واختبار التآكل)
                   </button>
@@ -1242,7 +1242,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       type="button"
                       data-testid="machine-jump-hydraulic-central"
                       onClick={onOpenHydraulicCentralView}
-                      className="w-full py-2 px-3 rounded-lg bg-blue-600/25 hover:bg-blue-600/35 border border-blue-400/65 text-xs font-bold text-blue-100 transition-colors cursor-pointer"
+                      className="w-full py-2 px-3 rounded-lg bg-blue-500/14 hover:bg-blue-500/22 border border-blue-500/45 text-xs font-bold text-blue-900 dark:bg-blue-600/25 dark:hover:bg-blue-600/35 dark:border-blue-400/65 dark:text-blue-100 transition-colors cursor-pointer"
                     >
                       فتح استوديو المضخة الريشية وقارورة الآزوت 3D (تشريح + N2 + السحب)
                     </button>
@@ -1255,7 +1255,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       type="button"
                       data-testid="machine-jump-distributor"
                       onClick={onOpenDistributorView}
-                      className="w-full py-2 px-3 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/35 border border-cyan-400/65 text-xs font-bold text-cyan-100 transition-colors cursor-pointer"
+                      className="w-full py-2 px-3 rounded-lg bg-cyan-500/14 hover:bg-cyan-500/22 border border-cyan-500/45 text-xs font-bold text-cyan-900 dark:bg-cyan-600/25 dark:hover:bg-cyan-600/35 dark:border-cyan-400/65 dark:text-cyan-100 transition-colors cursor-pointer"
                     >
                       فتح استوديو الموزعات 4/2 و 4/3 والموزع الكبير 3D (تشريح + Tiroir + LEDs)
                     </button>
@@ -1266,7 +1266,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     type="button"
                     data-testid="machine-jump-lube-pump"
                     onClick={onOpenLubePumpView}
-                    className="w-full py-2 px-3 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/35 border border-emerald-400/65 text-xs font-bold text-emerald-100 transition-colors cursor-pointer"
+                    className="w-full py-2 px-3 rounded-lg bg-emerald-500/14 hover:bg-emerald-500/22 border border-emerald-500/45 text-xs font-bold text-emerald-900 dark:bg-emerald-600/25 dark:hover:bg-emerald-600/35 dark:border-emerald-400/65 dark:text-emerald-100 transition-colors cursor-pointer"
                   >
                     فحص مجسم مضخة التشحيم 3D مستقلاً (مع العلبة الداخلية 83106)
                   </button>
@@ -1277,15 +1277,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     type="button"
                     data-testid="machine-jump-oil-thermo"
                     onClick={onOpenOilThermoregulatorView}
-                    className="w-full py-2 px-3 rounded-lg bg-orange-600/25 hover:bg-orange-600/35 border border-orange-400/65 text-xs font-bold text-orange-100 transition-colors cursor-pointer"
+                    className="w-full py-2 px-3 rounded-lg bg-orange-500/14 hover:bg-orange-500/22 border border-orange-500/45 text-xs font-bold text-orange-900 dark:bg-orange-600/25 dark:hover:bg-orange-600/35 dark:border-orange-400/65 dark:text-orange-100 transition-colors cursor-pointer"
                   >
                     فتح استوديو مسخن الزيت 380V (العوّامة، الشوديير، السيرپونتان، الخراطيم)
                   </button>
                 )}
 
                 {selectedPart.maintenancePoints.length > 0 && (
-                  <div className="space-y-2 pt-1 border-t border-slate-800">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+                  <div className="space-y-2 pt-1 border-t border-slate-900/[0.08] dark:border-slate-800">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                       <Wrench className="w-3.5 h-3.5" />
                       <span>نقاط الصيانة (دليل BILLION Feuillet 5–18)</span>
                     </div>
@@ -1293,23 +1293,23 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       {selectedPart.maintenancePoints.map((mp) => (
                         <div
                           key={`${selectedPart.id}-${mp.code}`}
-                          className="p-2 rounded-lg bg-[#0f1622] border border-slate-800/90 text-[11px] space-y-1"
+                          className="p-2 rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0f1622] dark:border-slate-800/90 text-[11px] space-y-1"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span
-                              className="font-mono font-bold text-amber-300"
+                              className="font-mono font-bold text-amber-700 dark:text-amber-300"
                               dir="ltr"
                             >
                               نقطة #{mp.code}
                             </span>
-                            <span className="text-slate-400">{mp.interval}</span>
+                            <span className="text-slate-500 dark:text-slate-400">{mp.interval}</span>
                           </div>
-                          <p className="text-slate-200 leading-relaxed">
+                          <p className="text-slate-800 dark:text-slate-200 leading-relaxed">
                             {mp.taskArabic}
                           </p>
                           {mp.lubricant && (
                             <div
-                              className="text-[10px] font-mono text-emerald-300/90"
+                              className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300/90"
                               dir="ltr"
                             >
                               Lubrifiant: {mp.lubricant}
@@ -1323,7 +1323,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
               </div>
             ) : (
               <InspectorSection>
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   انقر على أي كتلة أو حساس أو بوبينة YV في النموذج ثلاثي الأبعاد أو اخترها
                   من تبويب «الأجزاء» لعرض مواصفاتها الهندسية ونقاط الصيانة.
                 </p>
@@ -1336,15 +1336,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
           <div className="space-y-3">
             {/* Kinematic Group Filter & Interactive Sub-Assembly Tree */}
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-amber-400" />
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                 <span>هيكل المجموعات المستقلة ({MACHINE_PARTS.length} جزءاً)</span>
               </span>
               {highlightGroup !== 'ALL' && (
                 <button
                   type="button"
                   onClick={() => setHighlightGroup('ALL')}
-                  className="text-[11px] text-amber-300 hover:underline cursor-pointer"
+                  className="text-[11px] text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
                 >
                   إظهار الكل
                 </button>
@@ -1357,25 +1357,25 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 return (
                   <div
                     key={group.id}
-                    className="rounded-xl bg-[#131b27] border border-slate-800/90 overflow-hidden"
+                    className="rounded-xl bg-white/85 border border-slate-900/[0.09] dark:bg-[#131b27] dark:border-slate-800/90 overflow-hidden"
                   >
                     <button
                       type="button"
                       onClick={() =>
                         setHighlightGroup(isHighlighted ? 'ALL' : group.id)
                       }
-                      className={`w-full px-3 py-2.5 text-right flex items-center justify-between gap-2 border-b border-slate-800/80 transition-colors cursor-pointer ${
+                      className={`w-full px-3 py-2.5 text-right flex items-center justify-between gap-2 border-b border-slate-900/[0.08] dark:border-slate-800/80 transition-colors cursor-pointer ${
                         isHighlighted
-                          ? 'bg-[#1c293d]'
-                          : 'bg-[#162030] hover:bg-[#1a2638]'
+                          ? 'bg-sky-500/10 dark:bg-[#1c293d]'
+                          : 'bg-slate-900/[0.03] hover:bg-slate-900/[0.06] dark:bg-[#162030] dark:hover:bg-[#1a2638]'
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-100">
+                        <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
                           {group.arabicTitle}
                         </div>
                         <div
-                          className="text-[10px] font-mono text-slate-400 truncate"
+                          className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate"
                           dir="ltr"
                         >
                           {group.threeGroupName} · {groupParts.length} أجزاء
@@ -1387,7 +1387,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       />
                     </button>
 
-                    <div className="divide-y divide-slate-800/60">
+                    <div className="divide-y divide-slate-900/[0.06] dark:divide-slate-800/60">
                       {groupParts.map((part) => {
                         const active = selectedPartId === part.id;
                         return (
@@ -1398,15 +1398,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
                             onClick={() => handleSelectFromTree(part.id)}
                             className={`w-full px-3 py-2 text-right flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                               active
-                                ? 'bg-amber-500/15 text-amber-200'
-                                : 'hover:bg-[#1a2434] text-slate-300'
+                                ? 'bg-amber-500/14 text-amber-950 dark:bg-amber-500/15 dark:text-amber-200'
+                                : 'hover:bg-slate-900/[0.04] text-slate-700 dark:hover:bg-[#1a2434] dark:text-slate-300'
                             }`}
                           >
                             <span className="text-xs font-medium truncate">
                               {part.arabicTitle}
                             </span>
                             <span
-                              className="text-[10px] font-mono text-slate-400 shrink-0"
+                              className="text-[10px] font-mono text-slate-500 dark:text-slate-400 shrink-0"
                               dir="ltr"
                             >
                               {part.maintenancePoints[0]?.code
@@ -1428,7 +1428,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
       <UnifiedControlDock
         title="لوحة التحكم PLC والآلة BILLION H 485/140"
         icon={<Cpu className="w-3.5 h-3.5" />}
-        accentClass="text-amber-300"
+        accentClass="text-amber-700 dark:text-amber-300"
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         shortcutHint="H"
@@ -1447,62 +1447,62 @@ export const MachineView: React.FC<MachineViewProps> = ({
               <span
                 className={
                   telemetry.fc1ToggleStraight
-                    ? 'text-emerald-300 font-bold'
-                    : 'text-slate-400'
+                    ? 'text-emerald-700 dark:text-emerald-300 font-bold'
+                    : 'text-slate-500 dark:text-slate-400'
                 }
               >
                 FC1:{telemetry.fc1ToggleStraight ? 'ON' : 'OFF'}
               </span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-300 dark:text-slate-600">|</span>
               <span
                 className={
                   telemetry.bp03PressureReached
-                    ? 'text-emerald-300 font-bold'
-                    : 'text-amber-300'
+                    ? 'text-emerald-700 dark:text-emerald-300 font-bold'
+                    : 'text-amber-700 dark:text-amber-300'
                 }
               >
                 BP03:{telemetry.plungerPressureBar}B/{telemetry.clampingTonnageT}T
               </span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-300 dark:text-slate-600">|</span>
               <span
                 className={
                   telemetry.pilotCheckValveLocked
-                    ? 'text-cyan-300 font-bold'
-                    : 'text-slate-400'
+                    ? 'text-cyan-700 dark:text-cyan-300 font-bold'
+                    : 'text-slate-500 dark:text-slate-400'
                 }
               >
                 Clapet:{telemetry.pilotCheckValveLocked ? 'LOCK' : 'OPEN'}
               </span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-300 dark:text-slate-600">|</span>
               <span
                 className={
                   telemetry.fcVerLocked
-                    ? 'text-emerald-300 font-bold'
+                    ? 'text-emerald-700 dark:text-emerald-300 font-bold'
                     : telemetry.fcDeverUnlocked
-                      ? 'text-sky-300 font-bold'
-                      : 'text-slate-400'
+                      ? 'text-sky-700 dark:text-sky-300 font-bold'
+                      : 'text-slate-500 dark:text-slate-400'
                 }
               >
                 L:{telemetry.fcVerLocked ? 'VER' : telemetry.fcDeverUnlocked ? 'DEVER' : 'MID'}
               </span>
-              <span className="text-slate-600">|</span>
+              <span className="text-slate-300 dark:text-slate-600">|</span>
               <span
                 className={
                   telemetry.fc2PlungerMaxLimit || telemetry.alarmCode === 'ALM-TOGGLE-CRUSH'
-                    ? 'text-rose-400 font-bold'
-                    : 'text-emerald-400'
+                    ? 'text-rose-600 dark:text-rose-400 font-bold'
+                    : 'text-emerald-700 dark:text-emerald-400'
                 }
               >
                 {telemetry.alarmCode === 'ALM-TOGGLE-CRUSH'
                   ? 'ALM-CRUSH'
                   : `FC2:${telemetry.fc2PlungerMaxLimit ? 'ALARM' : 'OK'}`}
               </span>
-              <span className="text-slate-600">|</span>
-              <span className="text-amber-200">
+              <span className="text-slate-300 dark:text-slate-600">|</span>
+              <span className="text-amber-800 dark:text-amber-200">
                 TRÉMIE:{Math.round(telemetry.hopperPowderNorm * 100)}%
               </span>
             </div>
-            <span className="text-[11px] text-slate-300 max-w-[240px] truncate">
+            <span className="text-[11px] text-slate-600 dark:text-slate-300 max-w-[240px] truncate">
               {telemetry.statusArabic}
             </span>
           </>
@@ -1511,16 +1511,16 @@ export const MachineView: React.FC<MachineViewProps> = ({
           safetyAlert ? (
             <div
               role="alert"
-              className="px-2.5 py-1 rounded-lg bg-rose-950/90 border border-rose-500/70 text-xs text-rose-200 flex items-center justify-between gap-2"
+              className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-300 text-xs text-rose-800 dark:bg-rose-950/90 dark:border-rose-500/70 dark:text-rose-200 flex items-center justify-between gap-2"
             >
               <span className="flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
                 <span>{safetyAlert}</span>
               </span>
               <button
                 type="button"
                 onClick={() => setSafetyAlert(null)}
-                className="text-rose-300 hover:text-white cursor-pointer"
+                className="text-rose-600 hover:text-rose-900 dark:text-rose-300 dark:hover:text-white cursor-pointer"
                 aria-label="إغلاق التنبيه"
               >
                 <X className="w-3.5 h-3.5" />
@@ -1534,7 +1534,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
           <DockSection
             label="لوحة PLC والطاقة"
             icon={<Cpu className="w-3.5 h-3.5" />}
-            accentClass="text-amber-300"
+            accentClass="text-amber-700 dark:text-amber-300"
           >
             <div className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5">
               {(
@@ -1553,7 +1553,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   className={`h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer transition-all whitespace-nowrap ${
                     controlState.plcMode === m.id
                       ? 'oneui-active-capsule'
-                      : 'text-slate-300 hover:text-white'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
                   {m.label}
@@ -1605,7 +1605,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
           <DockSection
             label="المحاكاة والتشغيل الميكانيكي"
             icon={<Play className="w-3.5 h-3.5" />}
-            accentClass="text-emerald-300"
+            accentClass="text-emerald-700 dark:text-emerald-300"
           >
             <DockButton
               data-testid="machine-door-toggle"
@@ -1632,7 +1632,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   !controlState.overtravelTestActive &&
                   controlState.degassingPhase === 'IDLE'
                     ? 'oneui-active-capsule'
-                    : 'text-slate-300 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
                 إغلاق القالب
@@ -1644,7 +1644,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 className={`h-7 px-2.5 rounded-full text-[11px] font-semibold cursor-pointer transition-all whitespace-nowrap ${
                   controlState.clampTarget === 'OPEN'
                     ? 'oneui-active-capsule'
-                    : 'text-slate-300 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
                 فتح القالب
@@ -1708,7 +1708,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
           <DockSection
             label="المقاطع والأمان"
             icon={<Scissors className="w-3.5 h-3.5" />}
-            accentClass="text-sky-300"
+            accentClass="text-sky-700 dark:text-sky-300"
           >
             <DockButton
               data-testid="machine-toggle-cutaway"
@@ -1749,7 +1749,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
               }
               onClick={handleTriggerFc2SafetyTest}
             >
-              <ShieldAlert className="w-3.5 h-3.5 text-rose-300" />
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-300" />
               <span>اختبار أمان FC2</span>
             </DockButton>
 
@@ -1757,14 +1757,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
               data-testid="machine-open-manual"
               onClick={() => setManualModalOpen(true)}
             >
-              <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+              <BookOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
               <span>دليل 5–18</span>
             </DockButton>
           </DockSection>
 
           <DockCameraRail
             label="زوايا الكاميرا"
-            accentClass="text-amber-300"
+            accentClass="text-amber-700 dark:text-amber-300"
             options={CAMERA_PRESET_BUTTONS.map((btn) => ({
               id: btn.id,
               label: btn.label,

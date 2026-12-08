@@ -182,7 +182,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
         title="محرك الفيس النجمي 5 مكابس"
         subtitle="INTERMOT · 485 cc/tr · YV11 (Y03) · B5 (X05)"
         icon={<Gauge className="w-4 h-4" />}
-        iconToneClass="bg-sky-500/15 text-sky-300 border-sky-400/25"
+        iconToneClass="bg-sky-500/12 text-sky-700 border-sky-500/25 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-400/25"
         activeTab={drawerTab}
         onTabChange={(id) => setDrawerTab(id as 'INSPECT' | 'PARTS' | 'PHOTOS')}
         tabs={[
@@ -196,37 +196,37 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
             <InspectorSection
               title="القياسات الهيدروليكية الحية"
               meta={`${telemetry.torqueNm.toFixed(0)} N·m`}
-              icon={<Zap className="w-3.5 h-3.5 text-sky-300 shrink-0" />}
+              icon={<Zap className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300 shrink-0" />}
             >
               <div className="grid grid-cols-3 gap-2">
                 <InspectorMetricCell
                   label="الضغط A/B"
                   value={`${telemetry.supplyPressureBar.toFixed(0)} Bar`}
-                  valueClass="text-rose-300"
+                  valueClass="text-rose-600 dark:text-rose-300"
                 />
                 <InspectorMetricCell
                   label="سرعة الفيس"
                   value={`${telemetry.rpm.toFixed(1)} RPM`}
-                  valueClass="text-sky-300"
+                  valueClass="text-sky-700 dark:text-sky-300"
                 />
                 <InspectorMetricCell
                   label="تصريف Drain"
                   value={`${telemetry.carterDrainBar.toFixed(1)} Bar`}
-                  valueClass={drainDanger ? 'text-rose-300' : 'text-amber-300'}
+                  valueClass={drainDanger ? 'text-rose-600 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'}
                 />
               </div>
 
               {drainDanger && (
-                <div className="rounded-2xl bg-rose-500/15 border border-rose-400/45 px-3 py-2 text-[11px] text-rose-100 leading-snug">
+                <div className="rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 dark:bg-rose-500/15 dark:border-rose-400/45 px-3 py-2 text-[11px] dark:text-rose-100 leading-snug">
                   تحذير حرج: ضغط تصريف العلبة تجاوز 3 Bar (انسداد خط Drain) — خطر انفجار
                   مانع التسرب الأمامي (Joint Spy)!
                 </div>
               )}
 
               <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between text-[10.5px] text-slate-400">
+                <div className="flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400">
                   <span>طور الأسطوانات الخمس (72°):</span>
-                  <span className="font-mono text-slate-300" dir="ltr">
+                  <span className="font-mono text-slate-700 dark:text-slate-300" dir="ltr">
                     B5 (X05): {telemetry.b5PulseActive ? 'PULSE ON' : 'LOW'}
                   </span>
                 </div>
@@ -239,10 +239,10 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
                         key={cyl.index}
                         className={`rounded-xl py-1.5 px-1 text-center border ${
                           isRed
-                            ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
+                            ? 'bg-rose-50 border-rose-300 text-rose-900 dark:bg-rose-500/20 dark:border-rose-400/50 dark:text-rose-200'
                             : isBlue
-                              ? 'bg-sky-500/20 border-sky-400/50 text-sky-200'
-                              : 'bg-amber-500/15 border-amber-400/45 text-amber-200'
+                              ? 'bg-sky-50 border-sky-300 text-sky-900 dark:bg-sky-500/20 dark:border-sky-400/50 dark:text-sky-200'
+                              : 'bg-amber-50 border-amber-300 text-amber-900 dark:bg-amber-500/15 dark:border-amber-400/45 dark:text-amber-200'
                         }`}
                       >
                         <div className="font-bold">C{cyl.index + 1}</div>
@@ -269,7 +269,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
               />
             ) : (
               <InspectorSection>
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   انقر على أي جزء في المحرك ثلاثي الأبعاد (الأسطوانات الخمس، الموزّع الخلفي،
                   حساس B5، أو افتح المقطع النجمي للكامة والمكابس) لعرض مواصفاته الهندسية.
                 </p>
@@ -281,12 +281,12 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
         {drawerTab === 'PARTS' && (
           <InspectorSection
             title={`المكونات المعيارية للمحرك (${RADIAL_MOTOR_PARTS.length} أجزاء)`}
-            icon={<Box className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+            icon={<Box className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />}
           >
             <StudioPartsList
               parts={RADIAL_MOTOR_PARTS}
               selectedPartId={selectedPartId}
-              activeClassName="bg-sky-500/18 border border-sky-400/50 text-sky-100"
+              activeClassName="bg-sky-500/14 border border-sky-500/45 text-sky-950 dark:bg-sky-500/18 dark:border-sky-400/50 dark:text-sky-100"
               getTestId={(part) => `radial-part-btn-${part.id}`}
               onSelect={(part) => {
                 const needsCutaway =
@@ -311,7 +311,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
           <InspectorSection
             testId="standalone-motor-reference-photos"
             title="المراجع الهندسية والصور المحلية (Offline)"
-            icon={<ImageIcon className="w-3.5 h-3.5 text-sky-400 shrink-0" />}
+            icon={<ImageIcon className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />}
           >
             <div className="grid grid-cols-2 gap-2.5">
               {RADIAL_MOTOR_REFERENCE_ASSETS.map((asset, idx) => (
@@ -321,7 +321,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
                   alt={asset.titleAr}
                   title={asset.titleAr}
                   onClick={() => setModalAssetPath(asset.path)}
-                  className={`border-white/[0.08] hover:border-sky-400/50 ${
+                  className={`border-slate-900/10 hover:border-sky-500/50 dark:border-white/[0.08] dark:hover:border-sky-400/50 ${
                     idx === 2 ? 'col-span-2' : ''
                   }`}
                   imgClassName={`w-full ${
@@ -338,7 +338,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
       <UnifiedControlDock
         title="مختبر محرك الفيس النجمي 5×72° (INTERMOT 485 cc)"
         icon={<Gauge className="w-3.5 h-3.5" />}
-        accentClass="text-sky-300"
+        accentClass="text-sky-700 dark:text-sky-300"
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         positionClass={
@@ -348,13 +348,13 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
         toggleTestId="radial-dock-toggle"
         telemetry={
           <>
-            <span className="font-mono text-amber-300" dir="ltr">
+            <span className="font-mono text-amber-700 dark:text-amber-300" dir="ltr">
               {telemetry.torqueNm.toFixed(0)} N·m · {telemetry.rpm.toFixed(1)} RPM ·{' '}
               {telemetry.supplyPressureBar.toFixed(0)} Bar
             </span>
             <span
               className={`font-mono ${
-                drainDanger ? 'text-rose-300 font-bold' : 'text-emerald-300'
+                drainDanger ? 'text-rose-600 dark:text-rose-300 font-bold' : 'text-emerald-700 dark:text-emerald-300'
               }`}
               dir="ltr"
             >
@@ -367,7 +367,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
           <DockSection
             label="التشغيل والمحاكاة"
             icon={<Power className="w-3.5 h-3.5" />}
-            accentClass="text-emerald-300"
+            accentClass="text-emerald-700 dark:text-emerald-300"
             className="flex-1 min-w-[340px]"
           >
             <DockButton
@@ -391,7 +391,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
                 )
               }
             >
-              <RefreshCw className="w-3.5 h-3.5 text-amber-300" />
+              <RefreshCw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
               <span>
                 {direction === 'REVERSE_CHARGE'
                   ? 'تعمير باكيليت (Dosage · 1 بوبينة ↺)'
@@ -412,7 +412,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
           <DockSection
             label="المقاطع والأعطال"
             icon={<Scissors className="w-3.5 h-3.5" />}
-            accentClass="text-amber-300"
+            accentClass="text-amber-700 dark:text-amber-300"
           >
             <DockButton
               data-testid="radial-cutaway-btn"
@@ -444,11 +444,11 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
           <DockSection
             label="منظّم التدفق 0–10 (Vitesse Vis) · Clapet roue libre · 3 خطوط (P / T / Drain)"
             icon={<Sliders className="w-3.5 h-3.5" />}
-            accentClass="text-sky-300"
+            accentClass="text-sky-700 dark:text-sky-300"
             className="flex-1 min-w-[280px]"
           >
             <div className="flex items-center gap-3 w-full px-1 py-0.5 text-[11px]">
-              <label htmlFor="radial-flow-slider" className="text-slate-300 shrink-0">
+              <label htmlFor="radial-flow-slider" className="text-slate-700 dark:text-slate-300 shrink-0">
                 تدريج 0–10:
               </label>
               <input
@@ -460,9 +460,9 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
                 step={5}
                 value={flowValvePct}
                 onChange={(e) => setFlowValvePct(Number(e.target.value))}
-                className="flex-1 accent-sky-400 cursor-pointer"
+                className="flex-1 accent-sky-600 dark:accent-sky-400 cursor-pointer"
               />
-              <span className="font-mono font-bold text-sky-300 w-20 text-left" dir="ltr">
+              <span className="font-mono font-bold text-sky-700 dark:text-sky-300 w-20 text-left" dir="ltr">
                 {(flowValvePct / 10).toFixed(1)} ({flowValvePct}%)
               </span>
             </div>
@@ -476,7 +476,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
             }))}
             activeId={activePreset}
             onSelect={handleFocusPreset}
-            accentClass="text-sky-300"
+            accentClass="text-sky-700 dark:text-sky-300"
           />
         </div>
       </UnifiedControlDock>

@@ -32,9 +32,9 @@ export const PWAInstallButton: React.FC = () => {
         onClick={isInstallable ? () => void install() : () => setShowGuide(true)}
         title="تثبيت التطبيق للعمل دون إنترنت"
         aria-label="تثبيت التطبيق"
-        className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.15] active:scale-[0.98] border border-white/[0.12] text-xs font-semibold text-emerald-200 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
+        className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-full bg-emerald-500/12 hover:bg-emerald-500/20 active:scale-[0.98] border border-emerald-600/25 text-xs font-semibold text-emerald-800 dark:bg-white/[0.08] dark:hover:bg-white/[0.15] dark:border-white/[0.12] dark:text-emerald-200 transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0"
       >
-        <Download className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+        <Download className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300 shrink-0" />
         <span className="hidden 2xl:inline">تثبيت التطبيق</span>
       </button>
 
@@ -52,11 +52,11 @@ export const PWAInstallButton: React.FC = () => {
             onClick={() => setShowGuide(false)}
             className="absolute inset-0 w-full h-full bg-black/75 cursor-default border-0 p-0"
           />
-          <div className="relative z-10 w-full max-w-md rounded-xl bg-[#111822] border border-slate-700 p-5 shadow-2xl space-y-4">
+          <div className="relative z-10 w-full max-w-md rounded-3xl oneui-floating-drawer p-5 space-y-4 text-slate-900 dark:text-slate-100">
             <div className="flex items-center justify-between gap-2">
               <h2
                 id="pwa-install-guide-title"
-                className="text-sm font-bold text-slate-100"
+                className="text-sm font-bold text-slate-900 dark:text-slate-100"
               >
                 {isIOS
                   ? 'تثبيت التطبيق على iOS (العمل دون إنترنت)'
@@ -66,17 +66,17 @@ export const PWAInstallButton: React.FC = () => {
                 type="button"
                 onClick={() => setShowGuide(false)}
                 aria-label="إغلاق"
-                className="p-1 rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 cursor-pointer"
+                className="p-1.5 rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-900/[0.06] dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {isIOS ? (
-              <ol className="text-xs text-slate-300 space-y-2.5 list-decimal list-inside leading-relaxed">
+              <ol className="text-xs text-slate-700 dark:text-slate-300 space-y-2.5 list-decimal list-inside leading-relaxed">
                 <li className="flex items-center gap-1.5">
                   <span>اضغط على زر المشاركة</span>
-                  <Share className="w-3.5 h-3.5 text-sky-400 inline shrink-0" />
+                  <Share className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 inline shrink-0" />
                   <span>في شريط متصفح Safari.</span>
                 </li>
                 <li>
@@ -88,8 +88,8 @@ export const PWAInstallButton: React.FC = () => {
                 </li>
               </ol>
             ) : (
-              <div className="space-y-3 text-xs text-slate-300 leading-relaxed">
-                <div className="p-3 rounded-lg bg-emerald-950/35 border border-emerald-500/40 text-emerald-200">
+              <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-500/35 text-emerald-900 dark:bg-emerald-950/35 dark:border-emerald-500/40 dark:text-emerald-200">
                   تم تخزين جميع النماذج ثلاثية الأبعاد والأسلاك والصور المرجعية في ذاكرة المتصفح المحلية (Service Worker)، ويعمل التطبيق بالكامل حتى عند انقطاع الإنترنت.
                 </div>
                 <ol className="space-y-2 list-decimal list-inside">
@@ -107,7 +107,7 @@ export const PWAInstallButton: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowGuide(false)}
-              className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer transition-colors"
+              className="w-full py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer transition-colors"
             >
               حسناً
             </button>
@@ -129,9 +129,9 @@ export const OfflineIndicator: React.FC = () => {
     <div
       role="status"
       data-testid="offline-indicator"
-      className="fixed top-[78px] right-4 z-30 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1a1814]/90 backdrop-blur-xl border border-amber-400/60 text-xs font-medium text-amber-200 shadow-lg"
+      className="fixed top-[78px] right-4 z-30 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-50/95 border border-amber-500/45 text-xs font-medium text-amber-950 dark:bg-[#1a1814]/90 dark:border-amber-400/60 dark:text-amber-200 backdrop-blur-xl shadow-lg"
     >
-      <WifiOff className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+      <WifiOff className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />
       <span>وضع عدم الاتصال (Offline) — يعمل التطبيق من الذاكرة المحلية</span>
     </div>
   );

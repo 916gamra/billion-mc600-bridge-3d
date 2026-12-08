@@ -6,7 +6,7 @@ export interface UnifiedControlDockProps {
   title: string;
   /** Leading icon matching the workspace domain */
   icon: React.ReactNode;
-  /** Tailwind text color class for the title & icon accent (e.g. 'text-amber-300') */
+  /** Tailwind text color class for the title & icon accent (e.g. 'text-amber-600 dark:text-amber-300') */
   accentClass?: string;
   /** Compact live telemetry strip rendered inline in the unified header bar */
   telemetry?: React.ReactNode;
@@ -29,13 +29,13 @@ export interface UnifiedControlDockProps {
 }
 
 /**
- * Samsung One UI 8 inspired floating glass bottom engineering console shared by all 7 workspaces.
- * Distinctly elevated above the WebGL canvas with frosted depth, specular rim, and clean tray hierarchy.
+ * Samsung One UI 8 inspired floating glass bottom engineering console shared by all workspaces.
+ * Supports both crisp frosted One UI 8 Light mode and Dark glass mode with identical layout geometry.
  */
 export const UnifiedControlDock: React.FC<UnifiedControlDockProps> = ({
   title,
   icon,
-  accentClass = 'text-amber-300',
+  accentClass = 'text-amber-600 dark:text-amber-300',
   telemetry,
   alertBanner,
   collapsed,
@@ -51,7 +51,7 @@ export const UnifiedControlDock: React.FC<UnifiedControlDockProps> = ({
       {/* Subtle bottom vignette separating floating dock from WebGL scene floor */}
       <div
         aria-hidden="true"
-        className="fixed bottom-0 inset-x-0 h-24 z-10 pointer-events-none bg-gradient-to-t from-[#05080f]/80 via-[#05080f]/25 to-transparent"
+        className="fixed bottom-0 inset-x-0 h-24 z-10 pointer-events-none bg-gradient-to-t from-[#05080f]/35 via-[#05080f]/10 to-transparent dark:from-[#05080f]/80 dark:via-[#05080f]/25"
       />
 
       <div
@@ -66,17 +66,19 @@ export const UnifiedControlDock: React.FC<UnifiedControlDockProps> = ({
           {/* Unified Dock Header + Quiet Tabular Telemetry + Capsule Collapse Button */}
           <div
             className={`px-4 py-2 flex items-center justify-between gap-3 ${
-              !collapsed ? 'border-b border-white/[0.08] bg-white/[0.025]' : ''
+              !collapsed
+                ? 'border-b border-slate-900/[0.08] bg-slate-900/[0.02] dark:border-white/[0.08] dark:bg-white/[0.025]'
+                : ''
             }`}
           >
             <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
               <div className="inline-flex items-center gap-2 shrink-0">
                 <span
-                  className={`w-7 h-7 rounded-full bg-white/[0.08] border border-white/[0.1] inline-flex items-center justify-center shrink-0 ${accentClass}`}
+                  className={`w-7 h-7 rounded-full bg-slate-900/[0.06] border border-slate-900/[0.09] dark:bg-white/[0.08] dark:border-white/[0.1] inline-flex items-center justify-center shrink-0 ${accentClass}`}
                 >
                   {icon}
                 </span>
-                <span className="text-xs font-bold text-slate-100 whitespace-nowrap">
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                   {title}
                 </span>
               </div>
@@ -85,9 +87,9 @@ export const UnifiedControlDock: React.FC<UnifiedControlDockProps> = ({
                 <>
                   <span
                     aria-hidden="true"
-                    className="hidden sm:inline-block w-px h-4 bg-white/[0.14] shrink-0"
+                    className="hidden sm:inline-block w-px h-4 bg-slate-900/[0.14] dark:bg-white/[0.14] shrink-0"
                   />
-                  <div className="flex items-center gap-2.5 text-[11px] text-slate-300 min-w-0 overflow-x-auto no-scrollbar">
+                  <div className="flex items-center gap-2.5 text-[11px] text-slate-700 dark:text-slate-300 min-w-0 overflow-x-auto no-scrollbar">
                     {telemetry}
                   </div>
                 </>
@@ -105,16 +107,16 @@ export const UnifiedControlDock: React.FC<UnifiedControlDockProps> = ({
                   ? `طي / توسيع الشريط (${shortcutHint})`
                   : 'طي / توسيع الشريط'
               }
-              className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-white/[0.08] hover:bg-white/[0.16] active:scale-[0.97] border border-white/[0.1] text-[11px] font-semibold text-slate-200 hover:text-white shrink-0 cursor-pointer transition-all duration-150 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-slate-900/[0.06] hover:bg-slate-900/[0.12] active:scale-[0.97] border border-slate-900/[0.1] text-[11px] font-semibold text-slate-700 hover:text-slate-950 dark:bg-white/[0.08] dark:hover:bg-white/[0.16] dark:border-white/[0.1] dark:text-slate-200 dark:hover:text-white shrink-0 cursor-pointer transition-all duration-150 whitespace-nowrap"
             >
               {collapsed ? (
                 <>
-                  <ChevronUp className="w-3.5 h-3.5 text-amber-300" />
+                  <ChevronUp className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
                   <span>توسيع{shortcutHint ? ` (${shortcutHint})` : ''}</span>
                 </>
               ) : (
                 <>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-300" />
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
                   <span>طي{shortcutHint ? ` (${shortcutHint})` : ''}</span>
                 </>
               )}
@@ -136,8 +138,6 @@ export const UnifiedControlDock: React.FC<UnifiedControlDockProps> = ({
 
 /* ============================================================================
  * REUSABLE ONE UI 8 MODULAR DOCK PRIMITIVES
- * Ensures uniform button height, clear section boundaries, and consistent
- * Camera / Cutaway / Simulation semantics across all 7 3D workspaces.
  * ============================================================================ */
 
 export interface DockSectionProps {
@@ -152,7 +152,7 @@ export interface DockSectionProps {
 export const DockSection: React.FC<DockSectionProps> = ({
   label,
   icon,
-  accentClass = 'text-slate-300',
+  accentClass = 'text-slate-600 dark:text-slate-300',
   className = '',
   children,
 }) => (
@@ -160,7 +160,7 @@ export const DockSection: React.FC<DockSectionProps> = ({
     aria-label={label}
     className={`oneui-section-tray rounded-[20px] px-2.5 py-2 flex flex-col gap-1.5 min-w-0 ${className}`}
   >
-    <div className="flex items-center gap-1.5 px-1 text-[10.5px] font-bold text-slate-400 tracking-wide whitespace-nowrap">
+    <div className="flex items-center gap-1.5 px-1 text-[10.5px] font-bold text-slate-600 dark:text-slate-400 tracking-wide whitespace-nowrap">
       {icon && <span className={`shrink-0 ${accentClass}`}>{icon}</span>}
       <span>{label}</span>
     </div>
@@ -185,17 +185,17 @@ export interface DockButtonProps
 
 const BUTTON_VARIANT_STYLES: Record<DockButtonVariant, string> = {
   default:
-    'bg-white/[0.075] hover:bg-white/[0.14] border-white/[0.1] text-slate-200 hover:text-white',
+    'bg-white/85 hover:bg-white border-slate-900/[0.12] text-slate-800 hover:text-slate-950 shadow-[0_1px_2px_rgba(15,23,42,0.06)] dark:bg-white/[0.075] dark:hover:bg-white/[0.14] dark:border-white/[0.1] dark:text-slate-200 dark:hover:text-white dark:shadow-none',
   primary:
-    'oneui-active-capsule border-transparent hover:brightness-95 font-bold',
+    'oneui-primary-cta border-transparent hover:brightness-95 font-bold',
   active:
-    'bg-sky-500/24 hover:bg-sky-500/32 border-sky-400/65 text-sky-100 shadow-[0_2px_10px_-2px_rgba(56,189,248,0.35)]',
+    'bg-sky-500/15 hover:bg-sky-500/22 border-sky-600/35 text-sky-900 shadow-[0_2px_10px_-2px_rgba(14,165,233,0.2)] dark:bg-sky-500/24 dark:hover:bg-sky-500/32 dark:border-sky-400/65 dark:text-sky-100 dark:shadow-[0_2px_10px_-2px_rgba(56,189,248,0.35)]',
   success:
-    'bg-emerald-500/24 hover:bg-emerald-500/32 border-emerald-400/65 text-emerald-100 shadow-[0_2px_10px_-2px_rgba(16,185,129,0.35)]',
+    'bg-emerald-500/15 hover:bg-emerald-500/22 border-emerald-600/35 text-emerald-900 shadow-[0_2px_10px_-2px_rgba(16,185,129,0.2)] dark:bg-emerald-500/24 dark:hover:bg-emerald-500/32 dark:border-emerald-400/65 dark:text-emerald-100 dark:shadow-[0_2px_10px_-2px_rgba(16,185,129,0.35)]',
   cutaway:
-    'bg-amber-500/24 hover:bg-amber-500/32 border-amber-400/70 text-amber-100 shadow-[0_2px_10px_-2px_rgba(245,158,11,0.32)]',
+    'bg-amber-500/18 hover:bg-amber-500/25 border-amber-600/40 text-amber-950 shadow-[0_2px_10px_-2px_rgba(245,158,11,0.2)] dark:bg-amber-500/24 dark:hover:bg-amber-500/32 dark:border-amber-400/70 dark:text-amber-100 dark:shadow-[0_2px_10px_-2px_rgba(245,158,11,0.32)]',
   danger:
-    'bg-rose-500/26 hover:bg-rose-500/36 border-rose-400/70 text-rose-100 shadow-[0_2px_10px_-2px_rgba(244,63,94,0.35)]',
+    'bg-rose-500/16 hover:bg-rose-500/24 border-rose-600/40 text-rose-900 shadow-[0_2px_10px_-2px_rgba(244,63,94,0.2)] dark:bg-rose-500/26 dark:hover:bg-rose-500/36 dark:border-rose-400/70 dark:text-rose-100 dark:shadow-[0_2px_10px_-2px_rgba(244,63,94,0.35)]',
 };
 
 export const DockButton: React.FC<DockButtonProps> = ({
@@ -211,7 +211,7 @@ export const DockButton: React.FC<DockButtonProps> = ({
   return (
     <button
       type="button"
-      className={`inline-flex items-center justify-center gap-1.5 h-8 rounded-full border text-[11.5px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 ${
+      className={`inline-flex items-center justify-center gap-1.5 h-8 rounded-full border text-[11.5px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 ${
         iconOnly ? 'w-8 px-0' : 'px-3'
       } ${BUTTON_VARIANT_STYLES[resolvedVariant]} ${className}`}
       {...rest}
@@ -237,14 +237,14 @@ export interface DockCameraRailProps<T extends string> {
 }
 
 /**
- * Standardized Camera Angle Rail shared across all 7 3D workspaces.
+ * Standardized Camera Angle Rail shared across all 3D workspaces.
  */
 export function DockCameraRail<T extends string>({
   options,
   activeId,
   onSelect,
   label = 'زوايا الكاميرا',
-  accentClass = 'text-sky-300',
+  accentClass = 'text-sky-600 dark:text-sky-300',
   className = '',
 }: DockCameraRailProps<T>) {
   return (
@@ -271,7 +271,7 @@ export function DockCameraRail<T extends string>({
               className={`h-7 px-2.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
                 isActive
                   ? 'oneui-active-capsule'
-                  : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
+                  : 'text-slate-600 hover:text-slate-950 hover:bg-white/60 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/[0.08]'
               }`}
             >
               {opt.label}

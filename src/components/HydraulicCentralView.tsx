@@ -75,8 +75,8 @@ const HydMetricCard: React.FC<{
   value: string;
   valueClass: string;
 }> = ({ label, value, valueClass }) => (
-  <div className="rounded-2xl bg-black/25 border border-white/[0.07] p-2.5">
-    <div className="text-[10px] text-slate-400">{label}</div>
+  <div className="rounded-2xl bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-black/25 dark:border-white/[0.07] p-2.5">
+    <div className="text-[10px] text-slate-500 dark:text-slate-400">{label}</div>
     <div className={`font-mono font-bold mt-0.5 ${valueClass}`} dir="ltr">
       {value}
     </div>
@@ -110,7 +110,7 @@ const HydFaultSlider: React.FC<{
 }) => (
   <label className="block space-y-1">
     <div className="flex justify-between text-[11px]">
-      <span className="text-slate-300">{label}</span>
+      <span className="text-slate-700 dark:text-slate-300">{label}</span>
       <span className={`font-mono font-bold ${readoutClass}`} dir="ltr">
         {readout}
       </span>
@@ -298,49 +298,49 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
     {
       testId: 'fault-ruptured-vessie',
       active: rupturedBladderFault,
-      activeClass: 'bg-rose-500/25 border-rose-400/70 text-rose-100',
+      activeClass: 'bg-rose-500/14 border-rose-500/50 text-rose-900 dark:bg-rose-500/25 dark:border-rose-400/70 dark:text-rose-100',
       label: 'تمزق الكيس (Vessie)',
       onClick: () => setRupturedBladderFault((v) => !v),
     },
     {
       testId: 'fault-cavitation-dp',
       active: cavitationDemoFault,
-      activeClass: 'bg-amber-500/25 border-amber-400/70 text-amber-100',
+      activeClass: 'bg-amber-500/16 border-amber-500/50 text-amber-950 dark:bg-amber-500/25 dark:border-amber-400/70 dark:text-amber-100',
       label: 'تكهّف السحب',
       onClick: () => setCavitationDemoFault((v) => !v),
     },
     {
       testId: 'fault-filter-clogged',
       active: filterCloggedFault,
-      activeClass: 'bg-rose-500/25 border-rose-400/70 text-rose-100',
+      activeClass: 'bg-rose-500/14 border-rose-500/50 text-rose-900 dark:bg-rose-500/25 dark:border-rose-400/70 dark:text-rose-100',
       label: 'اختناق فلتر الرجوع',
       onClick: () => setFilterCloggedFault((v) => !v),
     },
     {
       testId: 'fault-circuit-blocked',
       active: circuitBlockedFault,
-      activeClass: 'bg-rose-500/25 border-rose-400/70 text-rose-100',
+      activeClass: 'bg-rose-500/14 border-rose-500/50 text-rose-900 dark:bg-rose-500/25 dark:border-rose-400/70 dark:text-rose-100',
       label: `انسداد الدائرة (${reliefSetpointBar}B)`,
       onClick: () => setCircuitBlockedFault((v) => !v),
     },
     {
       testId: 'fault-hp-filter',
       active: hpFilterCloggedFault,
-      activeClass: 'bg-amber-500/25 border-amber-400/70 text-amber-100',
+      activeClass: 'bg-amber-500/16 border-amber-500/50 text-amber-950 dark:bg-amber-500/25 dark:border-amber-400/70 dark:text-amber-100',
       label: 'اختناق فلتر HP',
       onClick: () => setHpFilterCloggedFault((v) => !v),
     },
     {
       testId: 'fault-air-bleeder',
       active: airInCylindersFault,
-      activeClass: 'bg-orange-500/25 border-orange-400/70 text-orange-100',
+      activeClass: 'bg-orange-500/16 border-orange-500/50 text-orange-950 dark:bg-orange-500/25 dark:border-orange-400/70 dark:text-orange-100',
       label: airInCylindersFault ? 'تنفيس Purgeur' : 'حقن هواء (Broutage)',
       onClick: () => setAirInCylindersFault((v) => !v),
     },
     {
       testId: 'fault-coil-burnt',
       active: distributorCoilFault,
-      activeClass: 'bg-rose-500/25 border-rose-400/70 text-rose-100',
+      activeClass: 'bg-rose-500/14 border-rose-500/50 text-rose-900 dark:bg-rose-500/25 dark:border-rose-400/70 dark:text-rose-100',
       label: 'عطل بوبينة الموزع 24V',
       onClick: () => setDistributorCoilFault((v) => !v),
     },
@@ -348,7 +348,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
       testId: 'hyd-manual-override-btn',
       active: manualOverrideActive,
       ariaPressed: manualOverrideActive,
-      activeClass: 'bg-amber-500/25 border-amber-400/70 text-amber-100 font-bold',
+      activeClass: 'bg-amber-500/16 border-amber-500/50 text-amber-950 dark:bg-amber-500/25 dark:border-amber-400/70 dark:text-amber-100 font-bold',
       label: manualOverrideActive ? 'إفلات الدفع اليدوي' : 'دفع يدوي طارئ (Clé Allen)',
       onClick: () => {
         setManualOverrideActive((v) => !v);
@@ -401,7 +401,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
         title="المضخة الرئيسية وقارورة N2"
         subtitle="Pompe à palettes · Vessie N2 · SFERALOCK · SG-127"
         icon={<Gauge className="w-4 h-4" />}
-        iconToneClass="bg-blue-500/15 text-blue-300 border-blue-400/25"
+        iconToneClass="bg-blue-500/12 text-blue-700 border-blue-500/25 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-400/25"
         activeTab={drawerTab}
         onTabChange={(id) =>
           setDrawerTab(id as 'INSPECT' | 'ISO' | 'FAULTS' | 'PARTS' | 'PHOTOS')
@@ -419,7 +419,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
             <InspectorSection
               title="القياسات الهيدروليكية والفيزيائية الحية"
               meta={`${telemetry.systemPressureBar} Bar · ${totalFlowLpm} L/min`}
-              icon={<Gauge className="w-3.5 h-3.5 text-blue-300 shrink-0" />}
+              icon={<Gauge className="w-3.5 h-3.5 text-blue-700 dark:text-blue-300 shrink-0" />}
             >
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <HydMetricCard
@@ -427,54 +427,54 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                   value={`P0:${telemetry.pumpHeaderPressureBar}B · ${telemetry.checkValveOpen ? 'OPEN' : 'LOCK'} · Vide:${telemetry.unloadingValveOpen ? 'ON' : 'OFF'}`}
                   valueClass={
                     telemetry.reliefValveDumping
-                      ? 'text-rose-400'
+                      ? 'text-rose-600 dark:text-rose-400'
                       : telemetry.unloadingValveOpen
-                        ? 'text-cyan-300'
-                        : 'text-amber-300'
+                        ? 'text-cyan-700 dark:text-cyan-300'
+                        : 'text-amber-700 dark:text-amber-300'
                   }
                 />
                 <HydMetricCard
                   label="قارورة N2 وانكماش الكيس"
                   value={`${telemetry.accumPressureBar}B · Indent ${telemetry.accumBladderIndentationPct}%`}
-                  valueClass="text-blue-300"
+                  valueClass="text-blue-700 dark:text-blue-300"
                 />
                 <HydMetricCard
                   label="الموزع P/T/A/B + فلتر HP"
                   value={`Tiroir:${Math.abs(telemetry.distributorSpoolPos) > 0.15 ? 'P→A' : '0'} · ΔP:${telemetry.hpFilterDeltaPBar}B`}
                   valueClass={
                     hpFilterCloggedFault
-                      ? 'text-rose-400'
+                      ? 'text-rose-600 dark:text-rose-400'
                       : Math.abs(telemetry.distributorSpoolPos) > 0.15
-                        ? 'text-purple-300'
-                        : 'text-slate-300'
+                        ? 'text-purple-700 dark:text-purple-300'
+                        : 'text-slate-700 dark:text-slate-300'
                   }
                 />
                 <HydMetricCard
                   label="نيفو الخزان + السوندة"
                   value={`${telemetry.floatContactState} · ${telemetry.tempProbeResistanceOhm}Ω`}
                   valueClass={
-                    telemetry.floatContactState === 'NC' ? 'text-rose-400' : 'text-emerald-300'
+                    telemetry.floatContactState === 'NC' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'
                   }
                 />
                 <HydMetricCard
                   label="رادياتير الزيت والماء"
                   value={`${telemetry.coolerOilInTempC}→${telemetry.coolerOilOutTempC}°C | ${telemetry.coolerWaterInTempC}→${telemetry.coolerWaterOutTempC}°C`}
-                  valueClass="text-cyan-300"
+                  valueClass="text-cyan-700 dark:text-cyan-300"
                 />
                 <HydMetricCard
                   label="فلتر الرجوع + قاطع FC"
                   value={`${telemetry.filterBladderInflationPct}% · FC:${telemetry.filterInternalLimitSwitch}`}
                   valueClass={
                     telemetry.filterCloggedTripped
-                      ? 'text-rose-400'
+                      ? 'text-rose-600 dark:text-rose-400'
                       : telemetry.cavitationActive
-                        ? 'text-amber-300'
-                        : 'text-emerald-300'
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : 'text-emerald-700 dark:text-emerald-300'
                   }
                 />
               </div>
 
-              <div className="rounded-2xl bg-black/25 border border-white/[0.07] px-3 py-2 text-[11px] text-slate-200 leading-relaxed">
+              <div className="rounded-2xl bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-black/25 dark:border-white/[0.07] px-3 py-2 text-[11px] text-slate-800 dark:text-slate-200 leading-relaxed">
                 {telemetry.statusArabic}
               </div>
             </InspectorSection>
@@ -483,7 +483,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               <StudioPartInspectCard
                 title={selectedPart.arabicTitle}
                 frenchName={selectedPart.frenchName}
-                frenchNameClass="text-blue-300"
+                frenchNameClass="text-blue-700 dark:text-blue-300"
                 bodyText={selectedPart.roleArabic}
                 noteText={selectedPart.safetyNoteArabic}
                 onFocus={() => handleFocusPreset(selectedPart.cameraPreset)}
@@ -496,7 +496,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
           <InspectorSection
             title="الشيمه الهيدروليكية الحية (ISO 1219)"
             meta={`${telemetry.pumpHeaderPressureBar} / ${telemetry.systemPressureBar} Bar`}
-            icon={<Layers className="w-3.5 h-3.5 text-sky-300 shrink-0" />}
+            icon={<Layers className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300 shrink-0" />}
           >
             <IsoHydraulicSchematic
               state={telemetry}
@@ -511,72 +511,72 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
         {drawerTab === 'FAULTS' && (
           <InspectorSection
             title="مختبر الأعطال والإنترلوك والفيزياء"
-            icon={<Wrench className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
+            icon={<Wrench className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />}
           >
             <div className="space-y-3">
               <HydFaultSlider
                 label="فتحة فانة السحب (SFERALOCK + SOLDO FC)"
                 readout={`${suctionValveOpenPct}% ${suctionValveOpenPct < 95 ? '(LOCKOUT!)' : '(OPEN)'}`}
-                readoutClass={suctionValveOpenPct < 95 ? 'text-rose-400' : 'text-emerald-300'}
+                readoutClass={suctionValveOpenPct < 95 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'}
                 testId="slider-suction-valve"
                 ariaLabel="فتحة فانة السحب مع قاطع Fin de course"
                 min={0}
                 max={100}
                 step={5}
                 value={suctionValveOpenPct}
-                accentClass="accent-emerald-500"
+                accentClass="accent-emerald-600 dark:accent-emerald-500"
                 onChange={setSuctionValveOpenPct}
               />
               <HydFaultSlider
                 label="ضغط غاز الآزوت P0 (Azote N2 فقط)"
                 readout={`${n2PrechargeBar} Bar`}
-                readoutClass={n2PrechargeBar < 55 ? 'text-rose-400' : 'text-blue-300'}
+                readoutClass={n2PrechargeBar < 55 ? 'text-rose-600 dark:text-rose-400' : 'text-blue-700 dark:text-blue-300'}
                 testId="slider-n2-precharge"
                 ariaLabel="ضغط شحن الآزوت P0"
                 min={20}
                 max={120}
                 step={5}
                 value={n2PrechargeBar}
-                accentClass="accent-blue-500"
+                accentClass="accent-blue-600 dark:accent-blue-500"
                 onChange={setN2PrechargeBar}
               />
               <HydFaultSlider
                 label="حرارة زيت SG-127 + سوندة PT100"
                 readout={`${Math.round(oilTempC)}°C (${telemetry.tempProbeResistanceOhm}Ω)`}
-                readoutClass={oilTempC >= 60 ? 'text-rose-400' : 'text-amber-300'}
+                readoutClass={oilTempC >= 60 ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-300'}
                 testId="slider-oil-temp"
                 ariaLabel="حرارة زيت الهيدروليك"
                 min={30}
                 max={78}
                 step={1}
                 value={Math.round(oilTempC)}
-                accentClass="accent-orange-500"
+                accentClass="accent-orange-600 dark:accent-orange-500"
                 onChange={setOilTempC}
               />
               <HydFaultSlider
                 label="مستوى الزيت بالخزان (NO→NC تحت 35%)"
                 readout={`${oilLevelPct}% (${telemetry.floatContactState})`}
-                readoutClass={oilLevelPct < 35 ? 'text-rose-400' : 'text-emerald-300'}
+                readoutClass={oilLevelPct < 35 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'}
                 testId="slider-oil-level"
                 ariaLabel="مستوى الزيت في الخزان"
                 min={15}
                 max={100}
                 step={5}
                 value={oilLevelPct}
-                accentClass="accent-amber-500"
+                accentClass="accent-amber-600 dark:accent-amber-500"
                 onChange={setOilLevelPct}
               />
               <HydFaultSlider
                 label="ضبط صمام الأمان (Limiteur de pression)"
                 readout={`${reliefSetpointBar} Bar · Lift ${Math.round((telemetry.reliefValveLift01 ?? 0) * 100)}%`}
-                readoutClass={telemetry.reliefValveDumping ? 'text-rose-400' : 'text-amber-300'}
+                readoutClass={telemetry.reliefValveDumping ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-300'}
                 testId="slider-relief-setpoint"
                 ariaLabel="ضبط حد صمام الأمان Limiteur de pression"
                 min={120}
                 max={190}
                 step={5}
                 value={reliefSetpointBar}
-                accentClass="accent-amber-500"
+                accentClass="accent-amber-600 dark:accent-amber-500"
                 onChange={setReliefSetpointBar}
               />
 
@@ -589,7 +589,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                     aria-pressed={btn.ariaPressed}
                     onClick={btn.onClick}
                     className={`px-2.5 py-2 rounded-2xl border text-right cursor-pointer transition-colors ${
-                      btn.active ? btn.activeClass : 'oneui-soft-row text-slate-200'
+                      btn.active ? btn.activeClass : 'oneui-soft-row text-slate-800 dark:text-slate-200'
                     }`}
                   >
                     {btn.label}
@@ -606,7 +606,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               parts={HYDRAULIC_CENTRAL_PARTS}
               selectedPartId={selectedPartId}
               subtitleKey="none"
-              activeClassName="bg-blue-500/20 border border-blue-400/55 text-blue-100 font-semibold"
+              activeClassName="bg-blue-500/14 border border-blue-500/45 text-blue-950 dark:bg-blue-500/20 dark:border-blue-400/55 dark:text-blue-100 font-semibold"
               onSelect={(p) => {
                 setSelectedPartId(p.id);
                 handleFocusPreset(p.cameraPreset);
@@ -620,7 +620,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
           <InspectorSection
             testId="hyd-reference-gallery"
             title={`المراجع الواقعية (${HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length} صورة)`}
-            icon={<ImageIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />}
+            icon={<ImageIcon className="w-3.5 h-3.5 text-cyan-700 dark:text-cyan-300 shrink-0" />}
           >
             <div className="grid grid-cols-2 gap-2.5">
               {HYDRAULIC_CENTRAL_REFERENCE_ASSETS.map((ref) =>
@@ -633,7 +633,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                     title={ref.title}
                     subtitle={ref.subtitle}
                     onClick={() => setModalAssetPath(ref.path)}
-                    className="border-white/[0.08] hover:border-blue-400/60"
+                    className="border-slate-900/10 hover:border-blue-500/60 dark:border-white/[0.08] dark:hover:border-blue-400/60"
                     imgClassName="w-full h-24 object-contain bg-white p-0.5"
                   />
                 ) : (
@@ -655,7 +655,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
       <UnifiedControlDock
         title="المركزية الهيدروليكية (مضخة الريش + قارورة الآزوت N2)"
         icon={<Gauge className="w-3.5 h-3.5" />}
-        accentClass="text-blue-300"
+        accentClass="text-blue-700 dark:text-blue-300"
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         positionClass={
@@ -669,45 +669,45 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               className="inline-flex items-center gap-2 text-[11px] font-mono whitespace-nowrap"
               dir="ltr"
             >
-              <span className="text-amber-300 font-bold">
+              <span className="text-amber-700 dark:text-amber-300 font-bold">
                 P0:{telemetry.pumpHeaderPressureBar}B
               </span>
-              <span className="text-slate-600">·</span>
-              <span className="text-blue-300 font-bold">
+              <span className="text-slate-300 dark:text-slate-600">·</span>
+              <span className="text-blue-700 dark:text-blue-300 font-bold">
                 Acc:{telemetry.accumPressureBar}B
               </span>
-              <span className="text-slate-600">·</span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
               <span
                 className={
                   telemetry.checkValveOpen
-                    ? 'text-emerald-300 font-bold'
-                    : 'text-amber-300 font-bold'
+                    ? 'text-emerald-700 dark:text-emerald-300 font-bold'
+                    : 'text-amber-700 dark:text-amber-300 font-bold'
                 }
               >
                 Clapet:{telemetry.checkValveOpen ? 'OPEN' : 'LOCK'}
               </span>
-              <span className="text-slate-600">·</span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
               <span
                 className={
-                  telemetry.unloadingValveOpen ? 'text-cyan-300 font-bold' : 'text-slate-400'
+                  telemetry.unloadingValveOpen ? 'text-cyan-700 dark:text-cyan-300 font-bold' : 'text-slate-500 dark:text-slate-400'
                 }
               >
                 Vide:{telemetry.unloadingValveOpen ? 'ON' : 'OFF'}
               </span>
-              <span className="text-slate-600">·</span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
               <span
                 className={
                   telemetry.floatContactState === 'NC'
-                    ? 'text-rose-400 font-bold'
-                    : 'text-emerald-300'
+                    ? 'text-rose-600 dark:text-rose-400 font-bold'
+                    : 'text-emerald-700 dark:text-emerald-300'
                 }
               >
                 Lvl:{telemetry.floatContactState}
               </span>
-              <span className="text-slate-600">·</span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
               <span
                 className={
-                  telemetry.highTempWarning ? 'text-rose-400 font-bold' : 'text-emerald-300'
+                  telemetry.highTempWarning ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-emerald-700 dark:text-emerald-300'
                 }
               >
                 <Thermometer className="w-3 h-3 inline mr-0.5" />
@@ -716,7 +716,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
             </span>
 
             {telemetry.cavitationActive && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-[11px] font-bold text-amber-200 shrink-0">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-400 text-[11px] font-bold text-amber-900 dark:bg-amber-500/20 dark:border-amber-400/60 dark:text-amber-200 shrink-0">
                 <AlertTriangle className="w-3 h-3" />
                 <span>تكهّف!</span>
               </span>
@@ -728,7 +728,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
           <DockSection
             label="التشغيل والأمان والطلب"
             icon={<Power className="w-3.5 h-3.5" />}
-            accentClass="text-emerald-300"
+            accentClass="text-emerald-700 dark:text-emerald-300"
             className="flex-1 min-w-[440px]"
           >
             <DockButton
@@ -792,7 +792,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
           <DockSection
             label="المقاطع والتشخيص"
             icon={<Scissors className="w-3.5 h-3.5" />}
-            accentClass="text-amber-300"
+            accentClass="text-amber-700 dark:text-amber-300"
           >
             <DockButton
               data-testid="hyd-cutaway-accum"
@@ -886,7 +886,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
           }))}
           activeId={activePreset}
           onSelect={handleFocusPreset}
-          accentClass="text-blue-300"
+          accentClass="text-blue-700 dark:text-blue-300"
         />
       </UnifiedControlDock>
 

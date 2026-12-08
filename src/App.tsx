@@ -29,6 +29,13 @@ import { TopWorkspaceBar, WorkspaceMode } from './components/TopWorkspaceBar';
 import { SplashScreen } from './components/SplashScreen';
 import { BillionBrandIcon } from './components/BillionBrandIcon';
 import { scheduleIdleWorkspacePrefetch, shouldSkipSplash } from './utils/offlinePreload';
+import {
+  UiTheme,
+  applyUiThemeToDocument,
+  persistUiTheme,
+  resolveInitialUiTheme,
+  toggleUiTheme,
+} from './utils/uiTheme';
 
 const loadMachineView = () => import('./components/MachineView');
 const loadLubricationPumpView = () => import('./components/LubricationPumpView');
@@ -64,7 +71,7 @@ const WorkspaceSuspenseFallback: React.FC = () => (
   <div className="w-full h-full flex items-center justify-center bg-[#0d1219]">
     <div className="oneui-floating-bar rounded-full px-5 py-3 inline-flex items-center gap-3">
       <BillionBrandIcon size={28} className="w-7 h-7 shrink-0" />
-      <span className="text-xs font-semibold text-slate-200">
+      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
         جارٍ تحضير المشهد ثلاثي الأبعاد...
       </span>
     </div>
@@ -87,6 +94,16 @@ export default function App() {
     return !shouldSkipSplash(window.location.search);
   });
   const [webglReady, setWebglReady] = useState(false);
+  const [uiTheme, setUiTheme] = useState<UiTheme>(() => resolveInitialUiTheme());
+
+  useEffect(() => {
+    applyUiThemeToDocument(uiTheme);
+    persistUiTheme(uiTheme);
+  }, [uiTheme]);
+
+  const handleToggleUiTheme = useCallback(() => {
+    setUiTheme((prev) => toggleUiTheme(prev));
+  }, []);
 
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceMode>('ARMOIRE');
   const [machineInspectorOpen, setMachineInspectorOpen] = useState(false);
@@ -442,6 +459,7 @@ export default function App() {
   return (
     <div
       data-testid="armoire-app"
+      data-ui-theme={uiTheme}
       data-active-workspace={activeWorkspace}
       data-cycle-step={cycleState.step}
       data-cycle-status={cycleState.status}
@@ -545,6 +563,8 @@ export default function App() {
       <TopWorkspaceBar
         activeWorkspace={activeWorkspace}
         onSelectWorkspace={setActiveWorkspace}
+        uiTheme={uiTheme}
+        onToggleTheme={handleToggleUiTheme}
         inspectorOpen={activeInspectorOpen}
         onToggleInspector={handleToggleActiveInspector}
         searchQuery={searchQuery}
@@ -572,7 +592,7 @@ export default function App() {
         <>
           {hoverInfo && hoverLabel && (
             <div
-              className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[260px]"
+              className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-xl oneui-floating-bar max-w-[260px]"
               style={{
                 left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 270),
                 top: Math.max(82, hoverInfo.screenY - 46),
@@ -584,13 +604,13 @@ export default function App() {
                   style={{ backgroundColor: hoverLabel.color }}
                 />
                 <span
-                  className="text-xs font-semibold text-slate-100 truncate font-mono"
+                  className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate font-mono"
                   dir="ltr"
                 >
                   {hoverLabel.title}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-400 truncate mt-0.5">
+              <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate mt-0.5">
                 {hoverLabel.subtitle}
               </div>
             </div>
