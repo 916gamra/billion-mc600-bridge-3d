@@ -52,12 +52,15 @@ export class CablingEngine {
   public readonly hitTargets: THREE.Mesh[] = [];
   private readonly records = new Map<string, WireVisualRecord>();
 
-  // Shared geometries disposed cleanly on unmount
+  // Shared geometries & sleeve materials disposed cleanly on unmount
   private readonly unitCylinderGeo: THREE.CylinderGeometry;
   private readonly hitCylinderGeo: THREE.CylinderGeometry;
+  private readonly sleeveCylinderGeo: THREE.CylinderGeometry;
   private readonly elbowSphereGeo: THREE.SphereGeometry;
   private readonly pulseSphereGeo: THREE.SphereGeometry;
   private readonly hitMaterial: THREE.MeshBasicMaterial;
+  private readonly peGreenMat: THREE.MeshStandardMaterial;
+  private readonly shieldBraidMat: THREE.MeshStandardMaterial;
 
   private pulsePhase = 0;
 
@@ -82,8 +85,26 @@ export class CablingEngine {
     );
     this.elbowSphereGeo = new THREE.SphereGeometry(WIRE_RADIUS * 1.12, 10, 8);
     this.pulseSphereGeo = new THREE.SphereGeometry(WIRE_RADIUS * 1.95, 12, 10);
+    this.sleeveCylinderGeo = new THREE.CylinderGeometry(
+      WIRE_RADIUS * 1.24,
+      WIRE_RADIUS * 1.24,
+      1,
+      8,
+      1,
+      false,
+    );
     this.hitMaterial = new THREE.MeshBasicMaterial({
       visible: false,
+    });
+    this.peGreenMat = new THREE.MeshStandardMaterial({
+      color: 0x16a34a,
+      roughness: 0.36,
+      metalness: 0.12,
+    });
+    this.shieldBraidMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      roughness: 0.28,
+      metalness: 0.82,
     });
 
     for (const wire of schema.wires) {
@@ -142,6 +163,40 @@ export class CablingEngine {
       group.add(hitMesh);
       hitMeshes.push(hitMesh);
       this.hitTargets.push(hitMesh);
+
+      // Visual conductor markers: Yellow/Green PE bands or metallic braided shield collars
+      if (wire.conductorType === 'PE_EARTH' && segLen >= 0.35) {
+        const bandLen = 0.22;
+        const bandStep = 0.44;
+        const count = Math.min(28, Math.floor(segLen / bandStep));
+        for (let b = 0; b < count; b++) {
+          const offsetAlong = -segLen * 0.5 + (b + 0.5) * bandStep;
+          const band = new THREE.Mesh(this.sleeveCylinderGeo, this.peGreenMat);
+          band.position.copy(_mid).addScaledVector(_dir, offsetAlong);
+          band.quaternion.copy(_quat);
+          band.scale.set(1, bandLen, 1);
+          group.add(band);
+        }
+      } else if (
+        (wire.conductorType === 'SHIELDED' ||
+          wire.conductorType === 'TWISTED_PAIR') &&
+        segLen >= 0.9
+      ) {
+        const collarStep = 1.65;
+        const count = Math.min(6, Math.floor(segLen / collarStep));
+        for (let c = 0; c < count; c++) {
+          const offsetAlong =
+            -segLen * 0.5 + ((c + 1) * segLen) / (count + 1);
+          const collar = new THREE.Mesh(
+            this.sleeveCylinderGeo,
+            this.shieldBraidMat,
+          );
+          collar.position.copy(_mid).addScaledVector(_dir, offsetAlong);
+          collar.quaternion.copy(_quat);
+          collar.scale.set(1.06, 0.12, 1.06);
+          group.add(collar);
+        }
+      }
 
       // Clean 90-degree corner joint sphere at internal vertices
       if (i > 0) {
@@ -299,9 +354,12 @@ export class CablingEngine {
     }
     this.unitCylinderGeo.dispose();
     this.hitCylinderGeo.dispose();
+    this.sleeveCylinderGeo.dispose();
     this.elbowSphereGeo.dispose();
     this.pulseSphereGeo.dispose();
     this.hitMaterial.dispose();
+    this.peGreenMat.dispose();
+    this.shieldBraidMat.dispose();
     this.records.clear();
     this.hitTargets.length = 0;
   }

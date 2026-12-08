@@ -539,6 +539,76 @@ export function computeOrthogonalRoute(
       break;
     }
 
+    case 'REP_TO_EK_220V': {
+      // Routes 220V AC Live (L1→CTRL 6A) & Neutral (N→CTRL) from Répartiteur 4P cleanly to EK112T HV L / N without tapping LRS-350-24
+      const rightOuterX = 9.94 + wire.laneOffset * 0.35;
+      const topPerimeterY = 3.82 + wire.laneOffset * 0.2;
+      const busXLeft = trunkX.leftFieldBus - 0.14 + wire.laneOffset * 0.35;
+      const busYLower = trunkY.lowerActuator - 0.04 + wire.laneOffset * 0.3;
+      pushOrthogonal(pts, { x: rightOuterX, y: exitYFrom, z: zPlane });
+      pushOrthogonal(pts, { x: rightOuterX, y: topPerimeterY, z: zPlane });
+      pushOrthogonal(pts, { x: busXLeft, y: topPerimeterY, z: zPlane });
+      pushOrthogonal(pts, { x: busXLeft, y: busYLower, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: busYLower, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      break;
+    }
+
+    case 'REP_TO_KM_NEUTRAL': {
+      // Routes 220V AC Neutral directly from Répartiteur N→KM around outer perimeter into KM1 A2 coil terminal
+      const rightOuterX = 10.22;
+      const topPerimeterY = 3.98;
+      const leftOuterX = -6.26;
+      const kmNeutralY = -0.42;
+      pushOrthogonal(pts, { x: rightOuterX, y: exitYFrom, z: zPlane });
+      pushOrthogonal(pts, { x: rightOuterX, y: topPerimeterY, z: zPlane });
+      pushOrthogonal(pts, { x: leftOuterX, y: topPerimeterY, z: zPlane });
+      pushOrthogonal(pts, { x: leftOuterX, y: kmNeutralY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: kmNeutralY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      break;
+    }
+
+    case 'KM_NEUTRAL_JUMPER': {
+      // Short factory neutral bridge (Pontage) directly between KM1 A2 and KM2 A2 inside the LRS–KM gap
+      const bridgeY = -0.58 + wire.laneOffset * 0.25;
+      pushOrthogonal(pts, { x: exitXFrom, y: bridgeY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: bridgeY, z: zPlane });
+      pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      break;
+    }
+
+    case 'PE_EARTH_TRUNK': {
+      // Dedicated Yellow/Green Protective Earth (PE ⏚) & Single-Ended CAN Shield routing into the main PE busbar
+      if (wire.from[0] === 'lrs350_24') {
+        const gapY = -0.18;
+        const busXLeft = trunkX.leftFieldBus - 0.28;
+        const busYPe = -4.16;
+        pushOrthogonal(pts, { x: exitXFrom, y: gapY, z: zPlane });
+        pushOrthogonal(pts, { x: busXLeft, y: gapY, z: zPlane });
+        pushOrthogonal(pts, { x: busXLeft, y: busYPe, z: zPlane });
+        pushOrthogonal(pts, { x: entryXTo, y: busYPe, z: zPlane });
+        pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      } else if (wire.from[0] === 'mc600am') {
+        // Single-ended CAN shield drain from MC600AM CGND across top bridge and down EMC channel to PE busbar
+        const busYTop = trunkY.upperRuler + 0.18;
+        const busXBridge = trunkX.emcBridgeChannel + 0.34;
+        const busYPe = -4.0;
+        pushOrthogonal(pts, { x: exitXFrom, y: busYTop, z: zPlane });
+        pushOrthogonal(pts, { x: busXBridge, y: busYTop, z: zPlane });
+        pushOrthogonal(pts, { x: busXBridge, y: busYPe, z: zPlane });
+        pushOrthogonal(pts, { x: entryXTo, y: busYPe, z: zPlane });
+        pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      } else {
+        // DELTA VFD-VJ PE chassis earth straight down to bottom PE busbar
+        const busYPe = -4.08;
+        pushOrthogonal(pts, { x: exitXFrom, y: busYPe, z: zPlane });
+        pushOrthogonal(pts, { x: entryXTo, y: busYPe, z: zPlane });
+        pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      }
+      break;
+    }
+
     case 'KM_TO_MOLD_STAR': {
       // Direct 380V 3-phase vertical drop from KM1/KM2 bottom outputs (2/T1, 4/T2, 6/T3) straight down into the two 3-resistor Star (Étoile) Mold Heating Banks
       const midY = -3.72 + wire.laneOffset * 0.35;

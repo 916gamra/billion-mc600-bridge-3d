@@ -1450,15 +1450,16 @@ function createDeltaVfdOpenPcbTexture(
   });
 
   const row2Legend = [
-    { x: -0.36, t: 'CAN ±', c: '#6ee7b7' },
-    { x: -0.06, t: 'MI1/RUN', c: '#bef264' },
-    { x: 0.24, t: 'R0/CMD', c: '#fda4af' },
+    { x: -0.46, t: 'T+ CAN+', c: '#6ee7b7' },
+    { x: -0.26, t: 'T- CAN-', c: '#34d399' },
+    { x: 0.02, t: 'MI1/RUN', c: '#bef264' },
+    { x: 0.28, t: 'R0/CMD', c: '#fda4af' },
   ];
   ctx.fillStyle = 'rgba(4, 34, 20, 0.88)';
-  ctx.fillRect(toU(-0.52), toV(-0.78), toW(0.92), toH(0.17));
+  ctx.fillRect(toU(-0.58), toV(-0.78), toW(1.02), toH(0.17));
   row2Legend.forEach((item) => {
     ctx.fillStyle = item.c;
-    ctx.font = 'bold 17px "IBM Plex Mono", monospace';
+    ctx.font = 'bold 15px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(item.t, toU(item.x), toV(-0.86));
@@ -2390,14 +2391,15 @@ function createMachineFieldTexture(
   ctx.lineWidth = 4;
   ctx.strokeRect(4, 4, W - 8, H - 8);
 
-  // 6 Color-Coded Direct Machine Field Bays matching the 19-pin BILLION workshop output strip
+  // 7 Color-Coded Direct Machine Field Bays matching the complete 32-channel BILLION harness + PE Earth Rail
   const bays = [
-    { x0: -6.75, x1: -3.9, title: 'LIMIT SWITCHES & RPM (X)', color: '#f59e0b' },
-    { x0: -3.84, x1: -1.04, title: 'LINEAR RULERS (AD1 · AD2)', color: '#06b6d4' },
-    { x0: -0.98, x1: 0.44, title: 'TC K0±', color: '#fbbf24' },
-    { x0: 0.5, x1: 5.06, title: 'BILLION SOLENOIDS (YV3–YV18)', color: '#38bdf8' },
-    { x0: 5.12, x1: 5.9, title: 'LUBE 220V', color: '#10b981' },
-    { x0: 5.96, x1: 6.76, title: 'PID PRS', color: '#22d3ee' },
+    { x0: -7.64, x1: -2.9, title: 'SAFETY, LIMITS & LUBE (11 X)', color: '#f59e0b' },
+    { x0: -2.84, x1: -1.08, title: 'RULERS (AD1·AD2)', color: '#06b6d4' },
+    { x0: -1.02, x1: -0.06, title: 'TC K0±', color: '#fbbf24' },
+    { x0: 0.0, x1: 5.34, title: 'BILLION SOLENOIDS (12 YV / YP1)', color: '#38bdf8' },
+    { x0: 5.4, x1: 6.1, title: 'LUBE', color: '#10b981' },
+    { x0: 6.16, x1: 6.8, title: 'PRS', color: '#22d3ee' },
+    { x0: 6.86, x1: 7.56, title: 'PE ⏚', color: '#84cc16' },
   ];
 
   for (const bay of bays) {
@@ -2414,12 +2416,12 @@ function createMachineFieldTexture(
     ctx.fillStyle = bay.color;
     ctx.fillRect(bx0, H - 56, bw, 44);
     ctx.fillStyle = '#090d16';
-    let titlePx = 22;
+    let titlePx = 20;
     ctx.font = `900 ${titlePx}px "IBM Plex Mono", sans-serif`;
-    const maxTitleW = bw - 14;
+    const maxTitleW = bw - 10;
     const measuredTitle = ctx.measureText(bay.title).width;
     if (measuredTitle > maxTitleW) {
-      titlePx = Math.max(13, Math.floor(titlePx * (maxTitleW / measuredTitle)));
+      titlePx = Math.max(12, Math.floor(titlePx * (maxTitleW / measuredTitle)));
       ctx.font = `900 ${titlePx}px "IBM Plex Mono", sans-serif`;
     }
     ctx.textAlign = 'center';
@@ -2427,15 +2429,18 @@ function createMachineFieldTexture(
     ctx.fillText(bay.title, (bx0 + bx1) / 2, H - 33);
   }
 
-  // Crisp 2-line terminal cards (Line 1: bold PLC address, Line 2: field device name) with guaranteed zero overlap
-  const cardW = 84;
+  // Crisp 2-line terminal cards sized cleanly for 32 channels (0.42 unit min pitch ≈ 56px -> 50px card width)
+  const cardW = 50;
   const cardH = 178;
   const cardTop = 30;
   for (const pin of comp.pins) {
     const cx = toU(pin.offset[0]);
-    const accent = `#${getPinAccentColor(pin).toString(16).padStart(6, '0')}`;
+    const isPePin = pin.id === 'bm_pe_earth';
+    const accent = isPePin
+      ? '#facc15'
+      : `#${getPinAccentColor(pin).toString(16).padStart(6, '0')}`;
 
-    ctx.fillStyle = '#09101d';
+    ctx.fillStyle = isPePin ? '#14532d' : '#09101d';
     ctx.fillRect(cx - cardW / 2, cardTop, cardW, cardH);
     ctx.strokeStyle = accent;
     ctx.lineWidth = 2.5;
@@ -2443,7 +2448,7 @@ function createMachineFieldTexture(
 
     // Subtle divider between Row 1 (PLC address) and Row 2 (Field element)
     ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
-    ctx.fillRect(cx - cardW / 2 + 8, cardTop + 98, cardW - 16, 2);
+    ctx.fillRect(cx - cardW / 2 + 5, cardTop + 98, cardW - 10, 2);
 
     const tokens = pin.code.trim().split(/\s+/);
     const plcLine = tokens[0] ?? pin.code;
@@ -2451,12 +2456,12 @@ function createMachineFieldTexture(
 
     // Row 1: Prominent bold PLC I/O address
     ctx.fillStyle = accent;
-    let topPx = 28;
+    let topPx = 22;
     ctx.font = `900 ${topPx}px "IBM Plex Mono", monospace`;
-    const maxLineW = cardW - 12;
+    const maxLineW = cardW - 6;
     const mTop = ctx.measureText(plcLine).width;
     if (mTop > maxLineW) {
-      topPx = Math.max(14, Math.floor(topPx * (maxLineW / mTop)));
+      topPx = Math.max(12, Math.floor(topPx * (maxLineW / mTop)));
       ctx.font = `900 ${topPx}px "IBM Plex Mono", monospace`;
     }
     ctx.textAlign = 'center';
@@ -2465,11 +2470,11 @@ function createMachineFieldTexture(
 
     // Row 2: Crisp machine field device name
     ctx.fillStyle = '#f1f5f9';
-    let botPx = 22;
+    let botPx = 18;
     ctx.font = `700 ${botPx}px "IBM Plex Mono", sans-serif`;
     const mBot = ctx.measureText(fieldLine).width;
     if (mBot > maxLineW) {
-      botPx = Math.max(13, Math.floor(botPx * (maxLineW / mBot)));
+      botPx = Math.max(11, Math.floor(botPx * (maxLineW / mBot)));
       ctx.font = `700 ${botPx}px "IBM Plex Mono", sans-serif`;
     }
     ctx.fillText(fieldLine, cx, cardTop + 138);
@@ -3417,13 +3422,13 @@ export function buildCabinetHardware(
 
       // Subtle internal glowing relay bars visible behind the center honeycomb window
       const ekChannels = [
-        'ek_y06',
-        'ek_y17',
-        'ek_y16',
-        'ek_y03',
-        'ek_y02',
-        'ek_y01',
-        'ek_y00',
+        'ek_x06',
+        'ek_x05',
+        'ek_x04',
+        'ek_x03',
+        'ek_x02',
+        'ek_x01',
+        'ek_x00',
       ];
       ekChannels.forEach((pinId, idx) => {
         const rx = -0.56 + idx * 0.215;
@@ -3532,7 +3537,7 @@ export function buildCabinetHardware(
         { x: 0.86, y: 1.65, label: 'MODE', bg: '#cbd5e1', fg: '#0f172a', sideColor: 0x94a3b8, pinId: 'pv_f1' },
         { x: 0.24, y: 1.49, label: 'STOP', bg: '#dc2626', fg: '#ffffff', sideColor: 0xb91c1c, pinId: 'pv_ol' },
         { x: 0.55, y: 1.49, label: '</▼', bg: '#cbd5e1', fg: '#0f172a', sideColor: 0x94a3b8, pinId: 'pv_p2' },
-        { x: 0.86, y: 1.49, label: 'ENTER', bg: '#0284c7', fg: '#ffffff', sideColor: 0x0369a1, pinId: 'pv_can' },
+        { x: 0.86, y: 1.49, label: 'ENTER', bg: '#0284c7', fg: '#ffffff', sideColor: 0x0369a1, pinId: 'pv_can_h' },
       ];
       const vfdBtnGeo = trackGeo(new THREE.BoxGeometry(0.25, 0.12, 0.032));
       const vfdBtnCapGeo = trackGeo(new THREE.PlaneGeometry(0.245, 0.116));
@@ -3601,10 +3606,10 @@ export function buildCabinetHardware(
       group.add(vfdRow1Block);
 
       const vfdRow2Block = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.92, 0.16, 0.095)),
+        trackGeo(new THREE.BoxGeometry(1.04, 0.16, 0.095)),
         greenPhoenixMat,
       );
-      vfdRow2Block.position.set(-0.06, -1.04, sz / 2 + 0.044);
+      vfdRow2Block.position.set(-0.08, -1.04, sz / 2 + 0.044);
       group.add(vfdRow2Block);
 
       // Lower-Right 3-Pin Green Relay Terminal Block (RA/RB/RC)

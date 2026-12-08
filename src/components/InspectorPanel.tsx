@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -6,9 +6,12 @@ import {
   Camera,
   CheckCircle2,
   Cpu,
+  Download,
   GitBranch,
   Layers,
   Maximize2,
+  Printer,
+  Search,
   ShieldAlert,
   Wrench,
   Zap,
@@ -16,12 +19,18 @@ import {
 import {
   CABINET_SCHEMA,
   CATEGORY_LABELS_AR,
+  CONDUCTOR_TYPE_LABELS_AR,
   FaultScenario,
   PIN_DIRECTION_LABELS_AR,
   ReferenceAsset,
+  WIRE_SCOPE_LABELS_AR,
+  WireListFilter,
+  auditCabinetSchema,
+  filterWireList,
   findComponentById,
   findPin,
   findWireById,
+  generateWireListCsv,
   getWiresForPin,
 } from '../data/cabinetSchema';
 import { CYCLE_PHASES, CycleStepId } from '../state/cycleMachine';
@@ -29,7 +38,12 @@ import { SelectionTarget } from '../three/cabinetScene';
 import { InspectorDrawerShell } from './InspectorShell';
 import { ImageLightboxModal } from './ImageLightboxModal';
 
-export type InspectorTab = 'INSPECT' | 'IO_MATRIX' | 'FAULTS' | 'PHOTOS';
+export type InspectorTab =
+  | 'INSPECT'
+  | 'WIRES'
+  | 'IO_MATRIX'
+  | 'FAULTS'
+  | 'PHOTOS';
 
 interface InspectorPanelProps {
   open: boolean;
@@ -73,19 +87,21 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const hasTrace = tracedWireIds.size > 0;
 
   const drawerTitle =
-    activeTab === 'IO_MATRIX'
-      ? 'خريطة المداخل والمخارج والمخاطر'
-      : activeTab === 'FAULTS'
-        ? 'محاكاة وتشخيص الأعطال'
-        : activeTab === 'PHOTOS'
-          ? 'الصور المرجعية للخزانة'
-          : selection?.kind === 'wire'
-            ? 'فحص السلك ومسار الإشارة'
-            : selection?.kind === 'pin'
-              ? 'فحص الطرف (Pin Terminal)'
-              : selection?.kind === 'component'
-                ? 'تفاصيل الوحدة الكهربائية'
-                : 'البطاقة التقنية للخزانة';
+    activeTab === 'WIRES'
+      ? 'جدول الأسلاك والتصدير (Wire List)'
+      : activeTab === 'IO_MATRIX'
+        ? 'خريطة المداخل والمخارج والمخاطر'
+        : activeTab === 'FAULTS'
+          ? 'محاكاة وتشخيص الأعطال'
+          : activeTab === 'PHOTOS'
+            ? 'الصور المرجعية للخزانة'
+            : selection?.kind === 'wire'
+              ? 'فحص السلك ومسار الإشارة'
+              : selection?.kind === 'pin'
+                ? 'فحص الطرف (Pin Terminal)'
+                : selection?.kind === 'component'
+                  ? 'تفاصيل الوحدة الكهربائية'
+                  : 'البطاقة التقنية للخزانة';
 
   return (
     <>
@@ -94,7 +110,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         onClose={onClose}
         testId="inspector-panel"
         ariaLabel="لوحة الفحص والتشخيص"
-        widthClass="w-[404px]"
+        widthClass="w-[440px]"
         title={drawerTitle}
         subtitle="MC600AM · LRS-350-24 · EK112T · VFD-VJ"
         icon={<Wrench className="w-4 h-4" />}
@@ -103,7 +119,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         onTabChange={(id) => onTabChange(id as InspectorTab)}
         tabs={[
           { id: 'INSPECT', label: 'الفحص', testId: 'tab-inspect' },
-          { id: 'IO_MATRIX', label: 'خريطة I/O', testId: 'tab-io-matrix' },
+          {
+            id: 'WIRES',
+            label: 'الأسلاك',
+            count: CABINET_SCHEMA.wires.length,
+            testId: 'tab-wires',
+          },
+          { id: 'IO_MATRIX', label: 'I/O', testId: 'tab-io-matrix' },
           {
             id: 'FAULTS',
             label: 'الأعطال',
@@ -141,7 +163,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         }
       >
         <div className="space-y-4 text-sm">
-          {activeTab === 'IO_MATRIX' ? (
+          {activeTab === 'WIRES' ? (
+            <WireListView
+              selectedWireId={selection?.kind === 'wire' ? selection.wireId : null}
+              onSelectWire={(wireId) => {
+                onSelect({ kind: 'wire', wireId });
+                onTabChange('INSPECT');
+              }}
+            />
+          ) : activeTab === 'IO_MATRIX' ? (
             <FullIoMatrixView
               onSelectPin={(componentId, pinId) => {
                 onSelect({ kind: 'pin', componentId, pinId });
@@ -228,6 +258,231 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   );
 };
 
+const WireListView: React.FC<{
+  selectedWireId: string | null;
+  onSelectWire: (wireId: string) => void;
+}> = ({ selectedWireId, onSelectWire }) => {
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<WireListFilter>('ALL');
+
+  const audit = useMemo(() => auditCabinetSchema(CABINET_SCHEMA), []);
+  const filteredWires = useMemo(
+    () => filterWireList(CABINET_SCHEMA.wires, query, filter),
+    [query, filter],
+  );
+
+  const handleExportCsv = () => {
+    const csv = generateWireListCsv(CABINET_SCHEMA);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'billion-mc600am-wire-list.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handlePrint = () => {
+    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+      window.print();
+    }
+  };
+
+  return (
+    <div data-testid="wire-list-view" className="space-y-3">
+      {/* Compact Engineering Audit Strip */}
+      <div className="grid grid-cols-3 gap-1.5 text-center">
+        <div className="rounded-xl p-2 bg-white/85 border border-slate-900/[0.09] dark:bg-[#141d2a] dark:border-slate-800">
+          <div className="text-[10px] text-slate-500 dark:text-slate-400">إجمالي الأسلاك</div>
+          <div className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+            {audit.totalWires}
+          </div>
+        </div>
+        <div className="rounded-xl p-2 bg-white/85 border border-slate-900/[0.09] dark:bg-[#141d2a] dark:border-slate-800">
+          <div className="text-[10px] text-slate-500 dark:text-slate-400">داخلي / ميداني</div>
+          <div className="font-mono text-sm font-bold text-sky-700 dark:text-sky-300 tabular-nums" dir="ltr">
+            {audit.internalCabinetWires} / {audit.machineFieldWires}
+          </div>
+        </div>
+        <div className="rounded-xl p-2 bg-white/85 border border-slate-900/[0.09] dark:bg-[#141d2a] dark:border-slate-800">
+          <div className="text-[10px] text-slate-500 dark:text-slate-400">تأريض / محصّن</div>
+          <div className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-300 tabular-nums" dir="ltr">
+            {audit.peEarthWires} / {audit.shieldedOrTwistedWires}
+          </div>
+        </div>
+      </div>
+
+      {/* Search & Export Toolbar */}
+      <div className="space-y-2">
+        <div className="relative">
+          <Search
+            className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            data-testid="wire-search-input"
+            aria-label="ابحث برقم السلك أو الطرف أو الصمام"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="ابحث: W-87 أو YV27 أو X14 أو CAN أو PE..."
+            className="w-full h-9 pr-9 pl-3 rounded-xl bg-white border border-slate-900/12 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-amber-500 dark:bg-[#121a26] dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500"
+          />
+        </div>
+
+        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-900/[0.05] border border-slate-900/10 dark:bg-[#0c1118] dark:border-slate-800">
+          {(
+            [
+              { id: 'ALL', label: `الكل (${audit.totalWires})` },
+              { id: 'INTERNAL_CABINET', label: `خزانة (${audit.internalCabinetWires})` },
+              { id: 'MACHINE_FIELD', label: `ميدان (${audit.machineFieldWires})` },
+              {
+                id: 'SHIELDED_PE',
+                label: `PE/درع (${audit.peEarthWires + audit.shieldedOrTwistedWires})`,
+              },
+            ] as { id: WireListFilter; label: string }[]
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              data-testid={`wire-filter-${f.id.toLowerCase()}`}
+              onClick={() => setFilter(f.id)}
+              className={`px-1 py-1.5 rounded-lg text-[10px] font-medium transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
+                filter === f.id
+                  ? 'bg-amber-500/18 text-amber-900 border border-amber-500/45 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/45 font-semibold'
+                  : 'text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-slate-100 border border-transparent'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="export-wirelist-csv"
+            onClick={handleExportCsv}
+            className="flex-1 h-8 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            تصدير جدول الأسلاك (CSV)
+          </button>
+          <button
+            type="button"
+            data-testid="print-wirelist"
+            onClick={handlePrint}
+            className="h-8 px-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-900/12 text-slate-800 dark:bg-[#16202e] dark:hover:bg-[#1f2d42] dark:border-slate-700 dark:text-slate-200 font-semibold text-[11px] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+            طباعة
+          </button>
+        </div>
+      </div>
+
+      {/* Results Header */}
+      <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+        <span>نتائج الجدول: {filteredWires.length} سلك</span>
+        <span className="font-mono text-[10px]" dir="ltr">
+          W-01 → W-89
+        </span>
+      </div>
+
+      {/* Wire Rows */}
+      <div className="space-y-1.5">
+        {filteredWires.length === 0 ? (
+          <div className="p-4 rounded-xl text-center text-xs text-slate-500 dark:text-slate-400 bg-white/70 border border-slate-900/[0.08] dark:bg-[#141d2a] dark:border-slate-800">
+            لا توجد أسلاك مطابقة لعبارة البحث الحالية.
+          </div>
+        ) : (
+          filteredWires.map((w) => {
+            const fromMeta = findPin(w.from[0], w.from[1]);
+            const toMeta = findPin(w.to[0], w.to[1]);
+            const isSelected = selectedWireId === w.id;
+            const isPe = w.conductorType === 'PE_EARTH';
+            const isShielded =
+              w.conductorType === 'SHIELDED' || w.conductorType === 'TWISTED_PAIR';
+
+            return (
+              <button
+                key={w.id}
+                type="button"
+                data-testid={`wire-list-row-${w.id}`}
+                onClick={() => onSelectWire(w.id)}
+                className={`w-full text-right p-2.5 rounded-xl border transition-colors cursor-pointer space-y-1 ${
+                  isSelected
+                    ? 'bg-amber-500/12 border-amber-500/50 dark:bg-amber-500/15 dark:border-amber-400/50'
+                    : 'bg-white/85 hover:bg-white border-slate-900/[0.09] dark:bg-[#141d2a] dark:hover:bg-[#1c283b] dark:border-slate-800/90'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className="w-3 h-3 rounded-xs shrink-0 border border-slate-900/20 dark:border-white/25"
+                      style={
+                        isPe
+                          ? {
+                              background:
+                                'repeating-linear-gradient(45deg, #facc15 0 4px, #16a34a 4px 8px)',
+                            }
+                          : { backgroundColor: w.color }
+                      }
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="font-mono text-xs font-bold text-amber-700 dark:text-amber-300 shrink-0"
+                      dir="ltr"
+                    >
+                      {w.code}
+                    </span>
+                    <span
+                      className="text-[11px] font-medium text-slate-900 dark:text-slate-100 truncate"
+                      dir="ltr"
+                    >
+                      {w.label.replace(/^W-\d+:\s*/, '')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isPe && (
+                      <span className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-lime-500/15 text-lime-800 border border-lime-600/30 dark:bg-lime-500/20 dark:text-lime-200 dark:border-lime-400/30">
+                        PE ⏚
+                      </span>
+                    )}
+                    {isShielded && (
+                      <span className="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-cyan-500/12 text-cyan-800 border border-cyan-500/30 dark:bg-cyan-500/20 dark:text-cyan-200 dark:border-cyan-400/30">
+                        {w.conductorType === 'TWISTED_PAIR' ? 'مجدول' : 'محصّن'}
+                      </span>
+                    )}
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[9.5px] font-medium ${
+                        w.wireScope === 'INTERNAL_CABINET'
+                          ? 'bg-sky-500/12 text-sky-800 border border-sky-500/30 dark:bg-sky-500/18 dark:text-sky-300 dark:border-sky-400/30'
+                          : 'bg-slate-900/[0.06] text-slate-600 border border-slate-900/10 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                      }`}
+                    >
+                      {w.wireScope === 'INTERNAL_CABINET' ? 'خزانة' : 'ميدان'}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                  <span className="font-mono truncate" dir="ltr">
+                    {fromMeta?.pin.code ?? w.from[1]} → {toMeta?.pin.code ?? w.to[1]}
+                  </span>
+                  <span className="font-mono shrink-0" dir="ltr">
+                    {w.voltage}
+                  </span>
+                </div>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+};
+
 type IoScopeFilter = 'ALL' | 'CABINET_PACK' | 'MACHINE_FIELD' | 'HAZARDS';
 
 const FullIoMatrixView: React.FC<{
@@ -241,6 +496,10 @@ const FullIoMatrixView: React.FC<{
   const packCount = comp.pins.filter((p) => p.wiringScope === 'CABINET_PACK').length;
   const fieldCount = comp.pins.length - packCount;
   const hazardCount = comp.pins.filter((p) => Boolean(p.hazardNote)).length;
+  const wiredCount = comp.pins.filter(
+    (p) => getWiresForPin(comp.id, p.id).length > 0,
+  ).length;
+  const spareCount = comp.pins.length - wiredCount;
 
   const filteredPins = comp.pins.filter((pin) => {
     if (scopeFilter === 'CABINET_PACK') return pin.wiringScope === 'CABINET_PACK';
@@ -333,10 +592,22 @@ const FullIoMatrixView: React.FC<{
         ))}
       </div>
 
+      {/* Wired vs Spare Audit Summary */}
+      <div className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#111924] dark:border-slate-800 tabular-nums">
+        <span className="text-emerald-700 dark:text-emerald-300 font-semibold">
+          موصول بسلك: {wiredCount} طرف
+        </span>
+        <span className="text-slate-500 dark:text-slate-400">
+          احتياطي / غير موصول: {spareCount}
+        </span>
+      </div>
+
       {/* Complete Pin List */}
       <div className="space-y-1.5">
         {filteredPins.map((pin) => {
           const isPack = pin.wiringScope === 'CABINET_PACK';
+          const pinWires = getWiresForPin(comp.id, pin.id);
+          const isWired = pinWires.length > 0;
           return (
             <button
               key={pin.id}
@@ -357,13 +628,27 @@ const FullIoMatrixView: React.FC<{
                     {pin.arabicFunction}
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   {pin.hazardNote && (
                     <AlertTriangle
                       className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400"
                       aria-label="تحذير ومخاطر"
                     />
                   )}
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-mono text-[9.5px] font-semibold ${
+                      isWired
+                        ? 'bg-emerald-500/12 text-emerald-800 border border-emerald-500/30 dark:bg-emerald-500/18 dark:text-emerald-300 dark:border-emerald-400/30'
+                        : 'bg-slate-900/[0.04] text-slate-500 border border-slate-900/10 dark:bg-slate-800/70 dark:text-slate-400 dark:border-slate-700'
+                    }`}
+                    dir={isWired ? 'ltr' : undefined}
+                  >
+                    {isWired
+                      ? pinWires.length > 1
+                        ? `${pinWires[0].code} +${pinWires.length - 1}`
+                        : pinWires[0].code
+                      : 'احتياطي'}
+                  </span>
                   <span
                     className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
                       isPack
@@ -652,6 +937,14 @@ const WireDetails: React.FC<{
             {wire.voltage}
           </span>
         </p>
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-sky-500/12 text-sky-800 border border-sky-500/30 dark:bg-sky-500/18 dark:text-sky-200 dark:border-sky-400/30">
+            {WIRE_SCOPE_LABELS_AR[wire.wireScope]}
+          </span>
+          <span className="px-2 py-0.5 rounded-md text-[10.5px] font-medium bg-emerald-500/12 text-emerald-800 border border-emerald-500/30 dark:bg-emerald-500/18 dark:text-emerald-200 dark:border-emerald-400/30">
+            {CONDUCTOR_TYPE_LABELS_AR[wire.conductorType]}
+          </span>
+        </div>
       </div>
 
       <div className="flex items-center gap-2">

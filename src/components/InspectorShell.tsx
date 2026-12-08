@@ -97,6 +97,7 @@ export const InspectorDrawerShell: React.FC<InspectorDrawerShellProps> = ({
           >
             {tabs.map((tab) => {
               const isActive = activeTab === tab.id;
+              const compactTabs = tabs.length >= 5;
               return (
                 <button
                   key={tab.id}
@@ -105,13 +106,13 @@ export const InspectorDrawerShell: React.FC<InspectorDrawerShellProps> = ({
                   aria-selected={isActive}
                   data-testid={tab.testId}
                   onClick={() => onTabChange(tab.id)}
-                  className={`flex-1 min-w-0 h-8 px-2 rounded-full inline-flex items-center justify-center gap-1 text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap tabular-nums ${
+                  className={`${compactTabs ? 'flex-auto px-2' : 'flex-1 min-w-0 px-2'} h-8 rounded-full inline-flex items-center justify-center gap-1 text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap tabular-nums ${
                     isActive
                       ? 'oneui-active-capsule'
                       : 'text-slate-600 hover:text-slate-950 hover:bg-white/60 dark:text-slate-300 dark:hover:text-white dark:hover:bg-white/[0.07]'
                   }`}
                 >
-                  <span className="truncate">{tab.label}</span>
+                  <span>{tab.label}</span>
                   {typeof tab.count === 'number' && (
                     <span
                       className={`text-[10px] font-mono ${
