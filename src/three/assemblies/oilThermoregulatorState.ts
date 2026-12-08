@@ -16,6 +16,13 @@
  *     opens automatically when Bakelite screw shear pushes barrel oil above setpoint!
  */
 
+import {
+  clamp,
+  createPartFinder,
+  moveToward,
+  wrapAngleRad,
+} from './assemblyStateUtils';
+
 export type OilThermoregulatorPartId =
   | 'reservoir_caloporteur'
   | 'float_lever_switch'
@@ -130,30 +137,22 @@ export function stepOilThermoregulator(
   inputs: OilThermoregulatorStepInputs,
   dtRaw: number,
 ): OilThermoregulatorState {
-  const dt = Math.max(0, Math.min(0.1, dtRaw));
-  const setpointC = Math.max(
+  const dt = clamp(dtRaw, 0, 0.1);
+  const setpointC = clamp(
+    inputs.setpointC,
     OIL_THERMO_CONSTANTS.minSetpointC,
-    Math.min(OIL_THERMO_CONSTANTS.maxSetpointC, inputs.setpointC),
+    OIL_THERMO_CONSTANTS.maxSetpointC,
   );
 
-  // Smooth reservoir level response when simulating leak / low-oil fault
   const targetLevel = inputs.lowOilFault
     ? OIL_THERMO_CONSTANTS.faultOilLevelNorm
     : OIL_THERMO_CONSTANTS.nominalOilLevelNorm;
-  const levelDiff = targetLevel - prev.oilLevelNorm;
-  const maxLevelStep = dt * 0.48;
-  const oilLevelNorm =
-    Math.abs(levelDiff) <= maxLevelStep
-      ? targetLevel
-      : prev.oilLevelNorm + Math.sign(levelDiff) * maxLevelStep;
+  const oilLevelNorm = moveToward(prev.oilLevelNorm, targetLevel, dt * 0.48);
 
-  // Mechanical lever float -> Upper dry Fin de course (safety interlock)
   const floatSwitchOk = oilLevelNorm >= OIL_THERMO_CONSTANTS.lowOilCutoffNorm;
-
   const canOperate = inputs.powerOn && floatSwitchOk;
   const pumpRunning = canOperate;
 
-  // Hysteresis control for 380V Thermoplongeurs & automatic cold-water Serpentin
   let heatingContactOn = false;
   let coolingSolenoidOpen = false;
 
@@ -173,48 +172,25 @@ export function stepOilThermoregulator(
       coolingSolenoidOpen = true;
     }
 
-    // Mutually exclusive: never heat and cool simultaneously
     if (coolingSolenoidOpen) {
       heatingContactOn = false;
     }
   }
 
-  // First-principles thermal energy balance (°C/s)
   const heaterPowerRate = heatingContactOn ? 9.5 : 0;
-  const shearInputRate =
-    inputs.bakeliteShearOverheat && canOperate ? 11.2 : 0;
+  const shearInputRate = inputs.bakeliteShearOverheat && canOperate ? 11.2 : 0;
   const coolingRemovalRate = coolingSolenoidOpen ? 13.8 : 0;
-  const ambientLossRate =
-    (prev.oilTempC - OIL_THERMO_CONSTANTS.ambientTempC) * 0.045;
+  const ambientLossRate = (prev.oilTempC - OIL_THERMO_CONSTANTS.ambientTempC) * 0.045;
+  const netRate = heaterPowerRate + shearInputRate - coolingRemovalRate - ambientLossRate;
+  const oilTempC = clamp(prev.oilTempC + netRate * dt, OIL_THERMO_CONSTANTS.ambientTempC, 185);
 
-  const netRate =
-    heaterPowerRate + shearInputRate - coolingRemovalRate - ambientLossRate;
-
-  const oilTempC = Math.max(
-    OIL_THERMO_CONSTANTS.ambientTempC,
-    Math.min(185, prev.oilTempC + netRate * dt),
-  );
-
-  // Returning oil from barrel is slightly cooler during heating, or hotter during Bakelite shear overheat
-  const targetReturnDelta = inputs.bakeliteShearOverheat
-    ? 4.2
-    : heatingContactOn
-      ? -3.4
-      : -1.1;
-  const targetReturnTemp = Math.max(
-    OIL_THERMO_CONSTANTS.ambientTempC,
-    oilTempC + targetReturnDelta,
-  );
-  const returnTempC =
-    prev.returnTempC + (targetReturnTemp - prev.returnTempC) * Math.min(1, dt * 4);
+  const targetReturnDelta = inputs.bakeliteShearOverheat ? 4.2 : heatingContactOn ? -3.4 : -1.1;
+  const targetReturnTemp = Math.max(OIL_THERMO_CONSTANTS.ambientTempC, oilTempC + targetReturnDelta);
+  const returnTempC = prev.returnTempC + (targetReturnTemp - prev.returnTempC) * Math.min(1, dt * 4);
 
   const oilFlowLpm = pumpRunning ? OIL_THERMO_CONSTANTS.nominalFlowLpm : 0;
-  const waterFlowLpm = coolingSolenoidOpen
-    ? OIL_THERMO_CONSTANTS.nominalWaterLpm
-    : 0;
-  const pumpAngleRad = pumpRunning
-    ? (prev.pumpAngleRad + dt * 11.5) % (Math.PI * 2)
-    : prev.pumpAngleRad;
+  const waterFlowLpm = coolingSolenoidOpen ? OIL_THERMO_CONSTANTS.nominalWaterLpm : 0;
+  const pumpAngleRad = pumpRunning ? wrapAngleRad(prev.pumpAngleRad + dt * 11.5) : prev.pumpAngleRad;
 
   let mode: OilThermoregulatorMode = 'OFF';
   if (!inputs.powerOn) {
@@ -261,116 +237,109 @@ export interface OilThermoregulatorPartSpec {
   safetyNote: string;
 }
 
+function otPart(
+  id: OilThermoregulatorPartId,
+  arabicTitle: string,
+  frenchName: string,
+  englishName: string,
+  accent: string,
+  cameraPreset: OilThermoregulatorCameraPresetId,
+  engineeringPrinciple: string,
+  spec: string,
+  safetyNote: string,
+): OilThermoregulatorPartSpec {
+  return { id, arabicTitle, frenchName, englishName, accent, cameraPreset, engineeringPrinciple, spec, safetyNote };
+}
+
 export const OIL_THERMOREGULATOR_PARTS: readonly OilThermoregulatorPartSpec[] = [
-  {
-    id: 'reservoir_caloporteur',
-    arabicTitle: 'خزان الزيت الناقل للحرارة (Huile caloporteuse)',
-    frenchName: 'Réservoir d’Huile Thermique Caloporteuse (Mobiltherm / Shell Thermia)',
-    englishName: 'Insulated Thermal Oil Reservoir (Non-Hydraulic Heat Transfer Oil)',
-    accent: '#f59e0b',
-    cameraPreset: 'CUTAWAY_INTERNALS',
-    engineeringPrinciple:
-      'يستقبل الزيت الراجع (Retour) من أنبوب الحقن ويعوّض التمدد الحراري؛ يُملأ حصراً بزيت ناقل للحرارة (Huile caloporteuse) يتحمّل 150–200°C دون تفحّم أو تكوّن قشرة كربونية فوق المقاومات.',
-    spec: 'زيت حراري معدني/اصطناعي خاص (Mobiltherm 605 / Shell Thermia B) · يختلف كلياً عن زيت الهيدروليك HM 46',
-    safetyNote:
-      'استعمال زيت هيدروليك عادي يسبّب تفحّماً فوق المقاومات (Coking) يمنع انتقال الحرارة ويؤدي لانفجار المقاومة.',
-  },
-  {
-    id: 'float_lever_switch',
-    arabicTitle: 'العوّامة والذراع ومفتاح الأمان العلوي (Flotteur + Fin de course)',
-    frenchName: 'Flotteur à Boule + Tige Mécanique & Fin de Course Hors Huile',
-    englishName: 'Mechanical Ball Float Lever with Elevated Air-Isolated Limit Switch',
-    accent: '#22c55e',
-    cameraPreset: 'FLOAT_SAFETY',
-    engineeringPrinciple:
-      'تطفو الكرة داخل الزيت وترفع قضيباً عمودياً يمر عبر غطاء الخزان إلى مفتاح Fin de course مثبّت في الهواء البارد أعلى الخزان لحماية الأسلاك والبلاستيك من حرارة 150–200°C.',
-    spec: 'عزل ميكانيكي بالذراع عن حرارة الزيت + قطع فوري لكونتاكتور 380V والمضخة عند هبوط المستوى',
-    safetyNote:
-      'إذا اشتعلت مقاومات 380V دون تغطية كاملة بالزيت تحترق في ثوانٍ وقد تشعل حريقاً في الخزان.',
-  },
-  {
-    id: 'gear_circulation_pump',
-    arabicTitle: 'مضخة التدوير بالتروس (Pompe à engrenages haute T°)',
-    frenchName: 'Pompe de Circulation à Engrenages Haute Température',
-    englishName: 'High-Temperature Gear Circulation Pump (Continuous Closed Loop)',
-    accent: '#38bdf8',
-    cameraPreset: 'CUTAWAY_INTERNALS',
-    engineeringPrinciple:
-      'تسحب الزيت من الخزان وتدفعه باستمرار عبر الشوديير ثم مباشرة إلى أنابيب النحاس فوق أنبوب الفيس (دائرة مغلقة من اللحظة الأولى دون انتظار تسخين الخزان)، وتبقى دائرة حتى بعد قطع المقاومات لتوزيع الحرارة بالتساوي.',
-    spec: 'ضخ مستمر 28 L/min · محامل وجوانات Viton/PTFE مقاومة لدرجة حرارة تصل إلى 200°C',
-    safetyNote:
-      'توقف المضخة أثناء سخونة المقاومات يسبب غلياناً موضعياً وتلفاً فورياً للـ Thermoplongeurs.',
-  },
-  {
-    id: 'boiler_thermoplongeurs',
-    arabicTitle: 'الشوديير والمقاومات الغاطسة 380V (Chaudière & Thermoplongeurs)',
-    frenchName: 'Corps de Chauffe / Chaudière avec Thermoplongeurs Immergés 380V',
-    englishName: '380V Submerged Tubular Heating Elements Vessel',
-    accent: '#ef4444',
-    cameraPreset: 'CUTAWAY_INTERNALS',
-    engineeringPrinciple:
-      'حجرة ضغط فولاذية تمر عبرها تدفقات المضخة ملامسةً لمقاومات كهربائية غاطسة 380V، فيلتقط الزيت الحرارة فوراً ويخرج مباشرة عبر منفذ Départ نحو لولب الحقن.',
-    spec: '3 مقاومات غاطسة ثلاثية الأطوار 380V (قدرة إجمالية 6–9 kW) · عزل حراري خارجي',
-    safetyNote:
-      'ممنوع تشغيلها إلا بوجود تدفق مستمر من المضخة وتغطية تامة بالزيت (إشارة Fin de course OK).',
-  },
-  {
-    id: 'cooling_serpentin_water',
-    arabicTitle: 'ملف التبريد المائي وصمام الماء الأوتوماتيكي (Serpentin Eau Froide)',
-    frenchName: 'Serpentin Cuivre Immergé + Électrovanne d’Eau de Refroidissement',
-    englishName: 'Submerged Copper Cooling Coil & Auto Water Solenoid Valve',
-    accent: '#0ea5e9',
-    cameraPreset: 'CUTAWAY_INTERNALS',
-    engineeringPrinciple:
-      'في ماكينات الباكيليت، احتكاك الفيس يولّد حرارة زائدة قد تتجاوز 100°C وتصلّب العجينة؛ عندما تقيس الصوندة ارتفاع الحرارة فوق المطلوب، يفتح الجهاز صمام الماء البارد أوتوماتيكياً داخل السيرپونتان النحاسي لتبريد الزيت وإعادته إلى 90°C.',
-    spec: 'ملف نحاسي حلزوني مغمور في الزيت + صمام كهرومغناطيسي للماء البارد يفتح تلقائياً عند تجاوز +2.5°C',
-    safetyNote:
-      'في الإنتاج المستمر للباكيليت، يعمل المسخن على التبريد أكثر من التسخين بسبب حرارة القص الميكانيكي.',
-  },
-  {
-    id: 'pt100_probe',
-    arabicTitle: 'حساس الحرارة (Sonde PT100 / Thermocouple)',
-    frenchName: 'Sonde de Température PT100 dans le Circuit Huile',
-    englishName: 'PT100 Resistance Temperature Detector Probe',
-    accent: '#a855f7',
-    cameraPreset: 'CUTAWAY_INTERNALS',
-    engineeringPrinciple:
-      'يقيس حرارة الزيت باستمرار ويرسل الإشارة إلى منظم الحرارة PID في الكوفري: عند بلوغ 90°C يفصل المقاومات ويبقي المضخة دائرة، وعند تجاوز 92.5°C يفتح ماء التبريد.',
-    spec: 'PT100 ثلاثي الأسلاك · دقة ±0.5°C · مدى قياس 0–250°C',
-    safetyNote:
-      'انقطاع السلك يوقف التسخين تلقائياً (Sécurité rupture sonde).',
-  },
-  {
-    id: 'electrical_box_380v',
-    arabicTitle: 'الخزانة الكهربائية المصغرة 380V وعداد PID (Coffret 380V)',
-    frenchName: 'Coffret Électrique 380V (Sectionneur, Contacteur KM & Régulateur PID)',
-    englishName: 'On-Board 380V Electrical Enclosure & PID Temperature Controller',
-    accent: '#fb923c',
-    cameraPreset: 'COFFRET_380V',
-    engineeringPrinciple:
-      'وحدة تحكم مستقلة تماماً عن خزانة الآلة الرئيسية (Autonome): تحتوي قاطع 380V، كونتاكتور القدرة للمقاومات، ريليه مضخة التدوير، ومنظم PID ثنائي الشاشة (PV/SV) لمؤشرات التسخين والتبريد وإنذار المستوى.',
-    spec: 'تغذية مستقلة 3×380V AC · شاشة PID مزدوجة PV/SV · أضواء Chauffe / Eau / Niveau Bas',
-    safetyNote:
-      'دائرة التحكم مربوطة على التوالي مع الـ Fin de course العلوي للعوامة.',
-  },
-  {
-    id: 'barrel_flexibles',
-    arabicTitle: 'الخرطومان الحراريان والمائيان نحو أنبوب الحقن (Flexibles)',
-    frenchName: 'Flexibles Tressés Huile (Départ/Retour) & Eau Froide (Zone Froide)',
-    englishName: 'Braided Thermal Oil & Cold-Water Flexibles to Injection Barrel',
-    accent: '#f97316',
-    cameraPreset: 'FLEXIBLES_BARREL',
-    engineeringPrinciple:
-      'خرطوم Départ ينقل الزيت الساخن مباشرة من الشوديير إلى لويات النحاس حول أنبوب الحقن وخرطوم Retour يعيده للخزان في مسار منفصل تماماً عن خرطومي الماء البارد المتجهين إلى Zone froide.',
-    spec: 'خراطيم فولاذية مجدولة PTFE/Inox للزيت الساخن + خراطيم زرقاء معزولة للماء البارد دون أي تداخل',
-    safetyNote:
-      'فصل مسار الزيت (80–100°C) عن مسار الماء البارد (Zone froide) يمنع الصدمة الحرارية وتيبس البودرة في القمع.',
-  },
+  otPart(
+    'reservoir_caloporteur',
+    'خزان الزيت الناقل للحرارة (Huile caloporteuse)',
+    'Réservoir d’Huile Thermique Caloporteuse (Mobiltherm / Shell Thermia)',
+    'Insulated Thermal Oil Reservoir (Non-Hydraulic Heat Transfer Oil)',
+    '#f59e0b',
+    'CUTAWAY_INTERNALS',
+    'يستقبل الزيت الراجع (Retour) من أنبوب الحقن ويعوّض التمدد الحراري؛ يُملأ حصراً بزيت ناقل للحرارة (Huile caloporteuse) يتحمّل 150–200°C دون تفحّم أو تكوّن قشرة كربونية فوق المقاومات.',
+    'زيت حراري معدني/اصطناعي خاص (Mobiltherm 605 / Shell Thermia B) · يختلف كلياً عن زيت الهيدروليك HM 46',
+    'استعمال زيت هيدروليك عادي يسبّب تفحّماً فوق المقاومات (Coking) يمنع انتقال الحرارة ويؤدي لانفجار المقاومة.',
+  ),
+  otPart(
+    'float_lever_switch',
+    'العوّامة والذراع ومفتاح الأمان العلوي (Flotteur + Fin de course)',
+    'Flotteur à Boule + Tige Mécanique & Fin de Course Hors Huile',
+    'Mechanical Ball Float Lever with Elevated Air-Isolated Limit Switch',
+    '#22c55e',
+    'FLOAT_SAFETY',
+    'تطفو الكرة داخل الزيت وترفع قضيباً عمودياً يمر عبر غطاء الخزان إلى مفتاح Fin de course مثبّت في الهواء البارد أعلى الخزان لحماية الأسلاك والبلاستيك من حرارة 150–200°C.',
+    'عزل ميكانيكي بالذراع عن حرارة الزيت + قطع فوري لكونتاكتور 380V والمضخة عند هبوط المستوى',
+    'إذا اشتعلت مقاومات 380V دون تغطية كاملة بالزيت تحترق في ثوانٍ وقد تشعل حريقاً في الخزان.',
+  ),
+  otPart(
+    'gear_circulation_pump',
+    'مضخة التدوير بالتروس (Pompe à engrenages haute T°)',
+    'Pompe de Circulation à Engrenages Haute Température',
+    'High-Temperature Gear Circulation Pump (Continuous Closed Loop)',
+    '#38bdf8',
+    'CUTAWAY_INTERNALS',
+    'تسحب الزيت من الخزان وتدفعه باستمرار عبر الشوديير ثم مباشرة إلى أنابيب النحاس فوق أنبوب الفيس (دائرة مغلقة من اللحظة الأولى دون انتظار تسخين الخزان)، وتبقى دائرة حتى بعد قطع المقاومات لتوزيع الحرارة بالتساوي.',
+    'ضخ مستمر 28 L/min · محامل وجوانات Viton/PTFE مقاومة لدرجة حرارة تصل إلى 200°C',
+    'توقف المضخة أثناء سخونة المقاومات يسبب غلياناً موضعياً وتلفاً فورياً للـ Thermoplongeurs.',
+  ),
+  otPart(
+    'boiler_thermoplongeurs',
+    'الشوديير والمقاومات الغاطسة 380V (Chaudière & Thermoplongeurs)',
+    'Corps de Chauffe / Chaudière avec Thermoplongeurs Immergés 380V',
+    '380V Submerged Tubular Heating Elements Vessel',
+    '#ef4444',
+    'CUTAWAY_INTERNALS',
+    'حجرة ضغط فولاذية تمر عبرها تدفقات المضخة ملامسةً لمقاومات كهربائية غاطسة 380V، فيلتقط الزيت الحرارة فوراً ويخرج مباشرة عبر منفذ Départ نحو لولب الحقن.',
+    '3 مقاومات غاطسة ثلاثية الأطوار 380V (قدرة إجمالية 6–9 kW) · عزل حراري خارجي',
+    'ممنوع تشغيلها إلا بوجود تدفق مستمر من المضخة وتغطية تامة بالزيت (إشارة Fin de course OK).',
+  ),
+  otPart(
+    'cooling_serpentin_water',
+    'ملف التبريد المائي وصمام الماء الأوتوماتيكي (Serpentin Eau Froide)',
+    'Serpentin Cuivre Immergé + Électrovanne d’Eau de Refroidissement',
+    'Submerged Copper Cooling Coil & Auto Water Solenoid Valve',
+    '#0ea5e9',
+    'CUTAWAY_INTERNALS',
+    'في ماكينات الباكيليت، احتكاك الفيس يولّد حرارة زائدة قد تتجاوز 100°C وتصلّب العجينة؛ عندما تقيس الصوندة ارتفاع الحرارة فوق المطلوب، يفتح الجهاز صمام الماء البارد أوتوماتيكياً داخل السيرپونتان النحاسي لتبريد الزيت وإعادته إلى 90°C.',
+    'ملف نحاسي حلزوني مغمور في الزيت + صمام كهرومغناطيسي للماء البارد يفتح تلقائياً عند تجاوز +2.5°C',
+    'في الإنتاج المستمر للباكيليت، يعمل المسخن على التبريد أكثر من التسخين بسبب حرارة القص الميكانيكي.',
+  ),
+  otPart(
+    'pt100_probe',
+    'حساس الحرارة (Sonde PT100 / Thermocouple)',
+    'Sonde de Température PT100 dans le Circuit Huile',
+    'PT100 Resistance Temperature Detector Probe',
+    '#a855f7',
+    'CUTAWAY_INTERNALS',
+    'يقيس حرارة الزيت باستمرار ويرسل الإشارة إلى منظم الحرارة PID في الكوفري: عند بلوغ 90°C يفصل المقاومات ويبقي المضخة دائرة، وعند تجاوز 92.5°C يفتح ماء التبريد.',
+    'PT100 ثلاثي الأسلاك · دقة ±0.5°C · مدى قياس 0–250°C',
+    'انقطاع السلك يوقف التسخين تلقائياً (Sécurité rupture sonde).',
+  ),
+  otPart(
+    'electrical_box_380v',
+    'الخزانة الكهربائية المصغرة 380V وعداد PID (Coffret 380V)',
+    'Coffret Électrique 380V (Sectionneur, Contacteur KM & Régulateur PID)',
+    'On-Board 380V Electrical Enclosure & PID Temperature Controller',
+    '#fb923c',
+    'COFFRET_380V',
+    'وحدة تحكم مستقلة تماماً عن خزانة الآلة الرئيسية (Autonome): تحتوي قاطع 380V، كونتاكتور القدرة للمقاومات، ريليه مضخة التدوير، ومنظم PID ثنائي الشاشة (PV/SV) لمؤشرات التسخين والتبريد وإنذار المستوى.',
+    'تغذية مستقلة 3×380V AC · شاشة PID مزدوجة PV/SV · أضواء Chauffe / Eau / Niveau Bas',
+    'دائرة التحكم مربوطة على التوالي مع الـ Fin de course العلوي للعوامة.',
+  ),
+  otPart(
+    'barrel_flexibles',
+    'الخرطومان الحراريان والمائيان نحو أنبوب الحقن (Flexibles)',
+    'Flexibles Tressés Huile (Départ/Retour) & Eau Froide (Zone Froide)',
+    'Braided Thermal Oil & Cold-Water Flexibles to Injection Barrel',
+    '#f97316',
+    'FLEXIBLES_BARREL',
+    'خرطوم Départ ينقل الزيت الساخن مباشرة من الشوديير إلى لويات النحاس حول أنبوب الحقن وخرطوم Retour يعيده للخزان في مسار منفصل تماماً عن خرطومي الماء البارد المتجهين إلى Zone froide.',
+    'خراطيم فولاذية مجدولة PTFE/Inox للزيت الساخن + خراطيم زرقاء معزولة للماء البارد دون أي تداخل',
+    'فصل مسار الزيت (80–100°C) عن مسار الماء البارد (Zone froide) يمنع الصدمة الحرارية وتيبس البودرة في القمع.',
+  ),
 ] as const;
 
-export function findOilThermoregulatorPartById(
-  id: OilThermoregulatorPartId | null | undefined,
-): OilThermoregulatorPartSpec | undefined {
-  if (!id) return undefined;
-  return OIL_THERMOREGULATOR_PARTS.find((p) => p.id === id);
-}
+export const findOilThermoregulatorPartById = createPartFinder(OIL_THERMOREGULATOR_PARTS);

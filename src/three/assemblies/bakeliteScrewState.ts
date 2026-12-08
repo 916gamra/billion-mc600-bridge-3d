@@ -1,3 +1,9 @@
+import {
+  clamp,
+  createPartFinder,
+  wrapAngleRad,
+} from './assemblyStateUtils';
+
 export type BakeliteScrewPartId =
   | 'feed_hopper'
   | 'barrel_cylinder'
@@ -193,7 +199,7 @@ export function stepBakeliteScrew(
   state: BakeliteScrewState,
   dtSec: number,
 ): BakeliteScrewState {
-  const dt = Math.max(0, Math.min(dtSec, 0.25));
+  const dt = clamp(dtSec, 0, 0.25);
   const simDt = state.slowMotion ? dt * 0.25 : dt;
 
   // Effective oil setpoint moves smoothly toward 50°C when Cooldown mode is active
@@ -222,9 +228,7 @@ export function stepBakeliteScrew(
   const thermalCureSeizure = nextMeltTemp >= BAKELITE_THERMAL_LIMITS.curingSeizureTempC;
 
   // Continuous thermal-oil circulation pump (keeps running even at 50°C stop cooling)
-  const oilPumpAngleRad =
-    ((state.oilPumpAngleRad + dt * 11.5) % (Math.PI * 2) + Math.PI * 2) %
-    (Math.PI * 2);
+  const oilPumpAngleRad = wrapAngleRad(state.oilPumpAngleRad + dt * 11.5);
   const oilFlowLpm = Number(
     (25.2 + Math.max(0, (activeOilSetpoint - 50) * 0.08)).toFixed(1),
   );
@@ -249,7 +253,7 @@ export function stepBakeliteScrew(
     };
   }
 
-  const targetDosageNorm = Math.max(0.45, Math.min(1.0, state.dosageTargetPct / 100));
+  const targetDosageNorm = clamp(state.dosageTargetPct / 100, 0.45, 1.0);
   let nextPhase = state.phase;
   let nextRetract = state.screwRetractNorm;
   let nextAngle = state.screwAngleRad;
@@ -275,7 +279,7 @@ export function stepBakeliteScrew(
       nextEjector = Math.max(0, nextEjector - simDt * 2.5);
       if (state.idleSpinFault) {
         // Dangerous rotation in place without forward consumption -> builds destructive shear heat
-        nextAngle = ((nextAngle - simDt * reverseOmega * 1.35) % twoPi + twoPi) % twoPi;
+        nextAngle = wrapAngleRad(nextAngle - simDt * reverseOmega * 1.35);
         nextMotorRpm = -Math.round(((reverseOmega * 1.35) / twoPi) * 60);
       }
       break;
@@ -290,7 +294,7 @@ export function stepBakeliteScrew(
       }
 
       // Screw rotates counter-clockwise from Nozzle view (`rotation.x` decreasing) with Pas à droite helix
-      nextAngle = ((nextAngle - simDt * reverseOmega) % twoPi + twoPi) % twoPi;
+      nextAngle = wrapAngleRad(nextAngle - simDt * reverseOmega);
       nextMotorRpm = -Math.round((reverseOmega / twoPi) * 60);
       nextRingOpen = Math.min(1.0, nextRingOpen + simDt * 5.0);
       nextPressure = state.backPressureBar;
@@ -447,7 +451,7 @@ export function stepBakeliteScrew(
       nextCushion = nextRetract;
       nextPurgeStream = prevRetract > 0.035 || nextTimer < 1.1;
       if (nextRetract <= 0.04) {
-        nextAngle = ((nextAngle - simDt * reverseOmega * 0.85) % twoPi + twoPi) % twoPi;
+        nextAngle = wrapAngleRad(nextAngle - simDt * reverseOmega * 0.85);
         nextMotorRpm = -Math.round(((reverseOmega * 0.85) / twoPi) * 60);
         nextHopperPowder = Math.max(0.22, nextHopperPowder - simDt * 0.14);
       }
@@ -501,169 +505,173 @@ export function stepBakeliteScrew(
   };
 }
 
+function bsPart(
+  id: BakeliteScrewPartId,
+  arabicTitle: string,
+  frenchName: string,
+  englishName: string,
+  accent: string,
+  cameraPreset: BakeliteScrewCameraPresetId,
+  thermalMechanicalRole: string,
+  spec: string,
+  maintenanceNote: string,
+): BakeliteScrewPartSpec {
+  return { id, arabicTitle, frenchName, englishName, accent, cameraPreset, thermalMechanicalRole, spec, maintenanceNote };
+}
+
+function bsRef(
+  id: string,
+  titleAr: string,
+  caption: string,
+  path: string,
+): BakeliteScrewReferenceAsset {
+  return { id, titleAr, caption, path, objectPositionClass: 'object-center' };
+}
+
 export const BAKELITE_SCREW_PARTS: readonly BakeliteScrewPartSpec[] = [
-  {
-    id: 'feed_hopper',
-    arabicTitle: 'القمع والمنطقة المبرّدة ذات المجاري (Zone froide à rainures)',
-    frenchName: 'Trémie Poudre · Zone Froide Refroidie à Eau & Rainures Longitudinales',
-    englishName: 'Bakelite Hopper & Water-Cooled Grooved Feed Zone',
-    accent: '#38bdf8',
-    cameraPreset: 'ZONES_SIDE',
-    thermalMechanicalRole:
-      'توليد الاحتكاك التفاضلي (Friction différentielle) لمنع دوران البودرة مع الفيس',
-    spec: 'عنق التغذية تحت القمع مبرّد بالماء ومزوّد بمجاري طولية داخلية (Rainures) تمنع انزلاق بودرة الباكيليت مع الفيس فتدفعها للأمام بالقوة نحو المنطقة الدافئة.',
-    maintenanceNote:
-      'تأكد من جريان ماء التبريد حول منطقة القمع؛ ارتفاع حرارتها يؤدي لتكتّل البودرة وتوقّف التغذية (Pontage).',
-  },
-  {
-    id: 'barrel_cylinder',
-    arabicTitle: 'الأسطوانة، موانع الكشط وفتحة التفريغ (Fourreau · Racleurs · Purge)',
-    frenchName: 'Fourreau Nitruré · Lumière de Purge & Racleurs d’Étanchéité Arrière',
-    englishName: 'Nitrided Barrel, Rear Purge Slot & Scraper Seals',
-    accent: '#64748b',
-    cameraPreset: 'ZONES_SIDE',
-    thermalMechanicalRole:
-      'حماية المحامل والزيت الهيدروليكي عبر فتحة التفريغ السفلية وموانع Racleurs',
-    spec: 'أسطوانة فولاذية منترتة مزوّدة في الخلف بفتحة سفلية (Lumière de purge) لتساقط أي أثر للبودرة وحلقات كشط خضراء (Racleurs) تمنع وصول الباكيليت لمحامل القيادة.',
-    maintenanceNote:
-      'عند أي توقف مؤقت اعمل Purge à l’air ثم اخفض الحرارة إلى 50°C ولا تدر اللولب في مكانه دون مادة لتفادي التصلب السريع.',
-  },
-  {
-    id: 'copper_oil_coils',
-    arabicTitle: 'لفائف أنابيب النحاس لتدوير الزيت الساخن (80–100°C)',
-    frenchName: 'Serpentins en Cuivre de Thermorégulation par Huile (Zone 2 & 3)',
-    englishName: 'Copper Hot-Oil Circulation Coils (80–100°C)',
-    accent: '#d97736',
-    cameraPreset: 'OIL_JACKET',
-    thermalMechanicalRole: 'تسخين وتبريد متجانس بدون نقط ساخنة في مناطق التلدين فقط',
-    spec: 'أنابيب نحاسية تغطي منطقة التلدين والجرعة بين 80°C و 100°C، وتتوقف قبل المنطقة المبرّدة للقمع وقبل طرف الفوهة المكشوف، مع تبريد إلى 50°C عند الإيقاف.',
-    maintenanceNote:
-      'الفرق بين عجينة باكيليت مثالية وتصلّب حجري لا يتجاوز 15–20°C؛ راقب توازن حرارة الزيت وتجنّب الدوران في المكان نفسه.',
-  },
-  {
-    id: 'thermoregulator_headers',
-    arabicTitle: 'مجمّعات وأنابيب الذهاب والإياب (Aller / Retour 90°)',
-    frenchName: 'Collecteurs Huile Thermique & Flexibles Tressés Mobiles',
-    englishName: 'Parallel 90° Oil Distribution Headers & Moving Braided Hoses',
-    accent: '#b45309',
-    cameraPreset: 'OIL_JACKET',
-    thermalMechanicalRole: 'ربط منظّم بـ 90° يسمح بحركة تراجع الفوهة (Recul buse)',
-    spec: 'أنابيب توزيع نحاسية متوازية بانحناءات 90° مثبّتة بمشابك وراكوردات نحاسية، وموصولة عبر خراطيم مرنة مضفّرة تسمح بانزلاق العربة للتراجع والعزل الحراري.',
-    maintenanceNote:
-      'افحص سلامة الخراطيم المرنة عند كل حركة Recul buse وتأكد من تفريغ الهواء من الدائرة الحرارية.',
-  },
-  {
-    id: 'oil_pump_unit',
-    arabicTitle: 'مضخة ومسخّن الزيت الحراري (Thermorégulateur)',
-    frenchName: 'Groupe Moto-Pompe & Chaudière Huile Thermique (80–100°C · 50°C Arrêt)',
-    englishName: 'Thermal-Oil Heating Boiler & Centrifugal Circulation Pump',
-    accent: '#ea580c',
-    cameraPreset: 'OIL_JACKET',
-    thermalMechanicalRole: 'تدوير الزيت الساخن باستمرار لامتصاص حرارة القص أو التبريد لـ 50°C',
-    spec: 'وحدة تسخين وتبريد بالزيت الحراري مزوّدة بمضخة طرد مركزي وصمامات ومقياس حرارة، تضبط السيركوي بين 80–100°C أثناء العمل و50°C عند التوقف.',
-    maintenanceNote:
-      'عند إيقاف الآلة فعّل وضع التبريد إلى 50°C بعد إجراء Purge à l’air لتفادي احتراق أو تصلّب الباكيليت المتبقي.',
-  },
-  {
-    id: 'hydraulic_screw_drive',
-    arabicTitle: 'المحرك الهيدروليكي وعربة العزل (Moteur Vis & Recul Buse)',
-    frenchName: 'Moteur Hydraulique Anti-Horaire, Vérin d’Injection & Chariot Recul Buse',
-    englishName: 'Counter-Clockwise Hydraulic Drive & Retracting Carriage',
-    accent: '#0284c7',
-    cameraPreset: 'ISOMETRIC',
-    thermalMechanicalRole: 'تدوير عكس عقارب الساعة من جهة الفوهة مع عزل الفوهة (Recul buse)',
-    spec: 'محرك هيدروليكي يدير الفيس عكس عقارب الساعة (عند النظر من الفوهة) وفق سنّ يميني (Pas à droite)، مع أسطوانة حقن وعربة منزلقة تعزل الفوهة عن القالب الساخن.',
-    maintenanceNote:
-      'تأكّد من تفعيل Recul buse فور نهاية الـ Maintien حتى لا تنتقل حرارة القالب (175°C) إلى الفوهة وتصلّب العجينة.',
-  },
-  {
-    id: 'helical_screw',
-    arabicTitle: 'لولب الباكيليت منخفض الانضغاط (Compression 1.19:1)',
-    frenchName: 'Vis Thermodur Pas à Droite · Faible Compression (1:1–1.2:1) & Filets Longs',
-    englishName: 'Low-Compression Bakelite Screw with Full-Stroke Hopper Coverage',
-    accent: '#38bdf8',
-    cameraPreset: 'ZONES_SIDE',
-    thermalMechanicalRole: 'تغطية فتحة القمع في كل الشوط دون تمرير الفيلات فوق موانع Racleurs',
-    spec: 'لولب فولاذي بنسبة انضغاط منخفضة (1.19:1) لتفادي التسخين الزائد بالقص، بفيلات طويلة تبقى تحت فتحة القمع في كل نقطة من شوط التعمار دون بلوغ موانع Racleurs الخلفية.',
-    maintenanceNote:
-      'ممنوع تماماً تدوير اللولب في مكانه دون دفع أو تغذية، لأن القص المستمر يرفع حرارة الباكيليت فوق 116°C ويصلّبها داخل الفيلات.',
-  },
-  {
-    id: 'check_ring_clapet',
-    arabicTitle: 'الكلابيط والرأس المخروطي القصير (Pointe Courte · Bague · Siège)',
-    frenchName: 'Clapet Anti-Retour & Pointe Conique Courte Thermodur',
-    englishName: 'Short Conical Torpedo & Sliding Check-Ring Valve',
-    accent: '#f59e0b',
-    cameraPreset: 'CLAPET_CLOSEUP',
-    thermalMechanicalRole: 'يفتح للتعمار ويغلق 100% كـ مكبس إبرة دون جيب ميت (Zone morte)',
-    spec: 'رأس مخروطي قصير (Pointe courte) مع حلقة منزلقة (Bague) ومقعد (Siège) تمنع بقاء أي مادة راكدة وتغلق الخلف 100% أثناء الحقن.',
-    maintenanceNote:
-      'أي تآكل في الـ Bague أو الـ Siège يسبب تسرباً خلفياً وقطعة ناقصة (Short-Shot) — اختبر ذلك مباشرة من لوحة الأعطال.',
-  },
-  {
-    id: 'melt_cushion_zone',
-    arabicTitle: 'غرفة التكديس والتفريغ السريع (Matelas & Purge à l’air)',
-    frenchName: 'Chambre de Dosage, Matelas & Purge Rapide Hors Moule',
-    englishName: 'Bakelite Melt Cushion & Open-Air Purge Chamber',
-    accent: '#ea580c',
-    cameraPreset: 'CLAPET_CLOSEUP',
-    thermalMechanicalRole: 'تخزين الجرعة أمام اللولب أو تفريغها فوراً في الهواء عند الطوارئ',
-    spec: 'حجم التكديس أمام الـ Pointe تحت Contre-pression مضبوطة، وتُفرّغ بالكامل خارج القالب في وضع Purge à l’air قبل أي توقف.',
-    maintenanceNote:
-      'احرص على وسادة 5–10 مم أثناء الحقن العادي، واضغط «تفريغ في الهواء» عند إيقاف الإنتاج.',
-  },
-  {
-    id: 'nozzle_mold_gate',
-    arabicTitle: 'القالب الساخن 175°C والعزل والطاردة والروسورات (Éjection)',
-    frenchName: 'Moule 175°C · Plaques Isolantes · Carotte/Évents · Batterie & Ressorts de Rappel',
-    englishName: '175°C Hot Mold, Insulation Plates, Vents & Return-Spring Ejector',
-    accent: '#ef4444',
-    cameraPreset: 'ISOMETRIC',
-    thermalMechanicalRole: 'تصليب القطعة عند 175°C ثم فتحها وقذفها ببطارية الطاردة والروسورات',
-    spec: 'قالب مقطوع يظهر: الصفائح العازلة للحرارة (Plaques isolantes)، شموع التسخين (Cartouches)، مسار الـ Carotte/Canaux ومجاري التهوية (Évents)، إضافة إلى Batterie d’éjection و4 نوابض إرجاع (Ressorts de rappel).',
-    maintenanceNote:
-      'راقب نظافة مجاري الـ Évents (0.02–0.05 مم) وسلامة الـ Ressorts de rappel لإرجاع الإبرة القاذفة كلياً قبل غلق القالب.',
-  },
+  bsPart(
+    'feed_hopper',
+    'القمع والمنطقة المبرّدة ذات المجاري (Zone froide à rainures)',
+    'Trémie Poudre · Zone Froide Refroidie à Eau & Rainures Longitudinales',
+    'Bakelite Hopper & Water-Cooled Grooved Feed Zone',
+    '#38bdf8',
+    'ZONES_SIDE',
+    'توليد الاحتكاك التفاضلي (Friction différentielle) لمنع دوران البودرة مع الفيس',
+    'عنق التغذية تحت القمع مبرّد بالماء ومزوّد بمجاري طولية داخلية (Rainures) تمنع انزلاق بودرة الباكيليت مع الفيس فتدفعها للأمام بالقوة نحو المنطقة الدافئة.',
+    'تأكد من جريان ماء التبريد حول منطقة القمع؛ ارتفاع حرارتها يؤدي لتكتّل البودرة وتوقّف التغذية (Pontage).',
+  ),
+  bsPart(
+    'barrel_cylinder',
+    'الأسطوانة، موانع الكشط وفتحة التفريغ (Fourreau · Racleurs · Purge)',
+    'Fourreau Nitruré · Lumière de Purge & Racleurs d’Étanchéité Arrière',
+    'Nitrided Barrel, Rear Purge Slot & Scraper Seals',
+    '#64748b',
+    'ZONES_SIDE',
+    'حماية المحامل والزيت الهيدروليكي عبر فتحة التفريغ السفلية وموانع Racleurs',
+    'أسطوانة فولاذية منترتة مزوّدة في الخلف بفتحة سفلية (Lumière de purge) لتساقط أي أثر للبودرة وحلقات كشط خضراء (Racleurs) تمنع وصول الباكيليت لمحامل القيادة.',
+    'عند أي توقف مؤقت اعمل Purge à l’air ثم اخفض الحرارة إلى 50°C ولا تدر اللولب في مكانه دون مادة لتفادي التصلب السريع.',
+  ),
+  bsPart(
+    'copper_oil_coils',
+    'لفائف أنابيب النحاس لتدوير الزيت الساخن (80–100°C)',
+    'Serpentins en Cuivre de Thermorégulation par Huile (Zone 2 & 3)',
+    'Copper Hot-Oil Circulation Coils (80–100°C)',
+    '#d97736',
+    'OIL_JACKET',
+    'تسخين وتبريد متجانس بدون نقط ساخنة في مناطق التلدين فقط',
+    'أنابيب نحاسية تغطي منطقة التلدين والجرعة بين 80°C و 100°C، وتتوقف قبل المنطقة المبرّدة للقمع وقبل طرف الفوهة المكشوف، مع تبريد إلى 50°C عند الإيقاف.',
+    'الفرق بين عجينة باكيليت مثالية وتصلّب حجري لا يتجاوز 15–20°C؛ راقب توازن حرارة الزيت وتجنّب الدوران في المكان نفسه.',
+  ),
+  bsPart(
+    'thermoregulator_headers',
+    'مجمّعات وأنابيب الذهاب والإياب (Aller / Retour 90°)',
+    'Collecteurs Huile Thermique & Flexibles Tressés Mobiles',
+    'Parallel 90° Oil Distribution Headers & Moving Braided Hoses',
+    '#b45309',
+    'OIL_JACKET',
+    'ربط منظّم بـ 90° يسمح بحركة تراجع الفوهة (Recul buse)',
+    'أنابيب توزيع نحاسية متوازية بانحناءات 90° مثبّتة بمشابك وراكوردات نحاسية، وموصولة عبر خراطيم مرنة مضفّرة تسمح بانزلاق العربة للتراجع والعزل الحراري.',
+    'افحص سلامة الخراطيم المرنة عند كل حركة Recul buse وتأكد من تفريغ الهواء من الدائرة الحرارية.',
+  ),
+  bsPart(
+    'oil_pump_unit',
+    'مضخة ومسخّن الزيت الحراري (Thermorégulateur)',
+    'Groupe Moto-Pompe & Chaudière Huile Thermique (80–100°C · 50°C Arrêt)',
+    'Thermal-Oil Heating Boiler & Centrifugal Circulation Pump',
+    '#ea580c',
+    'OIL_JACKET',
+    'تدوير الزيت الساخن باستمرار لامتصاص حرارة القص أو التبريد لـ 50°C',
+    'وحدة تسخين وتبريد بالزيت الحراري مزوّدة بمضخة طرد مركزي وصمامات ومقياس حرارة، تضبط السيركوي بين 80–100°C أثناء العمل و50°C عند التوقف.',
+    'عند إيقاف الآلة فعّل وضع التبريد إلى 50°C بعد إجراء Purge à l’air لتفادي احتراق أو تصلّب الباكيليت المتبقي.',
+  ),
+  bsPart(
+    'hydraulic_screw_drive',
+    'المحرك الهيدروليكي وعربة العزل (Moteur Vis & Recul Buse)',
+    'Moteur Hydraulique Anti-Horaire, Vérin d’Injection & Chariot Recul Buse',
+    'Counter-Clockwise Hydraulic Drive & Retracting Carriage',
+    '#0284c7',
+    'ISOMETRIC',
+    'تدوير عكس عقارب الساعة من جهة الفوهة مع عزل الفوهة (Recul buse)',
+    'محرك هيدروليكي يدير الفيس عكس عقارب الساعة (عند النظر من الفوهة) وفق سنّ يميني (Pas à droite)، مع أسطوانة حقن وعربة منزلقة تعزل الفوهة عن القالب الساخن.',
+    'تأكّد من تفعيل Recul buse فور نهاية الـ Maintien حتى لا تنتقل حرارة القالب (175°C) إلى الفوهة وتصلّب العجينة.',
+  ),
+  bsPart(
+    'helical_screw',
+    'لولب الباكيليت منخفض الانضغاط (Compression 1.19:1)',
+    'Vis Thermodur Pas à Droite · Faible Compression (1:1–1.2:1) & Filets Longs',
+    'Low-Compression Bakelite Screw with Full-Stroke Hopper Coverage',
+    '#38bdf8',
+    'ZONES_SIDE',
+    'تغطية فتحة القمع في كل الشوط دون تمرير الفيلات فوق موانع Racleurs',
+    'لولب فولاذي بنسبة انضغاط منخفضة (1.19:1) لتفادي التسخين الزائد بالقص، بفيلات طويلة تبقى تحت فتحة القمع في كل نقطة من شوط التعمار دون بلوغ موانع Racleurs الخلفية.',
+    'ممنوع تماماً تدوير اللولب في مكانه دون دفع أو تغذية، لأن القص المستمر يرفع حرارة الباكيليت فوق 116°C ويصلّبها داخل الفيلات.',
+  ),
+  bsPart(
+    'check_ring_clapet',
+    'الكلابيط والرأس المخروطي القصير (Pointe Courte · Bague · Siège)',
+    'Clapet Anti-Retour & Pointe Conique Courte Thermodur',
+    'Short Conical Torpedo & Sliding Check-Ring Valve',
+    '#f59e0b',
+    'CLAPET_CLOSEUP',
+    'يفتح للتعمار ويغلق 100% كـ مكبس إبرة دون جيب ميت (Zone morte)',
+    'رأس مخروطي قصير (Pointe courte) مع حلقة منزلقة (Bague) ومقعد (Siège) تمنع بقاء أي مادة راكدة وتغلق الخلف 100% أثناء الحقن.',
+    'أي تآكل في الـ Bague أو الـ Siège يسبب تسرباً خلفياً وقطعة ناقصة (Short-Shot) — اختبر ذلك مباشرة من لوحة الأعطال.',
+  ),
+  bsPart(
+    'melt_cushion_zone',
+    'غرفة التكديس والتفريغ السريع (Matelas & Purge à l’air)',
+    'Chambre de Dosage, Matelas & Purge Rapide Hors Moule',
+    'Bakelite Melt Cushion & Open-Air Purge Chamber',
+    '#ea580c',
+    'CLAPET_CLOSEUP',
+    'تخزين الجرعة أمام اللولب أو تفريغها فوراً في الهواء عند الطوارئ',
+    'حجم التكديس أمام الـ Pointe تحت Contre-pression مضبوطة، وتُفرّغ بالكامل خارج القالب في وضع Purge à l’air قبل أي توقف.',
+    'احرص على وسادة 5–10 مم أثناء الحقن العادي، واضغط «تفريغ في الهواء» عند إيقاف الإنتاج.',
+  ),
+  bsPart(
+    'nozzle_mold_gate',
+    'القالب الساخن 175°C والعزل والطاردة والروسورات (Éjection)',
+    'Moule 175°C · Plaques Isolantes · Carotte/Évents · Batterie & Ressorts de Rappel',
+    '175°C Hot Mold, Insulation Plates, Vents & Return-Spring Ejector',
+    '#ef4444',
+    'ISOMETRIC',
+    'تصليب القطعة عند 175°C ثم فتحها وقذفها ببطارية الطاردة والروسورات',
+    'قالب مقطوع يظهر: الصفائح العازلة للحرارة (Plaques isolantes)، شموع التسخين (Cartouches)، مسار الـ Carotte/Canaux ومجاري التهوية (Évents)، إضافة إلى Batterie d’éjection و4 نوابض إرجاع (Ressorts de rappel).',
+    'راقب نظافة مجاري الـ Évents (0.02–0.05 مم) وسلامة الـ Ressorts de rappel لإرجاع الإبرة القاذفة كلياً قبل غلق القالب.',
+  ),
 ] as const;
 
 export const BAKELITE_SCREW_REFERENCE_ASSETS: readonly BakeliteScrewReferenceAsset[] = [
-  {
-    id: 'ref_clapet_diagram',
-    titleAr: 'مبدأ عمل الكلابيط (Position Dosage vs Position Injection)',
-    caption:
-      'انزلاق حلقة الـ Bague للأمام وقت التعمار لمرور المادة، وانطباقها للخلف على الـ Siège وقت الحقن لإغلاق الرجوع 100%',
-    path: '/assets/aistudio/20261207_144652_ea8180c1.jpg',
-    objectPositionClass: 'object-center',
-  },
-  {
-    id: 'ref_screw_real',
-    titleAr: 'شكل اللولب الحقيقي والرأس والكلابيط (Vis de plastification)',
-    caption:
-      'فيلات اللولب الحقيقية مع الرأس المخروطي (Pointe) وحلقة الإحكام (Clapet anti-retour)',
-    path: '/assets/aistudio/20261207_144530_c6ab2989.jpg',
-    objectPositionClass: 'object-center',
-  },
-  {
-    id: 'ref_5phases_cycle',
-    titleAr: 'المخطط الهندسي لقنوات التبريد المائي والقمع واللولب والقالب',
-    caption:
-      'رسم هندسي يوضّح قنوات التبريد المائي تحت القمع (Water Cooling Channels)، السخانات، دفع اللولب وحقن المادة داخل القالب',
-    path: '/assets/aistudio/20261207_144438_e2926f8e.jpg',
-    objectPositionClass: 'object-center',
-  },
-  {
-    id: 'ref_3d_cutaway_zones',
-    titleAr: 'المقطع الثلاثي الأبعاد للأنبوب واللولب والقمع والقالب',
-    caption:
-      'مقطع ثلاثي الأبعاد كامل يبرز تدرّج المادة من القمع عبر الأنبوب المسخّن نحو الفوهة وتجويف القالب والقاذف',
-    path: '/assets/aistudio/20261207_145211_eb550dc3.jpg',
-    objectPositionClass: 'object-center',
-  },
+  bsRef(
+    'ref_clapet_diagram',
+    'مبدأ عمل الكلابيط (Position Dosage vs Position Injection)',
+    'انزلاق حلقة الـ Bague للأمام وقت التعمار لمرور المادة، وانطباقها للخلف على الـ Siège وقت الحقن لإغلاق الرجوع 100%',
+    '/assets/aistudio/20261207_144652_ea8180c1.jpg',
+  ),
+  bsRef(
+    'ref_screw_real',
+    'شكل اللولب الحقيقي والرأس والكلابيط (Vis de plastification)',
+    'فيلات اللولب الحقيقية مع الرأس المخروطي (Pointe) وحلقة الإحكام (Clapet anti-retour)',
+    '/assets/aistudio/20261207_144530_c6ab2989.jpg',
+  ),
+  bsRef(
+    'ref_5phases_cycle',
+    'المخطط الهندسي لقنوات التبريد المائي والقمع واللولب والقالب',
+    'رسم هندسي يوضّح قنوات التبريد المائي تحت القمع (Water Cooling Channels)، السخانات، دفع اللولب وحقن المادة داخل القالب',
+    '/assets/aistudio/20261207_144438_e2926f8e.jpg',
+  ),
+  bsRef(
+    'ref_3d_cutaway_zones',
+    'المقطع الثلاثي الأبعاد للأنبوب واللولب والقمع والقالب',
+    'مقطع ثلاثي الأبعاد كامل يبرز تدرّج المادة من القمع عبر الأنبوب المسخّن نحو الفوهة وتجويف القالب والقاذف',
+    '/assets/aistudio/20261207_145211_eb550dc3.jpg',
+  ),
 ] as const;
+
+const findBakeliteScrewPart = createPartFinder(BAKELITE_SCREW_PARTS);
 
 export function findBakeliteScrewPartById(
   id: BakeliteScrewPartId | null,
 ): BakeliteScrewPartSpec | null {
-  if (!id) return null;
-  return BAKELITE_SCREW_PARTS.find((p) => p.id === id) ?? null;
+  return findBakeliteScrewPart(id) ?? null;
 }

@@ -30,10 +30,9 @@ import {
   InspectorDrawerShell,
   InspectorSection,
 } from './InspectorShell';
-import { ImageLightboxModal } from './ImageLightboxModal';
+import { PreventiveMaintenanceModal } from './PreventiveMaintenanceModal';
 import {
   MACHINE_GROUPS,
-  MACHINE_MANUAL_DIAGRAM_PATH,
   MACHINE_PARTS,
   MachineAssemblyGroupId,
   MachineCameraPresetId,
@@ -135,12 +134,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
   const callbacksRef = useRef({
     onSelectPart: handleSelectPart,
     onHoverPart: (info: MachineHoverInfo | null) => setHoverInfo(info),
+    onOpenPreventiveModal: () => setManualModalOpen(true),
     onTelemetryUpdate: handleTelemetryUpdate,
     onWebglError: (msg: string) => setWebglError(msg),
   });
   callbacksRef.current = {
     onSelectPart: handleSelectPart,
     onHoverPart: (info: MachineHoverInfo | null) => setHoverInfo(info),
+    onOpenPreventiveModal: () => setManualModalOpen(true),
     onTelemetryUpdate: handleTelemetryUpdate,
     onWebglError: (msg: string) => setWebglError(msg),
   };
@@ -164,6 +165,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
         {
           onSelectPart: (pid) => callbacksRef.current.onSelectPart(pid),
           onHoverPart: (info) => callbacksRef.current.onHoverPart(info),
+          onOpenPreventiveModal: () =>
+            callbacksRef.current.onOpenPreventiveModal(),
           onTelemetryUpdate: (c, s) =>
             callbacksRef.current.onTelemetryUpdate(c, s),
           onWebglError: (msg) => callbacksRef.current.onWebglError(msg),
@@ -517,23 +520,34 @@ export const MachineView: React.FC<MachineViewProps> = ({
       {/* Floating Hover Tooltip */}
       {hoverInfo && hoveredPart && (
         <div
-          className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[290px]"
+          className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[310px]"
           style={{
-            left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 300),
+            left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 320),
             top: Math.max(64, hoverInfo.screenY - 52),
           }}
         >
           <div className="flex items-center gap-2">
             <span
               className="w-2 h-2 rounded-xs shrink-0"
-              style={{ backgroundColor: hoveredPart.accent }}
+              style={{
+                backgroundColor: hoverInfo.isPreventivePlaque
+                  ? '#f59e0b'
+                  : hoveredPart.accent,
+              }}
             />
             <span className="text-xs font-semibold text-slate-100 truncate">
-              {hoveredPart.arabicTitle}
+              {hoverInfo.isPreventivePlaque
+                ? 'بطاقة الصيانة الوقائية BILLION (5–18)'
+                : hoveredPart.arabicTitle}
             </span>
           </div>
-          <div className="text-[11px] text-slate-400 truncate mt-0.5 font-mono" dir="ltr">
-            {hoveredPart.frenchName}
+          <div
+            className="text-[11px] text-slate-400 truncate mt-0.5 font-mono"
+            dir={hoverInfo.isPreventivePlaque ? 'rtl' : 'ltr'}
+          >
+            {hoverInfo.isPreventivePlaque
+              ? 'اضغط لفتح وثيقة الصيانة الوقائية وجدول الزيوت الكامل (1–36)'
+              : hoveredPart.frenchName}
           </div>
         </div>
       )}
@@ -1762,15 +1776,17 @@ export const MachineView: React.FC<MachineViewProps> = ({
         </div>
       </UnifiedControlDock>
 
-      {/* Authentic BILLION Manual Sheet 5-18 Reference Lightbox */}
+      {/* Authentic BILLION Preventive Maintenance Document Modal (Feuillet 5-18 + Real Machine Plaque) */}
       {manualModalOpen && (
-        <ImageLightboxModal
-          src={MACHINE_MANUAL_DIAGRAM_PATH}
-          alt="مقطع جانبي لآلة BILLION H-series من دليل الصيانة الأصلي Feuillet 5-18"
-          title="المقطع الجانبي الأصلي — دليل الصيانة BILLION H 280/90 à H 1925/300"
-          subtitle="Feuillet 5-18 · Entretien - Périodicités · Mobilux EP1 / Mobil Vactra 3 / Mobil DTE 25 HM 46"
-          testId="machine-manual-modal"
+        <PreventiveMaintenanceModal
           onClose={() => setManualModalOpen(false)}
+          onFocusPart={(pid) => {
+            handleSelectPart(pid);
+            const spec = findMachinePartById(pid);
+            if (spec) {
+              handleFocusPreset(spec.cameraPreset);
+            }
+          }}
         />
       )}
     </div>

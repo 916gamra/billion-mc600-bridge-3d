@@ -15,6 +15,8 @@
  *          Water/Oil Radiator -> Return Filter (Rubber Bladder + Internal FC) -> Tank
  */
 
+import { clamp, createPartFinder, moveToward } from './assemblyStateUtils';
+
 export type HydraulicCentralPartId =
   | 'n2_accumulator'
   | 'accum_bladder'
@@ -69,57 +71,70 @@ export interface BillionCycleStageSpec {
   recommendedDemand: HydraulicDemandMode;
 }
 
+const hcStage = (
+  id: BillionCycleStageId,
+  stageNum: number,
+  titleAr: string,
+  valves: string,
+  flowPathAr: string,
+  engineeringNoteAr: string,
+  recommendedDemand: HydraulicDemandMode,
+): BillionCycleStageSpec => ({
+  id,
+  stageNum,
+  titleAr,
+  valves,
+  flowPathAr,
+  engineeringNoteAr,
+  recommendedDemand,
+});
+
 export const BILLION_HYDRAULIC_STAGES: readonly BillionCycleStageSpec[] = [
-  {
-    id: 'STAGE_1_TOGGLE',
-    stageNum: 1,
-    titleAr: 'إغلاق القالب بالركبة (Genouillère)',
-    valves: 'YV3 / YV10',
-    flowPathAr: 'المضخة ← الموزع (YV3) ← فيرانات الركبة السريعة',
-    engineeringNoteAr:
-      'ضغط منخفض وتدفق عالٍ (سريع) لتقريب القالب وتقليل زمن الدورة، ثم يهدأ عند لمس وجهي القالب.',
-    recommendedDemand: 'CLAMP_FAST',
-  },
-  {
-    id: 'STAGE_2_LOCK_140T',
-    stageNum: 2,
-    titleAr: 'القفل بـ 140 طن (الفيران الكبير + Clapet piloté)',
-    valves: 'YV4 / YV18 + Clapet anti-retour piloté',
-    flowPathAr: 'المضخة ← YV4 ← Clapet anti-retour piloté ← الفيران الكبير (140T)',
-    engineeringNoteAr:
-      'الـ Clapet anti-retour piloté يُغلق أوتوماتيكياً خلف الزيت ليحجز ضغط القفل (140 طن) كالحارس، فلا ينفتح القالب أبداً أثناء الحقن.',
-    recommendedDemand: 'CLAMP_FAST',
-  },
-  {
-    id: 'STAGE_3_INJECT_ACCUM',
-    stageNum: 3,
-    titleAr: 'تقدم الطاولة + الحقن الخاطف (Accumulateur + المضخة)',
-    valves: 'YV8 + YV5 + Régulateur de débit',
-    flowPathAr: 'المضخة (68 L/min) + قارورة N2 (135 L/min) ← YV5 ← فيران الحقن',
-    engineeringNoteAr:
-      'تتضاعف السرعة بتوحيد تدفق المضخة مع طاقة الآزوت المخزّنة، ثم يتحول النظام لضغط الإمساك (Maintien) لمنع انكماش القطعة.',
-    recommendedDemand: 'INJECT_BURST',
-  },
-  {
-    id: 'STAGE_4_DOSAGE_CP',
-    stageNum: 4,
-    titleAr: 'التعمار / تدوير الفيس + الضغط العكسي (Contre-pression)',
-    valves: 'YV11 + Limiteur contre-pression',
-    flowPathAr: 'المضخة ← YV11 ← المحرك الهيدروليكي للفيس (مع كبح رجوع الزيت)',
-    engineeringNoteAr:
-      'يدور الفيس لإذابة البلاستيك بينما يقاوم صمام Contre-pression تراجع الفيس للخلف لطرد فقاعات الهواء وتجانس المادة.',
-    recommendedDemand: 'COOLING_CHARGE',
-  },
-  {
-    id: 'STAGE_5_UNLOCK_OPEN',
-    stageNum: 5,
-    titleAr: 'فك قفل الكلابيط + فتح القالب + القذف (Éjection)',
-    valves: 'YV18 (إشارة Pilotage) ← YV10 ← YV14',
-    flowPathAr: 'خط Pilotage متقطع يفتح الـ Clapet ← سحب الفيران ← فتح الركبة ← YV14 للقذف',
-    engineeringNoteAr:
-      'تُرسل إشارة ضغط عبر خط التوجيه المتقطع (Trait pointillé) لفتح Clapet anti-retour piloté وتحرير الزيت المحجوز بأمان قبل فتح القالب وإخراج القطعة.',
-    recommendedDemand: 'CLAMP_FAST',
-  },
+  hcStage(
+    'STAGE_1_TOGGLE',
+    1,
+    'إغلاق القالب بالركبة (Genouillère)',
+    'YV3 / YV10',
+    'المضخة ← الموزع (YV3) ← فيرانات الركبة السريعة',
+    'ضغط منخفض وتدفق عالٍ (سريع) لتقريب القالب وتقليل زمن الدورة، ثم يهدأ عند لمس وجهي القالب.',
+    'CLAMP_FAST',
+  ),
+  hcStage(
+    'STAGE_2_LOCK_140T',
+    2,
+    'القفل بـ 140 طن (الفيران الكبير + Clapet piloté)',
+    'YV4 / YV18 + Clapet anti-retour piloté',
+    'المضخة ← YV4 ← Clapet anti-retour piloté ← الفيران الكبير (140T)',
+    'الـ Clapet anti-retour piloté يُغلق أوتوماتيكياً خلف الزيت ليحجز ضغط القفل (140 طن) كالحارس، فلا ينفتح القالب أبداً أثناء الحقن.',
+    'CLAMP_FAST',
+  ),
+  hcStage(
+    'STAGE_3_INJECT_ACCUM',
+    3,
+    'تقدم الطاولة + الحقن الخاطف (Accumulateur + المضخة)',
+    'YV8 + YV5 + Régulateur de débit',
+    'المضخة (68 L/min) + قارورة N2 (135 L/min) ← YV5 ← فيران الحقن',
+    'تتضاعف السرعة بتوحيد تدفق المضخة مع طاقة الآزوت المخزّنة، ثم يتحول النظام لضغط الإمساك (Maintien) لمنع انكماش القطعة.',
+    'INJECT_BURST',
+  ),
+  hcStage(
+    'STAGE_4_DOSAGE_CP',
+    4,
+    'التعمار / تدوير الفيس + الضغط العكسي (Contre-pression)',
+    'YV11 + Limiteur contre-pression',
+    'المضخة ← YV11 ← المحرك الهيدروليكي للفيس (مع كبح رجوع الزيت)',
+    'يدور الفيس لإذابة البلاستيك بينما يقاوم صمام Contre-pression تراجع الفيس للخلف لطرد فقاعات الهواء وتجانس المادة.',
+    'COOLING_CHARGE',
+  ),
+  hcStage(
+    'STAGE_5_UNLOCK_OPEN',
+    5,
+    'فك قفل الكلابيط + فتح القالب + القذف (Éjection)',
+    'YV18 (إشارة Pilotage) ← YV10 ← YV14',
+    'خط Pilotage متقطع يفتح الـ Clapet ← سحب الفيران ← فتح الركبة ← YV14 للقذف',
+    'تُرسل إشارة ضغط عبر خط التوجيه المتقطع (Trait pointillé) لفتح Clapet anti-retour piloté وتحرير الزيت المحجوز بأمان قبل فتح القالب وإخراج القطعة.',
+    'CLAMP_FAST',
+  ),
 ] as const;
 
 export interface HydraulicCentralState {
@@ -265,139 +280,146 @@ export interface HydraulicCentralReferenceAsset {
   path: string | null;
 }
 
+const hcRef = (
+  id: string,
+  title: string,
+  subtitle: string,
+  path: string | null,
+): HydraulicCentralReferenceAsset => ({ id, title, subtitle, path });
+
 export const HYDRAULIC_CENTRAL_REFERENCE_ASSETS: readonly HydraulicCentralReferenceAsset[] = [
-  {
-    id: 'ref_motor_bell_exploded',
-    title: 'المفكّك: المحرك ← القارنة (Accouplement) ← Lanterne ← مضخة الريش',
-    subtitle: 'التصميم الأصلي لربط المحرك بالحاضنة المخروطية ومضخة الريش ذات فلانشة السحب',
-    path: '/assets/aistudio/20261206_020146_cb2ed071.jpg',
-  },
-  {
-    id: 'ref_motor_bell_cad',
-    title: 'التجميع الكامل: المحرك + الحاضنة المخروطية (Lanterne) + المضخة',
-    subtitle: 'تموضع فلانشة السحب الجانبية (4 براغي) ومنفذ الدفع العلوي للمضخة',
-    path: '/assets/aistudio/20261206_020105_cb105b81.jpg',
-  },
-  {
-    id: 'ref_ball_valve_limit_box',
-    title: 'فانة السحب SFERALOCK مع حامل أحمر وعلبة Fin de course (SOLDO OPEN)',
-    subtitle: 'صمام كروي سداسي الأطراف + ذراع أزرق + حامل C أحمر + قبة خضراء/حمراء دوارة',
-    path: '/assets/aistudio/20261206_020014_ad9c6b86.jpg',
-  },
-  {
-    id: 'ref_sight_gauge_sg127',
-    title: 'مؤشر المستوى والحرارة SG-127 الأصلي (+ سوندة حرارة وكونتكت NO→NC)',
-    subtitle: 'إطار أسود ببرغيين سداسيين + تدريج °C/°F وأنبوب حرارة مركزي مدمج',
-    path: '/assets/aistudio/20261206_015940_286fe677.jpg',
-  },
-  {
-    id: 'ref_accum_blue_ext',
-    title: 'قارورة الآزوت الزرقاء ومقطعها (Accumulateur 350 bar · 6 L)',
-    subtitle: 'الغلاف الفولاذي الأزرق وصمام نفخ غاز N2 العلوي مع الكيس المطاطي الأسود وصمام الخروج',
-    path: '/assets/aistudio/hyd_ref_accum_blue_ext.jpg',
-  },
-  {
-    id: 'ref_accum_p0_p1_p2',
-    title: 'انكماش الكيس المطاطي للداخل P0/V0 → P1/V1 → P2/V2',
-    subtitle: 'انطواء وانكماش كيس الآزوت للداخل بتجاويف مقعرة تحت ضغط الزيت (Faure Technologies)',
-    path: '/assets/aistudio/hyd_ref_accum_p0_p1_p2.jpg',
-  },
-  {
-    id: 'ref_accum_cutaway_vessie',
-    title: 'تفاصيل أجزاء قارورة الآزوت وصمام Anti-extrusion (مقطع مرقّم 1–8)',
-    subtitle: 'تجميع الـ Vessie المطاطية السوداء وصمام غاز N2 وصمام منع الانبثاق السفلي',
-    path: '/assets/aistudio/hyd_ref_accum_cutaway.jpg',
-  },
-  {
-    id: 'ref_vane_pump_poocca_struct',
-    title: 'هيكل مضخة الريش POOCCA PV2R1 (Section X-X و Y-Y و4 براغي CHC)',
-    subtitle: 'جسم الزهر بـ 4 براغي خلفية ولوحة زرقاء + منفذا SAE علويان + خرطوشة 10 ريش إهليلجية وصمام جانبي',
-    path: '/assets/aistudio/Screenshot_20261208-005815_Chrome_Dev_78f78609.jpg',
-  },
-  {
-    id: 'ref_vane_pump_atos_pfe31',
-    title: 'المقطع الداخلي لمضخة الريش ATOS PFE-31 (210 Bar · 1–7)',
-    subtitle: '(1) الجسم (2)(3) الروتور والكامة الإهليلجية المتوازنة (4) صفائح التوازن (5) العمود (6) ENTRADA (7) SALIDA',
-    path: '/assets/aistudio/Screenshot_20261208-005910_Chrome_Dev_cb5be75e.jpg',
-  },
-  {
-    id: 'ref_vane_pump_pv2r1_dims',
-    title: 'الأبعاد الهندسية لمضخة PV2R1 (فلانشة أمامية ببرغيين + منفذا SAE علويان)',
-    subtitle: 'منفذ سحب علوي خلفي كبير Ø28mm (4 براغي) ومنفذ دفع علوي أمامي أصغر Ø15mm (4 براغي)',
-    path: '/assets/aistudio/Screenshot_20261208-010030_Chrome_Dev_11f53cf5.jpg',
-  },
-  {
-    id: 'ref_vane_pump_views',
-    title: 'المساقط الأربعة لمضخة الريش PV2R1 (أمامي · علوي · خلفي · جانبي)',
-    subtitle: 'تموضع منافذ السحب والدفع العلوية بـ 4 براغي SAE والفلانشة الأمامية الماسية والغطاء الخلفي',
-    path: '/assets/aistudio/Screenshot_20261208-005846_Chrome_Dev_00f41a08.jpg',
-  },
-  {
-    id: 'ref_vane_pump_doosan_detail',
-    title: 'تفصيل السطح المصقول لفلانشة SAE العلوية وعمود الخابور (Keyed Shaft)',
-    subtitle: 'الفرق البصري بين منفذ السحب الواسع الخلفي ومنفذ الضغط الضيق الأمامي على أعلى جسم الزهر',
-    path: '/assets/aistudio/Screenshot_20261208-010054_Chrome_Dev_bb8d038a.jpg',
-  },
-  {
-    id: 'ref_motor_bell_real',
-    title: 'المجموعة المجمّعة الحقيقية: محرك + Lanterne مخروطية + مضخة',
-    subtitle: 'وحدة ضخ صناعية متكاملة بفلانشة B35 وعلبة توصيل علوية وبراغي التثبيت',
-    path: '/assets/aistudio/hyd_ref_motor_bell_real.jpg',
-  },
-  {
-    id: 'ref_ball_valve_blue',
-    title: 'فانة السحب الكروية بذراع أزرق (Robinet à boisseau sphérique)',
-    subtitle: 'صمام عزل خط السحب قبل المضخة لحمايتها عند الصيانة وتبديل الفلاتر',
-    path: '/assets/aistudio/hyd_ref_ball_valve_blue.jpg',
-  },
-  {
-    id: 'ref_oil_cooler_cutaway',
-    title: 'رادياتير الزيت/الماء (مقطع حزمة الأنابيب النحاسية والحواجز Baffles)',
-    subtitle: 'المبادل الحراري الأنبوبي الداخلي: عبور الزيت حول الأنابيب النحاسية المبردة بالماء',
-    path: '/assets/aistudio/hyd_ref_oil_cooler_cutaway.jpg',
-  },
-  {
-    id: 'ref_oil_cooler_ext',
-    title: 'رادياتير التبريد الصناعي (خط الرجوع T · منافذ الزيت والماء)',
-    subtitle: 'الأسطوانة الخضراء بحوامل U-brackets ومنافذ الزيت العلوية ومنافذ الماء الجانبية',
-    path: '/assets/aistudio/hyd_ref_oil_cooler_ext.jpg',
-  },
-  {
-    id: 'ref_return_filter_visual',
-    title: 'فلتر خط الرجوع بمؤشر اختناق بصري أخضر/أحمر (Filtre de retour)',
-    subtitle: 'رأس ألومنيوم مدمج بمؤشر ضغط بصري يكشف اختناق الخرطوشة فورياً',
-    path: '/assets/aistudio/hyd_ref_return_filter_visual.jpg',
-  },
-  {
-    id: 'ref_return_filter_bypass',
-    title: 'مجموعة فلترة IKRON مزدوجة بمؤشر 5 bar وصمام By-pass مدمج',
-    subtitle: 'مانوميتر ومؤشر اختناق كهربائي/بصري مع صمام تجاوز لحماية الدائرة من الانفجار',
-    path: '/assets/aistudio/hyd_ref_return_filter_bypass.jpg',
-  },
-  {
-    id: 'ref_distrib_4we_hislo',
-    title: 'الموزع التوجيهي الأزرق ببوبينة واحدة (4WE6D61/CG24N9 · HISLO)',
-    subtitle: 'جسم أزرق بـ 4 براغي + لوحة الرمز الهيدروليكي + كمّ ألومنيوم لبوبينة واحدة + مقبس DIN شفاف وصامولة يدوية سوداء',
-    path: '/assets/aistudio/hyd_ref_distrib_4we_hislo.jpg',
-  },
-  {
-    id: 'ref_distrib_subplate',
-    title: 'الموزع مركّب على قاعدة Embase المعدنية بمنافذ P · A · B · T',
-    subtitle: 'الموزع الأزرق ببوبينة واحدة يميناً وغطاء نابض الإرجاع يساراً فوق كتلة التوزيع المعدنية',
-    path: '/assets/aistudio/hyd_ref_distrib_subplate.jpg',
-  },
-  {
-    id: 'ref_distrib_poocca',
-    title: 'الموزع 4WE 10D3X ببوبينة واحدة ومقبس DIN موصول الأسلاك',
-    subtitle: 'لوحة P·A·B·T والرمز المطبوع + مقبس شفاف بجوان برتقالي وأسلاك 24V DC + صامولة تثبيت البوبينة',
-    path: '/assets/aistudio/hyd_ref_distrib_poocca.jpg',
-  },
-  {
-    id: 'ref_distrib_symbol_pabt',
-    title: 'مخطط الموزع SWH-G02 بمنافذ P·T·A·B وبوبينة واحدة (b) ونابض إرجاع',
-    subtitle: 'الرمز القياسي ISO 1219: نابض الإرجاع يساراً + بوبينة واحدة يميناً + توجيه التدفق بين P وT وA وB',
-    path: '/assets/aistudio/hyd_ref_distrib_symbol_pabt.jpg',
-  },
+  hcRef(
+    'ref_motor_bell_exploded',
+    'المفكّك: المحرك ← القارنة (Accouplement) ← Lanterne ← مضخة الريش',
+    'التصميم الأصلي لربط المحرك بالحاضنة المخروطية ومضخة الريش ذات فلانشة السحب',
+    '/assets/aistudio/20261206_020146_cb2ed071.jpg',
+  ),
+  hcRef(
+    'ref_motor_bell_cad',
+    'التجميع الكامل: المحرك + الحاضنة المخروطية (Lanterne) + المضخة',
+    'تموضع فلانشة السحب الجانبية (4 براغي) ومنفذ الدفع العلوي للمضخة',
+    '/assets/aistudio/20261206_020105_cb105b81.jpg',
+  ),
+  hcRef(
+    'ref_ball_valve_limit_box',
+    'فانة السحب SFERALOCK مع حامل أحمر وعلبة Fin de course (SOLDO OPEN)',
+    'صمام كروي سداسي الأطراف + ذراع أزرق + حامل C أحمر + قبة خضراء/حمراء دوارة',
+    '/assets/aistudio/20261206_020014_ad9c6b86.jpg',
+  ),
+  hcRef(
+    'ref_sight_gauge_sg127',
+    'مؤشر المستوى والحرارة SG-127 الأصلي (+ سوندة حرارة وكونتكت NO→NC)',
+    'إطار أسود ببرغيين سداسيين + تدريج °C/°F وأنبوب حرارة مركزي مدمج',
+    '/assets/aistudio/20261206_015940_286fe677.jpg',
+  ),
+  hcRef(
+    'ref_accum_blue_ext',
+    'قارورة الآزوت الزرقاء ومقطعها (Accumulateur 350 bar · 6 L)',
+    'الغلاف الفولاذي الأزرق وصمام نفخ غاز N2 العلوي مع الكيس المطاطي الأسود وصمام الخروج',
+    '/assets/aistudio/hyd_ref_accum_blue_ext.jpg',
+  ),
+  hcRef(
+    'ref_accum_p0_p1_p2',
+    'انكماش الكيس المطاطي للداخل P0/V0 → P1/V1 → P2/V2',
+    'انطواء وانكماش كيس الآزوت للداخل بتجاويف مقعرة تحت ضغط الزيت (Faure Technologies)',
+    '/assets/aistudio/hyd_ref_accum_p0_p1_p2.jpg',
+  ),
+  hcRef(
+    'ref_accum_cutaway_vessie',
+    'تفاصيل أجزاء قارورة الآزوت وصمام Anti-extrusion (مقطع مرقّم 1–8)',
+    'تجميع الـ Vessie المطاطية السوداء وصمام غاز N2 وصمام منع الانبثاق السفلي',
+    '/assets/aistudio/hyd_ref_accum_cutaway.jpg',
+  ),
+  hcRef(
+    'ref_vane_pump_poocca_struct',
+    'هيكل مضخة الريش POOCCA PV2R1 (Section X-X و Y-Y و4 براغي CHC)',
+    'جسم الزهر بـ 4 براغي خلفية ولوحة زرقاء + منفذا SAE علويان + خرطوشة 10 ريش إهليلجية وصمام جانبي',
+    '/assets/aistudio/Screenshot_20261208-005815_Chrome_Dev_78f78609.jpg',
+  ),
+  hcRef(
+    'ref_vane_pump_atos_pfe31',
+    'المقطع الداخلي لمضخة الريش ATOS PFE-31 (210 Bar · 1–7)',
+    '(1) الجسم (2)(3) الروتور والكامة الإهليلجية المتوازنة (4) صفائح التوازن (5) العمود (6) ENTRADA (7) SALIDA',
+    '/assets/aistudio/Screenshot_20261208-005910_Chrome_Dev_cb5be75e.jpg',
+  ),
+  hcRef(
+    'ref_vane_pump_pv2r1_dims',
+    'الأبعاد الهندسية لمضخة PV2R1 (فلانشة أمامية ببرغيين + منفذا SAE علويان)',
+    'منفذ سحب علوي خلفي كبير Ø28mm (4 براغي) ومنفذ دفع علوي أمامي أصغر Ø15mm (4 براغي)',
+    '/assets/aistudio/Screenshot_20261208-010030_Chrome_Dev_11f53cf5.jpg',
+  ),
+  hcRef(
+    'ref_vane_pump_views',
+    'المساقط الأربعة لمضخة الريش PV2R1 (أمامي · علوي · خلفي · جانبي)',
+    'تموضع منافذ السحب والدفع العلوية بـ 4 براغي SAE والفلانشة الأمامية الماسية والغطاء الخلفي',
+    '/assets/aistudio/Screenshot_20261208-005846_Chrome_Dev_00f41a08.jpg',
+  ),
+  hcRef(
+    'ref_vane_pump_doosan_detail',
+    'تفصيل السطح المصقول لفلانشة SAE العلوية وعمود الخابور (Keyed Shaft)',
+    'الفرق البصري بين منفذ السحب الواسع الخلفي ومنفذ الضغط الضيق الأمامي على أعلى جسم الزهر',
+    '/assets/aistudio/Screenshot_20261208-010054_Chrome_Dev_bb8d038a.jpg',
+  ),
+  hcRef(
+    'ref_motor_bell_real',
+    'المجموعة المجمّعة الحقيقية: محرك + Lanterne مخروطية + مضخة',
+    'وحدة ضخ صناعية متكاملة بفلانشة B35 وعلبة توصيل علوية وبراغي التثبيت',
+    '/assets/aistudio/hyd_ref_motor_bell_real.jpg',
+  ),
+  hcRef(
+    'ref_ball_valve_blue',
+    'فانة السحب الكروية بذراع أزرق (Robinet à boisseau sphérique)',
+    'صمام عزل خط السحب قبل المضخة لحمايتها عند الصيانة وتبديل الفلاتر',
+    '/assets/aistudio/hyd_ref_ball_valve_blue.jpg',
+  ),
+  hcRef(
+    'ref_oil_cooler_cutaway',
+    'رادياتير الزيت/الماء (مقطع حزمة الأنابيب النحاسية والحواجز Baffles)',
+    'المبادل الحراري الأنبوبي الداخلي: عبور الزيت حول الأنابيب النحاسية المبردة بالماء',
+    '/assets/aistudio/hyd_ref_oil_cooler_cutaway.jpg',
+  ),
+  hcRef(
+    'ref_oil_cooler_ext',
+    'رادياتير التبريد الصناعي (خط الرجوع T · منافذ الزيت والماء)',
+    'الأسطوانة الخضراء بحوامل U-brackets ومنافذ الزيت العلوية ومنافذ الماء الجانبية',
+    '/assets/aistudio/hyd_ref_oil_cooler_ext.jpg',
+  ),
+  hcRef(
+    'ref_return_filter_visual',
+    'فلتر خط الرجوع بمؤشر اختناق بصري أخضر/أحمر (Filtre de retour)',
+    'رأس ألومنيوم مدمج بمؤشر ضغط بصري يكشف اختناق الخرطوشة فورياً',
+    '/assets/aistudio/hyd_ref_return_filter_visual.jpg',
+  ),
+  hcRef(
+    'ref_return_filter_bypass',
+    'مجموعة فلترة IKRON مزدوجة بمؤشر 5 bar وصمام By-pass مدمج',
+    'مانوميتر ومؤشر اختناق كهربائي/بصري مع صمام تجاوز لحماية الدائرة من الانفجار',
+    '/assets/aistudio/hyd_ref_return_filter_bypass.jpg',
+  ),
+  hcRef(
+    'ref_distrib_4we_hislo',
+    'الموزع التوجيهي الأزرق ببوبينة واحدة (4WE6D61/CG24N9 · HISLO)',
+    'جسم أزرق بـ 4 براغي + لوحة الرمز الهيدروليكي + كمّ ألومنيوم لبوبينة واحدة + مقبس DIN شفاف وصامولة يدوية سوداء',
+    '/assets/aistudio/hyd_ref_distrib_4we_hislo.jpg',
+  ),
+  hcRef(
+    'ref_distrib_subplate',
+    'الموزع مركّب على قاعدة Embase المعدنية بمنافذ P · A · B · T',
+    'الموزع الأزرق ببوبينة واحدة يميناً وغطاء نابض الإرجاع يساراً فوق كتلة التوزيع المعدنية',
+    '/assets/aistudio/hyd_ref_distrib_subplate.jpg',
+  ),
+  hcRef(
+    'ref_distrib_poocca',
+    'الموزع 4WE 10D3X ببوبينة واحدة ومقبس DIN موصول الأسلاك',
+    'لوحة P·A·B·T والرمز المطبوع + مقبس شفاف بجوان برتقالي وأسلاك 24V DC + صامولة تثبيت البوبينة',
+    '/assets/aistudio/hyd_ref_distrib_poocca.jpg',
+  ),
+  hcRef(
+    'ref_distrib_symbol_pabt',
+    'مخطط الموزع SWH-G02 بمنافذ P·T·A·B وبوبينة واحدة (b) ونابض إرجاع',
+    'الرمز القياسي ISO 1219: نابض الإرجاع يساراً + بوبينة واحدة يميناً + توجيه التدفق بين P وT وA وB',
+    '/assets/aistudio/hyd_ref_distrib_symbol_pabt.jpg',
+  ),
 ];
 
 export interface HydraulicCentralPartSpec {
@@ -410,147 +432,136 @@ export interface HydraulicCentralPartSpec {
   safetyNoteArabic: string;
 }
 
+const hcPart = (
+  id: HydraulicCentralPartId,
+  arabicTitle: string,
+  frenchName: string,
+  accent: string,
+  cameraPreset: HydraulicCentralCameraPresetId,
+  roleArabic: string,
+  safetyNoteArabic: string,
+): HydraulicCentralPartSpec => ({
+  id,
+  arabicTitle,
+  frenchName,
+  accent,
+  cameraPreset,
+  roleArabic,
+  safetyNoteArabic,
+});
+
 export const HYDRAULIC_CENTRAL_PARTS: readonly HydraulicCentralPartSpec[] = [
-  {
-    id: 'n2_accumulator',
-    arabicTitle: 'قارورة الآزوت الأفقية الزرقاء (Accumulateur N2)',
-    frenchName: 'Accumulateur Hydropneumatique Horizontal (Vessie Azote N2)',
-    accent: '#2563eb',
-    cameraPreset: 'ACCUMULATOR_CUTAWAY',
-    roleArabic:
-      'قارورة فولاذية زرقاء طويلة موضوعة أفقياً خلف الآلة. تخزّن طاقة الزيت المضغوط عبر ضغط غاز الآزوت (N2) لتوفير تدفق فوري خارق وقت الحقن والغلق السريع مع امتصاص الصدمات الهيدروليكية (Coups de bélier).',
-    safetyNoteArabic:
-      'تحذير أمان قاتل: يُملأ بغاز الآزوت الجاف (N2) حصراً! يُمنع نهائياً استخدام الأكسجين أو الهواء المضغوط لأنه يتفاعل مع الزيت تحت الضغط ويفجّر القارورة.',
-  },
-  {
-    id: 'accum_bladder',
-    arabicTitle: 'الكيس المطاطي المنكمش للداخل وصمام Anti-extrusion',
-    frenchName: 'Vessie Élastomère N2 (Indentation P0/V0 → P2/V2) & Soupape Anti-Extrusion',
-    accent: '#64748b',
-    cameraPreset: 'ACCUMULATOR_CUTAWAY',
-    roleArabic:
-      'يفصل الكيس المطاطي الأسود غاز الآزوت عن الزيت. عند دخول الزيت المضغوط عبر كتلة الأمان (P1/V1 → P2/V2) ينكمش الكيس وينطوي للداخل بتجاويف مقعرة حقيقية، بينما يمنع صمام Anti-extrusion انبثاق الكيس عند مخرج القارورة.',
-    safetyNoteArabic:
-      'إذا تراجعت سرعة الحقن فجأة وارتجف مقياس الضغط نحو الصفر، فهذا يدل غالباً على نقص ضغط شحن الآزوت P0 أو تمزق الكيس الداخلي.',
-  },
-  {
-    id: 'accum_safety_block',
-    arabicTitle: 'كتلة أمان القارورة (عزل + Purge + صمام Plombé)',
-    frenchName: 'Bloc de Sécurité (Vanne d’isolement + Purge + Soupape Plombée + Manomètre)',
-    accent: '#ef4444',
-    cameraPreset: 'ACCUMULATOR_CUTAWAY',
-    roleArabic:
-      'تركّب في مدخل قارورة الآزوت وتضم العناصر الثلاثة الحقيقية: (1) الفانة الرئيسية للعزل (Vanne d’isolement)، (2) روبينيت التفريغ (Vanne de purge) لإرجاع الزيت للخزان T وتصفير المانوميتر، (3) صمام الأمان المختوم بالرصاص (Soupape de sécurité plombée) لحماية القارورة من فرط الضغط والحرارة.',
-    safetyNoteArabic:
-      'إلزامي قبل أي صيانة: إغلاق Vanne d’isolement أو إيقاف المضخة ثم فتح Vanne de purge لإسقاط المانوميتر إلى 0 Bar! يُمنع فك ختم الـ Plombage لصمام الأمان.',
-  },
-  {
-    id: 'electric_motor_coupling',
-    arabicTitle: 'المحرك الكهربائي 18.5 kW والقارنة الفكية والحاضنة (Lanterne)',
-    frenchName: 'Moteur 18.5 kW Bride B35 + Accouplement à Mâchoires + Lanterne Conique',
-    accent: '#3b82f6',
-    cameraPreset: 'VANE_PUMP_CUTAWAY',
-    roleArabic:
-      'محرك بزعانف تبريد محورية وفلانشة أمامية B35، ينقل العزم عبر قارنة فكية معدنية بنجمة مطاطية حمراء (Accouplement à mâchoires) داخل حاضنة مخروطية (Lanterne) ذات فلانشة تثبيت لمضخة الريش.',
-    safetyNoteArabic:
-      'يمكنك تفعيل زر «تفكيك/تجميع القارنة» لمعاينة المحرك والعمود والقارنة الفكية والحاضنة المخروطية والمضخة بنفس التصميم الهندسي الأصلي.',
-  },
-  {
-    id: 'vane_pump',
-    arabicTitle: 'مضخة الريش المتوازنة PV2R1 / ATOS PFE-31 (10 ريش · خرطوشة قابلة للفك)',
-    frenchName: 'Pompe à Palettes Équilibrée PV2R1 (Orifices SAE Supérieurs · Cartouche 10 Palettes)',
-    accent: '#0ea5e9',
-    cameraPreset: 'VANE_PUMP_CUTAWAY',
-    roleArabic:
-      'القاعدة الذهبية: المضخة تصنع التدفق (Débit) فقط، والضغط ينشأ من المقاومة! تصميم حقيقي بجسم زهر وفلانشة أمامية ببرغيين ومنفذي SAE علويين (سحب خلفي واسع Ø28 ودفع أمامي ضيق Ø15)، مع حلقة كامة إهليلجية متوازنة (غرفتا سحب + غرفتا دفع متقابلتان لإلغاء الإجهاد على الرولمان) و10 ريش منزلقة داخل خرطوشة (Cartouche) تُفك في 15 دقيقة بفتح 4 براغي CHC الخلفية!',
-    safetyNoteArabic:
-      'حسّاسة جداً للتكهّف (Cavitation) والهواء: إذا سُمِع صوت صفير أو اهتزاز، افحص فانة SFERALOCK ومستوى الزيت فوراً قبل خدش الكامة والريش.',
-  },
-  {
-    id: 'pump_valve_block',
-    arabicTitle: 'كتلة المضخة (Clapet anti-retour + فلتر HP + تفريغ Mise à vide)',
-    frenchName: 'Bloc de Pompe (Clapet Anti-Retour + Filtre HP + Électrovanne Mise à Vide + Pressostat)',
-    accent: '#14b8a6',
-    cameraPreset: 'BLOC_POMPE_DISTRIB',
-    roleArabic:
-      'قلب التحكم مباشرة بعد المضخة: يضم (1) Clapet anti-retour أحادي الاتجاه يحجز ضغط القارورة ويمنع رجوع الزيت للمضخة، (2) فلتر الضغط العالي (Filtre HP) لتنقية الزيت قبل البوبينات، (3) حساس Pressostat وبوبينة التفريغ (Électrovanne de mise à vide) التي تُريح المضخة نحو الخزان عند اكتمال الشحن (~6 Bar) بينما تبقى القارورة مشحونة بفضل الكلابيط!',
-    safetyNoteArabic:
-      'عطل الـ Clapet anti-retour يسبب رجوع زيت القارورة لتدوير المضخة بالعكس وفقدان الضغط فور تفريغ أو توقف المضخة.',
-  },
-  {
-    id: 'pressure_relief_valve',
-    arabicTitle: 'صمام الأمان العام للضغط (Limiteur de pression — مقطع مخروط ونابض)',
-    frenchName: 'Limiteur de Pression Principal (Clapet Conique + Ressort Taré + Pilotage Pointillé → T)',
-    accent: '#f59e0b',
-    cameraPreset: 'BLOC_POMPE_DISTRIB',
-    roleArabic:
-      'الحارس الشخصي للدائرة الهيدروليكية: يراقب خط الضغط P عبر قناة توجيه داخلية (Trait pointillé في الشيمه ISO). ما دام الضغط تحت حد النابض المضبوط يبقى المخروط (Clapet) مغلقاً، وبمجرد بلوغ الحد (120–190 Bar) يتغلب الضغط على النابض ويرفع المخروط ليُصرف الزيت الفائض فوراً نحو الخزان T!',
-    safetyNoteArabic:
-      'عند إبقاء الصمام يصرف باستمرار (انسداد الدائرة) تتحول الطاقة إلى حرارة عالية جداً ترفع حرارة زيت HM 46 بسرعة — اضبطه دائماً بمانوميتر معاير.',
-  },
-  {
-    id: 'suction_ball_valve',
-    arabicTitle: 'فانة السحب SFERALOCK بحامل أحمر وقاطع SOLDO Fin de course',
-    frenchName: 'Robinet SFERALOCK + Support Rouge en C + Boîtier SOLDO SB01200-2 (OPEN/CLOSED)',
-    accent: '#22c55e',
-    cameraPreset: 'SUCTION_INTERLOCK',
-    roleArabic:
-      'صمام كروي سداسي الأطراف مركب على أنبوب السحب بين الخزان وفلانشة المضخة العلوية، بذراع أزرق SFERALOCK وحامل أحمر على شكل C يحمل علبة قاطع SOLDO بقبة دوارة (أخضر OPEN / أحمر CLOSED).',
-    safetyNoteArabic:
-      'إنترلوك حماية إجباري: بمجرد تحريك ذراع الفانة عن OPEN يفصل قاطع Fin de course المحرك 18.5 kW فوراً لحماية المضخة من السحب الجاف!',
-  },
-  {
-    id: 'distributor_block',
-    arabicTitle: 'كتلة الموزع التوجيهي (P · T · A · B) + زر التشغيل اليدوي الطارئ',
-    frenchName: 'Bloc Distributeur 4WE 4/2 (Embase P, T, A, B · Bobine 24V + Commande Manuelle)',
-    accent: '#2563eb',
-    cameraPreset: 'BLOC_POMPE_DISTRIB',
-    roleArabic:
-      'يتركّب الموزع الأزرق 4WE بـ 4 براغي فوق قاعدة Embase ذات المنافذ P وT وA وB. يضمّ بوبينة 24V ومقبس DIN شفاف وصامولة مسنّنة بها زر الدفع اليدوي الطارئ (Commande manuelle de secours): عند الدفع بـ Clé Allen يتحرك الـ Tiroir ميكانيكياً لفصل العطل الكهربائي (بوبينة محروقة) عن العطل الميكانيكي (Tiroir مبلوكي)!',
-    safetyNoteArabic:
-      'قاعدة تشخيص الورشات: جرّب زر الدفع اليدوي بحذر؛ إن تحرك الفيران فالبوبينة/PLC بها عطل كهربائي، وإن لم يتحرك فالـ Tiroir عالق بسبب وسخ الزيت.',
-  },
-  {
-    id: 'oil_tank_sg127',
-    arabicTitle: 'خزان الزيت ومؤشر SG-127 المدمج بسوندة حرارة وكونتكت NO→NC',
-    frenchName: 'Réservoir HM 46 + Indicateur SG-127 + Sonde Température + Contact Niveau NO→NC',
-    accent: '#eab308',
-    cameraPreset: 'TANK_COOLER_BLEED',
-    roleArabic:
-      'مؤشر SG-127 الأصلي بإطاره الأسود والبرغيين السداسيين الكروم وتدريج °C/°F وأنبوب الحرارة المركزي، مدمج معه سوندة حرارة (PT100) وحساس مستوى NO يتحول إلى NC تحت 35% لقطع المحرك.',
-    safetyNoteArabic:
-      'تجاوز 60°C يرقّق لزوجة زيت HM 46 فيتسرّب داخلياً داخل الفيرانات والصمامات، وتنخفض سرعة الحقن وقوة القفل.',
-  },
-  {
-    id: 'oil_cooler_clogging',
-    arabicTitle: 'رادياتير الزيت (خط T) وفلتر الرجوع بكيس مطاطي وFin de course',
-    frenchName: 'Radiateur Eau/Huile (Retour T) & Filtre à Vessie Interne + Fin de Course',
-    accent: '#06b6d4',
-    cameraPreset: 'TANK_COOLER_BLEED',
-    roleArabic:
-      'يستقبل خط الرجوع (T) القادم من الموزعات والرادياتير لتبريد الزيت بالماء عبر حزمة الأنابيب النحاسية (HUILE IN/OUT & EAU IN/OUT)، ثم يمر الزيت عبر فلتر الرجوع المزود بغشاء مطاطي أسود قابل للتمدد (Manchon déformable) ينتفخ عند الاختناق ليضغط على قاطع Fin de course الداخلي، مع صمام تجاوز نابضي (By-pass) يحمي الغشاء من الانفجار عند إهمال التنبيه.',
-    safetyNoteArabic:
-      'عند اختناق الفلتر (Colmatage) ينتفخ الأنبوب المطاطي الداخلي ويفعّل Fin de course (NO→NC)، وإذا استمر ارتفاع الضغط يفتح الـ By-pass عند 3.0 Bar. أما عند التكهّف فيمر مستحلب الهواء بلا ضغط كافٍ لنفخ الغشاء!',
-  },
-  {
-    id: 'cylinder_air_bleeder',
-    arabicTitle: 'فيران الاختبار (منفذا A/B) وصمام تنفيس الهواء Purgeur d’air',
-    frenchName: 'Vérin Récepteur (Orifices A/B) & Vis de Purge d’Air Sommet',
-    accent: '#fb923c',
-    cameraPreset: 'TANK_COOLER_BLEED',
-    roleArabic:
-      'يتلقى الزيت المندفع عبر المنفذ A أو B من كتلة الموزعات ويُرجع زيت الغرفة المقابلة عبر المنفذ الآخر نحو خط T. ويضم في قمته برغي Purgeur d’air لطرد الهواء المسبّب للارتعاش (Broutage).',
-    safetyNoteArabic:
-      'يُفتح برفق بضغط منخفض حتى يتوقف صوت الفحيح ويخرج زيت صافٍ خالٍ من الفقاعات.',
-  },
+  hcPart(
+    'n2_accumulator',
+    'قارورة الآزوت الأفقية الزرقاء (Accumulateur N2)',
+    'Accumulateur Hydropneumatique Horizontal (Vessie Azote N2)',
+    '#2563eb',
+    'ACCUMULATOR_CUTAWAY',
+    'قارورة فولاذية زرقاء طويلة موضوعة أفقياً خلف الآلة. تخزّن طاقة الزيت المضغوط عبر ضغط غاز الآزوت (N2) لتوفير تدفق فوري خارق وقت الحقن والغلق السريع مع امتصاص الصدمات الهيدروليكية (Coups de bélier).',
+    'تحذير أمان قاتل: يُملأ بغاز الآزوت الجاف (N2) حصراً! يُمنع نهائياً استخدام الأكسجين أو الهواء المضغوط لأنه يتفاعل مع الزيت تحت الضغط ويفجّر القارورة.',
+  ),
+  hcPart(
+    'accum_bladder',
+    'الكيس المطاطي المنكمش للداخل وصمام Anti-extrusion',
+    'Vessie Élastomère N2 (Indentation P0/V0 → P2/V2) & Soupape Anti-Extrusion',
+    '#64748b',
+    'ACCUMULATOR_CUTAWAY',
+    'يفصل الكيس المطاطي الأسود غاز الآزوت عن الزيت. عند دخول الزيت المضغوط عبر كتلة الأمان (P1/V1 → P2/V2) ينكمش الكيس وينطوي للداخل بتجاويف مقعرة حقيقية، بينما يمنع صمام Anti-extrusion انبثاق الكيس عند مخرج القارورة.',
+    'إذا تراجعت سرعة الحقن فجأة وارتجف مقياس الضغط نحو الصفر، فهذا يدل غالباً على نقص ضغط شحن الآزوت P0 أو تمزق الكيس الداخلي.',
+  ),
+  hcPart(
+    'accum_safety_block',
+    'كتلة أمان القارورة (عزل + Purge + صمام Plombé)',
+    'Bloc de Sécurité (Vanne d’isolement + Purge + Soupape Plombée + Manomètre)',
+    '#ef4444',
+    'ACCUMULATOR_CUTAWAY',
+    'تركّب في مدخل قارورة الآزوت وتضم العناصر الثلاثة الحقيقية: (1) الفانة الرئيسية للعزل (Vanne d’isolement)، (2) روبينيت التفريغ (Vanne de purge) لإرجاع الزيت للخزان T وتصفير المانوميتر، (3) صمام الأمان المختوم بالرصاص (Soupape de sécurité plombée) لحماية القارورة من فرط الضغط والحرارة.',
+    'إلزامي قبل أي صيانة: إغلاق Vanne d’isolement أو إيقاف المضخة ثم فتح Vanne de purge لإسقاط المانوميتر إلى 0 Bar! يُمنع فك ختم الـ Plombage لصمام الأمان.',
+  ),
+  hcPart(
+    'electric_motor_coupling',
+    'المحرك الكهربائي 18.5 kW والقارنة الفكية والحاضنة (Lanterne)',
+    'Moteur 18.5 kW Bride B35 + Accouplement à Mâchoires + Lanterne Conique',
+    '#3b82f6',
+    'VANE_PUMP_CUTAWAY',
+    'محرك بزعانف تبريد محورية وفلانشة أمامية B35، ينقل العزم عبر قارنة فكية معدنية بنجمة مطاطية حمراء (Accouplement à mâchoires) داخل حاضنة مخروطية (Lanterne) ذات فلانشة تثبيت لمضخة الريش.',
+    'يمكنك تفعيل زر «تفكيك/تجميع القارنة» لمعاينة المحرك والعمود والقارنة الفكية والحاضنة المخروطية والمضخة بنفس التصميم الهندسي الأصلي.',
+  ),
+  hcPart(
+    'vane_pump',
+    'مضخة الريش المتوازنة PV2R1 / ATOS PFE-31 (10 ريش · خرطوشة قابلة للفك)',
+    'Pompe à Palettes Équilibrée PV2R1 (Orifices SAE Supérieurs · Cartouche 10 Palettes)',
+    '#0ea5e9',
+    'VANE_PUMP_CUTAWAY',
+    'القاعدة الذهبية: المضخة تصنع التدفق (Débit) فقط، والضغط ينشأ من المقاومة! تصميم حقيقي بجسم زهر وفلانشة أمامية ببرغيين ومنفذي SAE علويين (سحب خلفي واسع Ø28 ودفع أمامي ضيق Ø15)، مع حلقة كامة إهليلجية متوازنة (غرفتا سحب + غرفتا دفع متقابلتان لإلغاء الإجهاد على الرولمان) و10 ريش منزلقة داخل خرطوشة (Cartouche) تُفك في 15 دقيقة بفتح 4 براغي CHC الخلفية!',
+    'حسّاسة جداً للتكهّف (Cavitation) والهواء: إذا سُمِع صوت صفير أو اهتزاز، افحص فانة SFERALOCK ومستوى الزيت فوراً قبل خدش الكامة والريش.',
+  ),
+  hcPart(
+    'pump_valve_block',
+    'كتلة المضخة (Clapet anti-retour + فلتر HP + تفريغ Mise à vide)',
+    'Bloc de Pompe (Clapet Anti-Retour + Filtre HP + Électrovanne Mise à Vide + Pressostat)',
+    '#14b8a6',
+    'BLOC_POMPE_DISTRIB',
+    'قلب التحكم مباشرة بعد المضخة: يضم (1) Clapet anti-retour أحادي الاتجاه يحجز ضغط القارورة ويمنع رجوع الزيت للمضخة، (2) فلتر الضغط العالي (Filtre HP) لتنقية الزيت قبل البوبينات، (3) حساس Pressostat وبوبينة التفريغ (Électrovanne de mise à vide) التي تُريح المضخة نحو الخزان عند اكتمال الشحن (~6 Bar) بينما تبقى القارورة مشحونة بفضل الكلابيط!',
+    'عطل الـ Clapet anti-retour يسبب رجوع زيت القارورة لتدوير المضخة بالعكس وفقدان الضغط فور تفريغ أو توقف المضخة.',
+  ),
+  hcPart(
+    'pressure_relief_valve',
+    'صمام الأمان العام للضغط (Limiteur de pression — مقطع مخروط ونابض)',
+    'Limiteur de Pression Principal (Clapet Conique + Ressort Taré + Pilotage Pointillé → T)',
+    '#f59e0b',
+    'BLOC_POMPE_DISTRIB',
+    'الحارس الشخصي للدائرة الهيدروليكية: يراقب خط الضغط P عبر قناة توجيه داخلية (Trait pointillé في الشيمه ISO). ما دام الضغط تحت حد النابض المضبوط يبقى المخروط (Clapet) مغلقاً، وبمجرد بلوغ الحد (120–190 Bar) يتغلب الضغط على النابض ويرفع المخروط ليُصرف الزيت الفائض فوراً نحو الخزان T!',
+    'عند إبقاء الصمام يصرف باستمرار (انسداد الدائرة) تتحول الطاقة إلى حرارة عالية جداً ترفع حرارة زيت HM 46 بسرعة — اضبطه دائماً بمانوميتر معاير.',
+  ),
+  hcPart(
+    'suction_ball_valve',
+    'فانة السحب SFERALOCK بحامل أحمر وقاطع SOLDO Fin de course',
+    'Robinet SFERALOCK + Support Rouge en C + Boîtier SOLDO SB01200-2 (OPEN/CLOSED)',
+    '#22c55e',
+    'SUCTION_INTERLOCK',
+    'صمام كروي سداسي الأطراف مركب على أنبوب السحب بين الخزان وفلانشة المضخة العلوية، بذراع أزرق SFERALOCK وحامل أحمر على شكل C يحمل علبة قاطع SOLDO بقبة دوارة (أخضر OPEN / أحمر CLOSED).',
+    'إنترلوك حماية إجباري: بمجرد تحريك ذراع الفانة عن OPEN يفصل قاطع Fin de course المحرك 18.5 kW فوراً لحماية المضخة من السحب الجاف!',
+  ),
+  hcPart(
+    'distributor_block',
+    'كتلة الموزع التوجيهي (P · T · A · B) + زر التشغيل اليدوي الطارئ',
+    'Bloc Distributeur 4WE 4/2 (Embase P, T, A, B · Bobine 24V + Commande Manuelle)',
+    '#2563eb',
+    'BLOC_POMPE_DISTRIB',
+    'يتركّب الموزع الأزرق 4WE بـ 4 براغي فوق قاعدة Embase ذات المنافذ P وT وA وB. يضمّ بوبينة 24V ومقبس DIN شفاف وصامولة مسنّنة بها زر الدفع اليدوي الطارئ (Commande manuelle de secours): عند الدفع بـ Clé Allen يتحرك الـ Tiroir ميكانيكياً لفصل العطل الكهربائي (بوبينة محروقة) عن العطل الميكانيكي (Tiroir مبلوكي)!',
+    'قاعدة تشخيص الورشات: جرّب زر الدفع اليدوي بحذر؛ إن تحرك الفيران فالبوبينة/PLC بها عطل كهربائي، وإن لم يتحرك فالـ Tiroir عالق بسبب وسخ الزيت.',
+  ),
+  hcPart(
+    'oil_tank_sg127',
+    'خزان الزيت ومؤشر SG-127 المدمج بسوندة حرارة وكونتكت NO→NC',
+    'Réservoir HM 46 + Indicateur SG-127 + Sonde Température + Contact Niveau NO→NC',
+    '#eab308',
+    'TANK_COOLER_BLEED',
+    'مؤشر SG-127 الأصلي بإطاره الأسود والبرغيين السداسيين الكروم وتدريج °C/°F وأنبوب الحرارة المركزي، مدمج معه سوندة حرارة (PT100) وحساس مستوى NO يتحول إلى NC تحت 35% لقطع المحرك.',
+    'تجاوز 60°C يرقّق لزوجة زيت HM 46 فيتسرّب داخلياً داخل الفيرانات والصمامات، وتنخفض سرعة الحقن وقوة القفل.',
+  ),
+  hcPart(
+    'oil_cooler_clogging',
+    'رادياتير الزيت (خط T) وفلتر الرجوع بكيس مطاطي وFin de course',
+    'Radiateur Eau/Huile (Retour T) & Filtre à Vessie Interne + Fin de Course',
+    '#06b6d4',
+    'TANK_COOLER_BLEED',
+    'يستقبل خط الرجوع (T) القادم من الموزعات والرادياتير لتبريد الزيت بالماء عبر حزمة الأنابيب النحاسية (HUILE IN/OUT & EAU IN/OUT)، ثم يمر الزيت عبر فلتر الرجوع المزود بغشاء مطاطي أسود قابل للتمدد (Manchon déformable) ينتفخ عند الاختناق ليضغط على قاطع Fin de course الداخلي، مع صمام تجاوز نابضي (By-pass) يحمي الغشاء من الانفجار عند إهمال التنبيه.',
+    'عند اختناق الفلتر (Colmatage) ينتفخ الأنبوب المطاطي الداخلي ويفعّل Fin de course (NO→NC)، وإذا استمر ارتفاع الضغط يفتح الـ By-pass عند 3.0 Bar. أما عند التكهّف فيمر مستحلب الهواء بلا ضغط كافٍ لنفخ الغشاء!',
+  ),
+  hcPart(
+    'cylinder_air_bleeder',
+    'فيران الاختبار (منفذا A/B) وصمام تنفيس الهواء Purgeur d’air',
+    'Vérin Récepteur (Orifices A/B) & Vis de Purge d’Air Sommet',
+    '#fb923c',
+    'TANK_COOLER_BLEED',
+    'يتلقى الزيت المندفع عبر المنفذ A أو B من كتلة الموزعات ويُرجع زيت الغرفة المقابلة عبر المنفذ الآخر نحو خط T. ويضم في قمته برغي Purgeur d’air لطرد الهواء المسبّب للارتعاش (Broutage).',
+    'يُفتح برفق بضغط منخفض حتى يتوقف صوت الفحيح ويخرج زيت صافٍ خالٍ من الفقاعات.',
+  ),
 ];
 
-export function findHydraulicCentralPartById(
-  id: HydraulicCentralPartId | null | undefined,
-): HydraulicCentralPartSpec | undefined {
-  if (!id) return undefined;
-  return HYDRAULIC_CENTRAL_PARTS.find((p) => p.id === id);
-}
+export const findHydraulicCentralPartById = createPartFinder(HYDRAULIC_CENTRAL_PARTS);
 
 export const INITIAL_HYDRAULIC_CENTRAL_STATE: HydraulicCentralState = {
   motorRunning: true,
@@ -619,26 +630,12 @@ export const INITIAL_HYDRAULIC_CENTRAL_STATE: HydraulicCentralState = {
     'مرحلة الشحن: المضخة تدفع عبر Clapet anti-retour وفلتر HP لضغط كيس الآزوت (145 Bar)',
 };
 
-function moveToward(cur: number, target: number, step: number): number {
-  if (Math.abs(target - cur) <= step) return target;
-  return cur + Math.sign(target - cur) * step;
-}
-
-/**
- * Pure deterministic physics step modeling the full BILLION hydraulic circuit:
- *  Tank -> SFERALOCK Suction Valve (Fin de course) -> Vane Pump ->
- *  Bloc de pompe (Limiteur général, Électrovanne mise à vide + Pressostat,
- *  Clapet anti-retour, Filtre HP) -> Tee (P) ->
- *    [Bloc de sécurité (Vanne d'isolement, Purge, Soupape plombée) <-> N2 Accumulator]
- *    [Bloc des distributeurs (P, T, A, B + Tiroir) <-> Cylinder] ->
- *  Return Line T -> Radiateur -> Filtre de retour (Rubber Bladder + FC) -> Tank.
- */
 export function stepHydraulicCentral(
   prev: HydraulicCentralState,
   dtRaw: number,
 ): HydraulicCentralState {
   const C = HYDRAULIC_CENTRAL_CONSTANTS;
-  const dt = Math.max(0.001, Math.min(dtRaw, 0.1));
+  const dt = clamp(dtRaw, 0.001, 0.1);
   const next: HydraulicCentralState = { ...prev };
 
   // 1. Hard Electrical Interlocks:

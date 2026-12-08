@@ -1,8 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Box,
-  Crosshair,
   Droplets,
   Gauge,
   Image as ImageIcon,
@@ -23,6 +22,13 @@ import {
   InspectorSection,
 } from './InspectorShell';
 import { ImageLightboxModal } from './ImageLightboxModal';
+import {
+  StudioCanvasStage,
+  StudioPartInspectCard,
+  StudioPartsList,
+  StudioReferencePhotoCard,
+  useStudioSceneView,
+} from './StudioViewCommon';
 import {
   INITIAL_LUBE_PUMP_STATE,
   LUBE_PUMP_PARTS,
@@ -53,95 +59,62 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
   inspectorOpen,
   onInspectorOpenChange,
 }) => {
-  const canvasMountRef = useRef<HTMLDivElement | null>(null);
-  const controllerRef = useRef<LubePumpSceneController | null>(null);
-
   const [pumpRunning, setPumpRunning] = useState(false);
   const [junctionBoxOpen, setJunctionBoxOpen] = useState(false);
   const [lowOilFault, setLowOilFault] = useState(false);
-  const [telemetry, setTelemetry] = useState<LubePumpState>(INITIAL_LUBE_PUMP_STATE);
-  const [selectedPartId, setSelectedPartId] = useState<LubePumpPartId | null>(null);
-  const [hoverInfo, setHoverInfo] = useState<LubePumpHoverInfo | null>(null);
-  const [activePreset, setActivePreset] = useState<LubePumpCameraPresetId>('ISOMETRIC');
-  const [dockCollapsed, setDockCollapsed] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<'INSPECT' | 'PARTS' | 'PHOTOS'>('INSPECT');
-  const [modalAssetPath, setModalAssetPath] = useState<string | null>(null);
-  const [webglError, setWebglError] = useState<string | null>(null);
 
-  const handleSelectPart = useCallback(
-    (partId: LubePumpPartId | null) => {
-      setSelectedPartId(partId);
-      if (partId) {
-        setDrawerTab('INSPECT');
-        onInspectorOpenChange(true);
-      }
-    },
-    [onInspectorOpenChange],
+  const controlsBase = useMemo(
+    () => ({ pumpRunning, junctionBoxOpen, lowOilFault }),
+    [pumpRunning, junctionBoxOpen, lowOilFault],
   );
 
-  const callbacksRef = useRef({
-    onSelectPart: handleSelectPart,
-    onHoverPart: (info: LubePumpHoverInfo | null) => setHoverInfo(info),
-    onStateUpdate: (st: LubePumpState) => setTelemetry(st),
-    onWebglError: (msg: string) => setWebglError(msg),
+  const {
+    canvasMountRef,
+    telemetry,
+    selectedPartId,
+    setSelectedPartId,
+    hoverInfo,
+    activePreset,
+    dockCollapsed,
+    setDockCollapsed,
+    drawerTab,
+    setDrawerTab,
+    modalAssetPath,
+    setModalAssetPath,
+    webglError,
+    handleFocusPreset,
+  } = useStudioSceneView<
+    LubePumpState,
+    LubePumpPartId,
+    LubePumpHoverInfo,
+    typeof controlsBase,
+    LubePumpCameraPresetId,
+    LubePumpSceneController,
+    'INSPECT' | 'PARTS' | 'PHOTOS',
+    typeof controlsBase & { selectedPartId: LubePumpPartId | null }
+  >({
+    initialState: INITIAL_LUBE_PUMP_STATE,
+    initialPreset: 'ISOMETRIC',
+    initialDrawerTab: 'INSPECT',
+    inspectTab: 'INSPECT',
+    webglErrorMessage: 'تعذّر تشغيل العرض ثلاثي الأبعاد لمضخة التشحيم على هذا الجهاز.',
+    onInspectorOpenChange,
+    createController: (mountEl, initState, cbs) =>
+      new LubePumpSceneController(mountEl, initState, cbs),
+    controls: controlsBase,
+    mapControls: (c, pid) => ({ ...c, selectedPartId: pid }),
   });
-  callbacksRef.current = {
-    onSelectPart: handleSelectPart,
-    onHoverPart: (info: LubePumpHoverInfo | null) => setHoverInfo(info),
-    onStateUpdate: (st: LubePumpState) => setTelemetry(st),
-    onWebglError: (msg: string) => setWebglError(msg),
-  };
-
-  // Mount isolated standalone WebGL scene once
-  useEffect(() => {
-    const mountEl = canvasMountRef.current;
-    if (!mountEl) return undefined;
-
-    try {
-      const controller = new LubePumpSceneController(mountEl, INITIAL_LUBE_PUMP_STATE, {
-        onSelectPart: (pid) => callbacksRef.current.onSelectPart(pid),
-        onHoverPart: (info) => callbacksRef.current.onHoverPart(info),
-        onStateUpdate: (st) => callbacksRef.current.onStateUpdate(st),
-        onWebglError: (msg) => callbacksRef.current.onWebglError(msg),
-      });
-      controllerRef.current = controller;
-      return () => {
-        controller.dispose();
-        controllerRef.current = null;
-      };
-    } catch {
-      setWebglError('تعذّر تشغيل العرض ثلاثي الأبعاد لمضخة التشحيم على هذا الجهاز.');
-      return undefined;
-    }
-  }, []);
-
-  // Push control toggles to Three.js controller
-  useEffect(() => {
-    controllerRef.current?.applyControls({
-      pumpRunning,
-      junctionBoxOpen,
-      lowOilFault,
-      selectedPartId,
-    });
-  }, [pumpRunning, junctionBoxOpen, lowOilFault, selectedPartId]);
-
-  const handleFocusPreset = useCallback((preset: LubePumpCameraPresetId) => {
-    setActivePreset(preset);
-    controllerRef.current?.focusPreset(preset);
-  }, []);
 
   const handleToggleJunctionBox = useCallback(() => {
     setJunctionBoxOpen((prev) => {
       const next = !prev;
-      const targetPreset: LubePumpCameraPresetId = next ? 'JUNCTION_BOX' : 'ISOMETRIC';
-      setActivePreset(targetPreset);
-      controllerRef.current?.focusPreset(targetPreset);
+      handleFocusPreset(next ? 'JUNCTION_BOX' : 'ISOMETRIC');
       if (next) {
         setSelectedPartId('junction_box_internal');
       }
       return next;
     });
-  }, []);
+  }, [handleFocusPreset, setSelectedPartId]);
 
   const selectedPart = useMemo(
     () => findLubePumpPartById(selectedPartId),
@@ -151,7 +124,6 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
     () => (hoverInfo ? findLubePumpPartById(hoverInfo.partId) : null),
     [hoverInfo],
   );
-
   const activeModalAsset = useMemo(
     () => LUBE_PUMP_REFERENCE_ASSETS.find((a) => a.path === modalAssetPath) ?? null,
     [modalAssetPath],
@@ -166,47 +138,15 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
       data-pressure-kg={telemetry.pressureKgCm2.toFixed(1)}
       className="relative w-full h-full bg-[#0d1219]"
     >
-      {/* Full-viewport 3D Canvas */}
-      <div
-        ref={canvasMountRef}
-        data-testid="lube-pump-canvas-container"
-        className="absolute inset-0 w-full h-full"
+      <StudioCanvasStage
+        canvasMountRef={canvasMountRef}
+        canvasTestId="lube-pump-canvas-container"
+        webglError={webglError}
+        hoverInfo={hoverInfo}
+        hoveredPart={hoveredPart}
+        tooltipMaxWidthClass="max-w-[280px]"
+        tooltipRightClamp={290}
       />
-
-      {webglError && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0d1219] p-6">
-          <div className="max-w-md p-6 rounded-xl bg-[#131b26] border border-slate-700 text-center space-y-2">
-            <h2 className="text-base font-bold text-amber-300">
-              تعذّر تشغيل المشهد ثلاثي الأبعاد
-            </h2>
-            <p className="text-sm text-slate-300">{webglError}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Floating Hover Tooltip */}
-      {hoverInfo && hoveredPart && (
-        <div
-          className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[280px]"
-          style={{
-            left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 290),
-            top: Math.max(82, hoverInfo.screenY - 46),
-          }}
-        >
-          <div className="flex items-center gap-2">
-            <span
-              className="w-2 h-2 rounded-xs shrink-0"
-              style={{ backgroundColor: hoveredPart.accent }}
-            />
-            <span className="text-xs font-semibold text-slate-100 truncate">
-              {hoveredPart.arabicTitle}
-            </span>
-          </div>
-          <div className="text-[11px] text-slate-400 font-mono truncate mt-0.5" dir="ltr">
-            {hoveredPart.frenchName}
-          </div>
-        </div>
-      )}
 
       {/* Organized One UI 8 Slide-Out Engineering Inspector Drawer */}
       <InspectorDrawerShell
@@ -260,37 +200,18 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
             </InspectorSection>
 
             {selectedPart ? (
-              <InspectorSection
+              <StudioPartInspectCard
                 title={selectedPart.arabicTitle}
-                action={
-                  <button
-                    type="button"
-                    onClick={() => handleFocusPreset(selectedPart.cameraPreset)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.1] text-[11px] text-sky-300 shrink-0 cursor-pointer"
-                  >
-                    <Crosshair className="w-3.5 h-3.5" />
-                    <span>تركيز</span>
-                  </button>
-                }
-              >
-                <p className="text-[11px] text-amber-300 font-mono" dir="ltr">
-                  {selectedPart.frenchName}
-                </p>
-                <div className="px-3 py-2 rounded-2xl bg-black/25 border border-white/[0.07] text-[11px]">
-                  <span className="text-slate-400">المسار الكهربائي/الميكانيكي: </span>
-                  <span className="font-mono text-emerald-300" dir="ltr">
-                    {selectedPart.electricalPath}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-200 leading-relaxed">{selectedPart.spec}</p>
-                <div className="p-3 rounded-2xl bg-amber-500/[0.08] border border-amber-400/25 text-xs text-amber-100/90 leading-relaxed">
-                  <div className="flex items-center gap-1.5 font-semibold text-amber-300 mb-1">
-                    <Wrench className="w-3.5 h-3.5" />
-                    <span>توصية الصيانة بالورشة</span>
-                  </div>
-                  {selectedPart.maintenanceNote}
-                </div>
-              </InspectorSection>
+                frenchName={selectedPart.frenchName}
+                contextLabel="المسار الكهربائي/الميكانيكي"
+                contextValue={selectedPart.electricalPath}
+                contextValueClass="font-mono text-emerald-300"
+                contextLtr
+                bodyText={selectedPart.spec}
+                noteTitle="توصية الصيانة بالورشة"
+                noteText={selectedPart.maintenanceNote}
+                onFocus={() => handleFocusPreset(selectedPart.cameraPreset)}
+              />
             ) : (
               <InspectorSection>
                 <p className="text-xs text-slate-300 leading-relaxed">
@@ -307,41 +228,19 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
             title={`المكونات المعيارية للمضخة (${LUBE_PUMP_PARTS.length} أجزاء)`}
             icon={<Box className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
           >
-            <div className="space-y-1.5">
-              {LUBE_PUMP_PARTS.map((part) => {
-                const active = selectedPartId === part.id;
-                return (
-                  <button
-                    key={part.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedPartId(part.id);
-                      if (part.id === 'junction_box_internal' && !junctionBoxOpen) {
-                        setJunctionBoxOpen(true);
-                      }
-                      handleFocusPreset(part.cameraPreset);
-                      setDrawerTab('INSPECT');
-                    }}
-                    className={`w-full px-3 py-2.5 rounded-2xl text-right flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-emerald-500/18 border border-emerald-400/50 text-emerald-100'
-                        : 'oneui-soft-row text-slate-200'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold truncate">{part.arabicTitle}</div>
-                      <div className="text-[10px] font-mono text-slate-400 truncate mt-0.5" dir="ltr">
-                        {part.englishName}
-                      </div>
-                    </div>
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: part.accent }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+            <StudioPartsList
+              parts={LUBE_PUMP_PARTS}
+              selectedPartId={selectedPartId}
+              activeClassName="bg-emerald-500/18 border border-emerald-400/50 text-emerald-100"
+              onSelect={(part) => {
+                setSelectedPartId(part.id);
+                if (part.id === 'junction_box_internal' && !junctionBoxOpen) {
+                  setJunctionBoxOpen(true);
+                }
+                handleFocusPreset(part.cameraPreset);
+                setDrawerTab('INSPECT');
+              }}
+            />
           </InspectorSection>
         )}
 
@@ -352,23 +251,15 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
           >
             <div className="grid grid-cols-2 gap-2.5">
               {LUBE_PUMP_REFERENCE_ASSETS.map((asset) => (
-                <button
+                <StudioReferencePhotoCard
                   key={asset.id}
-                  type="button"
+                  src={asset.path}
+                  alt={asset.titleAr}
+                  title={asset.titleAr}
                   onClick={() => setModalAssetPath(asset.path)}
-                  className="group rounded-2xl bg-black/30 border border-white/[0.08] hover:border-emerald-400/50 overflow-hidden text-right cursor-pointer transition-colors"
-                >
-                  <img
-                    src={asset.path}
-                    alt={asset.titleAr}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-24 object-cover bg-slate-900 group-hover:scale-105 transition-transform duration-200"
-                  />
-                  <div className="p-2 text-[11px] text-slate-200 leading-snug line-clamp-2">
-                    {asset.titleAr}
-                  </div>
-                </button>
+                  className="border-white/[0.08] hover:border-emerald-400/50"
+                  imgClassName="w-full h-24 object-cover bg-slate-900 group-hover:scale-105 transition-transform duration-200"
+                />
               ))}
             </div>
           </InspectorSection>
@@ -405,7 +296,6 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
         }
       >
         <div className="flex flex-wrap items-stretch gap-2">
-          {/* Section 1: Simulation & Faults */}
           <DockSection
             label="التشغيل والمحاكاة"
             icon={<Power className="w-3.5 h-3.5" />}
@@ -437,7 +327,6 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
             </DockButton>
           </DockSection>
 
-          {/* Section 2: Cutaway & Internal Inspection */}
           <DockSection
             label="المقاطع والعلبة الداخلية"
             icon={<Scissors className="w-3.5 h-3.5" />}
@@ -458,7 +347,6 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
             </DockButton>
           </DockSection>
 
-          {/* Section 3: Standardized Camera Rail */}
           <DockCameraRail
             options={PRESET_BUTTONS.map((btn) => ({
               id: btn.id,
@@ -472,7 +360,6 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
         </div>
       </UnifiedControlDock>
 
-      {/* Reference Photo Lightbox Modal */}
       {activeModalAsset && (
         <ImageLightboxModal
           src={activeModalAsset.path}

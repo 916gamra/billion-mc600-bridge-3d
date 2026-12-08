@@ -560,10 +560,11 @@ export function buildPlungerLockCylinderAssembly(
   clapetGroup.add(bp03Led);
 
   // ─── 4. Stationary Over-Travel Safety Limit Switch FC2 (Authentic Telemecanique ZCY45 Roller-Lever) ───
-  // Positioned so its black rubber wheel center sits at exact striker cam plane:
-  //   rollerWorldX = C.fc2SwitchX (-4.34), rollerWorldY = D.axisY - 0.34, rollerWorldZ = 0.86 (outside lower tie-bar!)
-  const fc2CamY = D.axisY - 0.34;
-  const fc2CamZ = 0.86;
+  // Mounted on a dedicated standalone external steel pedestal bolted to the machine base deck (y = 1.56)
+  // at x = C.fc2SwitchX (-3.86) — completely detached from the Rear Platen & Thrust Plate body with a
+  // generous independent over-travel margin (+0.20 units beyond full mold lock) before piston seals exit!
+  const fc2CamY = 2.26;
+  const fc2CamZ = 1.06;
   const fc2Switch = buildAdjustableRollerLeverSwitch({
     bag,
     partId: 'field_sensors',
@@ -576,27 +577,56 @@ export function buildPlungerLockCylinderAssembly(
     interactables,
     registerMat,
   });
+  const fc2SwitchOriginY = fc2CamY - fc2Switch.rollerCenterY;
   fc2Switch.group.position.set(
     C.fc2SwitchX,
-    fc2CamY - fc2Switch.rollerCenterY,
+    fc2SwitchOriginY,
     fc2CamZ - 0.066,
   );
   housingGroup.add(fc2Switch.group);
 
-  // Heavy steel mounting bracket anchoring FC2 cleanly back to Rear Platen front flank
-  const fc2BracketLen = Math.abs(C.fc2SwitchX - (D.rearPlatenX + 0.19)) + 0.08;
-  const fc2Bracket = makeMesh(
+  // Independent bolted external steel pedestal column rising cleanly from base deck (y = 1.56 -> shelf)
+  // Positioned at z = 0.94 so it clears BOTH the moving Thrust Plate (z <= 0.82) AND front clamping pipes (z = 1.10)!
+  const fc2ShelfY = fc2SwitchOriginY - 0.125;
+  const fc2PostHeight = Math.max(0.18, fc2ShelfY - D.baseTopY);
+  const fc2PedestalFoot = makeMesh(
     'field_sensors',
-    trackGeo(bag, new THREE.BoxGeometry(fc2BracketLen, 0.08, 0.14)),
-    sensorDarkMat,
+    trackGeo(bag, new THREE.BoxGeometry(0.22, 0.038, 0.2)),
+    machinedSteelMat,
     false,
   );
-  fc2Bracket.position.set(
-    C.fc2SwitchX - fc2BracketLen * 0.5 + 0.04,
-    fc2CamY - fc2Switch.rollerCenterY - 0.11,
-    fc2CamZ - 0.1,
+  fc2PedestalFoot.position.set(C.fc2SwitchX, D.baseTopY + 0.019, 0.94);
+  housingGroup.add(fc2PedestalFoot);
+
+  const fc2FootBoltGeo = trackGeo(bag, new THREE.CylinderGeometry(0.014, 0.014, 0.028, 6));
+  for (const bx of [-0.075, 0.075]) {
+    for (const bz of [-0.065, 0.065]) {
+      const fBolt = makeMesh('field_sensors', fc2FootBoltGeo, chromeRamMat, false);
+      fBolt.position.set(C.fc2SwitchX + bx, D.baseTopY + 0.044, 0.94 + bz);
+      housingGroup.add(fBolt);
+    }
+  }
+
+  const fc2PedestalPost = makeMesh(
+    'field_sensors',
+    trackGeo(bag, new THREE.BoxGeometry(0.095, fc2PostHeight, 0.095)),
+    sensorDarkMat,
   );
-  housingGroup.add(fc2Bracket);
+  fc2PedestalPost.position.set(
+    C.fc2SwitchX,
+    D.baseTopY + fc2PostHeight * 0.5,
+    0.94,
+  );
+  housingGroup.add(fc2PedestalPost);
+
+  // Cantilevered steel mounting shelf holding FC2 proud in open air above the horizontal pipe bus
+  const fc2MountingShelf = makeMesh(
+    'field_sensors',
+    trackGeo(bag, new THREE.BoxGeometry(0.18, 0.045, 0.22)),
+    machinedSteelMat,
+  );
+  fc2MountingShelf.position.set(C.fc2SwitchX, fc2ShelfY, 0.99);
+  housingGroup.add(fc2MountingShelf);
 
   // ─── 4B. Stationary 4-Bolt Clamp Bracket (Bride à 4 vis) & Sliding Inverted Horizontal L-Bar ───
   // Mounted at eye-level mid-flank (y = 2.86..3.06, z = 1.12) proudly clearing all vertical
@@ -715,8 +745,8 @@ export function buildPlungerLockCylinderAssembly(
     }),
   );
 
-  // Long horizontal arm passing cleanly through the 4-bolt clamp bracket (x = -5.56 .. -4.31)
-  const lBarArmLen = 1.25;
+  // Long horizontal arm passing cleanly through the 4-bolt clamp bracket (x = -5.57 .. -4.19)
+  const lBarArmLen = 1.38;
   const lBarArmCenterX = C.lBarTipBaseX + C.lBarTipHalfWidth - lBarArmLen * 0.5;
   const lBarArm = makeMesh(
     'field_sensors',
@@ -777,8 +807,8 @@ export function buildPlungerLockCylinderAssembly(
   plungerCarrierGroup.position.set(initialSolution.plungerShiftX, 0, 0);
   rootGroup.add(plungerCarrierGroup);
 
-  // Massive Full-Bore Solid Chrome Plunger Ram (Ø0.46, like a hydraulic jack / Cric!)
-  const ramTotalLen = 1.25;
+  // Massive Full-Bore Solid Chrome Plunger Ram (Ø0.46, stays seated inside 140T cylinder even at full 0.56 safety over-travel!)
+  const ramTotalLen = 1.45;
   const ramGeo = trackGeo(
     bag,
     new THREE.CylinderGeometry(0.23, 0.23, ramTotalLen, 32),
@@ -788,10 +818,10 @@ export function buildPlungerLockCylinderAssembly(
   ramMesh.position.set(C.thrustPlateRearBaseX - ramTotalLen * 0.5 + 0.04, D.axisY, 0);
   plungerCarrierGroup.add(ramMesh);
 
-  // Red painted MAX-STROKE caution band on the chrome Plunger Ram!
+  // Red painted MAX-STROKE caution band on the chrome Plunger Ram (emerges from bronze seal right before FC2 trips!)
   const cautionBandGeo = trackGeo(
     bag,
-    new THREE.CylinderGeometry(0.233, 0.233, 0.045, 28),
+    new THREE.CylinderGeometry(0.233, 0.233, 0.048, 28),
   );
   cautionBandGeo.rotateZ(Math.PI / 2);
   const cautionBand = makeMesh(
@@ -800,7 +830,7 @@ export function buildPlungerLockCylinderAssembly(
     cautionRedMat,
     false,
   );
-  cautionBand.position.set(C.sealGlandFrontX - 0.195, D.axisY, 0);
+  cautionBand.position.set(C.sealGlandFrontX - 0.495, D.axisY, 0);
   plungerCarrierGroup.add(cautionBand);
 
   // Full-Span Heavy Plunger Thrust Plate (Plateau d'embiellage / Plaque de poussée)
@@ -886,19 +916,28 @@ export function buildPlungerLockCylinderAssembly(
   rearPin.position.set(C.rearLugBaseX, D.axisY, 0);
   plungerCarrierGroup.add(rearPin);
 
-  // Red-tipped Over-Travel Striker Cam (Doigt de commande FC2) bolted onto front (+Z) flank of Thrust Plate.
-  // Tip X at rest = C.fc2SwitchX - 0.22 - 0.036 (-4.596):
-  //   - Open (shift 0): far behind FC2 roller
-  //   - Normal 140T Lock (shift 0.18): front face at -4.416 (clearly short of FC2 roller at -4.34 -> NO contact!)
-  //   - FC2 Over-travel (shift 0.221): front face reaches -4.375 -> physically touches & deflects FC2 black rubber wheel (R=0.036)!
+  // Red-tipped Over-Travel Striker Cam (Doigt de commande FC2) carried on a machined steel cantilever arm
+  // protruding from the front (+Z) flank of the Plunger Thrust Plate (z = 0.82 -> 1.06):
+  //   - Open (shift 0): cam front at -4.398 (0.54 units short of FC2)
+  //   - Normal 140T Zero-Gap Mold Lock (shift 0.34): cam front at -4.058 (wide 0.20-unit safety clearance!)
+  //   - FC2 Max Piston Over-Travel (shift 0.538): cam front reaches -3.860 -> physically deflects FC2 red roller!
   const fc2CamTipBaseX = C.fc2SwitchX - C.fc2OvertravelThreshold * C.plungerMaxStroke;
+  const strikerArm = makeMesh(
+    'toggle_mechanism',
+    trackGeo(bag, new THREE.BoxGeometry(0.11, 0.068, 0.28)),
+    machinedSteelMat,
+    false,
+  );
+  strikerArm.position.set(fc2CamTipBaseX - 0.065, fc2CamY, 0.94);
+  plungerCarrierGroup.add(strikerArm);
+
   const strikerCam = makeMesh(
     'toggle_mechanism',
-    trackGeo(bag, new THREE.BoxGeometry(0.12, 0.08, 0.11)),
+    trackGeo(bag, new THREE.BoxGeometry(0.14, 0.074, 0.085)),
     cautionRedMat,
     false,
   );
-  strikerCam.position.set(fc2CamTipBaseX - 0.06, fc2CamY, fc2CamZ);
+  strikerCam.position.set(fc2CamTipBaseX - 0.07, fc2CamY, fc2CamZ);
   plungerCarrierGroup.add(strikerCam);
 
   // ─── 5B. Dual Translating Limit Switches (FC_VER Left / LOCK & FC_DEVER Right / OPEN) ───

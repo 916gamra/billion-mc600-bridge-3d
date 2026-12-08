@@ -210,6 +210,422 @@ function createNameplateTexture(
   return trackTex(tracker, tex);
 }
 
+/**
+ * Generates an authentic high-resolution replica of the real color-coded BILLION
+ * Preventive Maintenance Schedule sticker adhered to the machine frame
+ * (5 – 2 – Entretien – Périodicités · Mobilux EP1 / Mobil Vactra 3 / Mobil DTE 25).
+ */
+function drawPlaqueStar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const px = cx + Math.cos(a) * r;
+    const py = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function createPreventivePlaqueTexture(
+  tracker: ResourceTracker,
+  maxAniso: number,
+): THREE.CanvasTexture {
+  const W = 1536;
+  const H = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  // Warm matte industrial vinyl paper (deep ink + thicker vector strokes stay crisp at 3D mip distances)
+  ctx.fillStyle = '#d3cec2';
+  ctx.fillRect(0, 0, W, H);
+  // Subtle industrial parchment tone border inside outer trim
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(20, 20, W - 40, H - 40);
+
+  const ink = '#090d14';
+  const strokePolyline = (pts: ReadonlyArray<[number, number]>, width = 3.2) => {
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = width;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => (i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.stroke();
+  };
+
+  // Top-left solid ★ + Analog Clock Dial (exact position matching real BILLION sticker)
+  ctx.fillStyle = ink;
+  drawPlaqueStar(ctx, 146, 56, 17, 7.5);
+
+  const clkX = 96;
+  const clkY = 166;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.arc(clkX, clkY, 44, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.lineWidth = i % 3 === 0 ? 4 : 2.5;
+    ctx.beginPath();
+    ctx.moveTo(clkX + Math.cos(a) * 32, clkY + Math.sin(a) * 32);
+    ctx.lineTo(clkX + Math.cos(a) * 42, clkY + Math.sin(a) * 42);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.moveTo(clkX, clkY);
+  ctx.lineTo(clkX - 18, clkY - 12);
+  ctx.moveTo(clkX, clkY);
+  ctx.lineTo(clkX + 20, clkY + 12);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(clkX, clkY, 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Horizontal periodicity rails (★, 3000, 1000, 300, 50, 8)
+  const rails: Array<{ label: string; y: number }> = [
+    { label: '', y: 58 },
+    { label: '3000', y: 98 },
+    { label: '1000', y: 138 },
+    { label: '300', y: 178 },
+    { label: '50', y: 218 },
+    { label: '8', y: 258 },
+  ];
+  ctx.fillStyle = ink;
+  ctx.font = 'bold 22px "Arial", sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (const r of rails) {
+    if (r.label) ctx.fillText(r.label, 198, r.y);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(r.label ? 204 : 166, r.y);
+    ctx.lineTo(1494, r.y);
+    ctx.stroke();
+  }
+
+  // Exact 36 points with authentic colors + 90-degree stepped orthogonal leader polylines
+  type DotDef = {
+    n: string;
+    x: number;
+    y: number;
+    fill: string;
+    text?: string;
+    path: Array<[number, number]>;
+  };
+  const P = '#b57cc4';
+  const O = '#df5b2b';
+  const B = '#2589c7';
+  const G = '#30a46c';
+  const Y = '#dfd082';
+  const BR = '#78492a';
+  const WH = '#f8fafc';
+
+  const dots: DotDef[] = [
+    { n: '1', x: 244, y: 98, fill: O, path: [[244, 114], [244, 676], [516, 676]] },
+    { n: '2', x: 274, y: 258, fill: Y, text: ink, path: [[274, 274], [274, 646], [516, 646]] },
+    { n: '3', x: 304, y: 218, fill: O, path: [[304, 234], [304, 624], [520, 624]] },
+    { n: '4', x: 344, y: 178, fill: P, path: [[344, 194], [344, 412], [534, 412]] },
+    { n: '5', x: 376, y: 178, fill: P, path: [[376, 194], [376, 428], [556, 428]] },
+    { n: '6', x: 408, y: 178, fill: P, path: [[408, 194], [408, 558], [548, 558]] },
+    { n: '7', x: 444, y: 58, fill: WH, text: ink, path: [[444, 74], [444, 386], [492, 386]] },
+    { n: '8', x: 484, y: 178, fill: P, path: [[484, 194], [484, 372], [608, 372], [608, 412]] },
+    { n: '9', x: 516, y: 178, fill: P, path: [[516, 194], [516, 360], [648, 360], [648, 434]] },
+    { n: '10', x: 548, y: 178, fill: P, path: [[548, 194], [548, 348], [678, 348], [678, 466]] },
+    { n: '11', x: 580, y: 178, fill: P, path: [[580, 194], [580, 336], [708, 336], [708, 520]] },
+    { n: '12', x: 612, y: 178, fill: P, path: [[612, 194], [612, 326], [736, 326], [736, 436]] },
+    { n: '13', x: 644, y: 178, fill: P, path: [[644, 194], [644, 316], [766, 316], [766, 440]] },
+    { n: '14', x: 676, y: 178, fill: P, path: [[676, 194], [676, 306], [794, 306], [794, 528]] },
+    { n: '15', x: 710, y: 258, fill: Y, text: ink, path: [[710, 274], [710, 624], [566, 624]] },
+    { n: '16', x: 746, y: 178, fill: P, path: [[746, 194], [746, 338], [818, 338], [818, 482]] },
+    { n: '17', x: 778, y: 178, fill: P, path: [[778, 194], [778, 350], [834, 350], [834, 434]] },
+    { n: '18', x: 810, y: 178, fill: P, path: [[810, 194], [810, 362], [850, 362], [850, 528]] },
+    { n: '19', x: 848, y: 258, fill: G, text: ink, path: [[848, 274], [848, 578], [888, 578]] },
+    { n: '20', x: 880, y: 258, fill: G, text: ink, path: [[880, 274], [880, 414], [918, 414]] },
+    { n: '21', x: 938, y: 58, fill: WH, text: ink, path: [[938, 74], [938, 594], [1082, 594]] },
+    { n: '22', x: 968, y: 58, fill: WH, text: ink, path: [[968, 74], [968, 636], [1048, 636]] },
+    { n: '23', x: 998, y: 58, fill: WH, text: ink, path: [[998, 74], [998, 392]] },
+    { n: '24', x: 1028, y: 58, fill: WH, text: ink, path: [[1028, 74], [1028, 636]] },
+    { n: '25', x: 1058, y: 58, fill: BR, path: [[1058, 74], [1058, 578], [1166, 578]] },
+    { n: '26', x: 1102, y: 258, fill: G, text: ink, path: [[1102, 274], [1102, 540], [1152, 540]] },
+    { n: '27', x: 1146, y: 178, fill: P, path: [[1146, 194], [1146, 404], [1180, 404]] },
+    { n: '28', x: 1180, y: 138, fill: P, path: [[1180, 154], [1180, 376], [1238, 376], [1238, 418]] },
+    { n: '29', x: 1218, y: 58, fill: BR, path: [[1218, 74], [1218, 344], [1302, 344], [1302, 412]] },
+    { n: '30', x: 1254, y: 138, fill: P, path: [[1254, 154], [1254, 360], [1282, 360], [1282, 434]] },
+    { n: '31', x: 1290, y: 178, fill: P, path: [[1290, 194], [1290, 382], [1316, 382], [1316, 446]] },
+    { n: '32', x: 1330, y: 58, fill: B, path: [[1330, 74], [1330, 412]] },
+    { n: '33', x: 1364, y: 58, fill: WH, text: ink, path: [[1364, 74], [1364, 650], [1328, 650]] },
+    { n: '34', x: 1396, y: 98, fill: BR, path: [[1396, 114], [1396, 682], [1318, 682]] },
+    { n: '35', x: 1428, y: 98, fill: B, path: [[1428, 114], [1428, 706], [1356, 706]] },
+    { n: '36', x: 1462, y: 258, fill: Y, text: ink, path: [[1462, 274], [1462, 668], [1374, 668]] },
+  ];
+
+  for (const d of dots) {
+    strokePolyline(d.path, 3.0);
+  }
+
+  // Detailed BILLION H-Series Machine Cross-Section Outline (center band y = 350..742)
+  ctx.fillStyle = '#c4bfb2';
+  ctx.fillRect(390, 560, 990, 178);
+  ctx.fillRect(508, 392, 448, 172);
+  ctx.fillRect(1080, 362, 290, 198);
+
+  // Welded base bed + cutaway windows
+  strokePolyline([[388, 560], [1388, 560], [1388, 738], [388, 738], [388, 560]], 3.2);
+  // Central drip pocket
+  strokePolyline([[664, 594], [798, 594], [798, 728], [664, 728], [664, 594]], 2.6);
+  // Left lubrication reservoir tank (Points 1, 2, 3, 15)
+  strokePolyline([[512, 608], [574, 608], [574, 718], [512, 718], [512, 608]], 2.8);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(516, 658, 54, 54);
+  strokePolyline([[506, 602], [580, 602], [580, 622], [506, 622]], 2.2);
+
+  // Right hydraulic bay (Motor + Pump + Cooler + Suction Strainer)
+  strokePolyline([[950, 588], [1372, 588], [1372, 726], [950, 726], [950, 588]], 2.8);
+  // Electric motor & pump inside right bay
+  strokePolyline([[992, 626], [1166, 626], [1166, 702], [992, 702], [992, 626]], 2.8);
+  for (let fx = 1044; fx <= 1142; fx += 14) {
+    strokePolyline([[fx, 632], [fx, 696]], 1.8);
+  }
+  strokePolyline([[1242, 646], [1328, 646], [1328, 694], [1242, 694], [1242, 646]], 2.6);
+  // Side oil gauge & breather on far right (Point 36)
+  strokePolyline([[1372, 634], [1384, 634], [1384, 698], [1372, 698]], 2.4);
+
+  // Clamping Unit: Stepped Cylinder (left), Rear Platen, Tie-Bars, V-Toggle, Moving Platen, Fixed Platen
+  strokePolyline([[298, 434], [344, 434], [344, 412], [486, 412], [486, 546], [344, 546], [344, 524], [298, 524], [298, 434]], 3.2);
+  // Locknuts & Rear Platen (Sommier)
+  strokePolyline([[486, 386], [566, 386], [566, 560], [486, 560], [486, 386]], 3.4);
+  strokePolyline([[466, 396], [486, 396], [486, 432], [466, 432]], 2.6);
+  strokePolyline([[466, 524], [486, 524], [486, 560], [466, 560]], 2.6);
+  // Moving Platen + Toggle Links
+  strokePolyline([[706, 402], [790, 402], [790, 560], [706, 560], [706, 402]], 3.4);
+  strokePolyline([[566, 442], [634, 496], [706, 442]], 3.0);
+  strokePolyline([[566, 522], [634, 496], [706, 522]], 3.0);
+  // Top & Bottom Tie-Bars spanning all platens
+  strokePolyline([[566, 408], [946, 408], [946, 424], [566, 424]], 2.8);
+  strokePolyline([[566, 536], [946, 536], [946, 552], [566, 552]], 2.8);
+  // Fixed Platen & Mold cavity block
+  strokePolyline([[908, 388], [954, 388], [954, 560], [908, 560], [908, 388]], 3.4);
+  strokePolyline([[818, 416], [908, 416], [908, 544], [818, 544], [818, 416]], 2.6);
+  // Cooler Grid (Point 23)
+  strokePolyline([[968, 394], [1044, 394], [1044, 476], [968, 476], [968, 394]], 2.8);
+  for (let gx = 980; gx <= 1034; gx += 12) {
+    strokePolyline([[gx, 402], [gx, 468]], 1.8);
+  }
+  for (let gy = 410; gy <= 462; gy += 14) {
+    strokePolyline([[974, gy], [1038, gy]], 1.8);
+  }
+
+  // Injection Unit: Barrel, Tapered Hopper, 5-Star Radial Motor
+  strokePolyline([[954, 456], [1166, 456], [1166, 504], [954, 504]], 3.0);
+  strokePolyline([[1076, 360], [1192, 360], [1174, 456], [1128, 456], [1076, 360]], 3.0);
+  strokePolyline([[1166, 416], [1372, 416], [1372, 528], [1166, 528], [1166, 416]], 3.0);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.arc(1284, 472, 36, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(1284, 472, 16, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Draw crisp color-coded numbered dots AFTER lines & machine drawing so dots pop cleanly
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 17px "Arial", sans-serif';
+  for (const d of dots) {
+    ctx.fillStyle = d.fill;
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, 16.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.fillStyle = d.text ?? '#ffffff';
+    ctx.fillText(d.n, d.x, d.y + 1);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // Bottom Authentic Mobil Legend Table + 8 Vector Pictograms + BILLION Mobil Badge
+  // ═══════════════════════════════════════════════════════════════════════════
+  const tblY = 762;
+  const rowH = 74;
+  const c1 = 36;
+  const c2 = 216;
+  const c3 = 548;
+  const c4 = 846;
+  const c5 = 1172;
+
+  // Row backgrounds (faithful BILLION sticker color bands)
+  const fills: Array<[number, number, number, number, string]> = [
+    [c1, tblY, c3 - c1, rowH, '#b57cc4'],
+    [c1, tblY + rowH, c3 - c1, rowH, '#df5b2b'],
+    [c1, tblY + rowH * 2, c3 - c1, rowH, '#4d9ec9'],
+    [c3, tblY, c4 - c3, rowH, '#30a46c'],
+    [c3, tblY + rowH, c4 - c3, rowH, '#dcd082'],
+    [c3, tblY + rowH * 2, c4 - c3, rowH, '#78492a'],
+    [c4, tblY, c5 - c4, rowH * 3, '#d6d2c7'],
+  ];
+  for (const [x, y, w, h, bg] of fills) {
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+  }
+
+  // Crisp table grid borders
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 3.8;
+  ctx.strokeRect(c1, tblY, c5 - c1, rowH * 3);
+  for (const cx of [c2, c3, c4]) {
+    ctx.beginPath();
+    ctx.moveTo(cx, tblY);
+    ctx.lineTo(cx, tblY + rowH * 3);
+    ctx.stroke();
+  }
+  for (let r = 1; r <= 2; r++) {
+    ctx.beginPath();
+    ctx.moveTo(c1, tblY + r * rowH);
+    ctx.lineTo(c5, tblY + r * rowH);
+    ctx.stroke();
+  }
+
+  // Left Col: Lubricant names & Mobil grades
+  const lubRows = [
+    { name: 'MOBILUX EP 1', sub: 'N.L.G.I. 310-340' },
+    { name: 'MOBIL VACTRA 3', sub: 'ISO L G 150' },
+    { name: 'MOBIL DTE 25', sub: 'ISO L HM 46' },
+  ];
+  lubRows.forEach((lr, idx) => {
+    const cy = tblY + idx * rowH;
+    ctx.fillStyle = ink;
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 20px "Arial", sans-serif';
+    ctx.fillText(lr.name, (c1 + c2) * 0.5, cy + 25);
+    ctx.font = 'bold 16px "Arial", sans-serif';
+    ctx.fillText(lr.sub, (c1 + c2) * 0.5, cy + 51);
+  });
+
+  // Pictogram 1: Grease Gun (Row 1 Col 2)
+  strokePolyline([[234, tblY + 56], [308, tblY + 26], [318, tblY + 34], [244, tblY + 64], [234, tblY + 56]], 2.6);
+  strokePolyline([[314, tblY + 30], [344, tblY + 18]], 2.4);
+  strokePolyline([[284, tblY + 46], [300, tblY + 60]], 2.6);
+  // Pictogram 2: Oil Can (Row 2 Col 2)
+  const yR2 = tblY + rowH;
+  strokePolyline([[244, yR2 + 52], [292, yR2 + 52], [286, yR2 + 28], [250, yR2 + 28], [244, yR2 + 52]], 2.6);
+  strokePolyline([[290, yR2 + 34], [340, yR2 + 24]], 2.4);
+  strokePolyline([[244, yR2 + 32], [228, yR2 + 38], [244, yR2 + 48]], 2.4);
+  // Pictogram 3: Oil Drum / Barrel (Row 3 Col 2)
+  const yR3 = tblY + rowH * 2;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.ellipse(252, yR3 + 37, 13, 22, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  strokePolyline([[252, yR3 + 15], [326, yR3 + 15]], 2.6);
+  strokePolyline([[252, yR3 + 59], [326, yR3 + 59]], 2.6);
+  ctx.beginPath();
+  ctx.ellipse(326, yR3 + 37, 11, 22, 0, -Math.PI / 2, Math.PI / 2);
+  ctx.stroke();
+  strokePolyline([[278, yR3 + 15], [278, yR3 + 59]], 2.0);
+  strokePolyline([[302, yR3 + 15], [302, yR3 + 59]], 2.0);
+
+  // Col 2 point numbers
+  ctx.fillStyle = ink;
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 16px "Arial", sans-serif';
+  ctx.fillText('4 - 5 - 6 - 8 - 9', 446, tblY + 17);
+  ctx.fillText('- 10 - 11 - 12 - 13', 446, tblY + 34);
+  ctx.fillText('- 14 - 16 - 17 - 18', 446, tblY + 50);
+  ctx.fillText('- 27 - 28 - 31', 446, tblY + 65);
+  ctx.font = 'bold 20px "Arial", sans-serif';
+  ctx.fillText('3', 446, yR2 + 39);
+  ctx.fillText('35', 446, yR3 + 39);
+
+  // Col 3 Pictograms + Labels (Green Gloved Hand, Yellow Eye, Brown Diamond Filter)
+  // Gloved hand
+  strokePolyline([[568, tblY + 18], [626, tblY + 18], [634, tblY + 26], [622, tblY + 34], [634, tblY + 42], [620, tblY + 56], [568, tblY + 56], [568, tblY + 18]], 2.6);
+  ctx.fillStyle = ink;
+  ctx.font = 'bold 20px "Arial", sans-serif';
+  ctx.fillText('19 - 20 - 26', 746, tblY + 38);
+  // Eye
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(564, yR2 + 37);
+  ctx.quadraticCurveTo(604, yR2 + 16, 644, yR2 + 37);
+  ctx.quadraticCurveTo(604, yR2 + 58, 564, yR2 + 37);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(604, yR2 + 37, 10, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillText('2 - 15 - 36', 746, yR2 + 38);
+  // Brown Diamond Filter
+  strokePolyline([[604, yR3 + 12], [636, yR3 + 37], [604, yR3 + 62], [572, yR3 + 37], [604, yR3 + 12]], 2.6);
+  ctx.setLineDash([5, 4]);
+  strokePolyline([[574, yR3 + 37], [634, yR3 + 37]], 2.2);
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText('25 - 29 - 34', 746, yR3 + 38);
+
+  // Col 4 Pictograms + Labels (Twin-arrow box, Lab flask+microscope, ★ Specific Maintenance)
+  strokePolyline([[874, tblY + 20], [916, tblY + 20], [916, tblY + 56], [874, tblY + 56], [874, tblY + 20]], 2.4);
+  strokePolyline([[895, tblY + 8], [895, tblY + 68]], 2.4);
+  ctx.fillStyle = ink;
+  ctx.font = 'bold 20px "Arial", sans-serif';
+  ctx.fillText('1 - 30 - 32', 1054, tblY + 38);
+
+  // Flask + microscope
+  strokePolyline([[876, yR2 + 18], [876, yR2 + 34], [862, yR2 + 56], [892, yR2 + 56], [878, yR2 + 34]], 2.4);
+  strokePolyline([[912, yR2 + 20], [928, yR2 + 44], [904, yR2 + 56], [934, yR2 + 56]], 2.4);
+  ctx.fillText('35', 1054, yR2 + 38);
+
+  // Specific maintenance star cell
+  ctx.fillStyle = ink;
+  drawPlaqueStar(ctx, 870, yR3 + 22, 14, 6);
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 17px "Arial", sans-serif';
+  ctx.fillText('ENTRETIEN SPECIFIQUE', 1028, yR3 + 17);
+  ctx.font = '12px "Arial", sans-serif';
+  ctx.fillText('Special maintenance - Spezielle Wartung', 1028, yR3 + 34);
+  ctx.font = 'bold 17px "Arial", sans-serif';
+  ctx.fillText('7 - 21 - 22 - 23 - 24 - 25 - 29', 1028, yR3 + 52);
+  ctx.fillText('- 32 - 33', 1028, yR3 + 67);
+
+  // Far-Right BILLION / Mobil Branding Block
+  const bCx = (c5 + W - 32) * 0.5;
+  ctx.fillStyle = '#c81e1e';
+  ctx.fillRect(c5 + 24, tblY + 12, W - 32 - (c5 + 24) - 18, 66);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '900 44px "Arial Black", sans-serif';
+  ctx.fillText('BILLION', bCx - 8, tblY + 48);
+
+  ctx.fillStyle = ink;
+  ctx.font = 'bold 20px "Arial", sans-serif';
+  ctx.fillText('préconise les lubrifiants', bCx - 4, tblY + 114);
+
+  ctx.fillStyle = '#1e3a8a';
+  ctx.font = '900 52px "Arial Black", sans-serif';
+  ctx.fillText('Mobil', bCx - 4, tblY + 176);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, maxAniso);
+  return trackTex(tracker, tex);
+}
+
 function createGaugeDialTexture(
   tracker: ResourceTracker,
   label: string,
@@ -848,15 +1264,69 @@ export function buildBillionMachine(
     baseGroup.add(pil);
   }
 
-  // Side BILLION H 485/140 Identification Nameplate (front left skirt)
+  // Side BILLION H 485/140 Identification Nameplate (upper front left skirt)
   const nameplate = makeMesh(
     'base_frame',
-    trackGeo(tracker, new THREE.BoxGeometry(1.48, 0.38, 0.04)),
+    trackGeo(tracker, new THREE.BoxGeometry(1.38, 0.21, 0.04)),
     nameplateMat,
     false,
   );
-  nameplate.position.set(-5.26, 1.02, D.baseWidth * 0.5 - 0.02);
+  nameplate.position.set(-5.27, 1.26, D.baseWidth * 0.5 - 0.018);
   baseGroup.add(nameplate);
+
+  // Authentic Color-Coded BILLION Preventive Maintenance Schedule Plaque (5–2 Entretien – Périodicités)
+  // Mounted at true 1.52:1 factory sticker proportion on a brushed backing frame with 4 corner rivets;
+  // clicking it opens the full Feuillet 5–18 preventive document.
+  const plaqueBezelMat = trackMat(
+    tracker,
+    new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.42,
+      metalness: 0.65,
+    }),
+  );
+  const plaqueBezel = makeMesh(
+    'base_frame',
+    trackGeo(tracker, new THREE.BoxGeometry(1.22, 0.81, 0.022)),
+    plaqueBezelMat,
+    false,
+  );
+  plaqueBezel.userData.openPreventiveDoc = true;
+  plaqueBezel.position.set(-5.27, 0.74, D.baseWidth * 0.5 - 0.025);
+  baseGroup.add(plaqueBezel);
+
+  const preventivePlaqueMat = trackMat(
+    tracker,
+    new THREE.MeshStandardMaterial({
+      color: 0xe6e4de,
+      map: createPreventivePlaqueTexture(tracker, maxAniso),
+      roughness: 0.95,
+      metalness: 0.0,
+    }),
+  );
+  const preventivePlaque = makeMesh(
+    'base_frame',
+    trackGeo(tracker, new THREE.BoxGeometry(1.16, 0.76, 0.012)),
+    preventivePlaqueMat,
+    false,
+  );
+  preventivePlaque.name = 'BillionPreventiveMaintenancePlaque';
+  preventivePlaque.userData.openPreventiveDoc = true;
+  preventivePlaque.position.set(-5.27, 0.74, D.baseWidth * 0.5 - 0.008);
+  baseGroup.add(preventivePlaque);
+
+  const plaqueRivetGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.014, 0.014, 0.018, 12));
+  for (const [rx, ry] of [
+    [-5.85, 1.11],
+    [-4.69, 1.11],
+    [-5.85, 0.37],
+    [-4.69, 0.37],
+  ]) {
+    const rivet = makeMesh('base_frame', plaqueRivetGeo, slidewayChromeMat, false);
+    rivet.rotation.x = Math.PI * 0.5;
+    rivet.position.set(rx, ry, D.baseWidth * 0.5 - 0.006);
+    baseGroup.add(rivet);
+  }
 
   // Machined Clamping Slideways (Glissières FERMETURE, point 19)
   const clampSlideGeo = trackGeo(tracker, new THREE.BoxGeometry(5.15, 0.11, 0.22));
@@ -3434,7 +3904,7 @@ export function buildBillionMachine(
   // Bakelite Degassing Steam/Gas Vent Plumes at Mold Parting Line (visible ONLY during Degassing Vent)
   const degasVentGroup = new THREE.Group();
   degasVentGroup.name = 'BakeliteDegassingVentGroup';
-  degasVentGroup.position.set(D.fixedPlatenX - 0.9, D.axisY, 0);
+  degasVentGroup.position.set(D.fixedPlatenX - 0.87, D.axisY, 0);
   degasVentGroup.visible = false;
   clampingGroup.add(degasVentGroup);
   const ventMat = trackMat(

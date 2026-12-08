@@ -1,15 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Box,
-  Crosshair,
   Flame,
   Image as ImageIcon,
   Play,
   Scissors,
   Sliders,
   Thermometer,
-  Wrench,
 } from 'lucide-react';
 import {
   DockButton,
@@ -23,6 +21,14 @@ import {
   InspectorSection,
 } from './InspectorShell';
 import { ImageLightboxModal } from './ImageLightboxModal';
+import {
+  StudioCanvasStage,
+  StudioPartInspectCard,
+  StudioPartsList,
+  StudioReferencePhotoCard,
+  StudioSegmentedCapsules,
+  useStudioSceneView,
+} from './StudioViewCommon';
 import {
   BAKELITE_SCREW_PARTS,
   BAKELITE_SCREW_REFERENCE_ASSETS,
@@ -51,6 +57,18 @@ const PRESET_BUTTONS: { id: BakeliteScrewCameraPresetId; label: string }[] = [
   { id: 'OIL_JACKET', label: 'أنابيب الزيت 90°' },
 ];
 
+const PHASE_OPTIONS: ReadonlyArray<{
+  id: BakeliteScrewPhase;
+  testId: string;
+  label: string;
+}> = [
+  { id: 'DOSAGE', testId: 'screw-phase-dosage', label: '1. تعمار' },
+  { id: 'INJECTION', testId: 'screw-phase-injection', label: '2. حقن' },
+  { id: 'MAINTIEN', testId: 'screw-phase-maintien', label: '3. ضغط' },
+  { id: 'PURGE_AIR', testId: 'screw-phase-purge', label: '4. تفريغ' },
+  { id: 'EJECTION', testId: 'screw-phase-ejection', label: '5. قذف' },
+];
+
 const PHASE_LABELS: Record<BakeliteScrewPhase, string> = {
   IDLE: 'توقف / استعداد',
   DOSAGE: 'تعمار وتلدين (Dosage)',
@@ -65,9 +83,6 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
   inspectorOpen,
   onInspectorOpenChange,
 }) => {
-  const canvasMountRef = useRef<HTMLDivElement | null>(null);
-  const controllerRef = useRef<BakeliteScrewSceneController | null>(null);
-
   const [phase, setPhase] = useState<BakeliteScrewPhase>('DOSAGE');
   const [autoCycle, setAutoCycle] = useState(false);
   const [cutawayOpen, setCutawayOpen] = useState(true);
@@ -78,79 +93,9 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
   const [oilTempSetpointC, setOilTempSetpointC] = useState(90);
   const [backPressureBar, setBackPressureBar] = useState(16);
   const [wornClapetFault, setWornClapetFault] = useState(false);
-  const [telemetry, setTelemetry] = useState<BakeliteScrewState>(
-    INITIAL_BAKELITE_SCREW_STATE,
-  );
-  const [selectedPartId, setSelectedPartId] = useState<BakeliteScrewPartId | null>(null);
-  const [hoverInfo, setHoverInfo] = useState<BakeliteScrewHoverInfo | null>(null);
-  const [activePreset, setActivePreset] = useState<BakeliteScrewCameraPresetId>('ISOMETRIC');
-  const [dockCollapsed, setDockCollapsed] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<'INSPECT' | 'PARTS' | 'PHOTOS'>('INSPECT');
-  const [modalAssetPath, setModalAssetPath] = useState<string | null>(null);
-  const [webglError, setWebglError] = useState<string | null>(null);
 
-  const handleSelectPart = useCallback(
-    (partId: BakeliteScrewPartId | null) => {
-      setSelectedPartId(partId);
-      if (partId) {
-        setDrawerTab('INSPECT');
-        onInspectorOpenChange(true);
-      }
-    },
-    [onInspectorOpenChange],
-  );
-
-  const callbacksRef = useRef({
-    onSelectPart: handleSelectPart,
-    onHoverPart: (info: BakeliteScrewHoverInfo | null) => setHoverInfo(info),
-    onStateUpdate: (st: BakeliteScrewState) => {
-      setTelemetry(st);
-      setPhase(st.phase);
-      setNozzleRetracted(st.nozzleRetracted);
-    },
-    onWebglError: (msg: string) => setWebglError(msg),
-  });
-  callbacksRef.current = {
-    onSelectPart: handleSelectPart,
-    onHoverPart: (info: BakeliteScrewHoverInfo | null) => setHoverInfo(info),
-    onStateUpdate: (st: BakeliteScrewState) => {
-      setTelemetry(st);
-      setPhase(st.phase);
-      setNozzleRetracted(st.nozzleRetracted);
-    },
-    onWebglError: (msg: string) => setWebglError(msg),
-  };
-
-  // Mount isolated standalone WebGL scene once
-  useEffect(() => {
-    const mountEl = canvasMountRef.current;
-    if (!mountEl) return undefined;
-
-    try {
-      const controller = new BakeliteScrewSceneController(
-        mountEl,
-        INITIAL_BAKELITE_SCREW_STATE,
-        {
-          onSelectPart: (pid) => callbacksRef.current.onSelectPart(pid),
-          onHoverPart: (info) => callbacksRef.current.onHoverPart(info),
-          onStateUpdate: (st) => callbacksRef.current.onStateUpdate(st),
-          onWebglError: (msg) => callbacksRef.current.onWebglError(msg),
-        },
-      );
-      controllerRef.current = controller;
-      return () => {
-        controller.dispose();
-        controllerRef.current = null;
-      };
-    } catch {
-      setWebglError('تعذّر تشغيل العرض ثلاثي الأبعاد للولب الباكيليت على هذا الجهاز.');
-      return undefined;
-    }
-  }, []);
-
-  // Push reactive controls to Three.js controller
-  useEffect(() => {
-    controllerRef.current?.applyControls({
+  const controlsBase = useMemo(
+    () => ({
       phase,
       autoCycle,
       cutawayOpen,
@@ -161,47 +106,86 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
       oilTempSetpointC,
       backPressureBar,
       wornClapetFault,
-      selectedPartId,
-    });
-  }, [
-    phase,
-    autoCycle,
-    cutawayOpen,
-    slowMotion,
-    nozzleRetracted,
-    idleSpinFault,
-    cooldown50Mode,
-    oilTempSetpointC,
-    backPressureBar,
-    wornClapetFault,
+    }),
+    [
+      phase,
+      autoCycle,
+      cutawayOpen,
+      slowMotion,
+      nozzleRetracted,
+      idleSpinFault,
+      cooldown50Mode,
+      oilTempSetpointC,
+      backPressureBar,
+      wornClapetFault,
+    ],
+  );
+
+  const handleStateSync = useCallback((st: BakeliteScrewState) => {
+    setPhase(st.phase);
+    setNozzleRetracted(st.nozzleRetracted);
+  }, []);
+
+  const {
+    canvasMountRef,
+    telemetry,
     selectedPartId,
-  ]);
+    setSelectedPartId,
+    hoverInfo,
+    activePreset,
+    dockCollapsed,
+    setDockCollapsed,
+    drawerTab,
+    setDrawerTab,
+    modalAssetPath,
+    setModalAssetPath,
+    webglError,
+    handleFocusPreset,
+  } = useStudioSceneView<
+    BakeliteScrewState,
+    BakeliteScrewPartId,
+    BakeliteScrewHoverInfo,
+    typeof controlsBase,
+    BakeliteScrewCameraPresetId,
+    BakeliteScrewSceneController,
+    'INSPECT' | 'PARTS' | 'PHOTOS',
+    typeof controlsBase & { selectedPartId: BakeliteScrewPartId | null }
+  >({
+    initialState: INITIAL_BAKELITE_SCREW_STATE,
+    initialPreset: 'ISOMETRIC',
+    initialDrawerTab: 'INSPECT',
+    inspectTab: 'INSPECT',
+    webglErrorMessage: 'تعذّر تشغيل العرض ثلاثي الأبعاد للولب الباكيليت على هذا الجهاز.',
+    onInspectorOpenChange,
+    onStateSync: handleStateSync,
+    createController: (mountEl, initState, cbs) =>
+      new BakeliteScrewSceneController(mountEl, initState, cbs),
+    controls: controlsBase,
+    mapControls: (c, pid) => ({ ...c, selectedPartId: pid }),
+  });
 
-  const handleFocusPreset = useCallback((preset: BakeliteScrewCameraPresetId) => {
-    setActivePreset(preset);
-    controllerRef.current?.focusPreset(preset);
-  }, []);
-
-  const handleSetPhase = useCallback((next: BakeliteScrewPhase) => {
-    setAutoCycle(false);
-    setIdleSpinFault(false);
-    setPhase(next);
-    if (next === 'INJECTION' || next === 'MAINTIEN') {
-      setNozzleRetracted(false);
-    }
-    if (next === 'PURGE_AIR' || next === 'EJECTION' || next === 'CURE_HOLD') {
-      setNozzleRetracted(true);
-    }
-    if (next === 'INJECTION') {
-      setSelectedPartId('check_ring_clapet');
-    } else if (next === 'EJECTION') {
-      setSelectedPartId(null);
-      setActivePreset('ISOMETRIC');
-      controllerRef.current?.focusPreset('ISOMETRIC');
-    } else if (next === 'PURGE_AIR') {
-      setSelectedPartId(null);
-    }
-  }, []);
+  const handleSetPhase = useCallback(
+    (next: BakeliteScrewPhase) => {
+      setAutoCycle(false);
+      setIdleSpinFault(false);
+      setPhase(next);
+      if (next === 'INJECTION' || next === 'MAINTIEN') {
+        setNozzleRetracted(false);
+      }
+      if (next === 'PURGE_AIR' || next === 'EJECTION' || next === 'CURE_HOLD') {
+        setNozzleRetracted(true);
+      }
+      if (next === 'INJECTION') {
+        setSelectedPartId('check_ring_clapet');
+      } else if (next === 'EJECTION') {
+        setSelectedPartId(null);
+        handleFocusPreset('ISOMETRIC');
+      } else if (next === 'PURGE_AIR') {
+        setSelectedPartId(null);
+      }
+    },
+    [handleFocusPreset, setSelectedPartId],
+  );
 
   const selectedPart = useMemo(
     () => findBakeliteScrewPartById(selectedPartId),
@@ -250,47 +234,15 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
       data-part-drop={telemetry.partDropNorm.toFixed(2)}
       className="relative w-full h-full bg-[#0d1219]"
     >
-      {/* Full-viewport 3D Canvas */}
-      <div
-        ref={canvasMountRef}
-        data-testid="bakelite-screw-canvas-container"
-        className="absolute inset-0 w-full h-full"
+      <StudioCanvasStage
+        canvasMountRef={canvasMountRef}
+        canvasTestId="bakelite-screw-canvas-container"
+        webglError={webglError}
+        hoverInfo={hoverInfo}
+        hoveredPart={hoveredPart}
+        tooltipMaxWidthClass="max-w-[300px]"
+        tooltipRightClamp={310}
       />
-
-      {webglError && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0d1219] p-6">
-          <div className="max-w-md p-6 rounded-xl bg-[#131b26] border border-slate-700 text-center space-y-2">
-            <h2 className="text-base font-bold text-amber-300">
-              تعذّر تشغيل المشهد ثلاثي الأبعاد
-            </h2>
-            <p className="text-sm text-slate-300">{webglError}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Floating Hover Tooltip */}
-      {hoverInfo && hoveredPart && (
-        <div
-          className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[300px]"
-          style={{
-            left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 310),
-            top: Math.max(82, hoverInfo.screenY - 46),
-          }}
-        >
-          <div className="flex items-center gap-2">
-            <span
-              className="w-2 h-2 rounded-xs shrink-0"
-              style={{ backgroundColor: hoveredPart.accent }}
-            />
-            <span className="text-xs font-semibold text-slate-100 truncate">
-              {hoveredPart.arabicTitle}
-            </span>
-          </div>
-          <div className="text-[11px] text-slate-400 font-mono truncate mt-0.5" dir="ltr">
-            {hoveredPart.frenchName}
-          </div>
-        </div>
-      )}
 
       {/* Organized One UI 8 Slide-Out Engineering Inspector Drawer */}
       <InspectorDrawerShell
@@ -411,35 +363,17 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
             </InspectorSection>
 
             {selectedPart ? (
-              <InspectorSection
+              <StudioPartInspectCard
                 title={selectedPart.arabicTitle}
-                action={
-                  <button
-                    type="button"
-                    onClick={() => handleFocusPreset(selectedPart.cameraPreset)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.1] text-[11px] text-sky-300 shrink-0 cursor-pointer"
-                  >
-                    <Crosshair className="w-3.5 h-3.5" />
-                    <span>تركيز</span>
-                  </button>
-                }
-              >
-                <p className="text-[11px] text-amber-300 font-mono" dir="ltr">
-                  {selectedPart.frenchName}
-                </p>
-                <div className="px-3 py-2 rounded-2xl bg-black/25 border border-white/[0.07] text-[11px]">
-                  <span className="text-slate-400">الدور الحراري والميكانيكي: </span>
-                  <span className="text-amber-200">{selectedPart.thermalMechanicalRole}</span>
-                </div>
-                <p className="text-xs text-slate-200 leading-relaxed">{selectedPart.spec}</p>
-                <div className="p-3 rounded-2xl bg-amber-500/[0.08] border border-amber-400/25 text-xs text-amber-100/90 leading-relaxed">
-                  <div className="flex items-center gap-1.5 font-semibold text-amber-300 mb-1">
-                    <Wrench className="w-3.5 h-3.5" />
-                    <span>توصية التشغيل والصيانة</span>
-                  </div>
-                  {selectedPart.maintenanceNote}
-                </div>
-              </InspectorSection>
+                frenchName={selectedPart.frenchName}
+                contextLabel="الدور الحراري والميكانيكي"
+                contextValue={selectedPart.thermalMechanicalRole}
+                contextValueClass="text-amber-200"
+                bodyText={selectedPart.spec}
+                noteTitle="توصية التشغيل والصيانة"
+                noteText={selectedPart.maintenanceNote}
+                onFocus={() => handleFocusPreset(selectedPart.cameraPreset)}
+              />
             ) : (
               <InspectorSection>
                 <p className="text-xs text-slate-300 leading-relaxed">
@@ -456,51 +390,24 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
             title={`المكونات المعيارية للولب (${BAKELITE_SCREW_PARTS.length} أجزاء)`}
             icon={<Box className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
           >
-            <div className="space-y-1.5">
-              {BAKELITE_SCREW_PARTS.map((part) => {
-                const active = selectedPartId === part.id;
-                return (
-                  <button
-                    key={part.id}
-                    type="button"
-                    data-testid={`screw-part-btn-${part.id}`}
-                    onClick={() => {
-                      setSelectedPartId(part.id);
-                      if (
-                        part.id === 'check_ring_clapet' ||
-                        part.id === 'helical_screw' ||
-                        part.id === 'melt_cushion_zone'
-                      ) {
-                        setCutawayOpen(true);
-                      }
-                      handleFocusPreset(part.cameraPreset);
-                      setDrawerTab('INSPECT');
-                    }}
-                    className={`w-full px-3 py-2.5 rounded-2xl text-right flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-orange-500/18 border border-orange-400/50 text-orange-100'
-                        : 'oneui-soft-row text-slate-200'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold truncate">
-                        {part.arabicTitle}
-                      </div>
-                      <div
-                        className="text-[10px] font-mono text-slate-400 truncate mt-0.5"
-                        dir="ltr"
-                      >
-                        {part.englishName}
-                      </div>
-                    </div>
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: part.accent }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+            <StudioPartsList
+              parts={BAKELITE_SCREW_PARTS}
+              selectedPartId={selectedPartId}
+              activeClassName="bg-orange-500/18 border border-orange-400/50 text-orange-100"
+              getTestId={(part) => `screw-part-btn-${part.id}`}
+              onSelect={(part) => {
+                setSelectedPartId(part.id);
+                if (
+                  part.id === 'check_ring_clapet' ||
+                  part.id === 'helical_screw' ||
+                  part.id === 'melt_cushion_zone'
+                ) {
+                  setCutawayOpen(true);
+                }
+                handleFocusPreset(part.cameraPreset);
+                setDrawerTab('INSPECT');
+              }}
+            />
           </InspectorSection>
         )}
 
@@ -512,23 +419,15 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
           >
             <div className="grid grid-cols-2 gap-2.5">
               {BAKELITE_SCREW_REFERENCE_ASSETS.map((asset) => (
-                <button
+                <StudioReferencePhotoCard
                   key={asset.id}
-                  type="button"
+                  src={asset.path}
+                  alt={asset.titleAr}
+                  title={asset.titleAr}
                   onClick={() => setModalAssetPath(asset.path)}
-                  className="group rounded-2xl bg-black/30 border border-white/[0.08] hover:border-orange-400/50 overflow-hidden text-right cursor-pointer transition-colors"
-                >
-                  <img
-                    src={asset.path}
-                    alt={asset.titleAr}
-                    loading="lazy"
-                    decoding="async"
-                    className={`w-full h-28 object-contain p-1 ${asset.objectPositionClass} bg-white`}
-                  />
-                  <div className="p-2 text-[11px] text-slate-200 leading-snug line-clamp-2">
-                    {asset.titleAr}
-                  </div>
-                </button>
+                  className="border-white/[0.08] hover:border-orange-400/50"
+                  imgClassName={`w-full h-28 object-contain p-1 ${asset.objectPositionClass} bg-white`}
+                />
               ))}
             </div>
           </InspectorSection>
@@ -562,7 +461,6 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
           </>
         }
       >
-        {/* Row 1: Injection Phases & Cycle | Cutaways & Fault Lab */}
         <div className="flex flex-wrap items-stretch gap-2">
           <DockSection
             label="مراحل الحقن والمحاكاة"
@@ -587,39 +485,12 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
               <span>{autoCycle ? 'دورة أوتو ON' : 'دورة كاملة'}</span>
             </DockButton>
 
-            <div
-              role="group"
-              aria-label="مراحل لولب الباكيليت"
-              className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5 flex-wrap max-w-full"
-            >
-              {(
-                [
-                  { id: 'DOSAGE', testId: 'screw-phase-dosage', label: '1. تعمار' },
-                  { id: 'INJECTION', testId: 'screw-phase-injection', label: '2. حقن' },
-                  { id: 'MAINTIEN', testId: 'screw-phase-maintien', label: '3. ضغط' },
-                  { id: 'PURGE_AIR', testId: 'screw-phase-purge', label: '4. تفريغ' },
-                  { id: 'EJECTION', testId: 'screw-phase-ejection', label: '5. قذف' },
-                ] as const
-              ).map((step) => {
-                const active = phase === step.id;
-                return (
-                  <button
-                    key={step.id}
-                    type="button"
-                    data-testid={step.testId}
-                    aria-pressed={active}
-                    onClick={() => handleSetPhase(step.id)}
-                    className={`h-7 px-2.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'oneui-active-capsule'
-                        : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    {step.label}
-                  </button>
-                );
-              })}
-            </div>
+            <StudioSegmentedCapsules
+              ariaLabel="مراحل لولب الباكيليت"
+              options={PHASE_OPTIONS}
+              activeId={phase}
+              onSelect={handleSetPhase}
+            />
 
             <DockButton
               data-testid="screw-recul-buse-btn"
@@ -706,7 +577,6 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
           </DockSection>
         </div>
 
-        {/* Row 2: Thermal & Back-Pressure Sliders | Standardized Camera Rail */}
         <div className="flex flex-wrap items-stretch gap-2">
           <DockSection
             label="ضبط الحرارة والضغط المعاكس"
@@ -791,7 +661,6 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
         </div>
       </UnifiedControlDock>
 
-      {/* Reference Photo Lightbox Modal */}
       {activeModalAsset && (
         <ImageLightboxModal
           src={activeModalAsset.path}

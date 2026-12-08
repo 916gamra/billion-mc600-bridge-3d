@@ -4,6 +4,15 @@
  * and the 6-Station BILLION Manifold Bank connected to double-acting cylinders.
  */
 
+import {
+  clamp,
+  clamp01,
+  createPartFinder,
+  moveToward,
+} from './assemblyStateUtils';
+
+export { clamp01 };
+
 export type DistributorViewMode = 'SINGLE_4_2' | 'DOUBLE_4_3' | 'BANK_MULTI';
 
 export type CenterSpoolType = 'CLOSED' | 'TANDEM_PT';
@@ -230,7 +239,7 @@ export function computeCylinderChamberLayout(
   pistonThickness: number,
   stroke01: number,
 ): CylinderChamberLayout {
-  const clamped = Math.max(0.03, Math.min(0.97, stroke01));
+  const clamped = clamp(stroke01, 0.03, 0.97);
   const rearInnerX = -bodyLen * 0.5 + endCapThickness;
   const frontInnerX = bodyLen * 0.5 - glandThickness;
   const usableBore = Math.max(pistonThickness + 0.04, frontInnerX - rearInnerX);
@@ -271,61 +280,23 @@ export interface BankStationSpec {
   targetCylinder: 'CLAMP' | 'INJECT' | 'EJECT';
 }
 
+const bankSt = (
+  id: string,
+  index: number,
+  codeA: string,
+  codeB: string,
+  titleAr: string,
+  subtitleFr: string,
+  targetCylinder: BankStationSpec['targetCylinder'],
+): BankStationSpec => ({ id, index, codeA, codeB, titleAr, subtitleFr, targetCylinder });
+
 export const BANK_STATION_SPECS: readonly BankStationSpec[] = [
-  {
-    id: 'st_moule',
-    index: 0,
-    codeA: 'YV3',
-    codeB: 'YV10',
-    titleAr: 'غلق / فتح القالب',
-    subtitleFr: 'MOULE',
-    targetCylinder: 'CLAMP',
-  },
-  {
-    id: 'st_verr',
-    index: 1,
-    codeA: 'YV4',
-    codeB: 'YV18',
-    titleAr: 'قفل / فك قفل 140T',
-    subtitleFr: 'VERR 140T',
-    targetCylinder: 'CLAMP',
-  },
-  {
-    id: 'st_buse',
-    index: 2,
-    codeA: 'YV8',
-    codeB: 'YV9',
-    titleAr: 'تقدم / تراجع الفوهة',
-    subtitleFr: 'BUSE',
-    targetCylinder: 'INJECT',
-  },
-  {
-    id: 'st_inject',
-    index: 3,
-    codeA: 'YV5',
-    codeB: 'YV27',
-    titleAr: 'حقن / سحب البريمة',
-    subtitleFr: 'INJECT',
-    targetCylinder: 'INJECT',
-  },
-  {
-    id: 'st_vis',
-    index: 4,
-    codeA: 'YV11',
-    codeB: 'YV16',
-    titleAr: 'دوران البريمة / ضغط عام',
-    subtitleFr: 'VIS / PR',
-    targetCylinder: 'INJECT',
-  },
-  {
-    id: 'st_eject',
-    index: 5,
-    codeA: 'YV14',
-    codeB: 'YV15',
-    titleAr: 'خروج / رجوع الطاردة',
-    subtitleFr: 'EJECT',
-    targetCylinder: 'EJECT',
-  },
+  bankSt('st_moule', 0, 'YV3', 'YV10', 'غلق / فتح القالب', 'MOULE', 'CLAMP'),
+  bankSt('st_verr', 1, 'YV4', 'YV18', 'قفل / فك قفل 140T', 'VERR 140T', 'CLAMP'),
+  bankSt('st_buse', 2, 'YV8', 'YV9', 'تقدم / تراجع الفوهة', 'BUSE', 'INJECT'),
+  bankSt('st_inject', 3, 'YV5', 'YV27', 'حقن / سحب البريمة', 'INJECT', 'INJECT'),
+  bankSt('st_vis', 4, 'YV11', 'YV16', 'دوران البريمة / ضغط عام', 'VIS / PR', 'INJECT'),
+  bankSt('st_eject', 5, 'YV14', 'YV15', 'خروج / رجوع الطاردة', 'EJECT', 'EJECT'),
 ];
 
 export interface DistributorPartSpec {
@@ -338,136 +309,127 @@ export interface DistributorPartSpec {
   diagnosticNoteArabic: string;
 }
 
+const dpPart = (
+  id: DistributorPartId,
+  arabicTitle: string,
+  frenchName: string,
+  accent: string,
+  cameraPreset: DistributorCameraPresetId,
+  roleArabic: string,
+  diagnosticNoteArabic: string,
+): DistributorPartSpec => ({
+  id,
+  arabicTitle,
+  frenchName,
+  accent,
+  cameraPreset,
+  roleArabic,
+  diagnosticNoteArabic,
+});
+
 export const DISTRIBUTOR_PARTS: readonly DistributorPartSpec[] = [
-  {
-    id: 'valve_body_pabt',
-    arabicTitle: 'جسم الموزع ومنافذ P · A · B · T',
-    frenchName: 'Corps CETOP 3 / NG6 (Orifices P, A, B, T)',
-    accent: '#2563eb',
-    cameraPreset: 'SPOOL_CUTAWAY',
-    roleArabic:
-      'الكتلة المعدنية المصبوبة التي تحوي 4 غرف رئيسية: P (دخول الضغط)، A و B (ذهاب وإياب الفيران)، و T (الرجوع للخزان)، وتُثبت على القاعدة بـ 4 براغي CHC.',
-    diagnosticNoteArabic:
-      'يُفحص إحكام حلقات O-Ring الأربعة عند قاعدة الصمام إذا لوحظ هبوط الضغط أو تسريب زيت من أسفل الموزع.',
-  },
-  {
-    id: 'tiroir_spool',
-    arabicTitle: 'المحور المنزلق (Tiroir)',
-    frenchName: 'Tiroir cylindrique de distribution',
-    accent: '#f59e0b',
-    cameraPreset: 'SPOOL_CUTAWAY',
-    roleArabic:
-      'قلب الموزع الميكانيكي؛ ينزلق أفقياً بفعل دفع البوبينة أو النابض ليصل P بـ A أو B ويوجه الغرفة المقابلة إلى T. في 4/3 يحدد شكل كتفيه نوع الوسط (Centre fermé أو Centre tandem).',
-    diagnosticNoteArabic:
-      'اتساخ الزيت أو الحرارة المفرطة يسببان التصاق الـ Tiroir (Gommage) فيبقى الفيران عالقاً رغم فصل الكهرباء.',
-  },
-  {
-    id: 'return_spring_left',
-    arabicTitle: 'نابض الإرجاع / التوسيط الأيسر (روسول A)',
-    frenchName: 'Ressort de rappel / centrage gauche',
-    accent: '#94a3b8',
-    cameraPreset: 'SPOOL_CUTAWAY',
-    roleArabic:
-      'في الموزع 4/3 يوجد نابضان متقابلان يُرجعان الـ Tiroir تلقائياً إلى الوضع الأوسط (0) فور انقطاع التيار عن L1 أو L2.',
-    diagnosticNoteArabic:
-      'كسر النابض يمنع عودة المحور إلى الوضع الأوسط الآمن وقد يُبقي الحركة مستمرة.',
-  },
-  {
-    id: 'return_spring_right',
-    arabicTitle: 'نابض الإرجاع الأيمن (روسول B)',
-    frenchName: 'Ressort de rappel droit (4/2 Monostable & 4/3)',
-    accent: '#64748b',
-    cameraPreset: 'SPOOL_CUTAWAY',
-    roleArabic:
-      'في الموزع 4/2 وحيد البوبينة يوجد هذا النابض الوحيد مقابل البوبينة؛ يفرض وضع الراحة تلقائياً (P→B, A→T) عند غياب 24V.',
-    diagnosticNoteArabic:
-      'الفرق الجوهري بين 4/2 و4/3: الـ 4/2 يملك بوبينة واحدة وروسولاً واحداً للرجوع الفوري، بينما الـ 4/3 يملك بوبينتين ونابضين لوضع أوسط ثابت.',
-  },
-  {
-    id: 'coil_a_l1',
-    arabicTitle: 'البوبينة الأولى L1 (Bobine A · 24V DC)',
-    frenchName: 'Bobine Solénoïde L1 / A (24V)',
-    accent: '#22c55e',
-    cameraPreset: 'DIN_COILS',
-    roleArabic:
-      'ملف كهرومغناطيسي يحوّل إشارة 24V القادمة من الـ PLC إلى قوة دفع ميكانيكية تزحزح الـ Tiroir إلى الوضع 1 (P→A و B→T).',
-    diagnosticNoteArabic:
-      'المقاومة السليمة لملف 24V DC تتراوح عادة بين 18 و30 أوم؛ قراءة OL تعني احتراق الملف (Bobine grillée).',
-  },
-  {
-    id: 'coil_b_l2',
-    arabicTitle: 'البوبينة الثانية L2 (Bobine B · 24V DC)',
-    frenchName: 'Bobine Solénoïde L2 / B (24V — 4/3 uniquement)',
-    accent: '#fb923c',
-    cameraPreset: 'DIN_COILS',
-    roleArabic:
-      'توجد فقط في الموزعات ثنائية البوبينة (4/3) لعكس الاتجاه نحو الوضع 2 (P→B و A→T) وإرجاع الفيران للخلف.',
-    diagnosticNoteArabic:
-      'يُحظر تغذية L1 وL2 معاً في اللحظة نفسها؛ يفرض الـ PLC إنترلوكاً متبادلاً بين مخرجي الحركة.',
-  },
-  {
-    id: 'din_plug_led',
-    arabicTitle: 'فيشة Hirschmann DIN الشفافة واللمبة الصغيرة',
-    frenchName: 'Prise DIN 43650 transparente + Voyant LED interne',
-    accent: '#4ade80',
-    cameraPreset: 'DIN_COILS',
-    roleArabic:
-      'موصل كهربائي قياسي شفاف مقاوم للزيت يحتوي بداخله على لمبة LED صغيرة تضيء لحظياً عند وصول جهد 24V للبوبينة لتشخيص الأعطال بالعين المجردة.',
-    diagnosticNoteArabic:
-      'إذا أضاءت اللمبة الصغيرة ولم يتحرك الفيران فالعطل ميكانيكي (Tiroir عالق أو ملف محروق داخلياً) وليس من الـ PLC.',
-  },
-  {
-    id: 'manual_override_pin',
-    arabicTitle: 'زر الدفع اليدوي (Commande manuelle)',
-    frenchName: 'Bouton poussoir de commande manuelle d’urgence',
-    accent: '#e2e8f0',
-    cameraPreset: 'DIN_COILS',
-    roleArabic:
-      'مسمار معدني صغير في نهاية الصامولة السوداء المسننة يتيح للفني دفع الـ Tiroir ميكانيكياً بمفك للتحقق من سلامة الدائرة الهيدروليكية دون كهرباء.',
-    diagnosticNoteArabic:
-      'إذا تحرك الفيران بالضغط اليدوي ولم يتحرك بالـ 24V، تأكد من الفيشة والملف فوراً.',
-  },
-  {
-    id: 'subplate_manifold',
-    arabicTitle: 'المجمع المشترك والقاعدة (Embase & Bloc Collecteur)',
-    frenchName: 'Bloc collecteur multi-postes (P / T / Limiteur)',
-    accent: '#a855f7',
-    cameraPreset: 'ISOMETRIC',
-    roleArabic:
-      'كتلة ألمنيوم أو فولاذ مشغّلة تجمع 6 موزعات في قناة ضغط P واحدة وقناة رجوع T واحدة مع صمام Limiteur de pression، كما في الموزع الكبير على آلة BILLION.',
-    diagnosticNoteArabic:
-      'يقلّل عدد الخراطيم ويمكّن من استبدال أي موزع 4/3 بسهولة بفك 4 براغي دون فك أنابيب الزيت.',
-  },
-  {
-    id: 'connected_cylinder',
-    arabicTitle: 'الفيران مزدوج الفعل (هيدروليكي ملحوم / ثقيل / هوائي ISO 15552)',
-    frenchName: 'Vérin double effet (Hydraulique soudé · Mill-Type · Pneumatique ISO 15552)',
-    accent: '#06b6d4',
-    cameraPreset: 'CYLINDER_LOAD',
-    roleArabic:
-      'الفيران الهيدروليكي فولاذي ملحوم أو ببراغي ثقيلة يتحمل 160–350 Bar بحلقات توجيه برونزية وجوانات ضغط عالٍ ومنفذي 3/8" BSP، بينما الفيران الهوائي ISO 15552 جسمه ألمنيوم بـ 4 Tirants و culasses مربعة ويعمل على 6–8 Bar فقط.',
-    diagnosticNoteArabic:
-      'تآكل جوانات المكبس يسبب تهريباً داخلياً (By-pass interne) وهبوط قوة الدفع، وتلف Joint racleur الأمامي يسمح بدخول الغبار وخدش الـ Tige chromée.',
-  },
-  {
-    id: 'flexible_hoses_fittings',
-    arabicTitle: 'الفليكسيبلات الهيدروليكية وأنواع الرؤوس (Droit · 90° · Banjo)',
-    frenchName: 'Flexibles EN 853 2SN / EN 856 4SP & Raccords sertis',
-    accent: '#f97316',
-    cameraPreset: 'CYLINDER_LOAD',
-    roleArabic:
-      'خراطيم ضغط عالٍ مقواة بضفيرتين (2SN حتى 215 Bar) أو 4 طبقات حلزونية (4SP حتى 380 Bar) مع جوب مكبوس (Jupe sertie). يُختار الرأس حسب المساحة: مستقيم بصامولة دوّارة، أو كود 90° لتجنب الانثناء الحاد، أو Banjo ببرغي مجوّف وجوانين نحاس للتركيب المضغوط.',
-    diagnosticNoteArabic:
-      'يُمنع ثني الفليكسيبل بأقل من نصف قطر الانحناء المسموح أو تركيب 2SN على دائرة تتجاوز 250 Bar، ويجب استبدال جوانات النحاس عند كل فكّ لبرغي الـ Banjo.',
-  },
+  dpPart(
+    'valve_body_pabt',
+    'جسم الموزع ومنافذ P · A · B · T',
+    'Corps CETOP 3 / NG6 (Orifices P, A, B, T)',
+    '#2563eb',
+    'SPOOL_CUTAWAY',
+    'الكتلة المعدنية المصبوبة التي تحوي 4 غرف رئيسية: P (دخول الضغط)، A و B (ذهاب وإياب الفيران)، و T (الرجوع للخزان)، وتُثبت على القاعدة بـ 4 براغي CHC.',
+    'يُفحص إحكام حلقات O-Ring الأربعة عند قاعدة الصمام إذا لوحظ هبوط الضغط أو تسريب زيت من أسفل الموزع.',
+  ),
+  dpPart(
+    'tiroir_spool',
+    'المحور المنزلق (Tiroir)',
+    'Tiroir cylindrique de distribution',
+    '#f59e0b',
+    'SPOOL_CUTAWAY',
+    'قلب الموزع الميكانيكي؛ ينزلق أفقياً بفعل دفع البوبينة أو النابض ليصل P بـ A أو B ويوجه الغرفة المقابلة إلى T. في 4/3 يحدد شكل كتفيه نوع الوسط (Centre fermé أو Centre tandem).',
+    'اتساخ الزيت أو الحرارة المفرطة يسببان التصاق الـ Tiroir (Gommage) فيبقى الفيران عالقاً رغم فصل الكهرباء.',
+  ),
+  dpPart(
+    'return_spring_left',
+    'نابض الإرجاع / التوسيط الأيسر (روسول A)',
+    'Ressort de rappel / centrage gauche',
+    '#94a3b8',
+    'SPOOL_CUTAWAY',
+    'في الموزع 4/3 يوجد نابضان متقابلان يُرجعان الـ Tiroir تلقائياً إلى الوضع الأوسط (0) فور انقطاع التيار عن L1 أو L2.',
+    'كسر النابض يمنع عودة المحور إلى الوضع الأوسط الآمن وقد يُبقي الحركة مستمرة.',
+  ),
+  dpPart(
+    'return_spring_right',
+    'نابض الإرجاع الأيمن (روسول B)',
+    'Ressort de rappel droit (4/2 Monostable & 4/3)',
+    '#64748b',
+    'SPOOL_CUTAWAY',
+    'في الموزع 4/2 وحيد البوبينة يوجد هذا النابض الوحيد مقابل البوبينة؛ يفرض وضع الراحة تلقائياً (P→B, A→T) عند غياب 24V.',
+    'الفرق الجوهري بين 4/2 و4/3: الـ 4/2 يملك بوبينة واحدة وروسولاً واحداً للرجوع الفوري، بينما الـ 4/3 يملك بوبينتين ونابضين لوضع أوسط ثابت.',
+  ),
+  dpPart(
+    'coil_a_l1',
+    'البوبينة الأولى L1 (Bobine A · 24V DC)',
+    'Bobine Solénoïde L1 / A (24V)',
+    '#22c55e',
+    'DIN_COILS',
+    'ملف كهرومغناطيسي يحوّل إشارة 24V القادمة من الـ PLC إلى قوة دفع ميكانيكية تزحزح الـ Tiroir إلى الوضع 1 (P→A و B→T).',
+    'المقاومة السليمة لملف 24V DC تتراوح عادة بين 18 و30 أوم؛ قراءة OL تعني احتراق الملف (Bobine grillée).',
+  ),
+  dpPart(
+    'coil_b_l2',
+    'البوبينة الثانية L2 (Bobine B · 24V DC)',
+    'Bobine Solénoïde L2 / B (24V — 4/3 uniquement)',
+    '#fb923c',
+    'DIN_COILS',
+    'توجد فقط في الموزعات ثنائية البوبينة (4/3) لعكس الاتجاه نحو الوضع 2 (P→B و A→T) وإرجاع الفيران للخلف.',
+    'يُحظر تغذية L1 وL2 معاً في اللحظة نفسها؛ يفرض الـ PLC إنترلوكاً متبادلاً بين مخرجي الحركة.',
+  ),
+  dpPart(
+    'din_plug_led',
+    'فيشة Hirschmann DIN الشفافة واللمبة الصغيرة',
+    'Prise DIN 43650 transparente + Voyant LED interne',
+    '#4ade80',
+    'DIN_COILS',
+    'موصل كهربائي قياسي شفاف مقاوم للزيت يحتوي بداخله على لمبة LED صغيرة تضيء لحظياً عند وصول جهد 24V للبوبينة لتشخيص الأعطال بالعين المجردة.',
+    'إذا أضاءت اللمبة الصغيرة ولم يتحرك الفيران فالعطل ميكانيكي (Tiroir عالق أو ملف محروق داخلياً) وليس من الـ PLC.',
+  ),
+  dpPart(
+    'manual_override_pin',
+    'زر الدفع اليدوي (Commande manuelle)',
+    'Bouton poussoir de commande manuelle d’urgence',
+    '#e2e8f0',
+    'DIN_COILS',
+    'مسمار معدني صغير في نهاية الصامولة السوداء المسننة يتيح للفني دفع الـ Tiroir ميكانيكياً بمفك للتحقق من سلامة الدائرة الهيدروليكية دون كهرباء.',
+    'إذا تحرك الفيران بالضغط اليدوي ولم يتحرك بالـ 24V، تأكد من الفيشة والملف فوراً.',
+  ),
+  dpPart(
+    'subplate_manifold',
+    'المجمع المشترك والقاعدة (Embase & Bloc Collecteur)',
+    'Bloc collecteur multi-postes (P / T / Limiteur)',
+    '#a855f7',
+    'ISOMETRIC',
+    'كتلة ألمنيوم أو فولاذ مشغّلة تجمع 6 موزعات في قناة ضغط P واحدة وقناة رجوع T واحدة مع صمام Limiteur de pression، كما في الموزع الكبير على آلة BILLION.',
+    'يقلّل عدد الخراطيم ويمكّن من استبدال أي موزع 4/3 بسهولة بفك 4 براغي دون فك أنابيب الزيت.',
+  ),
+  dpPart(
+    'connected_cylinder',
+    'الفيران مزدوج الفعل (هيدروليكي ملحوم / ثقيل / هوائي ISO 15552)',
+    'Vérin double effet (Hydraulique soudé · Mill-Type · Pneumatique ISO 15552)',
+    '#06b6d4',
+    'CYLINDER_LOAD',
+    'الفيران الهيدروليكي فولاذي ملحوم أو ببراغي ثقيلة يتحمل 160–350 Bar بحلقات توجيه برونزية وجوانات ضغط عالٍ ومنفذي 3/8" BSP، بينما الفيران الهوائي ISO 15552 جسمه ألمنيوم بـ 4 Tirants و culasses مربعة ويعمل على 6–8 Bar فقط.',
+    'تآكل جوانات المكبس يسبب تهريباً داخلياً (By-pass interne) وهبوط قوة الدفع، وتلف Joint racleur الأمامي يسمح بدخول الغبار وخدش الـ Tige chromée.',
+  ),
+  dpPart(
+    'flexible_hoses_fittings',
+    'الفليكسيبلات الهيدروليكية وأنواع الرؤوس (Droit · 90° · Banjo)',
+    'Flexibles EN 853 2SN / EN 856 4SP & Raccords sertis',
+    '#f97316',
+    'CYLINDER_LOAD',
+    'خراطيم ضغط عالٍ مقواة بضفيرتين (2SN حتى 215 Bar) أو 4 طبقات حلزونية (4SP حتى 380 Bar) مع جوب مكبوس (Jupe sertie). يُختار الرأس حسب المساحة: مستقيم بصامولة دوّارة، أو كود 90° لتجنب الانثناء الحاد، أو Banjo ببرغي مجوّف وجوانين نحاس للتركيب المضغوط.',
+    'يُمنع ثني الفليكسيبل بأقل من نصف قطر الانحناء المسموح أو تركيب 2SN على دائرة تتجاوز 250 Bar، ويجب استبدال جوانات النحاس عند كل فكّ لبرغي الـ Banjo.',
+  ),
 ];
 
-export function findDistributorPartById(
-  id: DistributorPartId | null | undefined,
-): DistributorPartSpec | undefined {
-  if (!id) return undefined;
-  return DISTRIBUTOR_PARTS.find((p) => p.id === id);
-}
+export const findDistributorPartById = createPartFinder(DISTRIBUTOR_PARTS);
 
 export type DistributorReferenceCategory = 'VALVES' | 'CYLINDERS' | 'HOSES';
 
@@ -479,136 +441,144 @@ export interface DistributorReferenceAsset {
   path: string;
 }
 
+const dpRef = (
+  id: string,
+  category: DistributorReferenceCategory,
+  title: string,
+  subtitle: string,
+  path: string,
+): DistributorReferenceAsset => ({ id, category, title, subtitle, path });
+
 export const DISTRIBUTOR_REFERENCE_ASSETS: readonly DistributorReferenceAsset[] = [
   // --- VALVES (10 real photos) ---
-  {
-    id: 'ref_distrib_4_2_cutaway',
-    category: 'VALVES',
-    title: 'تشريح موزع 4/2 وحيد البوبينة (24V~ + روسول + T·A·P·B)',
-    subtitle: 'بوبينة واحدة على اليسار + محور Tiroir + روسول إرجاع وحيد على اليمين',
-    path: '/assets/aistudio/hyd_ref_distrib_4_2_cutaway.jpg',
-  },
-  {
-    id: 'ref_distrib_4_3_states',
-    category: 'VALVES',
-    title: 'المراحل الثلاث لموزع 4/3 ثنائي البوبينات (Repos / L1 / L2)',
-    subtitle: 'تبديل مسار الضغط الأحمر والرجوع الأزرق مع نابضَي التوسيط L1 & L2 24V~',
-    path: '/assets/aistudio/hyd_ref_distrib_4_3_states.jpg',
-  },
-  {
-    id: 'ref_distrib_ouesthyd_cutaway',
-    category: 'VALVES',
-    title: 'تشريح Ouest Hydraulique المسمّى (Bobine · Tiroir · Hirschmann)',
-    subtitle: 'بيان واضح للبوبينتين (A)/(B) والنابضين والوضع الأوسط Centre fermé',
-    path: '/assets/aistudio/hyd_ref_distrib_ouesthyd_cutaway.jpg',
-  },
-  {
-    id: 'ref_distrib_eaton_double',
-    category: 'VALVES',
-    title: 'موزع EATON Vickers CETOP 3 ثنائي البوبينة (Centre tandem P→T)',
-    subtitle: 'أزرق صناعي + 4 براغي CHC + فيشتان DIN + الرمز A B / P T بالوسط الترادفي',
-    path: '/assets/aistudio/hyd_ref_distrib_eaton_double.jpg',
-  },
-  {
-    id: 'ref_distrib_hideke_double',
-    category: 'VALVES',
-    title: 'موزع Hideke SWH-G02 ثنائي البوبينة بفيشتين شفافتين',
-    subtitle: 'بوبينتان متقابلتان a/b بلمبة تشخيص داخل فيشة DIN شفافة ونابضين',
-    path: '/assets/aistudio/hyd_ref_distrib_hideke_double.jpg',
-  },
-  {
-    id: 'ref_distrib_4we_hislo',
-    category: 'VALVES',
-    title: 'موزع 4WE6 وحيد البوبينة (فيشة DIN شفافة + صامولة مسننة)',
-    subtitle: 'التصميم الحقيقي للبوبينة الواحدة مع زر الدفع اليدوي والرمز المطبوع',
-    path: '/assets/aistudio/hyd_ref_distrib_4we_hislo.jpg',
-  },
-  {
-    id: 'ref_distrib_subplate',
-    category: 'VALVES',
-    title: 'قاعدة التركيب الجانبية Embase والسدادات الصفراء',
-    subtitle: 'تركيب الموزع على الكتلة المشتركة مع منافذ التوصيل الجانبية',
-    path: '/assets/aistudio/hyd_ref_distrib_subplate.jpg',
-  },
-  {
-    id: 'ref_distrib_symbol_pabt',
-    category: 'VALVES',
-    title: 'مقطع القاعدة ومخطط المنافذ P · A · B · T',
-    subtitle: 'ربط الضغط والرجوع والمشغّل عبر القنوات الداخلية للقاعدة',
-    path: '/assets/aistudio/hyd_ref_distrib_symbol_pabt.jpg',
-  },
-  {
-    id: 'ref_distrib_bank_6',
-    category: 'VALVES',
-    title: 'الموزع الكبير: مجمع 6 محطات ثنائية البوبينة مع لمبات DIN مضيئة',
-    subtitle: 'تجميعة ألمنيوم حقيقية مع 6 موزعات 4/3 ولمبات حمراء مضيئة داخل الفيشات',
-    path: '/assets/aistudio/hyd_ref_distrib_bank_6.jpg',
-  },
-  {
-    id: 'ref_distrib_bank_12',
-    category: 'VALVES',
-    title: 'مجمع Hydrodis الصناعي متعدد المحطات بمنافذ جانبية',
-    subtitle: 'توزيع مركزي للزيت المضغوط P/T مع سدادات المعايرة والربط المباشر',
-    path: '/assets/aistudio/hyd_ref_distrib_bank_12.jpg',
-  },
+  dpRef(
+    'ref_distrib_4_2_cutaway',
+    'VALVES',
+    'تشريح موزع 4/2 وحيد البوبينة (24V~ + روسول + T·A·P·B)',
+    'بوبينة واحدة على اليسار + محور Tiroir + روسول إرجاع وحيد على اليمين',
+    '/assets/aistudio/hyd_ref_distrib_4_2_cutaway.jpg',
+  ),
+  dpRef(
+    'ref_distrib_4_3_states',
+    'VALVES',
+    'المراحل الثلاث لموزع 4/3 ثنائي البوبينات (Repos / L1 / L2)',
+    'تبديل مسار الضغط الأحمر والرجوع الأزرق مع نابضَي التوسيط L1 & L2 24V~',
+    '/assets/aistudio/hyd_ref_distrib_4_3_states.jpg',
+  ),
+  dpRef(
+    'ref_distrib_ouesthyd_cutaway',
+    'VALVES',
+    'تشريح Ouest Hydraulique المسمّى (Bobine · Tiroir · Hirschmann)',
+    'بيان واضح للبوبينتين (A)/(B) والنابضين والوضع الأوسط Centre fermé',
+    '/assets/aistudio/hyd_ref_distrib_ouesthyd_cutaway.jpg',
+  ),
+  dpRef(
+    'ref_distrib_eaton_double',
+    'VALVES',
+    'موزع EATON Vickers CETOP 3 ثنائي البوبينة (Centre tandem P→T)',
+    'أزرق صناعي + 4 براغي CHC + فيشتان DIN + الرمز A B / P T بالوسط الترادفي',
+    '/assets/aistudio/hyd_ref_distrib_eaton_double.jpg',
+  ),
+  dpRef(
+    'ref_distrib_hideke_double',
+    'VALVES',
+    'موزع Hideke SWH-G02 ثنائي البوبينة بفيشتين شفافتين',
+    'بوبينتان متقابلتان a/b بلمبة تشخيص داخل فيشة DIN شفافة ونابضين',
+    '/assets/aistudio/hyd_ref_distrib_hideke_double.jpg',
+  ),
+  dpRef(
+    'ref_distrib_4we_hislo',
+    'VALVES',
+    'موزع 4WE6 وحيد البوبينة (فيشة DIN شفافة + صامولة مسننة)',
+    'التصميم الحقيقي للبوبينة الواحدة مع زر الدفع اليدوي والرمز المطبوع',
+    '/assets/aistudio/hyd_ref_distrib_4we_hislo.jpg',
+  ),
+  dpRef(
+    'ref_distrib_subplate',
+    'VALVES',
+    'قاعدة التركيب الجانبية Embase والسدادات الصفراء',
+    'تركيب الموزع على الكتلة المشتركة مع منافذ التوصيل الجانبية',
+    '/assets/aistudio/hyd_ref_distrib_subplate.jpg',
+  ),
+  dpRef(
+    'ref_distrib_symbol_pabt',
+    'VALVES',
+    'مقطع القاعدة ومخطط المنافذ P · A · B · T',
+    'ربط الضغط والرجوع والمشغّل عبر القنوات الداخلية للقاعدة',
+    '/assets/aistudio/hyd_ref_distrib_symbol_pabt.jpg',
+  ),
+  dpRef(
+    'ref_distrib_bank_6',
+    'VALVES',
+    'الموزع الكبير: مجمع 6 محطات ثنائية البوبينة مع لمبات DIN مضيئة',
+    'تجميعة ألمنيوم حقيقية مع 6 موزعات 4/3 ولمبات حمراء مضيئة داخل الفيشات',
+    '/assets/aistudio/hyd_ref_distrib_bank_6.jpg',
+  ),
+  dpRef(
+    'ref_distrib_bank_12',
+    'VALVES',
+    'مجمع Hydrodis الصناعي متعدد المحطات بمنافذ جانبية',
+    'توزيع مركزي للزيت المضغوط P/T مع سدادات المعايرة والربط المباشر',
+    '/assets/aistudio/hyd_ref_distrib_bank_12.jpg',
+  ),
   // --- CYLINDERS (5 real hydraulic & pneumatic photos) ---
-  {
-    id: 'ref_verin_hyd_cutaway',
-    category: 'CYLINDERS',
-    title: 'تشريح فيران هيدروليكي مزدوج الفعل (Euromat 3D Cutaway)',
-    subtitle: 'فût فولاذي سميك، مكبس بجوانات برتقالية، منفذان ملحومان، روتول خلفي، وبراغي امتصاص الصدمة',
-    path: '/assets/aistudio/hyd_ref_verin_hyd_cutaway.jpg',
-  },
-  {
-    id: 'ref_verin_hyd_plan_32_20',
-    category: 'CYLINDERS',
-    title: 'مخطط هندسي لفيران هيدروليكي 32/20 (الشوط D ومنافذ 3/8" BSP)',
-    subtitle: 'توضيح دقيق للجوانات الزرقاء الأمامية، صامولة المكبس، والروتولات المستعرضة مع المشاحم',
-    path: '/assets/aistudio/hyd_ref_verin_hyd_plan_32_20.jpg',
-  },
-  {
-    id: 'ref_verin_hyd_mill_type',
-    category: 'CYLINDERS',
-    title: 'فيران هيدروليكي صناعي ثقيل Mill-Type (Cowan Dynamics Modèle R)',
-    subtitle: 'فوندات بولونيه ثقيلة، باغة توجيه برونزية طويلة، وجوانات ضغط فائق للآلات الثقيلة',
-    path: '/assets/aistudio/hyd_ref_verin_hyd_mill_type.jpg',
-  },
-  {
-    id: 'ref_verin_pneu_iso15552',
-    category: 'CYLINDERS',
-    title: 'فيران هوائي مزدوج الفعل ISO 15552 (Aignep 50×450)',
-    subtitle: 'جسم ألمنيوم مؤكسد مع 4 أعمدة شد (Tirants) وCulasses مربعة ومنافذ هواء علوية',
-    path: '/assets/aistudio/hyd_ref_verin_pneu_iso15552.jpg',
-  },
-  {
-    id: 'ref_verin_pneu_schema',
-    category: 'CYLINDERS',
-    title: 'رسم هندسي معياري ISO 15552 للفيران الهوائي',
-    subtitle: 'مقارنة البنية المربعة بالـ Tirants ومنافذ الهواء المدمجة مقابل الفيران الهيدروليكي الملحوم',
-    path: '/assets/aistudio/hyd_ref_verin_pneu_schema.jpg',
-  },
+  dpRef(
+    'ref_verin_hyd_cutaway',
+    'CYLINDERS',
+    'تشريح فيران هيدروليكي مزدوج الفعل (Euromat 3D Cutaway)',
+    'فût فولاذي سميك، مكبس بجوانات برتقالية، منفذان ملحومان، روتول خلفي، وبراغي امتصاص الصدمة',
+    '/assets/aistudio/hyd_ref_verin_hyd_cutaway.jpg',
+  ),
+  dpRef(
+    'ref_verin_hyd_plan_32_20',
+    'CYLINDERS',
+    'مخطط هندسي لفيران هيدروليكي 32/20 (الشوط D ومنافذ 3/8" BSP)',
+    'توضيح دقيق للجوانات الزرقاء الأمامية، صامولة المكبس، والروتولات المستعرضة مع المشاحم',
+    '/assets/aistudio/hyd_ref_verin_hyd_plan_32_20.jpg',
+  ),
+  dpRef(
+    'ref_verin_hyd_mill_type',
+    'CYLINDERS',
+    'فيران هيدروليكي صناعي ثقيل Mill-Type (Cowan Dynamics Modèle R)',
+    'فوندات بولونيه ثقيلة، باغة توجيه برونزية طويلة، وجوانات ضغط فائق للآلات الثقيلة',
+    '/assets/aistudio/hyd_ref_verin_hyd_mill_type.jpg',
+  ),
+  dpRef(
+    'ref_verin_pneu_iso15552',
+    'CYLINDERS',
+    'فيران هوائي مزدوج الفعل ISO 15552 (Aignep 50×450)',
+    'جسم ألمنيوم مؤكسد مع 4 أعمدة شد (Tirants) وCulasses مربعة ومنافذ هواء علوية',
+    '/assets/aistudio/hyd_ref_verin_pneu_iso15552.jpg',
+  ),
+  dpRef(
+    'ref_verin_pneu_schema',
+    'CYLINDERS',
+    'رسم هندسي معياري ISO 15552 للفيران الهوائي',
+    'مقارنة البنية المربعة بالـ Tirants ومنافذ الهواء المدمجة مقابل الفيران الهيدروليكي الملحوم',
+    '/assets/aistudio/hyd_ref_verin_pneu_schema.jpg',
+  ),
   // --- FLEXIBLE HOSES & FITTINGS (3 real photos) ---
-  {
-    id: 'ref_flexible_raccords_2sn',
-    category: 'HOSES',
-    title: 'تشكيلة فليكسيبلات SAE 100R2AT / 2SN ورؤوس التوصيل المكبوسة',
-    subtitle: 'رؤوس مستقيمة، كود 45°، وكود 90° مع جوب كبس فولاذي (Jupe sertie) حسب اتجاه المونتاج',
-    path: '/assets/aistudio/hyd_ref_flexible_raccords_2sn.jpg',
-  },
-  {
-    id: 'ref_flexible_droit',
-    category: 'HOSES',
-    title: 'فليكسيبل هيدروليكي عالي الضغط برأسين مستقيمين (Écrou tournant)',
-    subtitle: 'خرطوم أسود مقوّى بضفائر فولاذية مع صامولة دوّارة سداسية للشدّ دون التواء',
-    path: '/assets/aistudio/hyd_ref_flexible_droit.jpg',
-  },
-  {
-    id: 'ref_flexible_banjo',
-    category: 'HOSES',
-    title: 'فليكسيبلات برأس Banjo + براغي مجوّفة + 4 جوانات نحاس (3/8" و 1/4")',
-    subtitle: 'حل مدمج للمساحات الضيقة مع برغي Vis creuse مثقوب وحلقتَي نحاس للإحكام',
-    path: '/assets/aistudio/hyd_ref_flexible_banjo.jpg',
-  },
+  dpRef(
+    'ref_flexible_raccords_2sn',
+    'HOSES',
+    'تشكيلة فليكسيبلات SAE 100R2AT / 2SN ورؤوس التوصيل المكبوسة',
+    'رؤوس مستقيمة، كود 45°، وكود 90° مع جوب كبس فولاذي (Jupe sertie) حسب اتجاه المونتاج',
+    '/assets/aistudio/hyd_ref_flexible_raccords_2sn.jpg',
+  ),
+  dpRef(
+    'ref_flexible_droit',
+    'HOSES',
+    'فليكسيبل هيدروليكي عالي الضغط برأسين مستقيمين (Écrou tournant)',
+    'خرطوم أسود مقوّى بضفائر فولاذية مع صامولة دوّارة سداسية للشدّ دون التواء',
+    '/assets/aistudio/hyd_ref_flexible_droit.jpg',
+  ),
+  dpRef(
+    'ref_flexible_banjo',
+    'HOSES',
+    'فليكسيبلات برأس Banjo + براغي مجوّفة + 4 جوانات نحاس (3/8" و 1/4")',
+    'حل مدمج للمساحات الضيقة مع برغي Vis creuse مثقوب وحلقتَي نحاس للإحكام',
+    '/assets/aistudio/hyd_ref_flexible_banjo.jpg',
+  ),
 ];
 
 export interface DistributorState {
@@ -690,20 +660,11 @@ export const INITIAL_DISTRIBUTOR_STATE: DistributorState = {
     'الوضع الأوسط (Repos · 0): النابضان يثبّتان الـ Tiroir في المنتصف — منفذا A وB محكومان والفيران ثابت، والضغط P يتصرف للخزان T (Centre tandem)',
 };
 
-function moveToward(cur: number, target: number, step: number): number {
-  if (Math.abs(target - cur) <= step) return target;
-  return cur + Math.sign(target - cur) * step;
-}
-
-export function clamp01(v: number): number {
-  return Math.max(0, Math.min(1, v));
-}
-
 export function stepDistributorState(
   prev: DistributorState,
   dtRaw: number,
 ): DistributorState {
-  const dt = Math.max(0.001, Math.min(dtRaw, 0.1));
+  const dt = clamp(dtRaw, 0.001, 0.1);
   const next: DistributorState = {
     ...prev,
     bankStationCommands: [...prev.bankStationCommands],

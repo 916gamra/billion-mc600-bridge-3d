@@ -46,11 +46,13 @@ export interface MachineHoverInfo {
   partId: MachinePartId;
   screenX: number;
   screenY: number;
+  isPreventivePlaque?: boolean;
 }
 
 export interface MachineSceneCallbacks {
   onSelectPart: (partId: MachinePartId | null) => void;
   onHoverPart: (info: MachineHoverInfo | null) => void;
+  onOpenPreventiveModal?: () => void;
   onTelemetryUpdate?: (
     control: MachineControlState,
     snapshot: MachineKinematicSnapshot,
@@ -265,14 +267,21 @@ export class MachineSceneController {
     this.pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
   }
 
-  private pickPart(event: PointerEvent): MachinePartId | null {
+  private pickHit(
+    event: PointerEvent,
+  ): { partId: MachinePartId; isPreventivePlaque: boolean } | null {
     this.updatePointerNdc(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     const hits = this.raycaster.intersectObjects(this.machine.interactables, false);
     for (const hit of hits) {
       if (!this.isEffectivelyVisible(hit.object)) continue;
       const pid = hit.object.userData.machinePartId as MachinePartId | undefined;
-      if (pid) return pid;
+      if (pid) {
+        return {
+          partId: pid,
+          isPreventivePlaque: Boolean(hit.object.userData.openPreventiveDoc),
+        };
+      }
     }
     return null;
   }
@@ -294,8 +303,12 @@ export class MachineSceneController {
     const dx = e.clientX - this.pointerDownPos.x;
     const dy = e.clientY - this.pointerDownPos.y;
     if (Math.hypot(dx, dy) > 6) return;
-    const picked = this.pickPart(e);
-    this.callbacks.onSelectPart(picked);
+    const hit = this.pickHit(e);
+    if (hit?.isPreventivePlaque && this.callbacks.onOpenPreventiveModal) {
+      this.callbacks.onOpenPreventiveModal();
+      return;
+    }
+    this.callbacks.onSelectPart(hit?.partId ?? null);
   };
 
   private onPointerMove = (e: PointerEvent): void => {
@@ -303,16 +316,18 @@ export class MachineSceneController {
     if (now - this.lastHoverRaycastMs < 55) return;
     this.lastHoverRaycastMs = now;
 
-    const partId = this.pickPart(e);
+    const hit = this.pickHit(e);
+    const partId = hit?.partId ?? null;
     const changed = partId !== this.hoveredPartId;
     this.hoveredPartId = partId;
     this.renderer.domElement.style.cursor = partId ? 'pointer' : 'grab';
 
-    if (partId) {
+    if (hit) {
       this.callbacks.onHoverPart({
-        partId,
+        partId: hit.partId,
         screenX: e.clientX,
         screenY: e.clientY,
+        isPreventivePlaque: hit.isPreventivePlaque,
       });
     } else if (changed) {
       this.callbacks.onHoverPart(null);
@@ -398,6 +413,11 @@ export class MachineSceneController {
     this.machine.doorCamLedMat.emissiveIntensity = 0.95;
 
     // 2. Two-Stage Hydro-Mechanical Clamping (Small V-Toggle Approach + Massive 140T Plunger Ram + Inverted L-Bar)
+    // During FC2 safety over-travel test ("بدون قالب"), hide mold halves so full piston limit stroke is physically unobstructed!
+    const moldMounted = !control.overtravelTestActive;
+    this.machine.movingMoldGroup.visible = moldMounted;
+    this.machine.fixedMoldGroup.visible = moldMounted;
+
     const sol = solveHydroMechanicalClamping(
       snapshot.toggleProgress,
       snapshot.plungerProgress,

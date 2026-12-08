@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
-  Crosshair,
   GitBranch,
   Hand,
   Image as ImageIcon,
@@ -24,6 +23,14 @@ import {
   InspectorSection,
 } from './InspectorShell';
 import { ImageLightboxModal } from './ImageLightboxModal';
+import {
+  StudioCanvasStage,
+  StudioPartInspectCard,
+  StudioPartsList,
+  StudioReferencePhotoCard,
+  StudioSegmentedCapsules,
+  useStudioSceneView,
+} from './StudioViewCommon';
 import {
   ActuatorTechnology,
   BANK_STATION_SPECS,
@@ -54,10 +61,10 @@ interface DistributorViewProps {
   onInspectorOpenChange: (open: boolean) => void;
 }
 
-const MODE_TABS: { id: DistributorViewMode; label: string; sub: string }[] = [
-  { id: 'SINGLE_4_2', label: '4/2 بوبينة', sub: 'Monostable' },
-  { id: 'DOUBLE_4_3', label: '4/3 بوبينتان', sub: 'Bistable' },
-  { id: 'BANK_MULTI', label: 'موزع كبير 6×2', sub: 'Bloc BILLION' },
+const MODE_TABS: { id: DistributorViewMode; label: string; testId: string }[] = [
+  { id: 'SINGLE_4_2', label: '4/2 بوبينة', testId: 'distrib-mode-SINGLE_4_2' },
+  { id: 'DOUBLE_4_3', label: '4/3 بوبينتان', testId: 'distrib-mode-DOUBLE_4_3' },
+  { id: 'BANK_MULTI', label: 'موزع كبير 6×2', testId: 'distrib-mode-BANK_MULTI' },
 ];
 
 const CAMERA_PRESETS: { id: DistributorCameraPresetId; label: string }[] = [
@@ -67,43 +74,46 @@ const CAMERA_PRESETS: { id: DistributorCameraPresetId; label: string }[] = [
   { id: 'CYLINDER_LOAD', label: 'الفيران والفليكسيبلات' },
 ];
 
-const ACTUATOR_OPTIONS: { id: ActuatorTechnology; label: string }[] = [
-  { id: 'HYDRAULIC_WELDED', label: 'ملحوم 50/30' },
-  { id: 'HYDRAULIC_MILL', label: 'ثقيل 80/50' },
-  { id: 'PNEUMATIC_ISO15552', label: 'هوائي ISO' },
+const ACTUATOR_OPTIONS: { id: ActuatorTechnology; label: string; testId: string }[] = [
+  { id: 'HYDRAULIC_WELDED', label: 'ملحوم 50/30', testId: 'distrib-actuator-HYDRAULIC_WELDED' },
+  { id: 'HYDRAULIC_MILL', label: 'ثقيل 80/50', testId: 'distrib-actuator-HYDRAULIC_MILL' },
+  { id: 'PNEUMATIC_ISO15552', label: 'هوائي ISO', testId: 'distrib-actuator-PNEUMATIC_ISO15552' },
 ];
 
-const FITTING_OPTIONS: { id: HoseFittingHead; label: string }[] = [
-  { id: 'STRAIGHT_SWIVEL', label: 'مستقيم' },
-  { id: 'ELBOW_90', label: 'كود 90°' },
-  { id: 'BANJO_BOLT', label: 'بانجو' },
+const FITTING_OPTIONS: { id: HoseFittingHead; label: string; testId: string }[] = [
+  { id: 'STRAIGHT_SWIVEL', label: 'مستقيم', testId: 'distrib-fitting-STRAIGHT_SWIVEL' },
+  { id: 'ELBOW_90', label: 'كود 90°', testId: 'distrib-fitting-ELBOW_90' },
+  { id: 'BANJO_BOLT', label: 'بانجو', testId: 'distrib-fitting-BANJO_BOLT' },
 ];
 
-const HOSE_CLASS_OPTIONS: { id: HosePressureClass; label: string }[] = [
-  { id: 'EN853_2SN', label: '2SN · 215B' },
-  { id: 'EN856_4SP', label: '4SP · 380B' },
+const HOSE_CLASS_OPTIONS: { id: HosePressureClass; label: string; testId: string }[] = [
+  { id: 'EN853_2SN', label: '2SN · 215B', testId: 'distrib-hose-class-EN853_2SN' },
+  { id: 'EN856_4SP', label: '4SP · 380B', testId: 'distrib-hose-class-EN856_4SP' },
 ];
 
-const GALLERY_FILTERS: { id: 'ALL' | DistributorReferenceCategory; label: string }[] = [
-  { id: 'ALL', label: 'الكل (18)' },
-  { id: 'CYLINDERS', label: 'الفيرانات (5)' },
-  { id: 'HOSES', label: 'الفليكسيبلات (3)' },
-  { id: 'VALVES', label: 'الموزعات (10)' },
+const FAULT_OPTIONS: { id: DistributorFaultType; label: string; testId: string }[] = [
+  { id: 'NONE', label: 'وضع سليم', testId: 'distrib-fault-NONE' },
+  { id: 'COIL_BURNT', label: 'ملف محترق', testId: 'distrib-fault-COIL_BURNT' },
+  { id: 'SPOOL_JAMMED', label: 'Tiroir عالق', testId: 'distrib-fault-SPOOL_JAMMED' },
+];
+
+const GALLERY_FILTERS: {
+  id: 'ALL' | DistributorReferenceCategory;
+  label: string;
+  testId: string;
+}[] = [
+  { id: 'ALL', label: 'الكل (18)', testId: 'distrib-gallery-filter-ALL' },
+  { id: 'CYLINDERS', label: 'الفيرانات (5)', testId: 'distrib-gallery-filter-CYLINDERS' },
+  { id: 'HOSES', label: 'الفليكسيبلات (3)', testId: 'distrib-gallery-filter-HOSES' },
+  { id: 'VALVES', label: 'الموزعات (10)', testId: 'distrib-gallery-filter-VALVES' },
 ];
 
 export const DistributorView: React.FC<DistributorViewProps> = ({
   inspectorOpen,
   onInspectorOpenChange,
 }) => {
-  const canvasMountRef = useRef<HTMLDivElement | null>(null);
-  const controllerRef = useRef<DistributorSceneController | null>(null);
-
-  const [mode, setMode] = useState<DistributorViewMode>(
-    INITIAL_DISTRIBUTOR_STATE.mode,
-  );
-  const [cutawayOpen, setCutawayOpen] = useState(
-    INITIAL_DISTRIBUTOR_STATE.cutawayOpen,
-  );
+  const [mode, setMode] = useState<DistributorViewMode>(INITIAL_DISTRIBUTOR_STATE.mode);
+  const [cutawayOpen, setCutawayOpen] = useState(INITIAL_DISTRIBUTOR_STATE.cutawayOpen);
   const [centerType, setCenterType] = useState<CenterSpoolType>(
     INITIAL_DISTRIBUTOR_STATE.centerType,
   );
@@ -123,76 +133,13 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
   const [manualOverrideB, setManualOverrideB] = useState(false);
   const [faultType, setFaultType] = useState<DistributorFaultType>('NONE');
   const [selectedStationIndex, setSelectedStationIndex] = useState(0);
-  const [bankStationCommands, setBankStationCommands] = useState<
-    Array<'NONE' | 'A' | 'B'>
-  >(INITIAL_DISTRIBUTOR_STATE.bankStationCommands);
+  const [bankStationCommands, setBankStationCommands] = useState<Array<'NONE' | 'A' | 'B'>>(
+    INITIAL_DISTRIBUTOR_STATE.bankStationCommands,
+  );
   const [autoCycleBank, setAutoCycleBank] = useState(false);
 
-  const [telemetry, setTelemetry] = useState<DistributorState>(
-    INITIAL_DISTRIBUTOR_STATE,
-  );
-  const [selectedPartId, setSelectedPartId] = useState<DistributorPartId | null>(
-    'connected_cylinder',
-  );
-  const [hoverInfo, setHoverInfo] = useState<DistributorHoverInfo | null>(null);
-  const [activePreset, setActivePreset] =
-    useState<DistributorCameraPresetId>('ISOMETRIC');
-  const [dockCollapsed, setDockCollapsed] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<'INSPECT' | 'PARTS' | 'PHOTOS'>('INSPECT');
-  const [modalAssetPath, setModalAssetPath] = useState<string | null>(null);
-  const [webglError, setWebglError] = useState<string | null>(null);
-
-  const handleSelectPart = useCallback(
-    (partId: DistributorPartId | null) => {
-      setSelectedPartId(partId);
-      if (partId) {
-        setDrawerTab('INSPECT');
-        onInspectorOpenChange(true);
-      }
-    },
-    [onInspectorOpenChange],
-  );
-
-  const callbacksRef = useRef({
-    onSelectPart: handleSelectPart,
-    onHoverPart: (info: DistributorHoverInfo | null) => setHoverInfo(info),
-    onStateUpdate: (st: DistributorState) => setTelemetry(st),
-    onWebglError: (msg: string) => setWebglError(msg),
-  });
-  callbacksRef.current = {
-    onSelectPart: handleSelectPart,
-    onHoverPart: (info: DistributorHoverInfo | null) => setHoverInfo(info),
-    onStateUpdate: (st: DistributorState) => setTelemetry(st),
-    onWebglError: (msg: string) => setWebglError(msg),
-  };
-
-  useEffect(() => {
-    const mountEl = canvasMountRef.current;
-    if (!mountEl) return undefined;
-    try {
-      const controller = new DistributorSceneController(
-        mountEl,
-        INITIAL_DISTRIBUTOR_STATE,
-        {
-          onSelectPart: (pid) => callbacksRef.current.onSelectPart(pid),
-          onHoverPart: (info) => callbacksRef.current.onHoverPart(info),
-          onStateUpdate: (st) => callbacksRef.current.onStateUpdate(st),
-          onWebglError: (msg) => callbacksRef.current.onWebglError(msg),
-        },
-      );
-      controllerRef.current = controller;
-      return () => {
-        controller.dispose();
-        controllerRef.current = null;
-      };
-    } catch {
-      setWebglError('تعذّر تشغيل العرض ثلاثي الأبعاد للموزعات الهيدروليكية.');
-      return undefined;
-    }
-  }, []);
-
-  useEffect(() => {
-    controllerRef.current?.applyControls({
+  const controlsBase = useMemo(
+    () => ({
       mode,
       cutawayOpen,
       centerType,
@@ -207,30 +154,62 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
       selectedStationIndex,
       bankStationCommands,
       autoCycleBank,
-      selectedPartId,
-    });
-  }, [
-    mode,
-    cutawayOpen,
-    centerType,
-    actuatorType,
-    hoseFitting,
-    hosePressureClass,
-    singleCoilOn,
-    doubleCommand,
-    manualOverrideA,
-    manualOverrideB,
-    faultType,
-    selectedStationIndex,
-    bankStationCommands,
-    autoCycleBank,
-    selectedPartId,
-  ]);
+    }),
+    [
+      mode,
+      cutawayOpen,
+      centerType,
+      actuatorType,
+      hoseFitting,
+      hosePressureClass,
+      singleCoilOn,
+      doubleCommand,
+      manualOverrideA,
+      manualOverrideB,
+      faultType,
+      selectedStationIndex,
+      bankStationCommands,
+      autoCycleBank,
+    ],
+  );
 
-  const handleFocusPreset = useCallback((preset: DistributorCameraPresetId) => {
-    setActivePreset(preset);
-    controllerRef.current?.focusPreset(preset);
-  }, []);
+  const {
+    canvasMountRef,
+    telemetry,
+    selectedPartId,
+    setSelectedPartId,
+    hoverInfo,
+    activePreset,
+    dockCollapsed,
+    setDockCollapsed,
+    drawerTab,
+    setDrawerTab,
+    modalAssetPath,
+    setModalAssetPath,
+    webglError,
+    handleFocusPreset,
+  } = useStudioSceneView<
+    DistributorState,
+    DistributorPartId,
+    DistributorHoverInfo,
+    typeof controlsBase,
+    DistributorCameraPresetId,
+    DistributorSceneController,
+    'INSPECT' | 'PARTS' | 'PHOTOS',
+    typeof controlsBase & { selectedPartId: DistributorPartId | null }
+  >({
+    initialState: INITIAL_DISTRIBUTOR_STATE,
+    initialPreset: 'ISOMETRIC',
+    initialDrawerTab: 'INSPECT',
+    inspectTab: 'INSPECT',
+    initialSelectedPartId: 'connected_cylinder',
+    webglErrorMessage: 'تعذّر تشغيل العرض ثلاثي الأبعاد للموزعات الهيدروليكية.',
+    onInspectorOpenChange,
+    createController: (mountEl, initState, cbs) =>
+      new DistributorSceneController(mountEl, initState, cbs),
+    controls: controlsBase,
+    mapControls: (c, pid) => ({ ...c, selectedPartId: pid }),
+  });
 
   const handleStationCommand = useCallback(
     (idx: number, cmd: 'NONE' | 'A' | 'B') => {
@@ -253,10 +232,7 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
     () => (hoverInfo ? findDistributorPartById(hoverInfo.partId) : null),
     [hoverInfo],
   );
-  const actuatorPhys = useMemo(
-    () => computeActuatorPhysics(actuatorType),
-    [actuatorType],
-  );
+  const actuatorPhys = useMemo(() => computeActuatorPhysics(actuatorType), [actuatorType]);
   const hoseSpec = useMemo(
     () =>
       computeHoseSpec(
@@ -275,9 +251,7 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
     [galleryFilter],
   );
   const activeModalAsset = useMemo(
-    () =>
-      DISTRIBUTOR_REFERENCE_ASSETS.find((a) => a.path === modalAssetPath) ??
-      null,
+    () => DISTRIBUTOR_REFERENCE_ASSETS.find((a) => a.path === modalAssetPath) ?? null,
     [modalAssetPath],
   );
 
@@ -297,48 +271,13 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
       data-cyl-pos={telemetry.testCylinderPos}
       className="relative w-full h-full bg-[#0d1219]"
     >
-      <div
-        ref={canvasMountRef}
-        data-testid="distributor-canvas"
-        className="absolute inset-0 w-full h-full"
+      <StudioCanvasStage
+        canvasMountRef={canvasMountRef}
+        canvasTestId="distributor-canvas"
+        webglError={webglError}
+        hoverInfo={hoverInfo}
+        hoveredPart={hoveredPart}
       />
-
-      {webglError && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0d1219] p-6">
-          <div className="max-w-md p-6 rounded-xl bg-[#131b26] border border-slate-700 text-center space-y-2">
-            <h2 className="text-base font-bold text-amber-300">
-              تعذّر تشغيل المشهد ثلاثي الأبعاد
-            </h2>
-            <p className="text-sm text-slate-300">{webglError}</p>
-          </div>
-        </div>
-      )}
-
-      {hoverInfo && hoveredPart && (
-        <div
-          className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[290px]"
-          style={{
-            left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 300),
-            top: Math.max(82, hoverInfo.screenY - 46),
-          }}
-        >
-          <div className="flex items-center gap-2">
-            <span
-              className="w-2 h-2 rounded-xs shrink-0"
-              style={{ backgroundColor: hoveredPart.accent }}
-            />
-            <span className="text-xs font-semibold text-slate-100 truncate">
-              {hoveredPart.arabicTitle}
-            </span>
-          </div>
-          <div
-            className="text-[11px] text-slate-400 font-mono truncate mt-0.5"
-            dir="ltr"
-          >
-            {hoveredPart.frenchName}
-          </div>
-        </div>
-      )}
 
       {/* Organized One UI 8 Slide-Out Engineering Inspector Drawer */}
       <InspectorDrawerShell
@@ -389,30 +328,14 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
             </InspectorSection>
 
             {selectedPart && (
-              <InspectorSection
+              <StudioPartInspectCard
                 title={selectedPart.arabicTitle}
-                action={
-                  <button
-                    type="button"
-                    onClick={() => handleFocusPreset(selectedPart.cameraPreset)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.1] text-[11px] text-sky-300 shrink-0 cursor-pointer"
-                  >
-                    <Crosshair className="w-3.5 h-3.5" />
-                    <span>تركيز</span>
-                  </button>
-                }
-              >
-                <p className="text-[11px] text-cyan-300 font-mono" dir="ltr">
-                  {selectedPart.frenchName}
-                </p>
-                <p className="text-xs text-slate-200 leading-relaxed">
-                  {selectedPart.roleArabic}
-                </p>
-                <div className="p-3 rounded-2xl bg-amber-500/[0.08] border border-amber-400/25 text-[11px] text-amber-100/90 leading-relaxed flex items-start gap-2">
-                  <Wrench className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-                  <span>{selectedPart.diagnosticNoteArabic}</span>
-                </div>
-              </InspectorSection>
+                frenchName={selectedPart.frenchName}
+                frenchNameClass="text-cyan-300"
+                bodyText={selectedPart.roleArabic}
+                noteText={selectedPart.diagnosticNoteArabic}
+                onFocus={() => handleFocusPreset(selectedPart.cameraPreset)}
+              />
             )}
 
             <InspectorSection
@@ -458,33 +381,17 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
 
         {drawerTab === 'PARTS' && (
           <InspectorSection title={`مكوّنات الموزع والفيران (${DISTRIBUTOR_PARTS.length})`}>
-            <div className="space-y-1.5">
-              {DISTRIBUTOR_PARTS.map((p) => {
-                const active = selectedPartId === p.id;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedPartId(p.id);
-                      handleFocusPreset(p.cameraPreset);
-                      setDrawerTab('INSPECT');
-                    }}
-                    className={`w-full text-right px-3 py-2.5 rounded-2xl transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                      active
-                        ? 'bg-cyan-500/18 border border-cyan-400/55 text-cyan-100 font-semibold'
-                        : 'oneui-soft-row text-slate-200'
-                    }`}
-                  >
-                    <span className="text-xs truncate">{p.arabicTitle}</span>
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: p.accent }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+            <StudioPartsList
+              parts={DISTRIBUTOR_PARTS}
+              selectedPartId={selectedPartId}
+              subtitleKey="none"
+              activeClassName="bg-cyan-500/18 border border-cyan-400/55 text-cyan-100 font-semibold"
+              onSelect={(p) => {
+                setSelectedPartId(p.id);
+                handleFocusPreset(p.cameraPreset);
+                setDrawerTab('INSPECT');
+              }}
+            />
           </InspectorSection>
         )}
 
@@ -494,56 +401,34 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
             title={`المراجع الواقعية (${DISTRIBUTOR_REFERENCE_ASSETS.length} صورة)`}
             icon={<ImageIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />}
           >
-            <div className="oneui-capsule-track rounded-full p-0.5 flex items-center gap-0.5 flex-wrap">
-              {GALLERY_FILTERS.map((gf) => (
-                <button
-                  key={gf.id}
-                  type="button"
-                  data-testid={`distrib-gallery-filter-${gf.id}`}
-                  onClick={() => setGalleryFilter(gf.id)}
-                  className={`flex-1 min-w-fit h-7 px-2 rounded-full text-[10.5px] font-semibold cursor-pointer transition-colors ${
-                    galleryFilter === gf.id
-                      ? 'oneui-active-capsule'
-                      : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                  }`}
-                >
-                  {gf.label}
-                </button>
-              ))}
-            </div>
+            <StudioSegmentedCapsules
+              ariaLabel="تصفية صور الموزعات والفليكسيبلات"
+              options={GALLERY_FILTERS}
+              activeId={galleryFilter}
+              onSelect={setGalleryFilter}
+              className="oneui-capsule-track rounded-full p-0.5 flex items-center gap-0.5 flex-wrap"
+              itemClassName="flex-1 min-w-fit h-7 px-2 rounded-full text-[10.5px] font-semibold cursor-pointer transition-colors"
+            />
 
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               {filteredGalleryAssets.map((asset) => (
-                <button
+                <StudioReferencePhotoCard
                   key={asset.id}
-                  type="button"
-                  data-testid={`distrib-photo-card-${asset.id}`}
+                  testId={`distrib-photo-card-${asset.id}`}
+                  src={asset.path}
+                  alt={asset.title}
+                  title={asset.title}
+                  subtitle={asset.subtitle}
                   onClick={() => setModalAssetPath(asset.path)}
-                  className="group text-right rounded-2xl bg-black/30 border border-white/[0.08] hover:border-cyan-400/55 overflow-hidden cursor-pointer flex flex-col transition-colors"
-                >
-                  <img
-                    src={asset.path}
-                    alt={asset.title}
-                    loading="lazy"
-                    decoding="async"
-                    className="w-full h-24 object-contain p-1 bg-white group-hover:scale-105 transition-transform duration-200"
-                  />
-                  <div className="p-2 space-y-0.5">
-                    <div className="text-[11px] font-bold text-slate-100 leading-snug line-clamp-2">
-                      {asset.title}
-                    </div>
-                    <div className="text-[10px] text-slate-400 leading-tight line-clamp-2">
-                      {asset.subtitle}
-                    </div>
-                  </div>
-                </button>
+                  className="border-white/[0.08] hover:border-cyan-400/55 flex flex-col"
+                  imgClassName="w-full h-24 object-contain p-1 bg-white group-hover:scale-105 transition-transform duration-200"
+                />
               ))}
             </div>
           </InspectorSection>
         )}
       </InspectorDrawerShell>
 
-      {/* Zoom Modal for Reference Photos */}
       {activeModalAsset && (
         <ImageLightboxModal
           src={activeModalAsset.path}
@@ -570,10 +455,7 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
         toggleTestId="distributor-toggle-dock-btn"
         telemetry={
           <>
-            <span
-              className="font-mono font-bold text-cyan-300 shrink-0"
-              dir="ltr"
-            >
+            <span className="font-mono font-bold text-cyan-300 shrink-0" dir="ltr">
               {telemetry.linePressureBar} Bar
             </span>
             <span className="text-slate-600">·</span>
@@ -583,7 +465,6 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
           </>
         }
       >
-        {/* Row 1: Valve Mode & Live Actuation | Cylinders & Flexible Hoses */}
         <div className="flex flex-wrap items-stretch gap-2">
           <DockSection
             label="وضع الموزع والمحاكاة"
@@ -591,31 +472,12 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
             accentClass="text-cyan-300"
             className="flex-1 min-w-[360px]"
           >
-            <div
-              role="group"
-              aria-label="نوع الموزع الهيدروليكي"
-              className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5 flex-wrap max-w-full"
-            >
-              {MODE_TABS.map((tab) => {
-                const active = mode === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    data-testid={`distrib-mode-${tab.id}`}
-                    aria-pressed={active}
-                    onClick={() => setMode(tab.id)}
-                    className={`h-7 px-2.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                      active
-                        ? 'oneui-active-capsule'
-                        : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+            <StudioSegmentedCapsules
+              ariaLabel="نوع الموزع الهيدروليكي"
+              options={MODE_TABS}
+              activeId={mode}
+              onSelect={setMode}
+            />
 
             {mode === 'SINGLE_4_2' && (
               <>
@@ -652,59 +514,57 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
                   aria-label="أوامر بوبينات 4/3"
                   className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5"
                 >
-                  <button
-                    type="button"
-                    data-testid="distrib-43-l1"
-                    aria-pressed={doubleCommand === 'L1_A'}
-                    onClick={() => setDoubleCommand('L1_A')}
-                    className={`h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                      doubleCommand === 'L1_A'
-                        ? 'bg-emerald-500/30 text-emerald-100 shadow-xs'
-                        : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    <Zap className="w-3 h-3" />
-                    <span>L1 (P→A)</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid="distrib-43-repos"
-                    aria-pressed={doubleCommand === 'REPOS'}
-                    onClick={() => setDoubleCommand('REPOS')}
-                    className={`h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                      doubleCommand === 'REPOS'
-                        ? 'oneui-active-capsule'
-                        : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>الوسط 0</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    data-testid="distrib-43-l2"
-                    aria-pressed={doubleCommand === 'L2_B'}
-                    onClick={() => setDoubleCommand('L2_B')}
-                    className={`h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                      doubleCommand === 'L2_B'
-                        ? 'bg-amber-500/30 text-amber-100 shadow-xs'
-                        : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    <Zap className="w-3 h-3" />
-                    <span>L2 (P→B)</span>
-                  </button>
+                  {(
+                    [
+                      {
+                        id: 'L1_A' as DoubleCoilCommand,
+                        testId: 'distrib-43-l1',
+                        label: 'L1 (P→A)',
+                        activeCls: 'bg-emerald-500/30 text-emerald-100 shadow-xs',
+                        icon: <Zap className="w-3 h-3" />,
+                      },
+                      {
+                        id: 'REPOS' as DoubleCoilCommand,
+                        testId: 'distrib-43-repos',
+                        label: 'الوسط 0',
+                        activeCls: 'oneui-active-capsule',
+                        icon: <RotateCcw className="w-3 h-3" />,
+                      },
+                      {
+                        id: 'L2_B' as DoubleCoilCommand,
+                        testId: 'distrib-43-l2',
+                        label: 'L2 (P→B)',
+                        activeCls: 'bg-amber-500/30 text-amber-100 shadow-xs',
+                        icon: <Zap className="w-3 h-3" />,
+                      },
+                    ] as const
+                  ).map((cmd) => {
+                    const active = doubleCommand === cmd.id;
+                    return (
+                      <button
+                        key={cmd.id}
+                        type="button"
+                        data-testid={cmd.testId}
+                        aria-pressed={active}
+                        onClick={() => setDoubleCommand(cmd.id)}
+                        className={`h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition-all duration-150 cursor-pointer whitespace-nowrap ${
+                          active
+                            ? cmd.activeCls
+                            : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
+                        }`}
+                      >
+                        {cmd.icon}
+                        <span>{cmd.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <DockButton
                   data-testid="distrib-center-toggle"
                   variant="default"
                   onClick={() =>
-                    setCenterType((t) =>
-                      t === 'TANDEM_PT' ? 'CLOSED' : 'TANDEM_PT',
-                    )
+                    setCenterType((t) => (t === 'TANDEM_PT' ? 'CLOSED' : 'TANDEM_PT'))
                   }
                 >
                   <Layers className="w-3.5 h-3.5 text-cyan-300" />
@@ -815,96 +675,39 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
             accentClass="text-orange-300"
           >
             {mode !== 'BANK_MULTI' && (
-              <div
-                role="group"
-                aria-label="نوع الفيران"
-                className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5 flex-wrap max-w-full"
-              >
-                {ACTUATOR_OPTIONS.map((opt) => {
-                  const active = actuatorType === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      data-testid={`distrib-actuator-${opt.id}`}
-                      aria-pressed={active}
-                      onClick={() => {
-                        setActuatorType(opt.id);
-                        if (opt.id === 'HYDRAULIC_MILL') {
-                          setHosePressureClass('EN856_4SP');
-                        }
-                      }}
-                      className={`h-7 px-2.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                        active
-                          ? 'oneui-active-capsule'
-                          : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <StudioSegmentedCapsules
+                ariaLabel="نوع الفيران"
+                options={ACTUATOR_OPTIONS}
+                activeId={actuatorType}
+                onSelect={(id) => {
+                  setActuatorType(id);
+                  if (id === 'HYDRAULIC_MILL') {
+                    setHosePressureClass('EN856_4SP');
+                  }
+                }}
+              />
             )}
 
-            <div
-              role="group"
-              aria-label="رأس الفليكسيبل"
-              className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5 flex-wrap max-w-full"
-            >
-              {FITTING_OPTIONS.map((fit) => {
-                const active = hoseFitting === fit.id;
-                return (
-                  <button
-                    key={fit.id}
-                    type="button"
-                    data-testid={`distrib-fitting-${fit.id}`}
-                    aria-pressed={active}
-                    onClick={() => setHoseFitting(fit.id)}
-                    className={`h-7 px-2.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                      active
-                        ? 'oneui-active-capsule'
-                        : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    {fit.label}
-                  </button>
-                );
-              })}
-            </div>
+            <StudioSegmentedCapsules
+              ariaLabel="رأس الفليكسيبل"
+              options={FITTING_OPTIONS}
+              activeId={hoseFitting}
+              onSelect={setHoseFitting}
+            />
 
             {(mode === 'BANK_MULTI' || actuatorType !== 'PNEUMATIC_ISO15552') && (
-              <div
-                role="group"
-                aria-label="فئة ضغط الفليكسيبل"
-                className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5"
+              <StudioSegmentedCapsules
+                ariaLabel="فئة ضغط الفليكسيبل"
+                options={HOSE_CLASS_OPTIONS}
+                activeId={hosePressureClass}
+                onSelect={setHosePressureClass}
                 dir="ltr"
-              >
-                {HOSE_CLASS_OPTIONS.map((hc) => {
-                  const active = hosePressureClass === hc.id;
-                  return (
-                    <button
-                      key={hc.id}
-                      type="button"
-                      data-testid={`distrib-hose-class-${hc.id}`}
-                      aria-pressed={active}
-                      onClick={() => setHosePressureClass(hc.id)}
-                      className={`h-7 px-2.5 rounded-full text-[10.5px] font-mono font-bold transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                        active
-                          ? 'oneui-active-capsule'
-                          : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                      }`}
-                    >
-                      {hc.label}
-                    </button>
-                  );
-                })}
-              </div>
+                itemClassName="h-7 px-2.5 rounded-full text-[10.5px] font-mono font-bold transition-all duration-150 cursor-pointer whitespace-nowrap"
+              />
             )}
           </DockSection>
         </div>
 
-        {/* Row 2: Cutaway & Faults | Standardized Camera Rail */}
         <div className="flex flex-wrap items-stretch gap-2">
           <DockSection
             label="المقاطع والأعطال"
@@ -922,37 +725,17 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
             </DockButton>
 
             {mode !== 'BANK_MULTI' && (
-              <div
-                role="group"
-                aria-label="حالة عطل الموزع"
-                className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5"
-              >
-                {(['NONE', 'COIL_BURNT', 'SPOOL_JAMMED'] as const).map((f) => {
-                  const active = faultType === f;
-                  return (
-                    <button
-                      key={f}
-                      type="button"
-                      data-testid={`distrib-fault-${f}`}
-                      aria-pressed={active}
-                      onClick={() => setFaultType(f)}
-                      className={`h-7 px-2.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap ${
-                        active
-                          ? f === 'NONE'
-                            ? 'bg-emerald-500/25 text-emerald-100'
-                            : 'bg-rose-500/35 text-rose-100'
-                          : 'text-slate-300 hover:text-white hover:bg-white/[0.08]'
-                      }`}
-                    >
-                      {f === 'NONE'
-                        ? 'وضع سليم'
-                        : f === 'COIL_BURNT'
-                          ? 'ملف محترق'
-                          : 'Tiroir عالق'}
-                    </button>
-                  );
-                })}
-              </div>
+              <StudioSegmentedCapsules
+                ariaLabel="حالة عطل الموزع"
+                options={FAULT_OPTIONS}
+                activeId={faultType}
+                onSelect={setFaultType}
+                getActiveClass={(id) =>
+                  id === 'NONE'
+                    ? 'bg-emerald-500/25 text-emerald-100'
+                    : 'bg-rose-500/35 text-rose-100'
+                }
+              />
             )}
           </DockSection>
 

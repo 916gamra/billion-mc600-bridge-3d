@@ -14,6 +14,12 @@ import {
   findMachinePartById,
 } from './machineSchema';
 import {
+  PREVENTIVE_LUBRICANTS,
+  PREVENTIVE_TASKS,
+  evaluatePreventiveDueStatus,
+  listCoveredPreventivePointNumbers,
+} from './preventiveMaintenanceCatalog';
+import {
   HYDRO_CLAMP_CONSTANTS,
   INITIAL_MACHINE_CONTROL_STATE,
   INITIAL_MACHINE_SNAPSHOT,
@@ -577,6 +583,45 @@ test('Horizontal Inverted L-Bar enforces inverted FC_VER (Left=Locked) / FC_DEVE
   assert.equal(crushSnap.moldSealStatus, 'TOGGLE_CRUSH_ALARM');
   assert.equal(crushSnap.fc1ToggleStraight, false, 'Collision occurs BEFORE V-Toggle reaches FC1 straightness');
   assert.equal(crushSnap.plungerPressureBar, 0, 'BP03 reads 0 Bar because it does not monitor the small V-Toggle cylinder');
+});
+
+test('Nominal L-Bar calibration seals Bakelite mold 100% flush (zero gap) while giving FC2 a generous independent piston over-travel margin', () => {
+  const lockSol = solveHydroMechanicalClamping(1, HYDRO_CLAMP_CONSTANTS.nominalLockPlunger, 0);
+  const movingMoldPartingX = lockSol.movingPlatenX + 0.18 + 0.66;
+  const fixedMoldPartingX = D.fixedPlatenX - 0.21 - 0.66;
+  assert.ok(
+    Math.abs(movingMoldPartingX - fixedMoldPartingX) < 1e-6,
+    `Expected zero-gap mold closure (-0.62), got moving=${movingMoldPartingX.toFixed(4)} vs fixed=${fixedMoldPartingX.toFixed(4)}`,
+  );
+
+  const fc2TriggerShift =
+    HYDRO_CLAMP_CONSTANTS.fc2OvertravelThreshold * HYDRO_CLAMP_CONSTANTS.plungerMaxStroke;
+  const safetyMargin = fc2TriggerShift - HYDRO_CLAMP_CONSTANTS.plungerNominalLockStroke;
+  assert.ok(
+    safetyMargin >= 0.18,
+    `Expected generous FC2 independent piston margin (>= 0.18), got ${safetyMargin.toFixed(4)}`,
+  );
+  assert.equal(lockSol.fcVerTripped, true);
+  assert.equal(lockSol.fc2Tripped, false);
+});
+
+test('BILLION Feuillet 5-18 preventive maintenance catalog covers all 36 points, 3 Mobil lubricants, and accurate hour-meter due checks', () => {
+  assert.equal(PREVENTIVE_LUBRICANTS.length, 3);
+  assert.ok(PREVENTIVE_TASKS.length >= 20);
+
+  const covered = listCoveredPreventivePointNumbers();
+  assert.equal(covered.length, 36, 'Catalog must cover all 36 numbered points on BILLION Feuillet 5-18');
+  assert.equal(covered[0], 1);
+  assert.equal(covered[35], 36);
+
+  const dueAt300 = evaluatePreventiveDueStatus(300);
+  assert.equal(dueAt300.find((d) => d.interval === '300h')?.isDueNow, true);
+  assert.equal(dueAt300.find((d) => d.interval === '50h')?.isDueNow, true);
+  assert.equal(dueAt300.find((d) => d.interval === '3000h')?.isDueNow, false);
+
+  const dueAt3000 = evaluatePreventiveDueStatus(3000);
+  assert.equal(dueAt3000.find((d) => d.interval === '3000h')?.isDueNow, true);
+  assert.equal(dueAt3000.find((d) => d.interval === '1000h')?.isDueNow, true);
 });
 
 

@@ -37,12 +37,12 @@ export const HYDRO_CLAMP_CONSTANTS = {
   armLength: 1.221,
   /** Stage 1 linear platen travel produced purely by V-Toggle straightening */
   toggleApproachStroke: 0.45,
-  /** Stage 2 nominal platen travel produced by Plunger Ram to seat mold at 140 T */
-  plungerNominalLockStroke: 0.18,
-  /** Maximum safe plunger travel before seals would be endangered */
-  plungerMaxStroke: 0.23,
-  /** Normalized plungerProgress where mold halves kiss & BP03 reaches 160 Bar */
-  nominalLockPlunger: 0.18 / 0.23, // ~0.7826087
+  /** Stage 2 nominal platen travel produced by Plunger Ram to seat mold 100% flush (-1.80 -> -1.46) at 140 T */
+  plungerNominalLockStroke: 0.34,
+  /** Maximum safe mechanical plunger piston extension before seals would be endangered (independent of mold thickness) */
+  plungerMaxStroke: 0.56,
+  /** Normalized plungerProgress where mold halves close hermetically (gap = 0) & BP03 reaches 160 Bar */
+  nominalLockPlunger: 0.34 / 0.56, // ~0.6071429
   /** Threshold where Single V-Toggle is 100% straight and trips FC1 */
   fc1StraightThreshold: 0.99,
   /** Safety over-travel threshold where Plunger striker cam trips FC2 */
@@ -58,28 +58,28 @@ export const HYDRO_CLAMP_CONSTANTS = {
   approachRodLen: 1.0,
   /** Controlled Bakelite degassing crack target for toggleProgress */
   degassingOpenToggleProgress: 0.72,
-  /** Stationary X coordinate of FC2 roller switch mounted on front platen bracket */
-  fc2SwitchX: -4.34,
+  /** Stationary X coordinate of FC2 safety roller switch mounted on its independent front pedestal */
+  fc2SwitchX: -3.86,
   /**
    * Horizontal Inverted L-Bar (Barre en L couchée réglable à 4 vis) & Dual Plunger Limit Switches:
    *  - Stationary L-bar downward striker tip base center X (at lBarOffsetMm = 0)
    *  - Both switches (FC_VER Left & FC_DEVER Right) are FIXED on the translating plunger carrier!
    *  - Inverted contact geometry:
-   *      • Advance (+X, YV4): LEFT switch FC_VER strikes left face of L-bar -> Mold Locked!
+   *      • Advance (+X, YV4): LEFT switch FC_VER strikes left face of L-bar -> Mold 100% Locked!
    *      • Retract (-X, YV18): RIGHT switch FC_DEVER strikes right face of L-bar -> Mold Open / Stop Retract!
    */
-  lBarTipBaseX: -4.34,
+  lBarTipBaseX: -4.22,
   lBarTipHalfWidth: 0.028,
   lBarRollerRadius: 0.036,
-  /** Local X of LEFT translating switch FC_VER (hits left face of L-bar at nominal lock shift 0.18) */
-  fcVerLocalX: -4.57,
+  /** Local X of LEFT translating switch FC_VER (hits left face of L-bar at full zero-gap lock shift 0.34) */
+  fcVerLocalX: -4.61,
   /** Local X of RIGHT translating switch FC_DEVER (hits right face of L-bar at open shift 0.00) */
-  fcDeverLocalX: -4.29,
+  fcDeverLocalX: -4.17,
   /** Manual L-bar slide range in mm (-15 mm thicker mold .. +22 mm thinner mold / over-advance risk) */
   lBarMinOffsetMm: -15,
   lBarMaxOffsetMm: 22,
   /** World X shift (scene units) per 1 mm of L-bar slider adjustment */
-  lBarMmToShiftX: 0.0034,
+  lBarMmToShiftX: 0.0062,
   /** Threshold (+12 mm) beyond which FC_DEVER halts plunger too far forward and V-Toggle crushes mold before FC1! */
   lBarCrushDangerMm: 12,
   /** Toggle progress where mold halves collide prematurely if plunger was stopped too far forward */
@@ -157,7 +157,7 @@ export interface HydroMechanicalClampSolution {
  *  - When plungerProgress increases while toggleProgress === 1, rearLug, knuckle,
  *    movLug, movingPlatenX, and approachCylPivot translate identically by +plungerShiftX.
  *  - At toggleProgress = 1, plungerProgress = nominalLockPlunger, lBarOffsetMm = 0:
- *    movingPlatenX === MACHINE_DIMENSIONS.movingPlatenClosedX (-1.62) and fcVerTripped === true.
+ *    movingPlatenX === MACHINE_DIMENSIONS.movingPlatenClosedX (-1.46) and fcVerTripped === true.
  *  - At plungerProgress = 0, lBarOffsetMm = 0: fcDeverTripped === true and fcVerTripped === false.
  */
 export function solveHydroMechanicalClamping(

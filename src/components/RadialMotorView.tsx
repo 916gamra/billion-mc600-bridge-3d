@@ -1,15 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Box,
-  Crosshair,
   Gauge,
   Image as ImageIcon,
   Power,
   RefreshCw,
   Scissors,
   Sliders,
-  Wrench,
   Zap,
 } from 'lucide-react';
 import {
@@ -24,6 +22,13 @@ import {
   InspectorSection,
 } from './InspectorShell';
 import { ImageLightboxModal } from './ImageLightboxModal';
+import {
+  StudioCanvasStage,
+  StudioPartInspectCard,
+  StudioPartsList,
+  StudioReferencePhotoCard,
+  useStudioSceneView,
+} from './StudioViewCommon';
 import {
   INITIAL_RADIAL_MOTOR_STATE,
   RADIAL_MOTOR_PARTS,
@@ -57,113 +62,72 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
   inspectorOpen,
   onInspectorOpenChange,
 }) => {
-  const canvasMountRef = useRef<HTMLDivElement | null>(null);
-  const controllerRef = useRef<RadialMotorSceneController | null>(null);
-
   const [motorRunning, setMotorRunning] = useState(false);
   const [direction, setDirection] = useState<RadialMotorDirection>('REVERSE_CHARGE');
   const [cutawayOpen, setCutawayOpen] = useState(false);
   const [slowMotion, setSlowMotion] = useState(false);
   const [flowValvePct, setFlowValvePct] = useState(65);
   const [drainBlockedFault, setDrainBlockedFault] = useState(false);
-  const [telemetry, setTelemetry] = useState<RadialMotorState>(INITIAL_RADIAL_MOTOR_STATE);
-  const [selectedPartId, setSelectedPartId] = useState<RadialMotorPartId | null>(null);
-  const [hoverInfo, setHoverInfo] = useState<RadialMotorHoverInfo | null>(null);
-  const [activePreset, setActivePreset] = useState<RadialMotorCameraPresetId>('ISOMETRIC');
-  const [dockCollapsed, setDockCollapsed] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<'INSPECT' | 'PARTS' | 'PHOTOS'>('INSPECT');
-  const [modalAssetPath, setModalAssetPath] = useState<string | null>(null);
-  const [webglError, setWebglError] = useState<string | null>(null);
 
-  const handleSelectPart = useCallback(
-    (partId: RadialMotorPartId | null) => {
-      setSelectedPartId(partId);
-      if (partId) {
-        setDrawerTab('INSPECT');
-        onInspectorOpenChange(true);
-      }
-    },
-    [onInspectorOpenChange],
-  );
-
-  const callbacksRef = useRef({
-    onSelectPart: handleSelectPart,
-    onHoverPart: (info: RadialMotorHoverInfo | null) => setHoverInfo(info),
-    onStateUpdate: (st: RadialMotorState) => setTelemetry(st),
-    onWebglError: (msg: string) => setWebglError(msg),
-  });
-  callbacksRef.current = {
-    onSelectPart: handleSelectPart,
-    onHoverPart: (info: RadialMotorHoverInfo | null) => setHoverInfo(info),
-    onStateUpdate: (st: RadialMotorState) => setTelemetry(st),
-    onWebglError: (msg: string) => setWebglError(msg),
-  };
-
-  // Mount isolated standalone WebGL scene once
-  useEffect(() => {
-    const mountEl = canvasMountRef.current;
-    if (!mountEl) return undefined;
-
-    try {
-      const controller = new RadialMotorSceneController(
-        mountEl,
-        INITIAL_RADIAL_MOTOR_STATE,
-        {
-          onSelectPart: (pid) => callbacksRef.current.onSelectPart(pid),
-          onHoverPart: (info) => callbacksRef.current.onHoverPart(info),
-          onStateUpdate: (st) => callbacksRef.current.onStateUpdate(st),
-          onWebglError: (msg) => callbacksRef.current.onWebglError(msg),
-        },
-      );
-      controllerRef.current = controller;
-      return () => {
-        controller.dispose();
-        controllerRef.current = null;
-      };
-    } catch {
-      setWebglError('تعذّر تشغيل العرض ثلاثي الأبعاد لمحرك الفيس النجمي على هذا الجهاز.');
-      return undefined;
-    }
-  }, []);
-
-  // Push reactive controls to Three.js controller
-  useEffect(() => {
-    controllerRef.current?.applyControls({
+  const controls = useMemo(
+    () => ({
       motorRunning,
       direction,
       cutawayOpen,
       slowMotion,
       flowValvePct,
       drainBlockedFault,
-      selectedPartId,
-    });
-  }, [
-    motorRunning,
-    direction,
-    cutawayOpen,
-    slowMotion,
-    flowValvePct,
-    drainBlockedFault,
-    selectedPartId,
-  ]);
+    }),
+    [motorRunning, direction, cutawayOpen, slowMotion, flowValvePct, drainBlockedFault],
+  );
 
-  const handleFocusPreset = useCallback((preset: RadialMotorCameraPresetId) => {
-    setActivePreset(preset);
-    controllerRef.current?.focusPreset(preset);
-  }, []);
+  const {
+    canvasMountRef,
+    telemetry,
+    selectedPartId,
+    setSelectedPartId,
+    hoverInfo,
+    activePreset,
+    dockCollapsed,
+    setDockCollapsed,
+    drawerTab,
+    setDrawerTab,
+    modalAssetPath,
+    setModalAssetPath,
+    webglError,
+    handleFocusPreset,
+  } = useStudioSceneView<
+    RadialMotorState,
+    RadialMotorPartId,
+    RadialMotorHoverInfo,
+    typeof controls,
+    RadialMotorCameraPresetId,
+    RadialMotorSceneController,
+    'INSPECT' | 'PARTS' | 'PHOTOS',
+    typeof controls & { selectedPartId: RadialMotorPartId | null }
+  >({
+    initialState: INITIAL_RADIAL_MOTOR_STATE,
+    initialPreset: 'ISOMETRIC',
+    initialDrawerTab: 'INSPECT',
+    inspectTab: 'INSPECT',
+    webglErrorMessage: 'تعذّر تشغيل العرض ثلاثي الأبعاد لمحرك الفيس النجمي على هذا الجهاز.',
+    onInspectorOpenChange,
+    createController: (mountEl, initState, cbs) =>
+      new RadialMotorSceneController(mountEl, initState, cbs),
+    controls,
+    mapControls: (c, pid) => ({ ...c, selectedPartId: pid }),
+  });
 
   const handleToggleCutaway = useCallback(() => {
     setCutawayOpen((prev) => {
       const next = !prev;
-      const targetPreset: RadialMotorCameraPresetId = next ? 'STAR_CUTAWAY' : 'ISOMETRIC';
-      setActivePreset(targetPreset);
-      controllerRef.current?.focusPreset(targetPreset);
+      handleFocusPreset(next ? 'STAR_CUTAWAY' : 'ISOMETRIC');
       if (next) {
         setSelectedPartId('oil_chambers');
       }
       return next;
     });
-  }, []);
+  }, [handleFocusPreset, setSelectedPartId]);
 
   const selectedPart = useMemo(
     () => findRadialMotorPartById(selectedPartId),
@@ -200,47 +164,13 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
       data-torque-nm={telemetry.torqueNm.toFixed(1)}
       className="relative w-full h-full bg-[#0d1219]"
     >
-      {/* Full-viewport 3D Canvas */}
-      <div
-        ref={canvasMountRef}
-        data-testid="radial-motor-canvas-container"
-        className="absolute inset-0 w-full h-full"
+      <StudioCanvasStage
+        canvasMountRef={canvasMountRef}
+        canvasTestId="radial-motor-canvas-container"
+        webglError={webglError}
+        hoverInfo={hoverInfo}
+        hoveredPart={hoveredPart}
       />
-
-      {webglError && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0d1219] p-6">
-          <div className="max-w-md p-6 rounded-xl bg-[#131b26] border border-slate-700 text-center space-y-2">
-            <h2 className="text-base font-bold text-amber-300">
-              تعذّر تشغيل المشهد ثلاثي الأبعاد
-            </h2>
-            <p className="text-sm text-slate-300">{webglError}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Floating Hover Tooltip */}
-      {hoverInfo && hoveredPart && (
-        <div
-          className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[290px]"
-          style={{
-            left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 300),
-            top: Math.max(82, hoverInfo.screenY - 46),
-          }}
-        >
-          <div className="flex items-center gap-2">
-            <span
-              className="w-2 h-2 rounded-xs shrink-0"
-              style={{ backgroundColor: hoveredPart.accent }}
-            />
-            <span className="text-xs font-semibold text-slate-100 truncate">
-              {hoveredPart.arabicTitle}
-            </span>
-          </div>
-          <div className="text-[11px] text-slate-400 font-mono truncate mt-0.5" dir="ltr">
-            {hoveredPart.frenchName}
-          </div>
-        </div>
-      )}
 
       {/* Organized One UI 8 Slide-Out Engineering Inspector Drawer */}
       <InspectorDrawerShell
@@ -327,37 +257,16 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
             </InspectorSection>
 
             {selectedPart ? (
-              <InspectorSection
+              <StudioPartInspectCard
                 title={selectedPart.arabicTitle}
-                action={
-                  <button
-                    type="button"
-                    onClick={() => handleFocusPreset(selectedPart.cameraPreset)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.1] text-[11px] text-sky-300 shrink-0 cursor-pointer"
-                  >
-                    <Crosshair className="w-3.5 h-3.5" />
-                    <span>تركيز</span>
-                  </button>
-                }
-              >
-                <p className="text-[11px] text-amber-300 font-mono" dir="ltr">
-                  {selectedPart.frenchName}
-                </p>
-                <div className="px-3 py-2 rounded-2xl bg-black/25 border border-white/[0.07] text-[11px]">
-                  <span className="text-slate-400">الدائرة الهيدروليكية/الكهربائية: </span>
-                  <span className="text-sky-300 font-medium">
-                    {selectedPart.hydraulicCircuit}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-200 leading-relaxed">{selectedPart.spec}</p>
-                <div className="p-3 rounded-2xl bg-amber-500/[0.08] border border-amber-400/25 text-xs text-amber-100/90 leading-relaxed">
-                  <div className="flex items-center gap-1.5 font-semibold text-amber-300 mb-1">
-                    <Wrench className="w-3.5 h-3.5" />
-                    <span>توصية الصيانة والتشخيص</span>
-                  </div>
-                  {selectedPart.maintenanceNote}
-                </div>
-              </InspectorSection>
+                frenchName={selectedPart.frenchName}
+                contextLabel="الدائرة الهيدروليكية/الكهربائية"
+                contextValue={selectedPart.hydraulicCircuit}
+                bodyText={selectedPart.spec}
+                noteTitle="توصية الصيانة والتشخيص"
+                noteText={selectedPart.maintenanceNote}
+                onFocus={() => handleFocusPreset(selectedPart.cameraPreset)}
+              />
             ) : (
               <InspectorSection>
                 <p className="text-xs text-slate-300 leading-relaxed">
@@ -374,9 +283,12 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
             title={`المكونات المعيارية للمحرك (${RADIAL_MOTOR_PARTS.length} أجزاء)`}
             icon={<Box className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
           >
-            <div className="space-y-1.5">
-              {RADIAL_MOTOR_PARTS.map((part) => {
-                const active = selectedPartId === part.id;
+            <StudioPartsList
+              parts={RADIAL_MOTOR_PARTS}
+              selectedPartId={selectedPartId}
+              activeClassName="bg-sky-500/18 border border-sky-400/50 text-sky-100"
+              getTestId={(part) => `radial-part-btn-${part.id}`}
+              onSelect={(part) => {
                 const needsCutaway =
                   part.id === 'eccentric_cam' ||
                   part.id === 'pistons_conrods' ||
@@ -385,43 +297,13 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
                   part.id === 'rotary_distributor' ||
                   part.id === 'b5_rpm_sensor' ||
                   part.id === 'drain_plugs';
-                return (
-                  <button
-                    key={part.id}
-                    type="button"
-                    data-testid={`radial-part-btn-${part.id}`}
-                    onClick={() => {
-                      setSelectedPartId(part.id);
-                      if (needsCutaway && !cutawayOpen) setCutawayOpen(true);
-                      if (needsExterior && cutawayOpen) setCutawayOpen(false);
-                      handleFocusPreset(part.cameraPreset);
-                      setDrawerTab('INSPECT');
-                    }}
-                    className={`w-full px-3 py-2.5 rounded-2xl text-right flex items-center justify-between gap-2 cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-sky-500/18 border border-sky-400/50 text-sky-100'
-                        : 'oneui-soft-row text-slate-200'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold truncate">
-                        {part.arabicTitle}
-                      </div>
-                      <div
-                        className="text-[10px] font-mono text-slate-400 truncate mt-0.5"
-                        dir="ltr"
-                      >
-                        {part.englishName}
-                      </div>
-                    </div>
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: part.accent }}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+                setSelectedPartId(part.id);
+                if (needsCutaway && !cutawayOpen) setCutawayOpen(true);
+                if (needsExterior && cutawayOpen) setCutawayOpen(false);
+                handleFocusPreset(part.cameraPreset);
+                setDrawerTab('INSPECT');
+              }}
+            />
           </InspectorSection>
         )}
 
@@ -433,27 +315,19 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
           >
             <div className="grid grid-cols-2 gap-2.5">
               {RADIAL_MOTOR_REFERENCE_ASSETS.map((asset, idx) => (
-                <button
+                <StudioReferencePhotoCard
                   key={asset.id}
-                  type="button"
+                  src={asset.path}
+                  alt={asset.titleAr}
+                  title={asset.titleAr}
                   onClick={() => setModalAssetPath(asset.path)}
-                  className={`group rounded-2xl bg-black/30 border border-white/[0.08] hover:border-sky-400/50 overflow-hidden text-right cursor-pointer transition-colors ${
+                  className={`border-white/[0.08] hover:border-sky-400/50 ${
                     idx === 2 ? 'col-span-2' : ''
                   }`}
-                >
-                  <img
-                    src={asset.path}
-                    alt={asset.titleAr}
-                    loading="lazy"
-                    decoding="async"
-                    className={`w-full ${
-                      idx === 2 ? 'h-40' : 'h-28'
-                    } object-contain p-1 ${asset.objectPositionClass} bg-white`}
-                  />
-                  <div className="p-2 text-[11px] text-slate-200 leading-snug line-clamp-2">
-                    {asset.titleAr}
-                  </div>
-                </button>
+                  imgClassName={`w-full ${
+                    idx === 2 ? 'h-40' : 'h-28'
+                  } object-contain p-1 ${asset.objectPositionClass} bg-white`}
+                />
               ))}
             </div>
           </InspectorSection>
@@ -489,7 +363,6 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
           </>
         }
       >
-        {/* Row 1: Hydraulic Actuation & Cutaway / Faults */}
         <div className="flex flex-wrap items-stretch gap-2">
           <DockSection
             label="التشغيل والمحاكاة"
@@ -567,7 +440,6 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
           </DockSection>
         </div>
 
-        {/* Row 2: Vitesse Vis Flow Tuning | Standardized Camera Rail */}
         <div className="flex flex-wrap items-stretch gap-2">
           <DockSection
             label="منظّم التدفق 0–10 (Vitesse Vis) · Clapet roue libre · 3 خطوط (P / T / Drain)"
@@ -609,7 +481,6 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
         </div>
       </UnifiedControlDock>
 
-      {/* Reference Photo Lightbox Modal */}
       {activeModalAsset && (
         <ImageLightboxModal
           src={activeModalAsset.path}

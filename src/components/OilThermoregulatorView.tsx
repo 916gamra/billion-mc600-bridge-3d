@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Droplets,
@@ -19,6 +19,12 @@ import {
   InspectorMetricCell,
   InspectorSection,
 } from './InspectorShell';
+import {
+  StudioCanvasStage,
+  StudioPartInspectCard,
+  StudioPartsList,
+  useStudioSceneView,
+} from './StudioViewCommon';
 import {
   INITIAL_OIL_THERMOREGULATOR_STATE,
   OIL_THERMOREGULATOR_PARTS,
@@ -53,9 +59,6 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
   inspectorOpen,
   onInspectorOpenChange,
 }) => {
-  const canvasMountRef = useRef<HTMLDivElement | null>(null);
-  const controllerRef = useRef<OilThermoregulatorSceneController | null>(null);
-
   const [powerOn, setPowerOn] = useState(true);
   const [cutawayOpen, setCutawayOpen] = useState(true);
   const [setpointC, setSetpointC] = useState<number>(
@@ -64,77 +67,50 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
   const [lowOilFault, setLowOilFault] = useState(false);
   const [bakeliteShearOverheat, setBakeliteShearOverheat] = useState(false);
 
-  const [telemetry, setTelemetry] = useState<OilThermoregulatorState>(
-    INITIAL_OIL_THERMOREGULATOR_STATE,
-  );
-  const [selectedPartId, setSelectedPartId] =
-    useState<OilThermoregulatorPartId | null>(null);
-  const [hoverInfo, setHoverInfo] =
-    useState<OilThermoregulatorHoverInfo | null>(null);
-  const [activePreset, setActivePreset] =
-    useState<OilThermoregulatorCameraPresetId>('ISOMETRIC');
-  const [dockCollapsed, setDockCollapsed] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<'INSPECT' | 'PARTS'>('INSPECT');
-  const [webglError, setWebglError] = useState<string | null>(null);
-
-  const handleSelectPart = useCallback(
-    (partId: OilThermoregulatorPartId | null) => {
-      setSelectedPartId(partId);
-      if (partId) {
-        setDrawerTab('INSPECT');
-        onInspectorOpenChange(true);
-      }
-    },
-    [onInspectorOpenChange],
-  );
-
-  const callbacksRef = useRef({
-    onSelectPart: handleSelectPart,
-    onHoverPart: (info: OilThermoregulatorHoverInfo | null) => setHoverInfo(info),
-    onStateUpdate: (st: OilThermoregulatorState) => setTelemetry(st),
-    onWebglError: (msg: string) => setWebglError(msg),
-  });
-  callbacksRef.current = {
-    onSelectPart: handleSelectPart,
-    onHoverPart: (info: OilThermoregulatorHoverInfo | null) => setHoverInfo(info),
-    onStateUpdate: (st: OilThermoregulatorState) => setTelemetry(st),
-    onWebglError: (msg: string) => setWebglError(msg),
-  };
-
-  useEffect(() => {
-    const mountEl = canvasMountRef.current;
-    if (!mountEl) return undefined;
-    try {
-      const controller = new OilThermoregulatorSceneController(
-        mountEl,
-        INITIAL_OIL_THERMOREGULATOR_STATE,
-        {
-          onSelectPart: (pid) => callbacksRef.current.onSelectPart(pid),
-          onHoverPart: (info) => callbacksRef.current.onHoverPart(info),
-          onStateUpdate: (st) => callbacksRef.current.onStateUpdate(st),
-          onWebglError: (msg) => callbacksRef.current.onWebglError(msg),
-        },
-      );
-      controllerRef.current = controller;
-      return () => {
-        controller.dispose();
-        controllerRef.current = null;
-      };
-    } catch {
-      setWebglError('تعذّر تشغيل المشهد ثلاثي الأبعاد لمسخن الزيت.');
-      return undefined;
-    }
-  }, []);
-
-  useEffect(() => {
-    controllerRef.current?.applyControls({
+  const controls = useMemo(
+    () => ({
       powerOn,
       cutawayOpen,
       setpointC,
       lowOilFault,
       bakeliteShearOverheat,
-    });
-  }, [powerOn, cutawayOpen, setpointC, lowOilFault, bakeliteShearOverheat]);
+    }),
+    [powerOn, cutawayOpen, setpointC, lowOilFault, bakeliteShearOverheat],
+  );
+
+  const {
+    canvasMountRef,
+    controllerRef,
+    telemetry,
+    selectedPartId,
+    setSelectedPartId,
+    hoverInfo,
+    activePreset,
+    dockCollapsed,
+    setDockCollapsed,
+    drawerTab,
+    setDrawerTab,
+    webglError,
+    handleFocusPreset,
+  } = useStudioSceneView<
+    OilThermoregulatorState,
+    OilThermoregulatorPartId,
+    OilThermoregulatorHoverInfo,
+    typeof controls,
+    OilThermoregulatorCameraPresetId,
+    OilThermoregulatorSceneController,
+    'INSPECT' | 'PARTS'
+  >({
+    initialState: INITIAL_OIL_THERMOREGULATOR_STATE,
+    initialPreset: 'ISOMETRIC',
+    initialDrawerTab: 'INSPECT',
+    inspectTab: 'INSPECT',
+    webglErrorMessage: 'تعذّر تشغيل المشهد ثلاثي الأبعاد لمسخن الزيت.',
+    onInspectorOpenChange,
+    createController: (mountEl, initState, cbs) =>
+      new OilThermoregulatorSceneController(mountEl, initState, cbs),
+    controls,
+  });
 
   const selectedSpec = useMemo(
     () => findOilThermoregulatorPartById(selectedPartId),
@@ -144,11 +120,6 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
     () => findOilThermoregulatorPartById(hoverInfo?.partId),
     [hoverInfo],
   );
-
-  const handleCameraPreset = (preset: OilThermoregulatorCameraPresetId) => {
-    setActivePreset(preset);
-    controllerRef.current?.focusPreset(preset);
-  };
 
   const modeBadge = useMemo(() => {
     switch (telemetry.mode) {
@@ -173,45 +144,17 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
       data-cooling-open={telemetry.coolingSolenoidOpen ? 'true' : 'false'}
       className="relative w-full h-full overflow-hidden bg-[#0b1017] select-none"
     >
-      <div
-        ref={canvasMountRef}
-        data-testid="oil-thermoregulator-canvas-container"
-        className="w-full h-full"
+      <StudioCanvasStage
+        canvasMountRef={canvasMountRef}
+        canvasTestId="oil-thermoregulator-canvas-container"
+        canvasClassName="w-full h-full"
+        webglError={webglError}
+        webglFallbackBgClass="bg-[#0b1017]"
+        hoverInfo={hoverInfo}
+        hoveredPart={hoveredSpec}
+        tooltipMaxWidthClass="max-w-[260px]"
+        tooltipRightClamp={270}
       />
-
-      {webglError && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0b1017] p-6">
-          <div className="max-w-md p-6 rounded-xl bg-[#131b26] border border-slate-700 text-center space-y-2">
-            <h2 className="text-base font-bold text-amber-300">
-              تعذّر تشغيل المشهد ثلاثي الأبعاد
-            </h2>
-            <p className="text-sm text-slate-300">{webglError}</p>
-          </div>
-        </div>
-      )}
-
-      {hoverInfo && hoveredSpec && (
-        <div
-          className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-lg bg-[#0d131c]/95 border border-slate-700 shadow-xl max-w-[260px]"
-          style={{
-            left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 270),
-            top: Math.max(82, hoverInfo.screenY - 48),
-          }}
-        >
-          <div className="flex items-center gap-2">
-            <span
-              className="w-2 h-2 rounded-xs shrink-0"
-              style={{ backgroundColor: hoveredSpec.accent }}
-            />
-            <span className="text-xs font-semibold text-slate-100 truncate">
-              {hoveredSpec.arabicTitle}
-            </span>
-          </div>
-          <div className="text-[11px] text-slate-400 truncate mt-0.5 font-mono" dir="ltr">
-            {hoveredSpec.frenchName}
-          </div>
-        </div>
-      )}
 
       <InspectorDrawerShell
         open={inspectorOpen}
@@ -263,22 +206,18 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
             </InspectorSection>
 
             {selectedSpec ? (
-              <InspectorSection title={selectedSpec.arabicTitle}>
-                <div className="text-[11px] font-mono text-orange-300 mb-1.5" dir="ltr">
-                  {selectedSpec.frenchName}
-                </div>
-                <p className="text-xs text-slate-200 leading-relaxed mb-2">
-                  {selectedSpec.engineeringPrinciple}
-                </p>
-                <div className="text-[11px] text-slate-400 bg-black/25 rounded-lg p-2 border border-white/[0.06]">
-                  <div>
-                    <strong className="text-slate-200">المواصفات:</strong> {selectedSpec.spec}
-                  </div>
-                  <div className="mt-1 text-amber-300/90">
-                    <strong>الأمان:</strong> {selectedSpec.safetyNote}
-                  </div>
-                </div>
-              </InspectorSection>
+              <StudioPartInspectCard
+                title={selectedSpec.arabicTitle}
+                frenchName={selectedSpec.frenchName}
+                frenchNameClass="text-orange-300"
+                contextLabel="المواصفات"
+                contextValue={selectedSpec.spec}
+                contextValueClass="text-slate-200"
+                bodyText={selectedSpec.engineeringPrinciple}
+                noteTitle="الأمان والحماية"
+                noteText={selectedSpec.safetyNote}
+                onFocus={() => handleFocusPreset(selectedSpec.cameraPreset)}
+              />
             ) : (
               <div className="text-xs text-slate-400 text-center py-4">
                 اضغط على أي جزء في المشهد ثلاثي الأبعاد (العوّامة، الشوديير، السيرپونتان، الخراطيم) لعرض تفاصيله الهندسية.
@@ -286,33 +225,18 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
             )}
           </div>
         ) : (
-          <div className="space-y-2">
-            {OIL_THERMOREGULATOR_PARTS.map((part) => {
-              const active = selectedPartId === part.id;
-              return (
-                <button
-                  key={part.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedPartId(part.id);
-                    controllerRef.current?.setSelectedPart(part.id);
-                    handleCameraPreset(part.cameraPreset);
-                    setDrawerTab('INSPECT');
-                  }}
-                  className={`w-full text-right p-2.5 rounded-xl border transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-orange-500/15 border-orange-400/50 text-white'
-                      : 'bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.07] text-slate-200'
-                  }`}
-                >
-                  <div className="text-xs font-semibold">{part.arabicTitle}</div>
-                  <div className="text-[10.5px] font-mono text-slate-400 mt-0.5" dir="ltr">
-                    {part.frenchName}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+          <StudioPartsList
+            parts={OIL_THERMOREGULATOR_PARTS}
+            selectedPartId={selectedPartId}
+            subtitleKey="frenchName"
+            activeClassName="bg-orange-500/15 border border-orange-400/50 text-white"
+            onSelect={(part) => {
+              setSelectedPartId(part.id);
+              controllerRef.current?.setSelectedPart(part.id);
+              handleFocusPreset(part.cameraPreset);
+              setDrawerTab('INSPECT');
+            }}
+          />
         )}
       </InspectorDrawerShell>
 
@@ -397,7 +321,7 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
           <DockCameraRail
             options={PRESET_BUTTONS}
             activeId={activePreset}
-            onSelect={(id) => handleCameraPreset(id)}
+            onSelect={handleFocusPreset}
           />
         </div>
       </UnifiedControlDock>
