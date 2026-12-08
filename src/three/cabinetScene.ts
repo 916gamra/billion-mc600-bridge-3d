@@ -8,6 +8,7 @@ import {
 import {
   CABINET_SCHEMA,
   CabinetSchema,
+  CabinetWire,
   SignalCategory,
 } from '../data/cabinetSchema';
 import { CablingEngine } from './cablingEngine';
@@ -27,7 +28,13 @@ export type SelectionTarget =
 
 export type CameraMode = '3D' | 'DRAFTING';
 
-export type CameraPresetId = 'OVERVIEW' | 'CONTROL' | 'RELAY' | 'FIELD' | 'STRONG';
+export type CameraPresetId =
+  | 'OVERVIEW'
+  | 'K_RELAYS'
+  | 'CONTROL'
+  | 'RELAY'
+  | 'FIELD'
+  | 'STRONG';
 
 export interface SceneVisualState {
   selection: SelectionTarget;
@@ -35,6 +42,9 @@ export interface SceneVisualState {
   activeStepWireIds: Set<string>;
   primaryStepWireIds: Set<string>;
   categoryFilter: SignalCategory | 'ALL';
+  componentFilter: string | null;
+  showReferenceCabling: boolean;
+  customWires: CabinetWire[];
   cameraMode: CameraMode;
   showDucts: boolean;
   showEmcOverlay: boolean;
@@ -68,7 +78,8 @@ const PRESET_GOALS: Record<
   CameraPresetId,
   { pos: [number, number, number]; target: [number, number, number]; zoom: number }
 > = {
-  OVERVIEW: { pos: [1.95, -0.82, 20.8], target: [1.95, -1.32, 0.2], zoom: 0.64 },
+  OVERVIEW: { pos: [0.35, -0.82, 22.8], target: [0.35, -1.25, 0.2], zoom: 0.54 },
+  K_RELAYS: { pos: [-7.95, -0.22, 4.35], target: [-7.95, -0.22, 0.35], zoom: 2.35 },
   CONTROL: { pos: [-0.35, 0.78, 7.15], target: [-0.35, 0.78, 0.2], zoom: 1.85 },
   RELAY: { pos: [-0.35, -2.42, 5.15], target: [-0.35, -2.42, 0.2], zoom: 2.1 },
   FIELD: { pos: [-4.65, -1.85, 11.4], target: [-4.65, -2.08, 0.25], zoom: 1.0 },
@@ -106,6 +117,7 @@ export class CabinetSceneController {
 
   private hoveredTarget: SelectionTarget = null;
   private visualState: SceneVisualState;
+  private lastCustomWiresRef: CabinetWire[] | null = null;
   private cameraGoal: CameraGoal | null = null;
 
   private pointerDownPos = { x: 0, y: 0 };
@@ -224,11 +236,12 @@ export class CabinetSceneController {
     this.scene.add(this.hardware.cabinetGroup);
 
     this.cabling = new CablingEngine(this.schema);
+    this.cabling.setCustomWires(initialState.customWires);
+    this.lastCustomWiresRef = initialState.customWires;
     this.scene.add(this.cabling.rootGroup);
 
     // Populate dedicated raycast interactables array
-    this.interactables.push(...this.hardware.interactables);
-    this.interactables.push(...this.cabling.hitTargets);
+    this.rebuildInteractables();
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.activeCamera);
@@ -371,9 +384,29 @@ export class CabinetSceneController {
     }
   };
 
+  private rebuildInteractables(): void {
+    this.interactables.length = 0;
+    this.interactables.push(...this.hardware.interactables);
+    if (this.visualState.showReferenceCabling) {
+      this.interactables.push(...this.cabling.referenceHitTargets);
+    }
+    this.interactables.push(...this.cabling.customHitTargets);
+  }
+
   public applyState(next: SceneVisualState): void {
     const prevMode = this.visualState.cameraMode;
+    const prevShowRef = this.visualState.showReferenceCabling;
     this.visualState = next;
+
+    let interactablesDirty = prevShowRef !== next.showReferenceCabling;
+    if (this.lastCustomWiresRef !== next.customWires) {
+      this.cabling.setCustomWires(next.customWires);
+      this.lastCustomWiresRef = next.customWires;
+      interactablesDirty = true;
+    }
+    if (interactablesDirty) {
+      this.rebuildInteractables();
+    }
 
     this.hardware.ductsGroup.visible = next.showDucts;
     this.hardware.emcZoneGroup.visible = next.showEmcOverlay;
@@ -433,6 +466,7 @@ export class CabinetSceneController {
 
   public focusComponent(componentId: string): void {
     const presetMap: Record<string, CameraPresetId> = {
+      relays_k_bank: 'K_RELAYS',
       mc600am: 'CONTROL',
       ek112t: 'RELAY',
       lrs350_24: 'FIELD',
@@ -452,6 +486,9 @@ export class CabinetSceneController {
       activeStepWireIds,
       primaryStepWireIds,
       categoryFilter,
+      componentFilter,
+      showReferenceCabling,
+      customWires,
     } = this.visualState;
 
     const selectedWireId = selection?.kind === 'wire' ? selection.wireId : null;
@@ -465,22 +502,41 @@ export class CabinetSceneController {
       activeStepWireIds,
       primaryStepWireIds,
       categoryFilter,
+      componentFilter,
+      showReferenceCabling,
     });
+
+    this.container.dataset.activePulseWires = String(
+      this.cabling.getAnimatedPulseWireCount(),
+    );
+    this.container.dataset.customWiresCount = String(customWires.length);
 
     const energizedPinKeys = new Set<string>();
     const primaryPinKeys = new Set<string>();
-    for (const w of this.schema.wires) {
-      const fk = `${w.from[0]}::${w.from[1]}`;
-      const tk = `${w.to[0]}::${w.to[1]}`;
-      if (activeStepWireIds.has(w.id)) {
-        energizedPinKeys.add(fk);
-        energizedPinKeys.add(tk);
+    if (showReferenceCabling) {
+      for (const w of this.schema.wires) {
+        const fk = `${w.from[0]}::${w.from[1]}`;
+        const tk = `${w.to[0]}::${w.to[1]}`;
+        if (activeStepWireIds.has(w.id)) {
+          energizedPinKeys.add(fk);
+          energizedPinKeys.add(tk);
+        }
+        if (
+          primaryStepWireIds.has(w.id) ||
+          tracedWireIds.has(w.id) ||
+          selectedWireId === w.id
+        ) {
+          primaryPinKeys.add(fk);
+          primaryPinKeys.add(tk);
+        }
       }
-      if (
-        primaryStepWireIds.has(w.id) ||
-        tracedWireIds.has(w.id) ||
-        selectedWireId === w.id
-      ) {
+    }
+    for (const cw of customWires) {
+      const fk = `${cw.from[0]}::${cw.from[1]}`;
+      const tk = `${cw.to[0]}::${cw.to[1]}`;
+      energizedPinKeys.add(fk);
+      energizedPinKeys.add(tk);
+      if (selectedWireId === cw.id || tracedWireIds.has(cw.id)) {
         primaryPinKeys.add(fk);
         primaryPinKeys.add(tk);
       }
@@ -643,10 +699,7 @@ export class CabinetSceneController {
   }
 
   private updateContinuousDemand(): void {
-    const hasPulses =
-      this.visualState.primaryStepWireIds.size > 0 ||
-      this.visualState.tracedWireIds.size > 0 ||
-      this.visualState.selection?.kind === 'wire';
+    const hasPulses = this.cabling.getAnimatedPulseWireCount() > 0;
     this.continuousActive = hasPulses || this.cameraGoal !== null;
   }
 

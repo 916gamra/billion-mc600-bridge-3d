@@ -117,7 +117,11 @@ test('all manual fault scenarios and real reference assets satisfy schema refere
     }
   }
 
-  assert.equal(CABINET_SCHEMA.referenceAssets.length, 19);
+  assert.equal(CABINET_SCHEMA.referenceAssets.length, 22);
+  assert.ok(
+    CABINET_SCHEMA.referenceAssets.some((a) => a.id === 'ref_relay_14pin_socket'),
+    'Includes real 14-pin 24VDC plug-in relay reference photo asset',
+  );
   assert.ok(
     CABINET_SCHEMA.referenceAssets.some((a) => a.id === 'ref_lube_pump_junction_box'),
     'Includes real workshop lubrication pump internal junction box photo asset',

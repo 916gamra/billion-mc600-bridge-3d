@@ -42,7 +42,9 @@ interface ControlBarProps {
   showEmcOverlay: boolean;
   showPinLabels: boolean;
   vfdCoverOpen: boolean;
+  showReferenceCabling: boolean;
   categoryFilter: SignalCategory | 'ALL';
+  componentFilter: string | null;
   onPlayPause: () => void;
   onStepPrev: () => void;
   onStepNext: () => void;
@@ -53,7 +55,9 @@ interface ControlBarProps {
   onToggleEmcOverlay: () => void;
   onTogglePinLabels: () => void;
   onToggleVfdCover: () => void;
+  onToggleReferenceCabling: () => void;
   onCategoryFilterChange: (cat: SignalCategory | 'ALL') => void;
+  onComponentFilterChange: (componentId: string | null) => void;
   onFocusPreset: (preset: CameraPresetId) => void;
 }
 
@@ -66,8 +70,23 @@ const FILTER_OPTIONS: { id: SignalCategory | 'ALL'; label: string }[] = [
   { id: 'PROP_POWER', label: 'تناسبي وقدرة' },
 ];
 
+const COMPONENT_FILTER_OPTIONS: readonly { id: string; label: string }[] = [
+  { id: 'ALL', label: 'كل الوحدات' },
+  { id: 'relays_k_bank', label: 'Relais K1–K6' },
+  { id: 'lrs350_24', label: 'LRS-350-24' },
+  { id: 'mc600am', label: 'MC600AM (PLC)' },
+  { id: 'ek112t', label: 'EK112T' },
+  { id: 'heater_contactors', label: 'KM1 / KM2' },
+  { id: 'power_valves', label: 'VFD-VJ' },
+  { id: 'dpx3_160', label: 'DPX³ 160' },
+  { id: 'repartiteur_4p', label: 'Répartiteur' },
+  { id: 'mold_star_heaters', label: 'القالب ★ 380V' },
+  { id: 'billion_machine', label: 'آلة BILLION' },
+];
+
 const CABINET_CAMERA_OPTIONS: readonly DockCameraOption<CameraPresetId>[] = [
   { id: 'OVERVIEW', label: 'الكل', testId: 'focus-overview-btn' },
+  { id: 'K_RELAYS', label: 'K1–K6', testId: 'focus-k-relays-btn' },
   { id: 'FIELD', label: 'LRS / KM', testId: 'focus-lrs-btn' },
   { id: 'CONTROL', label: 'MC600AM', testId: 'focus-cpu-btn' },
   { id: 'RELAY', label: 'EK112T', testId: 'focus-ek-btn' },
@@ -85,7 +104,9 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   showEmcOverlay,
   showPinLabels,
   vfdCoverOpen,
+  showReferenceCabling,
   categoryFilter,
+  componentFilter,
   onPlayPause,
   onStepPrev,
   onStepNext,
@@ -96,7 +117,9 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   onToggleEmcOverlay,
   onTogglePinLabels,
   onToggleVfdCover,
+  onToggleReferenceCabling,
   onCategoryFilterChange,
+  onComponentFilterChange,
   onFocusPreset,
 }) => {
   const [activePreset, setActivePreset] = useState<CameraPresetId>('OVERVIEW');
@@ -112,7 +135,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       onToggleCollapsed={onToggleCollapsed}
       shortcutHint="H"
       positionClass={
-        inspectorOpen ? 'right-4 left-4 lg:left-[432px]' : 'inset-x-3 lg:inset-x-5'
+        inspectorOpen ? 'right-4 left-4 lg:left-[476px]' : 'inset-x-3 lg:inset-x-5'
       }
       dockTestId="control-dock"
       toggleTestId="cabinet-dock-toggle"
@@ -227,6 +250,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               <button
                 key={opt.id}
                 type="button"
+                data-testid={`cat-filter-${opt.id.toLowerCase()}`}
                 onClick={() => onCategoryFilterChange(opt.id)}
                 aria-pressed={categoryFilter === opt.id}
                 className={`h-7 px-2.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap ${
@@ -239,6 +263,24 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               </button>
             ))}
           </div>
+
+          <select
+            data-testid="component-filter-select"
+            aria-label="تصفية حسب المكوّن"
+            value={componentFilter ?? 'ALL'}
+            onChange={(e) =>
+              onComponentFilterChange(
+                e.target.value === 'ALL' ? null : e.target.value,
+              )
+            }
+            className="h-8 px-2.5 rounded-full text-[11px] font-semibold bg-white/85 border border-slate-900/12 text-slate-800 focus:outline-none focus:border-amber-500 dark:bg-[#121a26] dark:border-slate-700 dark:text-slate-100 cursor-pointer"
+          >
+            {COMPONENT_FILTER_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </DockSection>
       </div>
 
@@ -322,6 +364,21 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           >
             <Wrench className="w-3.5 h-3.5" />
             <span>{vfdCoverOpen ? 'لوحة VFD' : 'غطاء VFD'}</span>
+          </DockButton>
+
+          <DockButton
+            data-testid="toggle-reference-cabling-btn"
+            variant={showReferenceCabling ? 'active' : 'default'}
+            onClick={onToggleReferenceCabling}
+            aria-pressed={showReferenceCabling}
+            title="إظهار أو إخفاء طبقة الكابلاج المرجعي الأولي (89 سلك) لعزل الكابلاج المخصص"
+          >
+            {showReferenceCabling ? (
+              <Eye className="w-3.5 h-3.5" />
+            ) : (
+              <EyeOff className="w-3.5 h-3.5" />
+            )}
+            <span>المرجع</span>
           </DockButton>
         </DockSection>
 

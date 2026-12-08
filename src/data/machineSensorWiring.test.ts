@@ -1,0 +1,105 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  JUNCTION_BOX_REFERENCE_PHOTOS,
+  MACHINE_FIELD_SENSORS,
+  MACHINE_JUNCTION_BOXES,
+  auditMachineSensorWiring,
+  findFieldSensorByXvCode,
+  findJunctionBoxById,
+  getSensorsByJunctionBox,
+  isFieldSensorLiveActive,
+} from './machineSensorWiring';
+import { INITIAL_MACHINE_SNAPSHOT } from '../three/machineKinematics';
+
+describe('machineSensorWiring — XV-01..XV-27 & 3 IP65 Junction Boxes', () => {
+  it('passes full structural & electrical audit with zero defects', () => {
+    const report = auditMachineSensorWiring();
+    assert.equal(report.isValid, true);
+    assert.equal(report.totalBoxes, 3);
+    assert.equal(report.totalSensors, 22);
+    assert.equal(report.totalConductors, 44);
+    assert.deepEqual(report.invalidXvCodes, []);
+    assert.deepEqual(report.duplicateXvCodes, []);
+    assert.deepEqual(report.duplicateTerminals, []);
+    assert.deepEqual(report.missingBoxRefs, []);
+    assert.deepEqual(report.invalidConductorPairs, []);
+    assert.equal(report.movingSensorCount, 7);
+    assert.equal(report.stationarySensorCount, 15);
+  });
+
+  it('partitions all 22 sensors cleanly across JB-01 (9), JB-02 (6), and JB-03 (7)', () => {
+    const jb01 = getSensorsByJunctionBox('JB-01');
+    const jb02 = getSensorsByJunctionBox('JB-02');
+    const jb03 = getSensorsByJunctionBox('JB-03');
+
+    assert.equal(jb01.length, 9);
+    assert.equal(jb02.length, 6);
+    assert.equal(jb03.length, 7);
+
+    // Every box's glandCount & terminalCount matches its actual sensor count (2 terminals/sensor + 2 PE)
+    for (const box of MACHINE_JUNCTION_BOXES) {
+      const members = getSensorsByJunctionBox(box.id);
+      assert.equal(box.glandCount, members.length, `${box.id} glandCount mismatch`);
+      assert.equal(
+        box.terminalCount,
+        members.length * 2 + 2,
+        `${box.id} terminalCount must be 2*sensors + 2 PE`,
+      );
+      const slots = members.map((s) => s.glandSlot);
+      assert.equal(new Set(slots).size, members.length, `${box.id} duplicate glandSlot`);
+    }
+  });
+
+  it('gives every sensor a valid XV-01..XV-99 tag and distinct IN vs OUT terminals', () => {
+    const xvPattern = /^XV-(0[1-9]|[1-9][0-9])$/;
+    for (const s of MACHINE_FIELD_SENSORS) {
+      assert.match(s.xvCode, xvPattern);
+      assert.ok(s.wireIn.terminalCode.endsWith('-IN'), `${s.xvCode} wireIn must end with -IN`);
+      assert.ok(s.wireOut.terminalCode.endsWith('-OUT'), `${s.xvCode} wireOut must end with -OUT`);
+      assert.notEqual(s.wireIn.colorHex, s.wireOut.colorHex);
+      assert.ok(findJunctionBoxById(s.boxId), `${s.xvCode} references missing box ${s.boxId}`);
+    }
+    assert.equal(findFieldSensorByXvCode('XV-01')?.deviceCode, 'FC1');
+    assert.equal(findFieldSensorByXvCode('XV-15')?.deviceCode, 'B5');
+    assert.equal(findFieldSensorByXvCode('XV-27')?.deviceCode, 'FC_FILT');
+  });
+
+  it('tracks live active sensor state accurately across clamping, safety, and injection telemetry', () => {
+    const fc1 = findFieldSensorByXvCode('XV-01')!;
+    const fcVer = findFieldSensorByXvCode('XV-02')!;
+    const fc2 = findFieldSensorByXvCode('XV-04')!;
+    const bp03 = findFieldSensorByXvCode('XV-05')!;
+    const fcInj = findFieldSensorByXvCode('XV-11')!;
+    const b5 = findFieldSensorByXvCode('XV-15')!;
+    const colmatage = findFieldSensorByXvCode('XV-27')!;
+
+    assert.equal(isFieldSensorLiveActive(fc1, INITIAL_MACHINE_SNAPSHOT), false);
+    assert.equal(isFieldSensorLiveActive(fc2, INITIAL_MACHINE_SNAPSHOT), true); // NC safety loop closed = SAFE
+    assert.equal(isFieldSensorLiveActive(colmatage, INITIAL_MACHINE_SNAPSHOT), false);
+
+    const lockedSnapshot = {
+      ...INITIAL_MACHINE_SNAPSHOT,
+      fc1ToggleStraight: true,
+      fcVerLocked: true,
+      bp03PressureReached: true,
+      fc2PlungerMaxLimit: true,
+      fcInjContact: true,
+      activeInputs: [...INITIAL_MACHINE_SNAPSHOT.activeInputs, 'X05'],
+    };
+
+    assert.equal(isFieldSensorLiveActive(fc1, lockedSnapshot), true);
+    assert.equal(isFieldSensorLiveActive(fcVer, lockedSnapshot), true);
+    assert.equal(isFieldSensorLiveActive(bp03, lockedSnapshot), true);
+    assert.equal(isFieldSensorLiveActive(fc2, lockedSnapshot), false); // NC safety loop opens on overtravel
+    assert.equal(isFieldSensorLiveActive(fcInj, lockedSnapshot), true);
+    assert.equal(isFieldSensorLiveActive(b5, lockedSnapshot), true);
+  });
+
+  it('exposes all 4 user workshop junction box reference photos', () => {
+    assert.equal(JUNCTION_BOX_REFERENCE_PHOTOS.length, 4);
+    for (const p of JUNCTION_BOX_REFERENCE_PHOTOS) {
+      assert.ok(p.path.startsWith('/assets/aistudio/'));
+    }
+  });
+});

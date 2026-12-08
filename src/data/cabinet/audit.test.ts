@@ -10,9 +10,17 @@ import {
 test('automated cabinet wiring audit passes all electrical, safety, and naming integrity rules', () => {
   const summary = auditCabinetSchema(CABINET_SCHEMA);
 
-  assert.equal(summary.totalComponents, 9, 'All 9 Armoire + field harness units present');
-  assert.equal(summary.totalPins, 253, 'All 253 physical pins accounted for');
-  assert.equal(summary.totalWires, 89, 'All 89 audited wires present (W-01..W-89)');
+  assert.equal(summary.totalComponents, 10, 'All 10 Armoire (incl. Relais K1-K6) + field harness units present');
+  assert.equal(summary.totalPins, 301, 'All 301 physical pins accounted for (253 + 48 K1-K6 relay pins)');
+  assert.equal(summary.totalWires, 89, 'All 89 audited reference wires present (W-01..W-89)');
+
+  const relayBank = CABINET_SCHEMA.components.find((c) => c.id === 'relays_k_bank');
+  assert.ok(relayBank, 'relays_k_bank must exist in CABINET_SCHEMA');
+  assert.equal(relayBank.pins.length, 48, '6 relays x 8 terminals (A1/A2/COM/NO/NC) = 48 pins');
+  const relayRefWires = CABINET_SCHEMA.wires.filter(
+    (w) => w.from[0] === 'relays_k_bank' || w.to[0] === 'relays_k_bank',
+  );
+  assert.equal(relayRefWires.length, 0, 'Relais K1-K6 must start with zero pre-wired reference conductors');
 
   assert.deepEqual(summary.invalidWireRefs, [], 'Every wire references valid component + pin IDs');
   assert.deepEqual(summary.duplicateWireIds, [], 'No duplicate wire IDs');

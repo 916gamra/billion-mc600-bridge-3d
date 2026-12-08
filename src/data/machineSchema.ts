@@ -32,7 +32,10 @@ export type MachineCameraPresetId =
   | 'CLAMPING'
   | 'INJECTION'
   | 'RADIAL_MOTOR'
-  | 'HYDRAULIC';
+  | 'HYDRAULIC'
+  | 'JB_CLAMPING'
+  | 'JB_INJECTION'
+  | 'JB_HYDRAULIC';
 
 export type SafetyDoorsMode = 'CLOSED' | 'OPEN' | 'HIDDEN';
 

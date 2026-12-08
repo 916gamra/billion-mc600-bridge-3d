@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   BookOpen,
+  Cable,
   Cpu,
   Crosshair,
   DoorOpen,
@@ -13,6 +14,7 @@ import {
   Power,
   RotateCw,
   Scissors,
+  Search,
   ShieldAlert,
   SlidersHorizontal,
   Square,
@@ -55,6 +57,16 @@ import {
   isHydraulicInterlockSafe,
 } from '../three/machineKinematics';
 import { InjectionTuningState } from '../three/assemblies/injectionUnitKinematics';
+import {
+  JUNCTION_BOX_REFERENCE_PHOTOS,
+  JunctionBoxId,
+  MACHINE_FIELD_SENSORS,
+  MACHINE_JUNCTION_BOXES,
+  findFieldSensorByXvCode,
+  findJunctionBoxById,
+  getSensorsByJunctionBox,
+  isFieldSensorLiveActive,
+} from '../data/machineSensorWiring';
 import {
   MachineHoverInfo,
   MachineSceneController,
@@ -100,7 +112,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
   const [highlightGroup, setHighlightGroup] = useState<MachineAssemblyGroupId | 'ALL'>('ALL');
   const [activePreset, setActivePreset] = useState<MachineCameraPresetId>('ISOMETRIC');
   const [dockCollapsed, setDockCollapsed] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<'TELEMETRY' | 'PART' | 'TREE'>('TELEMETRY');
+  const [drawerTab, setDrawerTab] = useState<'TELEMETRY' | 'SENSORS' | 'PART' | 'TREE'>('TELEMETRY');
+  const [selectedBoxFilter, setSelectedBoxFilter] = useState<JunctionBoxId | 'ALL'>('ALL');
+  const [selectedSensorXvCode, setSelectedSensorXvCode] = useState<string | null>(null);
+  const [sensorSearchQuery, setSensorSearchQuery] = useState('');
+  const [lightboxPhoto, setLightboxPhoto] = useState<{
+    title: string;
+    caption: string;
+    path: string;
+  } | null>(null);
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
 
@@ -123,6 +143,17 @@ export const MachineView: React.FC<MachineViewProps> = ({
     [onInspectorOpenChange],
   );
 
+  const handleSelectJunctionBox = useCallback(
+    (boxId: JunctionBoxId, sensorXvCode?: string) => {
+      setSelectedPartId('field_sensors');
+      setSelectedBoxFilter(boxId);
+      setSelectedSensorXvCode(sensorXvCode ?? null);
+      setDrawerTab('SENSORS');
+      onInspectorOpenChange(true);
+    },
+    [onInspectorOpenChange],
+  );
+
   const handleTelemetryUpdate = useCallback(
     (nextCtrl: MachineControlState, nextSnap: MachineKinematicSnapshot) => {
       setControlState(nextCtrl);
@@ -133,6 +164,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
   const callbacksRef = useRef({
     onSelectPart: handleSelectPart,
+    onSelectJunctionBox: handleSelectJunctionBox,
     onHoverPart: (info: MachineHoverInfo | null) => setHoverInfo(info),
     onOpenPreventiveModal: () => setManualModalOpen(true),
     onTelemetryUpdate: handleTelemetryUpdate,
@@ -140,6 +172,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
   });
   callbacksRef.current = {
     onSelectPart: handleSelectPart,
+    onSelectJunctionBox: handleSelectJunctionBox,
     onHoverPart: (info: MachineHoverInfo | null) => setHoverInfo(info),
     onOpenPreventiveModal: () => setManualModalOpen(true),
     onTelemetryUpdate: handleTelemetryUpdate,
@@ -164,6 +197,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
         initialVisual,
         {
           onSelectPart: (pid) => callbacksRef.current.onSelectPart(pid),
+          onSelectJunctionBox: (boxId, xv) =>
+            callbacksRef.current.onSelectJunctionBox(boxId, xv),
           onHoverPart: (info) => callbacksRef.current.onHoverPart(info),
           onOpenPreventiveModal: () =>
             callbacksRef.current.onOpenPreventiveModal(),
@@ -202,17 +237,20 @@ export const MachineView: React.FC<MachineViewProps> = ({
       if (e.key === 'h' || e.key === 'H') {
         setDockCollapsed((v) => !v);
       } else if (e.key === 'Escape') {
-        if (manualModalOpen) {
+        if (lightboxPhoto) {
+          setLightboxPhoto(null);
+        } else if (manualModalOpen) {
           setManualModalOpen(false);
         } else {
           setSelectedPartId(null);
+          setSelectedSensorXvCode(null);
           setHighlightGroup('ALL');
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [manualModalOpen]);
+  }, [manualModalOpen, lightboxPhoto]);
 
   const updateControl = useCallback(
     (
@@ -429,6 +467,42 @@ export const MachineView: React.FC<MachineViewProps> = ({
     () => (hoverInfo ? findMachinePartById(hoverInfo.partId) : undefined),
     [hoverInfo],
   );
+  const hoveredSensor = useMemo(
+    () => (hoverInfo?.sensorXvCode ? findFieldSensorByXvCode(hoverInfo.sensorXvCode) : undefined),
+    [hoverInfo],
+  );
+  const hoveredBox = useMemo(
+    () => (hoverInfo?.junctionBoxId ? findJunctionBoxById(hoverInfo.junctionBoxId) : undefined),
+    [hoverInfo],
+  );
+
+  const filteredFieldSensors = useMemo(() => {
+    const base =
+      selectedBoxFilter === 'ALL'
+        ? MACHINE_FIELD_SENSORS
+        : getSensorsByJunctionBox(selectedBoxFilter);
+    const q = sensorSearchQuery.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (s) =>
+        s.xvCode.toLowerCase().includes(q) ||
+        s.deviceCode.toLowerCase().includes(q) ||
+        s.plcChannel.toLowerCase().includes(q) ||
+        s.arabicName.toLowerCase().includes(q) ||
+        s.frenchName.toLowerCase().includes(q) ||
+        s.wireIn.terminalCode.toLowerCase().includes(q) ||
+        s.wireOut.terminalCode.toLowerCase().includes(q) ||
+        s.boxId.toLowerCase().includes(q),
+    );
+  }, [selectedBoxFilter, sensorSearchQuery]);
+
+  const activeBoxSpec = useMemo(
+    () =>
+      selectedBoxFilter === 'ALL'
+        ? undefined
+        : findJunctionBoxById(selectedBoxFilter),
+    [selectedBoxFilter],
+  );
 
   const handleFocusPreset = (preset: MachineCameraPresetId) => {
     setActivePreset(preset);
@@ -496,6 +570,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
       data-active-solenoids={telemetry.activeSolenoids.join(',') || 'none'}
       data-hopper-powder-pct={String(Math.round(telemetry.hopperPowderNorm * 100))}
       data-part-drop={telemetry.ejectedPartDropNorm.toFixed(2)}
+      data-xv-sensor-count={String(MACHINE_FIELD_SENSORS.length)}
+      data-junction-box-count={String(MACHINE_JUNCTION_BOXES.length)}
       className="relative w-full h-full overflow-hidden bg-[#0d1219]"
     >
       {/* Dedicated WebGL Canvas Container */}
@@ -520,10 +596,10 @@ export const MachineView: React.FC<MachineViewProps> = ({
       {/* Floating Hover Tooltip */}
       {hoverInfo && hoveredPart && (
         <div
-          className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-2xl oneui-floating-bar max-w-[310px]"
+          className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-2xl oneui-floating-bar max-w-[330px]"
           style={{
-            left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 320),
-            top: Math.max(64, hoverInfo.screenY - 52),
+            left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 340),
+            top: Math.max(64, hoverInfo.screenY - 56),
           }}
         >
           <div className="flex items-center gap-2">
@@ -532,13 +608,21 @@ export const MachineView: React.FC<MachineViewProps> = ({
               style={{
                 backgroundColor: hoverInfo.isPreventivePlaque
                   ? '#f59e0b'
-                  : hoveredPart.accent,
+                  : hoveredSensor
+                    ? '#facc15'
+                    : hoveredBox
+                      ? hoveredBox.accentHex
+                      : hoveredPart.accent,
               }}
             />
             <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
               {hoverInfo.isPreventivePlaque
                 ? 'بطاقة الصيانة الوقائية BILLION (5–18)'
-                : hoveredPart.arabicTitle}
+                : hoveredSensor
+                  ? `${hoveredSensor.xvCode} (${hoveredSensor.deviceCode}) · ${hoveredSensor.arabicName}`
+                  : hoveredBox
+                    ? hoveredBox.arabicTitle
+                    : hoveredPart.arabicTitle}
             </span>
           </div>
           <div
@@ -547,7 +631,11 @@ export const MachineView: React.FC<MachineViewProps> = ({
           >
             {hoverInfo.isPreventivePlaque
               ? 'اضغط لفتح وثيقة الصيانة الوقائية وجدول الزيوت الكامل (1–36)'
-              : hoveredPart.frenchName}
+              : hoveredSensor
+                ? `${hoveredSensor.boxId} · IN:${hoveredSensor.wireIn.terminalCode} | OUT:${hoveredSensor.wireOut.terminalCode} → ${hoveredSensor.plcChannel}`
+                : hoveredBox
+                  ? `${hoveredBox.id} IP65 · ${hoveredBox.glandCount} M20 · ${hoveredBox.terminalCount} Bornes (IN/OUT)`
+                  : hoveredPart.frenchName}
           </div>
         </div>
       )}
@@ -558,15 +646,23 @@ export const MachineView: React.FC<MachineViewProps> = ({
         onClose={() => onInspectorOpenChange(false)}
         testId="machine-inspector-panel"
         ariaLabel="مفتش أجزاء آلة BILLION H 485/140"
-        widthClass="w-[412px]"
+        widthClass="w-[444px]"
         title="آلة BILLION H 485/140"
-        subtitle={`Hydro-Mechanical · Plongeur 140T · ${MACHINE_PARTS.length} Assemblies`}
+        subtitle={`Hydro-Mechanical · Plongeur 140T · ${MACHINE_PARTS.length} Assemblies · ${MACHINE_FIELD_SENSORS.length} XV`}
         icon={<Cpu className="w-4 h-4" />}
         iconToneClass="bg-rose-500/12 text-rose-700 border-rose-500/25 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25"
         activeTab={drawerTab}
-        onTabChange={(id) => setDrawerTab(id as 'TELEMETRY' | 'PART' | 'TREE')}
+        onTabChange={(id) =>
+          setDrawerTab(id as 'TELEMETRY' | 'SENSORS' | 'PART' | 'TREE')
+        }
         tabs={[
           { id: 'TELEMETRY', label: 'PLC والضبط', testId: 'machine-tab-telemetry' },
+          {
+            id: 'SENSORS',
+            label: 'حساسات XV',
+            count: MACHINE_FIELD_SENSORS.length,
+            testId: 'machine-tab-sensors',
+          },
           { id: 'PART', label: 'فحص الجزء', testId: 'machine-tab-part' },
           { id: 'TREE', label: 'الأجزاء', count: MACHINE_PARTS.length, testId: 'machine-tab-tree' },
         ]}
@@ -1033,6 +1129,342 @@ export const MachineView: React.FC<MachineViewProps> = ({
           </>
         )}
 
+        {drawerTab === 'SENSORS' && (
+          <div data-testid="machine-sensors-panel" className="space-y-3">
+            {/* 3 External IP65 Junction Boxes Selector & 3D Camera Zoom */}
+            <InspectorSection
+              title="صناديق التجميع الخارجية IP65 (Boîtes à borniers)"
+              meta={`${MACHINE_FIELD_SENSORS.length} XV · ${MACHINE_FIELD_SENSORS.length * 2} سلك`}
+              icon={<Cable className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />}
+            >
+              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                <button
+                  type="button"
+                  data-testid="jb-filter-ALL"
+                  onClick={() => {
+                    setSelectedBoxFilter('ALL');
+                    setSelectedSensorXvCode(null);
+                  }}
+                  className={`px-2.5 py-2 rounded-xl border text-right transition-colors cursor-pointer ${
+                    selectedBoxFilter === 'ALL'
+                      ? 'bg-amber-500/15 border-amber-500/60 text-amber-950 dark:bg-amber-500/20 dark:border-amber-400/70 dark:text-amber-100 font-bold'
+                      : 'bg-white/80 border-slate-900/[0.08] text-slate-700 hover:bg-white dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-300 dark:hover:bg-[#172233]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span>كل الحساسات</span>
+                    <span className="font-mono text-[10px]" dir="ltr">
+                      22 XV
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    3 صناديق · 44 سلك IN/OUT
+                  </div>
+                </button>
+
+                {MACHINE_JUNCTION_BOXES.map((box) => {
+                  const active = selectedBoxFilter === box.id;
+                  const boxSensors = getSensorsByJunctionBox(box.id);
+                  return (
+                    <div
+                      key={box.id}
+                      className={`rounded-xl border p-2 transition-colors ${
+                        active
+                          ? 'bg-sky-500/12 border-sky-500/55 dark:bg-sky-500/18 dark:border-sky-400/65'
+                          : 'bg-white/80 border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        data-testid={`jb-filter-${box.id}`}
+                        onClick={() => {
+                          setSelectedBoxFilter(box.id);
+                          setSelectedSensorXvCode(null);
+                        }}
+                        className="w-full text-right cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="flex items-center gap-1.5 font-mono font-bold text-slate-900 dark:text-slate-100" dir="ltr">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: box.accentHex }}
+                            />
+                            {box.id}
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400" dir="ltr">
+                            {boxSensors.length} XV
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                          {box.id === 'JB-01'
+                            ? 'مؤخرة الآلة والركبة'
+                            : box.id === 'JB-02'
+                              ? 'مقدمة الطاولة والحقن'
+                              : 'الهيدروليك والتشحيم'}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`jb-zoom-${box.id}`}
+                        onClick={() => {
+                          setSelectedBoxFilter(box.id);
+                          handleFocusPreset(box.cameraPreset);
+                        }}
+                        className="mt-1.5 w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-slate-900/[0.06] hover:bg-sky-500/15 text-[10px] font-semibold text-sky-800 dark:bg-slate-800/80 dark:hover:bg-sky-500/25 dark:text-sky-300 transition-colors cursor-pointer"
+                      >
+                        <Crosshair className="w-3 h-3" />
+                        <span>زوم 3D على {box.id}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Active Box Engineering Spec Banner */}
+              {activeBoxSpec && (
+                <div
+                  data-testid="active-jb-spec-card"
+                  className="rounded-xl bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 p-2.5 space-y-1.5 text-[11px]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900 dark:text-slate-100">
+                      {activeBoxSpec.arabicTitle}
+                    </span>
+                    <span
+                      className="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold bg-slate-900/10 text-slate-800 dark:bg-slate-800 dark:text-amber-300 shrink-0"
+                      dir="ltr"
+                    >
+                      {activeBoxSpec.terminalCount} Bornes
+                    </span>
+                  </div>
+                  <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {activeBoxSpec.subtitleArabic}
+                  </p>
+                  <div className="text-[10px] font-mono text-sky-700 dark:text-sky-300 break-words" dir="ltr">
+                    {activeBoxSpec.trunkCableSpec}
+                  </div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    {activeBoxSpec.enclosureSpec}
+                  </div>
+                </div>
+              )}
+
+              {/* Workshop Reference Photos of Real IP65 DIN Terminal Boxes */}
+              <div className="space-y-1.5 pt-1">
+                <div className="text-[10px] font-bold text-slate-600 dark:text-slate-400">
+                  مرجع صناديق التجميع والـ Borniers الفعلية بالورشة (اضغط للتكبير)
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {JUNCTION_BOX_REFERENCE_PHOTOS.map((photo) => (
+                    <button
+                      key={photo.id}
+                      type="button"
+                      onClick={() =>
+                        setLightboxPhoto({
+                          title: photo.titleArabic,
+                          caption: photo.caption,
+                          path: photo.path,
+                        })
+                      }
+                      className="rounded-lg overflow-hidden border border-slate-900/[0.1] dark:border-slate-700 bg-white hover:ring-2 hover:ring-sky-500 transition-all cursor-pointer"
+                      title={photo.titleArabic}
+                    >
+                      <img
+                        src={photo.path}
+                        alt={photo.titleArabic}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-14 object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </InspectorSection>
+
+            {/* Color Key & Search Filter */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 text-[10px]">
+                <span className="inline-flex items-center gap-1.5 text-amber-800 dark:text-amber-300 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
+                  <span>سلك IN (مدخل +24V/Com)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-sky-800 dark:text-sky-300 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" />
+                  <span>سلك OUT (مخرج → PLC)</span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-lime-700 dark:text-lime-300 font-mono font-bold" dir="ltr">
+                  PE
+                </span>
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  data-testid="sensor-xv-search-input"
+                  value={sensorSearchQuery}
+                  onChange={(e) => setSensorSearchQuery(e.target.value)}
+                  placeholder="بحث برمز XV-01 أو FC1 أو B01-IN أو X00..."
+                  className="w-full pr-8 pl-3 py-1.5 rounded-xl text-xs bg-white/90 border border-slate-900/[0.12] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 dark:bg-[#0d1420] dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500"
+                />
+              </div>
+            </div>
+
+            {/* Sorted XV-01..XV-27 Field Sensors with Explicit IN & OUT Terminals */}
+            <div className="space-y-2" data-testid="sensor-xv-list">
+              {filteredFieldSensors.map((sensor) => {
+                const liveOn = isFieldSensorLiveActive(sensor, telemetry);
+                const isMoving = sensor.kinematicMount !== 'STATIONARY';
+                const isSelected = selectedSensorXvCode === sensor.xvCode;
+                const parentBox = findJunctionBoxById(sensor.boxId);
+                return (
+                  <div
+                    key={sensor.xvCode}
+                    data-testid={`sensor-card-${sensor.xvCode}`}
+                    onClick={() => {
+                      setSelectedSensorXvCode(sensor.xvCode);
+                      setSelectedPartId(sensor.machinePartId);
+                      if (parentBox) {
+                        handleFocusPreset(parentBox.cameraPreset);
+                      }
+                    }}
+                    className={`rounded-2xl border p-2.5 space-y-2 transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-amber-500/12 border-amber-500/60 dark:bg-amber-500/15 dark:border-amber-400/70'
+                        : 'bg-white/85 border-slate-900/[0.08] hover:border-sky-500/45 dark:bg-[#131b27] dark:border-slate-800/90 dark:hover:border-sky-400/50'
+                    }`}
+                  >
+                    {/* Header Row: XV-xx Badge + Device Code + Live State */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center flex-wrap gap-1.5">
+                          <span
+                            className="px-1.5 py-0.5 rounded-md bg-yellow-400 text-slate-950 font-mono text-[11px] font-extrabold tracking-tight"
+                            dir="ltr"
+                          >
+                            {sensor.xvCode}
+                          </span>
+                          <span
+                            className="px-1.5 py-0.5 rounded-md bg-slate-900/[0.07] dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-mono text-[10px] font-bold"
+                            dir="ltr"
+                          >
+                            {sensor.deviceCode}
+                          </span>
+                          <span
+                            className="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold border"
+                            style={{
+                              borderColor: `${parentBox?.accentHex ?? '#38bdf8'}66`,
+                              color: parentBox?.accentHex ?? '#38bdf8',
+                            }}
+                            dir="ltr"
+                          >
+                            {sensor.boxId}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${
+                              isMoving
+                                ? 'bg-orange-500/12 text-orange-800 dark:bg-orange-500/18 dark:text-orange-300'
+                                : 'bg-slate-900/[0.05] text-slate-600 dark:bg-slate-800/70 dark:text-slate-400'
+                            }`}
+                          >
+                            {isMoving ? 'فليكسيبل متحرك' : 'مسار 90° ثابت'}
+                          </span>
+                        </div>
+                        <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-1 leading-snug">
+                          {sensor.arabicName}
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">
+                          {sensor.frenchName} · PLC {sensor.plcChannel} ({sensor.contactType})
+                        </div>
+                      </div>
+
+                      <span
+                        className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold shrink-0 border ${
+                          liveOn
+                            ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-800 dark:bg-emerald-500/20 dark:border-emerald-400/60 dark:text-emerald-200'
+                            : 'bg-slate-900/[0.05] border-slate-900/[0.1] text-slate-500 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-400'
+                        }`}
+                        dir="ltr"
+                      >
+                        {liveOn ? '● ON' : '○ OFF'}
+                      </span>
+                    </div>
+
+                    {/* Explicit 2-Wire IN / OUT Terminal Block Sorting */}
+                    <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                      <div className="rounded-lg bg-amber-500/[0.08] border border-amber-500/30 dark:bg-amber-950/35 dark:border-amber-500/35 px-2 py-1.5 space-y-0.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-bold text-amber-900 dark:text-amber-200">
+                            سلك المدخل (IN)
+                          </span>
+                          <span
+                            className="font-mono font-extrabold text-amber-800 dark:text-amber-300"
+                            dir="ltr"
+                          >
+                            {sensor.wireIn.terminalCode}
+                          </span>
+                        </div>
+                        <div
+                          className="font-mono text-slate-700 dark:text-slate-300 truncate"
+                          dir="ltr"
+                        >
+                          Pin {sensor.wireIn.sensorPin} · {sensor.wireIn.label}
+                        </div>
+                        <div className="flex items-center gap-1 text-slate-600 dark:text-slate-400 truncate">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: sensor.wireIn.colorHex }}
+                          />
+                          <span className="truncate">{sensor.wireIn.colorName}</span>
+                        </div>
+                      </div>
+
+                      <div className="rounded-lg bg-sky-500/[0.08] border border-sky-500/30 dark:bg-sky-950/35 dark:border-sky-500/35 px-2 py-1.5 space-y-0.5">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-bold text-sky-900 dark:text-sky-200">
+                            سلك المخرج (OUT)
+                          </span>
+                          <span
+                            className="font-mono font-extrabold text-sky-800 dark:text-sky-300"
+                            dir="ltr"
+                          >
+                            {sensor.wireOut.terminalCode}
+                          </span>
+                        </div>
+                        <div
+                          className="font-mono text-slate-700 dark:text-slate-300 truncate"
+                          dir="ltr"
+                        >
+                          Pin {sensor.wireOut.sensorPin} · {sensor.wireOut.label}
+                        </div>
+                        <div className="flex items-center gap-1 text-slate-600 dark:text-slate-400 truncate">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: sensor.wireOut.colorHex }}
+                          />
+                          <span className="truncate">{sensor.wireOut.colorName}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Physical Cable Routing Note */}
+                    <div className="text-[10px] text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-900/[0.06] dark:border-slate-800 pt-1.5">
+                      {sensor.routingNoteArabic}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {filteredFieldSensors.length === 0 && (
+                <div className="rounded-xl bg-slate-900/[0.04] dark:bg-[#0d1420] p-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                  لا يوجد حساس يطابق البحث الحالي.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {drawerTab === 'PART' && (
           <>
             {/* Selected Part Engineering Card */}
@@ -1433,7 +1865,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         shortcutHint="H"
         positionClass={
-          inspectorOpen ? 'right-4 left-4 lg:left-[440px]' : 'inset-x-3 lg:inset-x-5'
+          inspectorOpen ? 'right-4 left-4 lg:left-[472px]' : 'inset-x-3 lg:inset-x-5'
         }
         dockTestId="machine-control-dock"
         toggleTestId="machine-dock-toggle"
@@ -1788,6 +2220,48 @@ export const MachineView: React.FC<MachineViewProps> = ({
             }
           }}
         />
+      )}
+
+      {/* Workshop IP65 Junction Box Reference Photo Lightbox */}
+      {lightboxPhoto && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={lightboxPhoto.title}
+          onClick={() => setLightboxPhoto(null)}
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-2xl w-full rounded-[24px] oneui-surface border border-slate-900/15 dark:border-slate-700 overflow-hidden shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-900/10 dark:border-slate-800">
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                  {lightboxPhoto.title}
+                </div>
+                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate" dir="ltr">
+                  {lightboxPhoto.caption}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxPhoto(null)}
+                aria-label="إغلاق الصورة"
+                className="p-1.5 rounded-full hover:bg-slate-900/10 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="bg-white p-3 flex items-center justify-center">
+              <img
+                src={lightboxPhoto.path}
+                alt={lightboxPhoto.title}
+                className="max-h-[70vh] w-auto object-contain rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

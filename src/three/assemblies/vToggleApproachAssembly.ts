@@ -306,6 +306,7 @@ export function buildVToggleApproachAssembly(
     partId: 'field_sensors',
     code: 'FC1',
     subLabel: 'ZCP21 180°',
+    xvCode: 'XV-01',
     accentHex: '#22c55e',
     maxAniso: maxAnisotropy,
     enableShadows,

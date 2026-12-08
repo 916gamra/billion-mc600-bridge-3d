@@ -68,7 +68,8 @@ export type RoutingCorridor =
   | 'KM_TO_MOLD_STAR'
   | 'MC_BOTTOM_TO_EK_X'
   | 'MC_Y_TO_MACHINE_YV'
-  | 'EK_R3_TO_LUBE_220V';
+  | 'EK_R3_TO_LUBE_220V'
+  | 'CUSTOM_DYNAMIC_AUTO';
 
 export interface CabinetPin {
   id: string;
@@ -113,6 +114,7 @@ export interface CabinetComponent {
     | 'PLC'
     | 'EK112T'
     | 'CONTACTORS'
+    | 'INTERFACE_RELAYS'
     | 'MACHINE_FIELD'
     | 'STRONG_POWER'
     | 'BREAKER_DPX'

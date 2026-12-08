@@ -404,6 +404,44 @@ export function buildCabinetComponents(): CabinetComponent[] {
       ],
     },
     {
+      id: "relays_k_bank",
+      name: "Interface Relays Bank K1–K6 (MY4N-J / ABB CR-M 24VDC · PYF14A Sockets)",
+      arabicTitle: "بنك ريليهات العزل والوساطة K1–K6 (24V DC · 14 Broches · A1/A2/COM/NO/NC)",
+      zone: "قسم ريليهات الوساطة على سكة DIN — جاهز للكابلاج الميداني (بدون أسلاك مبدئية)",
+      circuitDomain: "POWER_RELAY",
+      spec: "6 × Plug-In 24V DC Relays (K1–K6) on Stepped PYF14A/CZY14A DIN Sockets · Per Relay: Coil A1 (+24V) / A2 (0V Sink) + 2 Changeover Poles (11-COM/14-NO/12-NC & 21-COM/24-NO/22-NC) · Flyback Diode + LED · 0 Initial Wires",
+      notes: "ستة ريليهات صناعية وسيطة مركبة على سكة DIN داخل الخزانة بقواعد برغية مدرّجة (PYF14A/CZY14A) وأغطية شفافة تظهر الملف النحاسي والتلامسات المتحركة ودايود الحماية (Flyback) دون أي كابلاج مبدئي؛ مخصصة للربط الميداني عبر محرر الكابلاج (Cabling Editor) كطبقة عزل بين EK112T (خرج سالب Sink) والأحمال (KM، مضخة التشحيم، الصمامات YV).",
+      safetyWarning: "تأكد من فصل جهد ملف الريليه (A1/A2 · 24V DC مع مراعاة قطبية دايود الحماية) عن دائرة التلامسات الجافة (COM/NO/NC التي قد تحمل 220V AC أو 24V DC مستقلة).",
+      roleInBakelite: "طبقة وساطة وعزل جلفاني قابلة للبرمجة الميدانية بين مخارج EK112T السالبة أو MC600AM وبين ملفات الكونتاكتورات KM ومضخة التشحيم أو صمامات YV الثقيلة.",
+      dimensionsMm: "6 × (27 × 74 × 68 mm on 35mm DIN Rail · Stepped Screw Sockets)",
+      position: [-7.95,-0.25,0.24],
+      size: [2.88,2.24,0.82],
+      color: "#1e293b",
+      accent: "#38bdf8",
+      hardwareKind: "INTERFACE_RELAYS",
+      pins: [1, 2, 3, 4, 5, 6].flatMap((num, idx) => {
+        const rx = Number((-1.1 + idx * 0.44).toFixed(3));
+        const xl = Number((rx - 0.085).toFixed(3));
+        const xr = Number((rx + 0.085).toFixed(3));
+        const k = `K${num}`;
+        const kl = `k${num}`;
+        return [
+          // Top back tier: Normally Closed (12-NC / 22-NC)
+          pin(`${kl}_12nc`, `${k}-12NC`, `${k} · 12 (NC1) — Pole 1 Normally Closed`, `ريليه ${k}: تلامس مغلق طبيعياً 12-NC (قطب 1)`, "OUT_24V", "OUTPUT", "CABINET_PACK", "Dry Contact (24V DC / 220V AC)", [xl, 0.86, 0.2], "top", `تلامس مغلق طبيعياً للقطب الأول في الريليه ${k}؛ ينفتح فور تغذية الملف A1/A2.`),
+          pin(`${kl}_22nc`, `${k}-22NC`, `${k} · 22 (NC2) — Pole 2 Normally Closed`, `ريليه ${k}: تلامس مغلق طبيعياً 22-NC (قطب 2)`, "OUT_24V", "OUTPUT", "CABINET_PACK", "Dry Contact (24V DC / 220V AC)", [xr, 0.86, 0.2], "top", `تلامس مغلق طبيعياً للقطب الثاني في الريليه ${k}؛ مثالي للتشابك الوقائي (Interlock).`),
+          // Top front tier: Normally Open (14-NO / 24-NO)
+          pin(`${kl}_14no`, `${k}-14NO`, `${k} · 14 (NO1) — Pole 1 Normally Open`, `ريليه ${k}: تلامس مفتوح طبيعياً 14-NO (قطب 1)`, "OUT_24V", "OUTPUT", "CABINET_PACK", "Dry Contact (24V DC / 220V AC)", [xl, 0.62, 0.34], "top", `تلامس مفتوح طبيعياً للقطب الأول في الريليه ${k}؛ يغلق مع 11-COM لتشغيل الحمل عند تنشيط الملف.`),
+          pin(`${kl}_24no`, `${k}-24NO`, `${k} · 24 (NO2) — Pole 2 Normally Open`, `ريليه ${k}: تلامس مفتوح طبيعياً 24-NO (قطب 2)`, "OUT_24V", "OUTPUT", "CABINET_PACK", "Dry Contact (24V DC / 220V AC)", [xr, 0.62, 0.34], "top", `تلامس مفتوح طبيعياً للقطب الثاني في الريليه ${k}؛ يغلق مع 21-COM كإشارة تأكيد أو حمل ثانٍ.`),
+          // Bottom front tier: Common Poles (11-COM / 21-COM)
+          pin(`${kl}_11com`, `${k}-11COM`, `${k} · 11 (COM1) — Pole 1 Common Terminal`, `ريليه ${k}: الطرف المشترك 11-COM (قطب 1)`, "HEATER_MOTOR", "SUPPLY", "CABINET_PACK", "Dry Contact Common (24V/220V)", [xl, -0.64, 0.34], "bottom", `الطرف المشترك للقطب الأول في الريليه ${k}؛ يستقبل تغذية الحمل (24V DC أو 220V AC) ويبدل بين 12-NC و 14-NO.`),
+          pin(`${kl}_21com`, `${k}-21COM`, `${k} · 21 (COM2) — Pole 2 Common Terminal`, `ريليه ${k}: الطرف المشترك 21-COM (قطب 2)`, "HEATER_MOTOR", "SUPPLY", "CABINET_PACK", "Dry Contact Common (24V/220V)", [xr, -0.64, 0.34], "bottom", `الطرف المشترك للقطب الثاني في الريليه ${k}؛ معزول تماماً عن القطب الأول وعن ملف A1/A2.`),
+          // Bottom back tier: 24V DC Coil (A1+ / A2-)
+          pin(`${kl}_a1`, `${k}-A1`, `${k} · A1 (13+) — 24V DC Coil Positive`, `ريليه ${k}: موجب الملف A1 (+24V DC · طرف 13)`, "COIL", "COIL_IN", "CABINET_PACK", "+24V DC Coil", [xl, -0.88, 0.2], "bottom", `الطرف الموجب لملف الريليه ${k} (+24V DC من LRS-350-24 في حالة التحكم بالطرف السالب Sink من EK112T).`, "التزم بقطبية A1 (+) و A2 (-) لحماية دايود التفريغ العكسي Flyback ومؤشر LED."),
+          pin(`${kl}_a2`, `${k}-A2`, `${k} · A2 (14-) — 24V DC Coil Negative / EK112T Sink`, `ريليه ${k}: سالب الملف A2 (0V / مخرج سالب EK112T · طرف 14)`, "COIL", "COIL_IN", "CABINET_PACK", "0V DC / Sink (-)", [xr, -0.88, 0.2], "bottom", `الطرف السالب لملف الريليه ${k}؛ يُربط بمخرج السحب السالب (Sink) من EK112T أو بالـ 0V المشترك حسب نظام التوصيل الميداني.`),
+        ];
+      }),
+    },
+    {
       id: "mold_star_heaters",
       name: "Bakelite Mold 380V 3-Phase Star (Étoile ★) Resistor Banks (2×3)",
       arabicTitle: "مجموعتا مقاومات قالب الباكيليت (نجمة ★ Étoile · 380V 3Ph)",

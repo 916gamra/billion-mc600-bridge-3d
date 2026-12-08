@@ -617,6 +617,74 @@ export function computeOrthogonalRoute(
       pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
       break;
     }
+
+    case 'CUSTOM_DYNAMIC_AUTO': {
+      // Clean 90° orthogonal routing for user-created Cabling Editor links via dedicated PVC ducts
+      const involvesRelays =
+        wire.from[0] === 'relays_k_bank' || wire.to[0] === 'relays_k_bank';
+      const relayCorridorX = -6.34 + wire.laneOffset * 0.45;
+
+      if (involvesRelays) {
+        // Choose clear horizontal exit corridor that never crosses KM1/KM2 or MC600AM faces
+        let sourceBusY: number;
+        if (wire.from[0] === 'lrs350_24') {
+          // Clear horizontal duct gap directly below LRS-350-24 and above KM1/KM2
+          sourceBusY = 0.28 + wire.laneOffset * 0.35;
+        } else if (wire.from[0] === 'ek112t' && fromPin.side === 'bottom') {
+          // Lower horizontal bus below EK112T and KM1/KM2
+          sourceBusY = -3.72 + wire.laneOffset * 0.35;
+        } else if (wire.from[0] === 'relays_k_bank') {
+          sourceBusY =
+            fromPin.side === 'top'
+              ? 1.38 + wire.laneOffset * 0.35
+              : -1.86 + wire.laneOffset * 0.35;
+        } else {
+          sourceBusY =
+            exitYFrom >= 0
+              ? 1.38 + wire.laneOffset * 0.35
+              : -3.72 + wire.laneOffset * 0.35;
+        }
+
+        let targetBusY: number;
+        if (wire.to[0] === 'relays_k_bank') {
+          targetBusY =
+            toPin.side === 'top'
+              ? 1.38 + wire.laneOffset * 0.35
+              : -1.86 + wire.laneOffset * 0.35;
+        } else if (wire.to[0] === 'lrs350_24') {
+          targetBusY = 0.28 + wire.laneOffset * 0.35;
+        } else if (wire.to[0] === 'heater_contactors' && toPin.side === 'top') {
+          targetBusY = 0.28 + wire.laneOffset * 0.35;
+        } else if (toPin.side === 'bottom') {
+          targetBusY = -3.72 + wire.laneOffset * 0.35;
+        } else {
+          targetBusY =
+            entryYTo >= 0
+              ? 1.38 + wire.laneOffset * 0.35
+              : -1.86 + wire.laneOffset * 0.35;
+        }
+
+        pushOrthogonal(pts, { x: exitXFrom, y: sourceBusY, z: zPlane });
+        pushOrthogonal(pts, { x: relayCorridorX, y: sourceBusY, z: zPlane });
+        pushOrthogonal(pts, { x: relayCorridorX, y: targetBusY, z: zPlane });
+        pushOrthogonal(pts, { x: entryXTo, y: targetBusY, z: zPlane });
+        pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      } else {
+        const busY =
+          start.y >= 0 && end.y >= 0
+            ? trunkY.upperRuler + wire.laneOffset * 0.45
+            : trunkY.lowerActuator + wire.laneOffset * 0.55;
+        const midX =
+          start.x < 2.5 && end.x < 2.5
+            ? trunkX.midSplitChannel + wire.laneOffset * 0.5
+            : trunkX.emcBridgeChannel + wire.laneOffset * 0.5;
+        pushOrthogonal(pts, { x: exitXFrom, y: busY, z: zPlane });
+        pushOrthogonal(pts, { x: midX, y: busY, z: zPlane });
+        pushOrthogonal(pts, { x: midX, y: entryYTo, z: zPlane });
+        pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });
+      }
+      break;
+    }
   }
 
   pushOrthogonal(pts, { x: entryXTo, y: entryYTo, z: zPlane });

@@ -5,6 +5,7 @@ import {
   computeOrthogonalRoute,
   sampleRouteAt,
 } from './routingMath';
+import { evaluateWireVisibilityAndPulse } from './cablingFilterRules';
 
 export interface WireVisualRecord {
   wire: CabinetWire;
@@ -15,10 +16,12 @@ export interface WireVisualRecord {
   pulseMeshes: THREE.Mesh[];
   pulseMaterial: THREE.MeshBasicMaterial;
   baseColor: THREE.Color;
+  isReferenceWire: boolean;
   isActive: boolean;
   isPrimary: boolean;
   isHighlighted: boolean;
   isVisibleByFilter: boolean;
+  allowPulses: boolean;
 }
 
 export interface CablingEngineState {
@@ -28,10 +31,13 @@ export interface CablingEngineState {
   activeStepWireIds: Set<string>;
   primaryStepWireIds: Set<string>;
   categoryFilter: SignalCategory | 'ALL';
+  componentFilter: string | null;
+  showReferenceCabling: boolean;
 }
 
 const PULSES_PER_WIRE = 3;
 const WIRE_RADIUS = 0.022;
+const CUSTOM_WIRE_RADIUS = 0.027;
 const HIT_RADIUS = 0.068;
 
 // Reusable scratch math objects — zero per-frame allocations
@@ -44,16 +50,24 @@ const _quat = new THREE.Quaternion();
 
 /**
  * Orthogonal 90-degree cabling engine for Three.js.
- * Builds crisp axis-aligned cable runs with mitered elbow joints, invisible wide raycast colliders,
- * and animated signal flow pulses along each energized or traced wire.
+ * Renders both the immutable initial Reference Cabling layer and the parallel
+ * editable Custom Cabling layer, with unified filter/isolation gating for both
+ * wire meshes and animated signal-pulse beads (eliminating ghost pulses).
  */
 export class CablingEngine {
   public readonly rootGroup = new THREE.Group();
-  public readonly hitTargets: THREE.Mesh[] = [];
+  public readonly referenceHitTargets: THREE.Mesh[] = [];
+  public readonly customHitTargets: THREE.Mesh[] = [];
+
+  private readonly schema: CabinetSchema;
+  private readonly referenceGroup = new THREE.Group();
+  private readonly customGroup = new THREE.Group();
   private readonly records = new Map<string, WireVisualRecord>();
+  private readonly customRecordIds = new Set<string>();
 
   // Shared geometries & sleeve materials disposed cleanly on unmount
   private readonly unitCylinderGeo: THREE.CylinderGeometry;
+  private readonly customCylinderGeo: THREE.CylinderGeometry;
   private readonly hitCylinderGeo: THREE.CylinderGeometry;
   private readonly sleeveCylinderGeo: THREE.CylinderGeometry;
   private readonly elbowSphereGeo: THREE.SphereGeometry;
@@ -63,13 +77,28 @@ export class CablingEngine {
   private readonly shieldBraidMat: THREE.MeshStandardMaterial;
 
   private pulsePhase = 0;
+  private lastAnimatedPulseWireCount = 0;
+  private lastAppliedState: CablingEngineState | null = null;
 
   constructor(schema: CabinetSchema) {
+    this.schema = schema;
     this.rootGroup.name = 'CablingEngineRoot';
+    this.referenceGroup.name = 'ReferenceCablingLayer';
+    this.customGroup.name = 'CustomEditableCablingLayer';
+    this.rootGroup.add(this.referenceGroup);
+    this.rootGroup.add(this.customGroup);
 
     this.unitCylinderGeo = new THREE.CylinderGeometry(
       WIRE_RADIUS,
       WIRE_RADIUS,
+      1,
+      10,
+      1,
+      false,
+    );
+    this.customCylinderGeo = new THREE.CylinderGeometry(
+      CUSTOM_WIRE_RADIUS,
+      CUSTOM_WIRE_RADIUS,
       1,
       10,
       1,
@@ -83,7 +112,7 @@ export class CablingEngine {
       1,
       false,
     );
-    this.elbowSphereGeo = new THREE.SphereGeometry(WIRE_RADIUS * 1.12, 10, 8);
+    this.elbowSphereGeo = new THREE.SphereGeometry(WIRE_RADIUS * 1.15, 10, 8);
     this.pulseSphereGeo = new THREE.SphereGeometry(WIRE_RADIUS * 1.95, 12, 10);
     this.sleeveCylinderGeo = new THREE.CylinderGeometry(
       WIRE_RADIUS * 1.24,
@@ -108,11 +137,55 @@ export class CablingEngine {
     });
 
     for (const wire of schema.wires) {
-      this.buildWire(schema, wire);
+      this.buildWire(schema, wire, true);
     }
   }
 
-  private buildWire(schema: CabinetSchema, wire: CabinetWire): void {
+  public get hitTargets(): THREE.Mesh[] {
+    return [...this.referenceHitTargets, ...this.customHitTargets];
+  }
+
+  public getAnimatedPulseWireCount(): number {
+    return this.lastAnimatedPulseWireCount;
+  }
+
+  /**
+   * Rebuilds the parallel live editable Cabling Layer (user-defined active links)
+   * without touching the immutable Reference Cabling layer.
+   */
+  public setCustomWires(customWires: readonly CabinetWire[]): void {
+    // Dispose & clear previous custom records cleanly
+    for (const id of this.customRecordIds) {
+      const rec = this.records.get(id);
+      if (rec) {
+        this.customGroup.remove(rec.group);
+        rec.material.dispose();
+        rec.pulseMaterial.dispose();
+        this.records.delete(id);
+      }
+    }
+    this.customRecordIds.clear();
+    this.customHitTargets.length = 0;
+
+    for (const wire of customWires) {
+      try {
+        this.buildWire(this.schema, wire, false);
+        this.customRecordIds.add(wire.id);
+      } catch {
+        // Skip unroutable virtual endpoints safely
+      }
+    }
+
+    if (this.lastAppliedState) {
+      this.applyState(this.lastAppliedState);
+    }
+  }
+
+  private buildWire(
+    schema: CabinetSchema,
+    wire: CabinetWire,
+    isReferenceWire: boolean,
+  ): void {
     const route = computeOrthogonalRoute(schema, wire);
     const group = new THREE.Group();
     group.name = `wire_${wire.id}`;
@@ -120,15 +193,19 @@ export class CablingEngine {
     const baseColor = new THREE.Color(wire.color);
     const material = new THREE.MeshStandardMaterial({
       color: baseColor.clone(),
-      roughness: 0.42,
-      metalness: 0.14,
+      roughness: isReferenceWire ? 0.42 : 0.3,
+      metalness: isReferenceWire ? 0.14 : 0.22,
       emissive: new THREE.Color(0x000000),
       emissiveIntensity: 0,
       transparent: true,
       opacity: 0.96,
     });
 
+    const cylGeo = isReferenceWire ? this.unitCylinderGeo : this.customCylinderGeo;
     const hitMeshes: THREE.Mesh[] = [];
+    const targetHitList = isReferenceWire
+      ? this.referenceHitTargets
+      : this.customHitTargets;
 
     for (let i = 0; i < route.points.length - 1; i++) {
       const p0 = route.points[i];
@@ -143,7 +220,7 @@ export class CablingEngine {
       _dir.normalize();
       _quat.setFromUnitVectors(_up, _dir);
 
-      const segMesh = new THREE.Mesh(this.unitCylinderGeo, material);
+      const segMesh = new THREE.Mesh(cylGeo, material);
       segMesh.position.copy(_mid);
       segMesh.quaternion.copy(_quat);
       segMesh.scale.set(1, segLen, 1);
@@ -151,7 +228,6 @@ export class CablingEngine {
       segMesh.receiveShadow = true;
       group.add(segMesh);
 
-      // Wide invisible collider for forgiving click/hover picking on wires
       const hitMesh = new THREE.Mesh(this.hitCylinderGeo, this.hitMaterial);
       hitMesh.position.copy(_mid);
       hitMesh.quaternion.copy(_quat);
@@ -159,12 +235,12 @@ export class CablingEngine {
       hitMesh.userData = {
         pickKind: 'wire',
         wireId: wire.id,
+        isCustomLink: !isReferenceWire,
       };
       group.add(hitMesh);
       hitMeshes.push(hitMesh);
-      this.hitTargets.push(hitMesh);
+      targetHitList.push(hitMesh);
 
-      // Visual conductor markers: Yellow/Green PE bands or metallic braided shield collars
       if (wire.conductorType === 'PE_EARTH' && segLen >= 0.35) {
         const bandLen = 0.22;
         const bandStep = 0.44;
@@ -198,7 +274,6 @@ export class CablingEngine {
         }
       }
 
-      // Clean 90-degree corner joint sphere at internal vertices
       if (i > 0) {
         const elbow = new THREE.Mesh(this.elbowSphereGeo, material);
         elbow.position.copy(_vecA);
@@ -206,7 +281,6 @@ export class CablingEngine {
       }
     }
 
-    // Animated signal pulse beads (pooled, toggled visible when energized/traced)
     const pulseMaterial = new THREE.MeshBasicMaterial({
       color: new THREE.Color(wire.color).lerp(new THREE.Color(0xffffff), 0.55),
     });
@@ -219,7 +293,12 @@ export class CablingEngine {
       pulseMeshes.push(bead);
     }
 
-    this.rootGroup.add(group);
+    if (isReferenceWire) {
+      this.referenceGroup.add(group);
+    } else {
+      this.customGroup.add(group);
+    }
+
     this.records.set(wire.id, {
       wire,
       route,
@@ -229,41 +308,82 @@ export class CablingEngine {
       pulseMeshes,
       pulseMaterial,
       baseColor,
+      isReferenceWire,
       isActive: false,
       isPrimary: false,
       isHighlighted: false,
       isVisibleByFilter: true,
+      allowPulses: false,
     });
   }
 
   public applyState(state: CablingEngineState): void {
+    this.lastAppliedState = state;
     const hasTrace = state.tracedWireIds.size > 0;
     const hasSimulation = state.activeStepWireIds.size > 0;
 
+    let pulseEligibleCount = 0;
+
     for (const rec of this.records.values()) {
       const { wire, material } = rec;
-      const matchesFilter =
-        state.categoryFilter === 'ALL' || wire.category === state.categoryFilter;
       const isSelected = state.selectedWireId === wire.id;
       const isHovered = state.hoveredWireId === wire.id;
       const isTraced = state.tracedWireIds.has(wire.id);
-      const isActive = state.activeStepWireIds.has(wire.id);
-      const isPrimary = state.primaryStepWireIds.has(wire.id);
+      const isActive = rec.isReferenceWire
+        ? state.activeStepWireIds.has(wire.id)
+        : true;
+      const isPrimary = rec.isReferenceWire
+        ? state.primaryStepWireIds.has(wire.id)
+        : isSelected;
 
-      rec.isVisibleByFilter = matchesFilter;
+      const decision = evaluateWireVisibilityAndPulse(
+        {
+          wireCategory: wire.category,
+          fromComponentId: wire.from[0],
+          toComponentId: wire.to[0],
+          isSelected,
+          isHovered,
+          isTraced,
+          isActiveInStep: isActive,
+          isPrimaryInStep: isPrimary,
+          isReferenceWire: rec.isReferenceWire,
+          isLinkActive: true,
+        },
+        {
+          categoryFilter: state.categoryFilter,
+          componentFilter: state.componentFilter,
+          hasTrace,
+          hasSimulation,
+          showReferenceCabling: state.showReferenceCabling,
+        },
+      );
+
+      rec.isVisibleByFilter = decision.isVisibleByFilter;
       rec.isActive = isActive;
       rec.isPrimary = isPrimary;
       rec.isHighlighted = isSelected || isTraced || isHovered;
+      rec.allowPulses = decision.allowPulses;
 
-      // Determine visibility & visual emphasis
-      if (!matchesFilter && !isSelected && !isTraced) {
-        material.opacity = 0.1;
-        material.emissive.setHex(0x000000);
-        material.emissiveIntensity = 0;
-        rec.group.scale.setScalar(1);
+      if (decision.isHiddenCompletely) {
+        rec.group.visible = false;
         for (const p of rec.pulseMeshes) p.visible = false;
         continue;
       }
+
+      rec.group.visible = true;
+
+      if (decision.isDimmed) {
+        material.color.setHex(0x64748b);
+        material.opacity = !decision.isVisibleByFilter ? 0.08 : 0.16;
+        material.depthWrite = false;
+        material.emissive.setHex(0x000000);
+        material.emissiveIntensity = 0;
+        for (const p of rec.pulseMeshes) p.visible = false;
+        continue;
+      }
+
+      material.color.copy(rec.baseColor);
+      material.depthWrite = true;
 
       if (isSelected || isTraced) {
         material.opacity = 1.0;
@@ -273,11 +393,11 @@ export class CablingEngine {
         material.opacity = 1.0;
         material.emissive.copy(rec.baseColor);
         material.emissiveIntensity = 0.65;
-      } else if (hasTrace) {
-        // Dim non-traced wires for crisp diagnostic isolation
-        material.opacity = 0.16;
-        material.emissive.setHex(0x000000);
-        material.emissiveIntensity = 0;
+      } else if (!rec.isReferenceWire) {
+        // Custom user-defined cabling stands out cleanly above reference wiring
+        material.opacity = 1.0;
+        material.emissive.copy(rec.baseColor);
+        material.emissiveIntensity = 0.34;
       } else if (hasSimulation) {
         if (isPrimary) {
           material.opacity = 1.0;
@@ -289,43 +409,41 @@ export class CablingEngine {
           material.emissiveIntensity = 0.3;
         } else {
           material.opacity = 0.18;
+          material.depthWrite = false;
           material.emissive.setHex(0x000000);
           material.emissiveIntensity = 0;
         }
       } else {
-        // Default exploration state: clean high-contrast cables
         material.opacity = 0.94;
         material.emissive.copy(rec.baseColor);
         material.emissiveIntensity = 0.08;
       }
 
-      const showPulses = isPrimary || isSelected || isTraced;
-      if (!showPulses) {
+      if (decision.allowPulses) {
+        pulseEligibleCount++;
+      } else {
         for (const p of rec.pulseMeshes) p.visible = false;
       }
     }
+
+    this.lastAnimatedPulseWireCount = pulseEligibleCount;
   }
 
   /**
-   * Advances signal pulses along energized/traced wires. Returns true if any pulse is animated.
+   * Advances signal pulses strictly on wires approved by evaluateWireVisibilityAndPulse().
+   * Isolated, filtered-out, or hidden-layer wires NEVER emit floating signal beads.
    */
   public updatePulses(dt: number): boolean {
-    let anyAnimated = false;
+    let animatedCount = 0;
     this.pulsePhase = (this.pulsePhase + dt * 0.42) % 1;
 
     for (const rec of this.records.values()) {
-      const shouldPulse =
-        rec.isPrimary ||
-        rec.isHighlighted ||
-        (rec.isActive && rec.wire.category !== 'POWER');
-
-      if (!shouldPulse) {
+      if (!rec.group.visible || !rec.allowPulses) {
         for (const p of rec.pulseMeshes) p.visible = false;
         continue;
       }
 
-      anyAnimated = true;
-      // Faster pulse frequency for RPM sensor X05 to convey encoder pulse train
+      animatedCount++;
       const speedMult = rec.wire.id === 'w_x05' ? 1.85 : 1.0;
       const baseT = (this.pulsePhase * speedMult) % 1;
 
@@ -340,7 +458,8 @@ export class CablingEngine {
       }
     }
 
-    return anyAnimated;
+    this.lastAnimatedPulseWireCount = animatedCount;
+    return animatedCount > 0;
   }
 
   public getRoute(wireId: string): OrthogonalRoute | undefined {
@@ -353,6 +472,7 @@ export class CablingEngine {
       rec.pulseMaterial.dispose();
     }
     this.unitCylinderGeo.dispose();
+    this.customCylinderGeo.dispose();
     this.hitCylinderGeo.dispose();
     this.sleeveCylinderGeo.dispose();
     this.elbowSphereGeo.dispose();
@@ -361,6 +481,8 @@ export class CablingEngine {
     this.peGreenMat.dispose();
     this.shieldBraidMat.dispose();
     this.records.clear();
-    this.hitTargets.length = 0;
+    this.customRecordIds.clear();
+    this.referenceHitTargets.length = 0;
+    this.customHitTargets.length = 0;
   }
 }

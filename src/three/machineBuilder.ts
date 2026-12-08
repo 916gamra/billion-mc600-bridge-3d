@@ -38,6 +38,10 @@ import {
   MachinePipingHandle,
   buildMachinePipingAssembly,
 } from './assemblies/machinePipingAssembly';
+import {
+  MachineSensorHarnessHandle,
+  buildMachineSensorHarnessAssembly,
+} from './assemblies/machineSensorHarnessAssembly';
 
 export interface MachinePartHandle {
   partId: MachinePartId;
@@ -95,6 +99,7 @@ export interface MachineBuildResult {
   injectionReglettesAssembly: InjectionReglettesHandle;
   radialPistonMotorAssembly: RadialPistonMotorHandle;
   machinePipingAssembly: MachinePipingHandle;
+  machineSensorHarnessAssembly: MachineSensorHarnessHandle;
 
   partHandles: Map<MachinePartId, MachinePartHandle>;
   interactables: THREE.Object3D[];
@@ -5604,6 +5609,17 @@ export function buildBillionMachine(
     machinePipingAssembly.partMaterials,
   );
 
+  // --- 3F. 3 External IP65 Junction Boxes (JB-01..JB-03) + 2-Wire IN/OUT Sensor Harnesses (XV-01..XV-27) ---
+  const machineSensorHarnessAssembly = buildMachineSensorHarnessAssembly(
+    maxAniso,
+    enableShadows,
+  );
+  baseGroup.add(machineSensorHarnessAssembly.rootGroup);
+  mergeAssemblyParts(
+    machineSensorHarnessAssembly.interactables,
+    machineSensorHarnessAssembly.partMaterials,
+  );
+
   const dispose = () => {
     plungerLockAssembly.dispose();
     vToggleApproachAssembly.dispose();
@@ -5612,6 +5628,7 @@ export function buildBillionMachine(
     injectionValvesAssembly.dispose();
     injectionReglettesAssembly.dispose();
     machinePipingAssembly.dispose();
+    machineSensorHarnessAssembly.dispose();
     for (const g of tracker.geometries) g.dispose();
     for (const m of tracker.materials) m.dispose();
     for (const t of tracker.textures) t.dispose();
@@ -5663,6 +5680,7 @@ export function buildBillionMachine(
     injectionReglettesAssembly,
     radialPistonMotorAssembly,
     machinePipingAssembly,
+    machineSensorHarnessAssembly,
     partHandles,
     interactables,
     dispose,

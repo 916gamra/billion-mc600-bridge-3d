@@ -1,11 +1,18 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   CABINET_SCHEMA,
+  CabinetWire,
   SignalCategory,
   findComponentById,
   findPin,
   findWireById,
 } from './data/cabinetSchema';
+import {
+  CablingDocument,
+  cablingLinkToCabinetWire,
+  loadCablingDocumentFromStorage,
+  saveCablingDocumentToStorage,
+} from './data/cablingDocument';
 import {
   CYCLE_PHASES,
   INITIAL_CYCLE_STATE,
@@ -24,6 +31,7 @@ import {
 } from './three/cabinetScene';
 import { ControlBar } from './components/ControlBar';
 import { InspectorPanel, InspectorTab } from './components/InspectorPanel';
+import { CablingPickSlot } from './components/CablingEditorView';
 import { OfflineIndicator } from './components/PWAControls';
 import { TopWorkspaceBar, WorkspaceMode } from './components/TopWorkspaceBar';
 import { SplashScreen } from './components/SplashScreen';
@@ -124,6 +132,18 @@ export default function App() {
   const [tracedWireIds, setTracedWireIds] = useState<Set<string>>(() => new Set());
   const [activeFaultId, setActiveFaultId] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<SignalCategory | 'ALL'>('ALL');
+  const [componentFilter, setComponentFilter] = useState<string | null>(null);
+  const [showReferenceCabling, setShowReferenceCabling] = useState(true);
+  const [cablingDoc, setCablingDoc] = useState<CablingDocument>(() =>
+    loadCablingDocumentFromStorage(),
+  );
+  const [cablingPickSlot, setCablingPickSlot] = useState<CablingPickSlot>(null);
+  const [pickedPinRequest, setPickedPinRequest] = useState<{
+    slot: 'from' | 'to';
+    componentId: string;
+    pinId: string;
+    nonce: number;
+  } | null>(null);
   const [cameraMode, setCameraMode] = useState<CameraMode>('3D');
   const [showDucts, setShowDucts] = useState(true);
   const [showEmcOverlay, setShowEmcOverlay] = useState(true);
@@ -133,6 +153,19 @@ export default function App() {
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [webglError, setWebglError] = useState<string | null>(null);
+
+  useEffect(() => {
+    saveCablingDocumentToStorage(cablingDoc);
+  }, [cablingDoc]);
+
+  const customWires = useMemo<CabinetWire[]>(() => {
+    const wires: CabinetWire[] = [];
+    cablingDoc.links.forEach((link, idx) => {
+      const converted = cablingLinkToCabinetWire(link, idx);
+      if (converted) wires.push(converted);
+    });
+    return wires;
+  }, [cablingDoc.links]);
 
   const activeStepWireIds = useMemo(
     () => getActiveWireIdsForStep(cycleState.step),
@@ -155,6 +188,9 @@ export default function App() {
       activeStepWireIds,
       primaryStepWireIds,
       categoryFilter,
+      componentFilter,
+      showReferenceCabling,
+      customWires,
       cameraMode,
       showDucts,
       showEmcOverlay,
@@ -169,6 +205,9 @@ export default function App() {
       activeStepWireIds,
       primaryStepWireIds,
       categoryFilter,
+      componentFilter,
+      showReferenceCabling,
+      customWires,
       cameraMode,
       showDucts,
       showEmcOverlay,
@@ -181,8 +220,24 @@ export default function App() {
   const latestVisualRef = useRef(currentCabinetVisualState);
   latestVisualRef.current = currentCabinetVisualState;
 
+  const pickSlotRef = useRef<CablingPickSlot>(null);
+  pickSlotRef.current = cablingPickSlot;
+
   // Build stable callbacks ref so WebGL controller mounts cleanly
   const handleSceneSelect = useCallback((target: SelectionTarget) => {
+    if (target?.kind === 'pin' && pickSlotRef.current) {
+      const slot = pickSlotRef.current;
+      setPickedPinRequest({
+        slot,
+        componentId: target.componentId,
+        pinId: target.pinId,
+        nonce: Date.now(),
+      });
+      setCablingPickSlot(null);
+      setInspectorTab('CABLING');
+      setInspectorOpen(true);
+      return;
+    }
     setSelection(target);
     if (target) {
       setInspectorTab('INSPECT');
@@ -437,7 +492,8 @@ export default function App() {
     if (!hoverInfo?.target) return null;
     const t = hoverInfo.target;
     if (t.kind === 'wire') {
-      const w = findWireById(t.wireId);
+      const w =
+        findWireById(t.wireId) ?? customWires.find((cw) => cw.id === t.wireId);
       return w ? { title: w.label, subtitle: w.voltage, color: w.color } : null;
     }
     if (t.kind === 'pin') {
@@ -454,7 +510,7 @@ export default function App() {
     return comp
       ? { title: comp.arabicTitle, subtitle: comp.spec, color: comp.accent }
       : null;
-  }, [hoverInfo]);
+  }, [hoverInfo, customWires]);
 
   return (
     <div
@@ -466,6 +522,9 @@ export default function App() {
       data-camera-mode={cameraMode}
       data-vfd-cover-open={vfdCoverOpen ? 'true' : 'false'}
       data-traced-count={tracedWireIds.size}
+      data-component-filter={componentFilter ?? 'ALL'}
+      data-reference-cabling={showReferenceCabling ? 'true' : 'false'}
+      data-custom-links-count={cablingDoc.links.length}
       data-active-fault={activeFaultId ?? 'none'}
       data-selection={
         selection
@@ -623,8 +682,16 @@ export default function App() {
             tracedWireIds={tracedWireIds}
             activeFaultId={activeFaultId}
             currentStep={cycleState.step}
+            cablingDoc={cablingDoc}
+            customWires={customWires}
+            showReferenceCabling={showReferenceCabling}
+            pickSlotMode={cablingPickSlot}
+            pickedPinRequest={pickedPinRequest}
             onTabChange={setInspectorTab}
-            onClose={() => setInspectorOpen(false)}
+            onClose={() => {
+              setCablingPickSlot(null);
+              setInspectorOpen(false);
+            }}
             onSelect={(t) => setSelection(t)}
             onFocusUnit={handleFocusUnit}
             onTraceCurrent={handleTraceCurrent}
@@ -632,6 +699,10 @@ export default function App() {
             onActivateFault={handleActivateFault}
             onClearFault={handleClearFault}
             onJumpToStep={(s) => dispatchCycle({ type: 'JUMP_STEP', step: s })}
+            onCablingDocChange={setCablingDoc}
+            onToggleReferenceCabling={() => setShowReferenceCabling((v) => !v)}
+            onPickSlotModeChange={setCablingPickSlot}
+            onFocusRelays={() => handleFocusPreset('K_RELAYS')}
           />
 
           <ControlBar
@@ -645,7 +716,9 @@ export default function App() {
             showEmcOverlay={showEmcOverlay}
             showPinLabels={showPinLabels}
             vfdCoverOpen={vfdCoverOpen}
+            showReferenceCabling={showReferenceCabling}
             categoryFilter={categoryFilter}
+            componentFilter={componentFilter}
             onPlayPause={() =>
               dispatchCycle({
                 type: cycleState.status === 'RUNNING' ? 'PAUSE' : 'PLAY',
@@ -664,7 +737,9 @@ export default function App() {
             onToggleEmcOverlay={() => setShowEmcOverlay((v) => !v)}
             onTogglePinLabels={() => setShowPinLabels((v) => !v)}
             onToggleVfdCover={() => setVfdCoverOpen((v) => !v)}
+            onToggleReferenceCabling={() => setShowReferenceCabling((v) => !v)}
             onCategoryFilterChange={(c) => setCategoryFilter(c)}
+            onComponentFilterChange={(cid) => setComponentFilter(cid)}
             onFocusPreset={handleFocusPreset}
           />
         </>

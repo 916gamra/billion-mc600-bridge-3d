@@ -5,6 +5,7 @@ import {
   CabinetSchema,
   getPinWorldPosition,
 } from '../data/cabinetSchema';
+import { buildInterfaceRelayBankMesh } from './assemblies/interfaceRelayBankBuilder';
 
 export interface ContactorPlungerHandle {
   group: THREE.Group;
@@ -2736,9 +2737,9 @@ export function buildCabinetHardware(
     }),
   );
 
-  const plateCx = 1.95;
+  const plateCx = 0.3;
   const plateCy = 0.08;
-  const plateW = 16.8;
+  const plateW = 20.1;
   const plateH = 8.4;
   const backplate = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(plateW, plateH, 0.14)),
@@ -2781,7 +2782,7 @@ export function buildCabinetHardware(
   // Top Frame Industrial Nameplate
   const nameplateTex = trackTex(
     createTagTexture(
-      'BILLION H 485/140 · MC600AM + LRS-350-24 + EK112T + CJX2 KM1/KM2 + DELTA VFD-VJ + DPX³ 160 + RÉPARTITEUR 4P',
+      'BILLION H 485/140 · RELAIS K1–K6 + LRS-350-24 + MC600AM + EK112T + CJX2 KM1/KM2 + DELTA VFD-VJ + DPX³ 160 + RÉPARTITEUR 4P',
       '#0f172a',
       '#f8fafc',
       '#facc15',
@@ -2798,16 +2799,16 @@ export function buildCabinetHardware(
     }),
   );
   const nameplateMesh = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(9.2, 0.36)),
+    trackGeo(new THREE.PlaneGeometry(10.6, 0.36)),
     nameplateMat,
   );
   nameplateMesh.position.set(plateCx, plateCy + plateH / 2 + wallThick / 2, 0.93);
   cabinetGroup.add(nameplateMesh);
 
-  // Horizontal DIN mounting rails (spanning full enlarged cabinet width)
+  // Horizontal DIN mounting rails (spanning full enlarged cabinet width including K1-K6 bay)
   const dinRailYPositions = [1.85, -1.35, -2.25];
-  const dinRailGeo = trackGeo(new THREE.BoxGeometry(15.8, 0.14, 0.06));
-  const dinFlangeGeo = trackGeo(new THREE.BoxGeometry(15.8, 0.24, 0.02));
+  const dinRailGeo = trackGeo(new THREE.BoxGeometry(19.1, 0.14, 0.06));
+  const dinFlangeGeo = trackGeo(new THREE.BoxGeometry(19.1, 0.24, 0.02));
   for (const ry of dinRailYPositions) {
     const rail = new THREE.Mesh(dinRailGeo, dinRailMat);
     rail.position.set(plateCx, ry, 0.01);
@@ -2820,7 +2821,7 @@ export function buildCabinetHardware(
   // Grounding studio floor contact shadow
   const contactShadowTex = trackTex(createContactShadowTexture());
   const shadowPlane = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(20.6, 5.8)),
+    trackGeo(new THREE.PlaneGeometry(24.0, 5.8)),
     trackMat(
       new THREE.MeshBasicMaterial({
         map: contactShadowTex,
@@ -2878,6 +2879,11 @@ export function buildCabinetHardware(
   addDuct(trunkX.rightOutputChannel, 0.05, 0.36, 7.1);
   addDuct(trunkX.emcBridgeChannel, 0.15, 0.3, 5.5);
 
+  // Dedicated slotted PVC ducts framing the K1-K6 Interface Relays expansion bay
+  addDuct(-7.95, 1.38, 2.96, 0.24);
+  addDuct(-7.95, -1.86, 2.96, 0.24);
+  addDuct(-6.34, 0.05, 0.24, 7.1);
+
   cabinetGroup.add(ductsGroup);
 
   // --- 3. EMC Separation Barrier (Manual p.7) ---
@@ -2904,7 +2910,7 @@ export function buildCabinetHardware(
   emcZoneGroup.add(horizontalEmcBar);
 
   const weakZonePlate = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(8.55, 7.55)),
+    trackGeo(new THREE.PlaneGeometry(11.85, 7.55)),
     trackMat(
       new THREE.MeshBasicMaterial({
         color: 0x0284c7,
@@ -2916,7 +2922,7 @@ export function buildCabinetHardware(
       }),
     ),
   );
-  weakZonePlate.position.set(-1.82, 0.08, -0.01);
+  weakZonePlate.position.set(-3.47, 0.08, -0.01);
   emcZoneGroup.add(weakZonePlate);
 
   const strongZonePlate = new THREE.Mesh(
@@ -3042,11 +3048,12 @@ export function buildCabinetHardware(
     const isEk = comp.hardwareKind === 'EK112T';
     const isVfd = comp.hardwareKind === 'STRONG_POWER';
     const isContactors = comp.hardwareKind === 'CONTACTORS';
+    const isRelays = comp.hardwareKind === 'INTERFACE_RELAYS';
     const isBreakerDpx = comp.hardwareKind === 'BREAKER_DPX';
     const isRepartiteur = comp.hardwareKind === 'REPARTITEUR';
     const isMachine = comp.hardwareKind === 'MACHINE_FIELD';
     const isMoldStar = comp.hardwareKind === 'MOLD_STAR_HEATERS';
-    const isSculptedUnit = isContactors || isBreakerDpx || isRepartiteur;
+    const isSculptedUnit = isContactors || isBreakerDpx || isRepartiteur || isRelays;
     const isCustomFaceplate = true;
 
     const bodyMaterial = trackMat(
@@ -3126,6 +3133,8 @@ export function buildCabinetHardware(
       dpxRear.userData = { pickKind: 'component', componentId: comp.id };
       group.add(dpxRear);
       interactables.push(dpxRear);
+    } else if (isRelays) {
+      // Sculpted DIN-rail plug-in interface relays K1–K6 constructed by buildInterfaceRelayBankMesh below
     } else {
       const chassis = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(sx, sy, sz)),
@@ -3194,6 +3203,20 @@ export function buildCabinetHardware(
 
     const ledMeshes = new Map<string, THREE.MeshStandardMaterial>();
     const relayCoilMaterials = new Map<string, THREE.MeshStandardMaterial>();
+
+    if (isRelays) {
+      buildInterfaceRelayBankMesh({
+        comp,
+        group,
+        maxAniso,
+        trackGeo,
+        trackMat,
+        trackTex,
+        relayCoilMaterials,
+        ledMeshes,
+        interactables,
+      });
+    }
     const contactorPlungers = new Map<string, ContactorPlungerHandle>();
 
     // Hardware-Specific Architectural Sub-Assemblies

@@ -13,6 +13,10 @@ import {
   SafetyDoorsMode,
   findMachinePartById,
 } from '../data/machineSchema';
+import {
+  JunctionBoxId,
+  findFieldSensorByXvCode,
+} from '../data/machineSensorWiring';
 import { MachineBuildResult, buildBillionMachine } from './machineBuilder';
 import {
   BoundedWorkshopBayHandle,
@@ -47,10 +51,13 @@ export interface MachineHoverInfo {
   screenX: number;
   screenY: number;
   isPreventivePlaque?: boolean;
+  junctionBoxId?: JunctionBoxId;
+  sensorXvCode?: string;
 }
 
 export interface MachineSceneCallbacks {
   onSelectPart: (partId: MachinePartId | null) => void;
+  onSelectJunctionBox?: (boxId: JunctionBoxId, sensorXvCode?: string) => void;
   onHoverPart: (info: MachineHoverInfo | null) => void;
   onOpenPreventiveModal?: () => void;
   onTelemetryUpdate?: (
@@ -75,6 +82,9 @@ const MACHINE_CAMERA_PRESETS: Record<
   INJECTION: { pos: [4.15, 3.38, 8.2], target: [3.68, 2.65, 0.12] },
   RADIAL_MOTOR: { pos: [7.55, 3.65, 2.65], target: [5.52, 2.74, 0.0] },
   HYDRAULIC: { pos: [2.35, 2.55, 8.9], target: [1.55, 1.02, 0.05] },
+  JB_CLAMPING: { pos: [-3.95, 1.48, 3.25], target: [-4.08, 0.94, 1.04] },
+  JB_INJECTION: { pos: [5.55, 2.42, 3.35], target: [5.75, 1.98, 1.02] },
+  JB_HYDRAULIC: { pos: [0.35, 1.18, 3.15], target: [0.25, 0.78, 1.04] },
 };
 
 
@@ -269,7 +279,12 @@ export class MachineSceneController {
 
   private pickHit(
     event: PointerEvent,
-  ): { partId: MachinePartId; isPreventivePlaque: boolean } | null {
+  ): {
+    partId: MachinePartId;
+    isPreventivePlaque: boolean;
+    junctionBoxId?: JunctionBoxId;
+    sensorXvCode?: string;
+  } | null {
     this.updatePointerNdc(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     const hits = this.raycaster.intersectObjects(this.machine.interactables, false);
@@ -277,9 +292,18 @@ export class MachineSceneController {
       if (!this.isEffectivelyVisible(hit.object)) continue;
       const pid = hit.object.userData.machinePartId as MachinePartId | undefined;
       if (pid) {
+        const sensorXvCode = hit.object.userData.sensorXvCode as string | undefined;
+        let junctionBoxId = hit.object.userData.junctionBoxId as
+          | JunctionBoxId
+          | undefined;
+        if (!junctionBoxId && sensorXvCode) {
+          junctionBoxId = findFieldSensorByXvCode(sensorXvCode)?.boxId;
+        }
         return {
           partId: pid,
           isPreventivePlaque: Boolean(hit.object.userData.openPreventiveDoc),
+          junctionBoxId,
+          sensorXvCode,
         };
       }
     }
@@ -308,6 +332,10 @@ export class MachineSceneController {
       this.callbacks.onOpenPreventiveModal();
       return;
     }
+    if (hit?.junctionBoxId && this.callbacks.onSelectJunctionBox) {
+      this.callbacks.onSelectJunctionBox(hit.junctionBoxId, hit.sensorXvCode);
+      return;
+    }
     this.callbacks.onSelectPart(hit?.partId ?? null);
   };
 
@@ -328,6 +356,8 @@ export class MachineSceneController {
         screenX: e.clientX,
         screenY: e.clientY,
         isPreventivePlaque: hit.isPreventivePlaque,
+        junctionBoxId: hit.junctionBoxId,
+        sensorXvCode: hit.sensorXvCode,
       });
     } else if (changed) {
       this.callbacks.onHoverPart(null);
@@ -502,6 +532,15 @@ export class MachineSceneController {
       screwShiftX: injSol.screwShiftX,
       approachCylPivot: sol.approachCylPivot,
       approachCylAngle: sol.approachCylAngle,
+    });
+    this.machine.machineSensorHarnessAssembly.update({
+      plungerShiftX: sol.plungerShiftX,
+      movingPlatenX: sol.movingPlatenX,
+      fc1SwitchWorldX: sol.fc1SwitchPos.x,
+      carriageShiftX: injSol.carriageShiftX,
+      screwShiftX: injSol.screwShiftX,
+      fcDosLocalX: injSol.fcDosLocalX,
+      snapshot,
     });
 
     // 6. Pump Motor Impeller & Coupling Shaft + Modular Centralized Lubrication Pump live animation

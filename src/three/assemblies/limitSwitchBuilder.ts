@@ -59,6 +59,7 @@ function createTelemecaniqueLabelTexture(
   code: string,
   subLabel: string,
   accentHex: string,
+  xvCode?: string,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -75,19 +76,36 @@ function createTelemecaniqueLabelTexture(
 
   // High-contrast code plate on right
   ctx.fillStyle = '#0f172a';
-  ctx.fillRect(52, 24, 188, 144);
+  ctx.fillRect(52, 20, 188, 152);
   ctx.strokeStyle = accentHex;
   ctx.lineWidth = 6;
-  ctx.strokeRect(52, 24, 188, 144);
+  ctx.strokeRect(52, 20, 188, 152);
 
-  ctx.fillStyle = '#f8fafc';
   ctx.textAlign = 'center';
-  ctx.font = 'bold 44px monospace';
-  ctx.fillText(code, 146, 92);
+  if (xvCode) {
+    // High-visibility yellow/black XV-xx industrial sensor tag header
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(55, 23, 182, 42);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '900 30px monospace';
+    ctx.fillText(xvCode, 146, 54);
 
-  ctx.fillStyle = '#cbd5e1';
-  ctx.font = 'bold 22px monospace';
-  ctx.fillText(subLabel, 146, 138);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 38px monospace';
+    ctx.fillText(code, 146, 114);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 21px monospace';
+    ctx.fillText(subLabel, 146, 152);
+  } else {
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 44px monospace';
+    ctx.fillText(code, 146, 92);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 22px monospace';
+    ctx.fillText(subLabel, 146, 138);
+  }
 
   const tex = trackTex(bag, new THREE.CanvasTexture(canvas));
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -110,6 +128,7 @@ export function buildPlungerRollerSwitch(options: {
   partId: MachinePartId;
   code: string;
   subLabel: string;
+  xvCode?: string;
   accentHex?: string;
   maxAniso: number;
   enableShadows: boolean;
@@ -124,6 +143,7 @@ export function buildPlungerRollerSwitch(options: {
     partId,
     code,
     subLabel,
+    xvCode,
     accentHex = '#22c55e',
     maxAniso,
     enableShadows,
@@ -174,6 +194,9 @@ export function buildPlungerRollerSwitch(options: {
     m.castShadow = cast;
     m.receiveShadow = enableShadows;
     m.userData.machinePartId = partId;
+    if (xvCode) {
+      m.userData.sensorXvCode = xvCode;
+    }
     interactables.push(m);
     parent.add(m);
     return m;
@@ -216,6 +239,7 @@ export function buildPlungerRollerSwitch(options: {
     code,
     subLabel,
     accentHex,
+    xvCode,
   );
   const labelMat = trackMat(bag, new THREE.MeshBasicMaterial({ map: labelTex }));
   const plaque = addMesh(
@@ -328,6 +352,7 @@ export function buildAdjustableRollerLeverSwitch(options: {
   partId: MachinePartId;
   code: string;
   subLabel: string;
+  xvCode?: string;
   accentHex?: string;
   leverLength?: number;
   maxAniso: number;
@@ -343,6 +368,7 @@ export function buildAdjustableRollerLeverSwitch(options: {
     partId,
     code,
     subLabel,
+    xvCode,
     accentHex = '#38bdf8',
     leverLength = 0.175,
     maxAniso,
@@ -399,6 +425,9 @@ export function buildAdjustableRollerLeverSwitch(options: {
     m.castShadow = cast;
     m.receiveShadow = enableShadows;
     m.userData.machinePartId = partId;
+    if (xvCode) {
+      m.userData.sensorXvCode = xvCode;
+    }
     interactables.push(m);
     parent.add(m);
     return m;
@@ -423,6 +452,7 @@ export function buildAdjustableRollerLeverSwitch(options: {
     code,
     subLabel,
     accentHex,
+    xvCode,
   );
   const labelMat = trackMat(bag, new THREE.MeshBasicMaterial({ map: labelTex }));
   const plaque = addMesh(
@@ -505,6 +535,23 @@ export function buildAdjustableRollerLeverSwitch(options: {
   );
   wheelHub.rotation.x = Math.PI / 2;
   wheelHub.position.set(0, leverLength, 0.004);
+
+  // Bottom M16 cable gland nut (exact twin-wire exit point matching ZCP21)
+  const gland = addMesh(
+    group,
+    trackGeo(bag, new THREE.CylinderGeometry(0.024, 0.028, 0.036, 10)),
+    rubberWheelMat,
+    false,
+  );
+  gland.position.set(0, -0.112, 0);
+
+  const glandNut = addMesh(
+    group,
+    trackGeo(bag, new THREE.CylinderGeometry(0.031, 0.031, 0.014, 6)),
+    turretMetalMat,
+    false,
+  );
+  glandNut.position.set(0, -0.098, 0);
 
   // Live Status LED beacon on top corner of blue body (lights ONLY on physical contact!)
   const ledDome = addMesh(

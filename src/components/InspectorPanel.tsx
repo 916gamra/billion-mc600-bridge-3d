@@ -20,6 +20,7 @@ import {
   CABINET_SCHEMA,
   CATEGORY_LABELS_AR,
   CONDUCTOR_TYPE_LABELS_AR,
+  CabinetWire,
   FaultScenario,
   PIN_DIRECTION_LABELS_AR,
   ReferenceAsset,
@@ -33,13 +34,16 @@ import {
   generateWireListCsv,
   getWiresForPin,
 } from '../data/cabinetSchema';
+import { CablingDocument } from '../data/cablingDocument';
 import { CYCLE_PHASES, CycleStepId } from '../state/cycleMachine';
 import { SelectionTarget } from '../three/cabinetScene';
 import { InspectorDrawerShell } from './InspectorShell';
 import { ImageLightboxModal } from './ImageLightboxModal';
+import { CablingEditorView, CablingPickSlot } from './CablingEditorView';
 
 export type InspectorTab =
   | 'INSPECT'
+  | 'CABLING'
   | 'WIRES'
   | 'IO_MATRIX'
   | 'FAULTS'
@@ -52,6 +56,16 @@ interface InspectorPanelProps {
   tracedWireIds: Set<string>;
   activeFaultId: string | null;
   currentStep: CycleStepId;
+  cablingDoc: CablingDocument;
+  customWires: CabinetWire[];
+  showReferenceCabling: boolean;
+  pickSlotMode: CablingPickSlot;
+  pickedPinRequest: {
+    slot: 'from' | 'to';
+    componentId: string;
+    pinId: string;
+    nonce: number;
+  } | null;
   onTabChange: (tab: InspectorTab) => void;
   onClose: () => void;
   onSelect: (target: SelectionTarget) => void;
@@ -61,6 +75,10 @@ interface InspectorPanelProps {
   onActivateFault: (faultId: string) => void;
   onClearFault: () => void;
   onJumpToStep: (step: CycleStepId) => void;
+  onCablingDocChange: (doc: CablingDocument) => void;
+  onToggleReferenceCabling: () => void;
+  onPickSlotModeChange: (slot: CablingPickSlot) => void;
+  onFocusRelays: () => void;
 }
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
@@ -70,6 +88,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   tracedWireIds,
   activeFaultId,
   currentStep,
+  cablingDoc,
+  customWires,
+  showReferenceCabling,
+  pickSlotMode,
+  pickedPinRequest,
   onTabChange,
   onClose,
   onSelect,
@@ -79,6 +102,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onActivateFault,
   onClearFault,
   onJumpToStep,
+  onCablingDocChange,
+  onToggleReferenceCabling,
+  onPickSlotModeChange,
+  onFocusRelays,
 }) => {
   const [lightboxAsset, setLightboxAsset] = useState<ReferenceAsset | null>(null);
 
@@ -87,21 +114,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const hasTrace = tracedWireIds.size > 0;
 
   const drawerTitle =
-    activeTab === 'WIRES'
-      ? 'جدول الأسلاك والتصدير (Wire List)'
-      : activeTab === 'IO_MATRIX'
-        ? 'خريطة المداخل والمخارج والمخاطر'
-        : activeTab === 'FAULTS'
-          ? 'محاكاة وتشخيص الأعطال'
-          : activeTab === 'PHOTOS'
-            ? 'الصور المرجعية للخزانة'
-            : selection?.kind === 'wire'
-              ? 'فحص السلك ومسار الإشارة'
-              : selection?.kind === 'pin'
-                ? 'فحص الطرف (Pin Terminal)'
-                : selection?.kind === 'component'
-                  ? 'تفاصيل الوحدة الكهربائية'
-                  : 'البطاقة التقنية للخزانة';
+    activeTab === 'CABLING'
+      ? 'محرر الكابلاج الميداني (Cabling Editor)'
+      : activeTab === 'WIRES'
+        ? 'جدول الأسلاك والتصدير (Wire List)'
+        : activeTab === 'IO_MATRIX'
+          ? 'خريطة المداخل والمخارج والمخاطر'
+          : activeTab === 'FAULTS'
+            ? 'محاكاة وتشخيص الأعطال'
+            : activeTab === 'PHOTOS'
+              ? 'الصور المرجعية للخزانة'
+              : selection?.kind === 'wire'
+                ? 'فحص السلك ومسار الإشارة'
+                : selection?.kind === 'pin'
+                  ? 'فحص الطرف (Pin Terminal)'
+                  : selection?.kind === 'component'
+                    ? 'تفاصيل الوحدة الكهربائية'
+                    : 'البطاقة التقنية للخزانة';
 
   return (
     <>
@@ -110,15 +139,21 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         onClose={onClose}
         testId="inspector-panel"
         ariaLabel="لوحة الفحص والتشخيص"
-        widthClass="w-[440px]"
+        widthClass="w-[448px]"
         title={drawerTitle}
-        subtitle="MC600AM · LRS-350-24 · EK112T · VFD-VJ"
+        subtitle="MC600AM · K1–K6 · EK112T · VFD-VJ"
         icon={<Wrench className="w-4 h-4" />}
         iconToneClass="bg-amber-500/12 text-amber-700 border-amber-500/25 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-400/25"
         activeTab={activeTab}
         onTabChange={(id) => onTabChange(id as InspectorTab)}
         tabs={[
           { id: 'INSPECT', label: 'الفحص', testId: 'tab-inspect' },
+          {
+            id: 'CABLING',
+            label: 'الكابلاج',
+            count: cablingDoc.links.length,
+            testId: 'tab-cabling',
+          },
           {
             id: 'WIRES',
             label: 'الأسلاك',
@@ -163,7 +198,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         }
       >
         <div className="space-y-4 text-sm">
-          {activeTab === 'WIRES' ? (
+          {activeTab === 'CABLING' ? (
+            <CablingEditorView
+              document={cablingDoc}
+              onDocumentChange={onCablingDocChange}
+              showReferenceCabling={showReferenceCabling}
+              onToggleReferenceCabling={onToggleReferenceCabling}
+              pickSlotMode={pickSlotMode}
+              onPickSlotModeChange={onPickSlotModeChange}
+              pickedPinRequest={pickedPinRequest}
+              onInspectCustomWire={(wireId) => {
+                onSelect({ kind: 'wire', wireId });
+                onTabChange('INSPECT');
+              }}
+              onFocusRelays={onFocusRelays}
+            />
+          ) : activeTab === 'WIRES' ? (
             <WireListView
               selectedWireId={selection?.kind === 'wire' ? selection.wireId : null}
               onSelectWire={(wireId) => {
@@ -173,6 +223,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             />
           ) : activeTab === 'IO_MATRIX' ? (
             <FullIoMatrixView
+              customWires={customWires}
               onSelectPin={(componentId, pinId) => {
                 onSelect({ kind: 'pin', componentId, pinId });
                 onFocusUnit(componentId);
@@ -200,6 +251,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               {selection?.kind === 'wire' && (
                 <WireDetails
                   wireId={selection.wireId}
+                  customWires={customWires}
                   hasTrace={hasTrace}
                   onSelect={onSelect}
                   onTraceCurrent={onTraceCurrent}
@@ -212,6 +264,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <PinDetails
                   componentId={selection.componentId}
                   pinId={selection.pinId}
+                  customWires={customWires}
                   hasTrace={hasTrace}
                   onSelect={onSelect}
                   onFocusUnit={onFocusUnit}
@@ -486,9 +539,10 @@ const WireListView: React.FC<{
 type IoScopeFilter = 'ALL' | 'CABINET_PACK' | 'MACHINE_FIELD' | 'HAZARDS';
 
 const FullIoMatrixView: React.FC<{
+  customWires: CabinetWire[];
   onSelectPin: (componentId: string, pinId: string) => void;
   onFocusUnit: (componentId: string) => void;
-}> = ({ onSelectPin, onFocusUnit }) => {
+}> = ({ customWires, onSelectPin, onFocusUnit }) => {
   const [unitId, setUnitId] = useState<string>('mc600am');
   const [scopeFilter, setScopeFilter] = useState<IoScopeFilter>('ALL');
 
@@ -496,8 +550,16 @@ const FullIoMatrixView: React.FC<{
   const packCount = comp.pins.filter((p) => p.wiringScope === 'CABINET_PACK').length;
   const fieldCount = comp.pins.length - packCount;
   const hazardCount = comp.pins.filter((p) => Boolean(p.hazardNote)).length;
+  const getCombinedWires = (cId: string, pId: string) => [
+    ...getWiresForPin(cId, pId),
+    ...customWires.filter(
+      (w) =>
+        (w.from[0] === cId && w.from[1] === pId) ||
+        (w.to[0] === cId && w.to[1] === pId),
+    ),
+  ];
   const wiredCount = comp.pins.filter(
-    (p) => getWiresForPin(comp.id, p.id).length > 0,
+    (p) => getCombinedWires(comp.id, p.id).length > 0,
   ).length;
   const spareCount = comp.pins.length - wiredCount;
 
@@ -509,6 +571,7 @@ const FullIoMatrixView: React.FC<{
   });
 
   const unitShortNames: Record<string, string> = {
+    relays_k_bank: 'Relais K1–K6',
     lrs350_24: 'LRS-350-24',
     mc600am: 'MC600AM',
     ek112t: 'EK112T',
@@ -606,7 +669,7 @@ const FullIoMatrixView: React.FC<{
       <div className="space-y-1.5">
         {filteredPins.map((pin) => {
           const isPack = pin.wiringScope === 'CABINET_PACK';
-          const pinWires = getWiresForPin(comp.id, pin.id);
+          const pinWires = getCombinedWires(comp.id, pin.id);
           const isWired = pinWires.length > 0;
           return (
             <button
@@ -898,6 +961,7 @@ const ReferencePhotosGallery: React.FC<{
 
 const WireDetails: React.FC<{
   wireId: string;
+  customWires: CabinetWire[];
   hasTrace: boolean;
   onSelect: (target: SelectionTarget) => void;
   onTraceCurrent: () => void;
@@ -905,13 +969,14 @@ const WireDetails: React.FC<{
   onJumpToStep: (step: CycleStepId) => void;
 }> = ({
   wireId,
+  customWires,
   hasTrace,
   onSelect,
   onTraceCurrent,
   onClearTrace,
   onJumpToStep,
 }) => {
-  const wire = findWireById(wireId);
+  const wire = findWireById(wireId) ?? customWires.find((w) => w.id === wireId);
   if (!wire) return null;
 
   const fromData = findPin(wire.from[0], wire.from[1]);
@@ -1050,6 +1115,7 @@ const WireDetails: React.FC<{
 const PinDetails: React.FC<{
   componentId: string;
   pinId: string;
+  customWires: CabinetWire[];
   hasTrace: boolean;
   onSelect: (target: SelectionTarget) => void;
   onFocusUnit: (componentId: string) => void;
@@ -1058,6 +1124,7 @@ const PinDetails: React.FC<{
 }> = ({
   componentId,
   pinId,
+  customWires,
   hasTrace,
   onSelect,
   onFocusUnit,
@@ -1067,7 +1134,14 @@ const PinDetails: React.FC<{
   const found = findPin(componentId, pinId);
   if (!found) return null;
   const { component, pin } = found;
-  const connectedWires = getWiresForPin(componentId, pinId);
+  const connectedWires = [
+    ...getWiresForPin(componentId, pinId),
+    ...customWires.filter(
+      (w) =>
+        (w.from[0] === componentId && w.from[1] === pinId) ||
+        (w.to[0] === componentId && w.to[1] === pinId),
+    ),
+  ];
   const isPackWired = pin.wiringScope === 'CABINET_PACK';
 
   return (
