@@ -4,6 +4,7 @@ import {
   JUNCTION_BOX_REFERENCE_PHOTOS,
   MACHINE_FIELD_SENSORS,
   MACHINE_JUNCTION_BOXES,
+  SENSOR_WIRE_COLORS,
   auditMachineSensorWiring,
   findFieldSensorByXvCode,
   findJunctionBoxById,
@@ -22,6 +23,7 @@ describe('machineSensorWiring — XV-01..XV-27 & 3 IP65 Junction Boxes', () => {
     assert.deepEqual(report.invalidXvCodes, []);
     assert.deepEqual(report.duplicateXvCodes, []);
     assert.deepEqual(report.duplicateTerminals, []);
+    assert.deepEqual(report.duplicateConduitRings, []);
     assert.deepEqual(report.missingBoxRefs, []);
     assert.deepEqual(report.invalidConductorPairs, []);
     assert.equal(report.movingSensorCount, 7);
@@ -48,16 +50,21 @@ describe('machineSensorWiring — XV-01..XV-27 & 3 IP65 Junction Boxes', () => {
       );
       const slots = members.map((s) => s.glandSlot);
       assert.equal(new Set(slots).size, members.length, `${box.id} duplicate glandSlot`);
+      const ringColors = members.map((s) => s.conduitMarker.colorHex);
+      assert.equal(new Set(ringColors).size, members.length, `${box.id} duplicate conduit ring color`);
     }
   });
 
-  it('gives every sensor a valid XV-01..XV-99 tag and distinct IN vs OUT terminals', () => {
+  it('gives every sensor a valid XV-01..XV-99 tag, Black IN / Yellow OUT wires, and colored conduit marker', () => {
     const xvPattern = /^XV-(0[1-9]|[1-9][0-9])$/;
     for (const s of MACHINE_FIELD_SENSORS) {
       assert.match(s.xvCode, xvPattern);
       assert.ok(s.wireIn.terminalCode.endsWith('-IN'), `${s.xvCode} wireIn must end with -IN`);
       assert.ok(s.wireOut.terminalCode.endsWith('-OUT'), `${s.xvCode} wireOut must end with -OUT`);
+      assert.equal(s.wireIn.colorHex, SENSOR_WIRE_COLORS.inHex);
+      assert.equal(s.wireOut.colorHex, SENSOR_WIRE_COLORS.outHex);
       assert.notEqual(s.wireIn.colorHex, s.wireOut.colorHex);
+      assert.ok(s.conduitMarker.colorHex.startsWith('#'));
       assert.ok(findJunctionBoxById(s.boxId), `${s.xvCode} references missing box ${s.boxId}`);
     }
     assert.equal(findFieldSensorByXvCode('XV-01')?.deviceCode, 'FC1');

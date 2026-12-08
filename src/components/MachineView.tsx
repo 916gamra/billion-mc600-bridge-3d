@@ -1158,7 +1158,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    3 صناديق · 44 سلك IN/OUT
+                    3 صناديق · 22 غورجي أسود (44 سلك IN/OUT)
                   </div>
                 </button>
 
@@ -1284,14 +1284,18 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
             {/* Color Key & Search Filter */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 text-[10px]">
-                <span className="inline-flex items-center gap-1.5 text-amber-800 dark:text-amber-300 font-semibold">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" />
-                  <span>سلك IN (مدخل +24V/Com)</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 text-[10px]">
+                <span className="inline-flex items-center gap-1.5 text-slate-900 dark:text-slate-100 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-slate-950 ring-1 ring-slate-400/70 inline-block" />
+                  <span>سلك IN (أسود)</span>
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-sky-800 dark:text-sky-300 font-semibold">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" />
-                  <span>سلك OUT (مخرج → PLC)</span>
+                <span className="inline-flex items-center gap-1.5 text-amber-900 dark:text-yellow-300 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-yellow-400 ring-1 ring-yellow-600/40 inline-block" />
+                  <span>سلك OUT (أصفر)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-semibold">
+                  <span className="w-3.5 h-2 rounded-sm bg-neutral-900 border border-slate-500 inline-block" />
+                  <span>غورجي أسود + حلقة تتبع</span>
                 </span>
                 <span className="inline-flex items-center gap-1 text-lime-700 dark:text-lime-300 font-mono font-bold" dir="ltr">
                   PE
@@ -1368,7 +1372,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
                                 : 'bg-slate-900/[0.05] text-slate-600 dark:bg-slate-800/70 dark:text-slate-400'
                             }`}
                           >
-                            {isMoving ? 'فليكسيبل متحرك' : 'مسار 90° ثابت'}
+                            {isMoving ? 'غورجي مرن متحرك' : 'غورجي 90° ثابت'}
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-neutral-900/90 text-slate-100 border border-slate-700 text-[10px] font-medium">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0 ring-1 ring-white/40"
+                              style={{ backgroundColor: sensor.conduitMarker.colorHex }}
+                            />
+                            <span>{sensor.conduitMarker.colorNameAr}</span>
                           </span>
                         </div>
                         <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-1 leading-snug">
@@ -1391,15 +1402,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       </span>
                     </div>
 
-                    {/* Explicit 2-Wire IN / OUT Terminal Block Sorting */}
+                    {/* Explicit 2-Wire Black IN / Yellow OUT Terminal Block Sorting inside Boîte */}
                     <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-                      <div className="rounded-lg bg-amber-500/[0.08] border border-amber-500/30 dark:bg-amber-950/35 dark:border-amber-500/35 px-2 py-1.5 space-y-0.5">
+                      <div className="rounded-lg bg-slate-900/[0.06] border border-slate-900/20 dark:bg-slate-950/85 dark:border-slate-700 px-2 py-1.5 space-y-0.5">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-bold text-amber-900 dark:text-amber-200">
+                          <span className="font-bold text-slate-900 dark:text-slate-100">
                             سلك المدخل (IN)
                           </span>
                           <span
-                            className="font-mono font-extrabold text-amber-800 dark:text-amber-300"
+                            className="font-mono font-extrabold text-slate-800 dark:text-slate-200"
                             dir="ltr"
                           >
                             {sensor.wireIn.terminalCode}
@@ -1411,22 +1422,22 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         >
                           Pin {sensor.wireIn.sensorPin} · {sensor.wireIn.label}
                         </div>
-                        <div className="flex items-center gap-1 text-slate-600 dark:text-slate-400 truncate">
+                        <div className="flex items-center gap-1 text-slate-700 dark:text-slate-300 truncate">
                           <span
-                            className="w-2 h-2 rounded-full shrink-0"
+                            className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-slate-400/70"
                             style={{ backgroundColor: sensor.wireIn.colorHex }}
                           />
                           <span className="truncate">{sensor.wireIn.colorName}</span>
                         </div>
                       </div>
 
-                      <div className="rounded-lg bg-sky-500/[0.08] border border-sky-500/30 dark:bg-sky-950/35 dark:border-sky-500/35 px-2 py-1.5 space-y-0.5">
+                      <div className="rounded-lg bg-yellow-400/[0.14] border border-yellow-500/45 dark:bg-yellow-500/12 dark:border-yellow-500/40 px-2 py-1.5 space-y-0.5">
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-bold text-sky-900 dark:text-sky-200">
+                          <span className="font-bold text-yellow-950 dark:text-yellow-200">
                             سلك المخرج (OUT)
                           </span>
                           <span
-                            className="font-mono font-extrabold text-sky-800 dark:text-sky-300"
+                            className="font-mono font-extrabold text-yellow-900 dark:text-yellow-300"
                             dir="ltr"
                           >
                             {sensor.wireOut.terminalCode}
@@ -1438,9 +1449,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         >
                           Pin {sensor.wireOut.sensorPin} · {sensor.wireOut.label}
                         </div>
-                        <div className="flex items-center gap-1 text-slate-600 dark:text-slate-400 truncate">
+                        <div className="flex items-center gap-1 text-slate-700 dark:text-slate-300 truncate">
                           <span
-                            className="w-2 h-2 rounded-full shrink-0"
+                            className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-yellow-600/40"
                             style={{ backgroundColor: sensor.wireOut.colorHex }}
                           />
                           <span className="truncate">{sensor.wireOut.colorName}</span>
@@ -1448,7 +1459,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Physical Cable Routing Note */}
+                    {/* Physical Conduit Routing Note */}
                     <div className="text-[10px] text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-900/[0.06] dark:border-slate-800 pt-1.5">
                       {sensor.routingNoteArabic}
                     </div>

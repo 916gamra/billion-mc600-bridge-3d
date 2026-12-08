@@ -36,6 +36,15 @@ export interface SensorConductorSpec {
   colorHex: string;
 }
 
+export interface ConduitMarkerSpec {
+  /** Distinct high-contrast color for the rubber ferrule rings at both conduit ends & longitudinal tracer line */
+  colorHex: string;
+  /** Arabic/French color name for technician tracing along the black corrugated gorge */
+  colorNameAr: string;
+  /** Identification ring code matching the bornier pair (e.g. "B01") */
+  ringCode: string;
+}
+
 export interface MachineFieldSensorSpec {
   /** Official numbered field sensor tag (XV-01 .. XV-99) */
   xvCode: string;
@@ -55,14 +64,16 @@ export interface MachineFieldSensorSpec {
   frenchName: string;
   /** Functional category */
   kind: FieldSensorKind;
-  /** Whether the sensor is fixed on chassis or rides on a moving assembly (requires flexible cable loop) */
+  /** Whether the sensor is fixed on chassis or rides on a moving assembly (requires flexible corrugated gorge loop) */
   kinematicMount: SensorKinematicMount;
   /** Contact/signal type */
   contactType: SensorContactType;
-  /** Feed conductor entering the sensor (IN: +24V / Common / +5V Ref) */
+  /** Feed conductor entering the sensor inside the black gorge (IN: Black) */
   wireIn: SensorConductorSpec;
-  /** Return signal conductor exiting the sensor (OUT: Switched 24V / 0-10V / Pulse -> PLC X) */
+  /** Return signal conductor exiting the sensor inside the black gorge (OUT: Yellow) */
   wireOut: SensorConductorSpec;
+  /** Colored rubber end-rings & longitudinal tracer stripe identifying this black gorge conduit */
+  conduitMarker: ConduitMarkerSpec;
   /** Dedicated M20 cable gland slot index (0-based) on the zone Junction Box */
   glandSlot: number;
   /** Concise physical routing description in Arabic */
@@ -124,19 +135,30 @@ export const JUNCTION_BOX_REFERENCE_PHOTOS = [
   },
 ] as const;
 
-/** Standard industrial conductor colors strictly separating sensor feed (IN) from signal return (OUT) */
+/** Standard industrial conductor colors inside JB-01..03 & black corrugated conduits: Black (IN) + Yellow (OUT) */
 export const SENSOR_WIRE_COLORS = {
-  /** Sensor feed / supply (IN): warm amber-brown (+24V DC / XCOM / +5V Ref) */
-  inHex: '#f59e0b',
-  /** Sensor switched/analog return (OUT): crisp sky-cyan (Signal -> MC600AM X/AD) */
-  outHex: '#38bdf8',
-  /** Safety NC return (OUT): vivid rose-red for E-stop / Door / Overtravel safety loops */
-  safetyOutHex: '#fb7185',
-  /** Analog 0-10V shielded return (OUT): emerald-teal */
-  analogOutHex: '#34d399',
+  /** Sensor feed / supply inside black gorge & bornier (IN): Black */
+  inHex: '#111827',
+  /** Sensor switched/analog return inside black gorge & bornier (OUT): Yellow */
+  outHex: '#facc15',
+  /** External corrugated protective tube (Gaine annelée / Gorge): Matte Black */
+  gorgeBlackHex: '#0b0f17',
   /** Protective Earth (PE) end-clamp & drain shield */
   peHex: '#84cc16',
 } as const;
+
+/** Distinct high-contrast rubber marker collar & tracer palette per M20 gland slot inside each Junction Box */
+export const CONDUIT_RING_PALETTE = [
+  { colorHex: '#ef4444', colorNameAr: 'حلقة حمراء (Rouge)' },
+  { colorHex: '#3b82f6', colorNameAr: 'حلقة زرقاء (Bleu)' },
+  { colorHex: '#22c55e', colorNameAr: 'حلقة خضراء (Vert)' },
+  { colorHex: '#f97316', colorNameAr: 'حلقة برتقالية (Orange)' },
+  { colorHex: '#06b6d4', colorNameAr: 'حلقة سماوية (Cyan)' },
+  { colorHex: '#a855f7', colorNameAr: 'حلقة بنفسجية (Violet)' },
+  { colorHex: '#ec4899', colorNameAr: 'حلقة وردية (Rose)' },
+  { colorHex: '#f8fafc', colorNameAr: 'حلقة بيضاء (Blanc)' },
+  { colorHex: '#84cc16', colorNameAr: 'حلقة ليمونية (Lime)' },
+] as const;
 
 export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
   {
@@ -146,7 +168,7 @@ export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
     arabicTitle: 'صندوق JB-01 · مؤخرة الآلة (الغلق والركبة والفيران 140T)',
     frenchTitle: 'Boîte de Jonction JB-01 — Fermeture, Genouillère & Plongeur',
     subtitleArabic:
-      'يجمع أسلاك المدخل (IN) والمخرج (OUT) لكل حساسات وحدة الغلق والركبة والبارة L والطاردة وأبواب الأمان.',
+      'يستقبل 9 أنابيب غورجي سوداء معلمة بحلقات ملونة، ويفرز داخل الصندوق سلكين لكل حساس: أسود (IN) وأصفر (OUT).',
     accentHex: '#22c55e',
     worldPosition: { x: -4.08, y: 0.9, z: 1.11 },
     dimensions: { w: 0.62, h: 0.44, d: 0.16 },
@@ -163,7 +185,7 @@ export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
     arabicTitle: 'صندوق JB-02 · مقدمة الآلة (طاولة الحقن والمحرك الهيدروليكي)',
     frenchTitle: 'Boîte de Jonction JB-02 — Chariot d’Injection, Réglettes & Moteur 5 Pistons',
     subtitleArabic:
-      'يجمع أسلاك المدخل (IN) والمخرج (OUT) لقواطع مسطرة البريمة ومسطرة الفوهة وحساس سرعة المحرك B5 ومسطرة AD2.',
+      'يستقبل 6 أنابيب غورجي سوداء معلمة بحلقات ملونة، ويفرز داخل الصندوق سلكين لكل حساس: أسود (IN) وأصفر (OUT).',
     accentHex: '#38bdf8',
     worldPosition: { x: 5.88, y: 1.98, z: 1.09 },
     dimensions: { w: 0.56, h: 0.42, d: 0.16 },
@@ -180,7 +202,7 @@ export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
     arabicTitle: 'صندوق JB-03 · الدائرة الهيدروليكية والتشحيم والخزان والفلاتر',
     frenchTitle: 'Boîte de Jonction JB-03 — Centrale Hydraulique, Graissage, Réservoir & Filtres',
     subtitleArabic:
-      'يجمع أسلاك المدخل (IN) والمخرج (OUT) لحساسات مضخة التشحيم وخزان الزيت SG-127 وفلتر الرجوع وصمام السحب والمجمع الهيدروليكي.',
+      'يستقبل 7 أنابيب غورجي سوداء معلمة بحلقات ملونة، ويفرز داخل الصندوق سلكين لكل حساس: أسود (IN) وأصفر (OUT).',
     accentHex: '#f59e0b',
     worldPosition: { x: 0.25, y: 0.76, z: 1.11 },
     dimensions: { w: 0.62, h: 0.42, d: 0.16 },
@@ -210,22 +232,11 @@ function makeSensor(
   routingNoteArabic: string,
 ): MachineFieldSensorSpec {
   const num = xvCode.slice(3); // "01" .. "27"
-  const outHex =
-    contactType === 'NC'
-      ? SENSOR_WIRE_COLORS.safetyOutHex
-      : contactType === 'ANALOG_0_10V'
-        ? SENSOR_WIRE_COLORS.analogOutHex
-        : SENSOR_WIRE_COLORS.outHex;
   const inDesc =
     contactType === 'ANALOG_0_10V'
       ? '+5V/+24V Ref (IN)'
       : '+24V / XCOM (IN)';
-  const outColorName =
-    contactType === 'NC'
-      ? 'وردي-أحمر أمان (Safety NC)'
-      : contactType === 'ANALOG_0_10V'
-        ? 'أخضر زمردي تناظري (0-10V)'
-        : 'أزرق سماوي إشارة (Signal OUT)';
+  const ringSpec = CONDUIT_RING_PALETTE[glandSlot % CONDUIT_RING_PALETTE.length];
 
   return {
     xvCode,
@@ -243,15 +254,20 @@ function makeSensor(
       terminalCode: `B${num}-IN`,
       sensorPin: pinIn,
       label: `${xvCode} IN · ${inDesc}`,
-      colorName: 'كهرماني/بني تغذية (Feed IN)',
+      colorName: 'سلك أسود (Noir · IN)',
       colorHex: SENSOR_WIRE_COLORS.inHex,
     },
     wireOut: {
       terminalCode: `B${num}-OUT`,
       sensorPin: pinOut,
       label: `${xvCode} OUT · → ${plcChannel}`,
-      colorName: outColorName,
-      colorHex: outHex,
+      colorName: 'سلك أصفر (Jaune · OUT)',
+      colorHex: SENSOR_WIRE_COLORS.outHex,
+    },
+    conduitMarker: {
+      colorHex: ringSpec.colorHex,
+      colorNameAr: ringSpec.colorNameAr,
+      ringCode: `B${num}`,
     },
     glandSlot,
     routingNoteArabic,
@@ -280,7 +296,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     0,
     '13 (COM)',
     '14 (NO)',
-    'كابل مرن مزدوج (IN+OUT) يتحرك مع حامل الركبة عبر ذراع علوي ثم مسار 90° نحو JB-01.',
+    'أنبوب غورجي أسود (IN أسود + OUT أصفر بداخله) بحلقة مطاطية حمراء في الطرفين، يتحرك مع الركبة ثم يسلك مساراً متوازياً 90° نحو JB-01.',
   ),
   makeSensor(
     'XV-02',
@@ -297,7 +313,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     1,
     '13 (COM)',
     '14 (NO)',
-    'حلقة كابل مرن مزدوج (IN+OUT) تتبع حركة الفيران Plongeur نحو الحاجز الثابت ثم JB-01.',
+    'أنبوب غورجي أسود بحلقة زرقاء في الطرفين يخرج مرناً مع حركة Plongeur ثم يمتد متوازياً بزاوية 90° إلى JB-01.',
   ),
   makeSensor(
     'XV-03',
@@ -314,7 +330,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     2,
     '13 (COM)',
     '14 (NO)',
-    'حلقة كابل مرن مزدوج (IN+OUT) موازية لـ XV-02 نحو سكة الكابلات الجانبية ثم JB-01.',
+    'أنبوب غورجي أسود بحلقة خضراء في الطرفين موازٍ تماماً لـ XV-02 نحو سكة الكابلات ثم JB-01.',
   ),
   makeSensor(
     'XV-04',
@@ -331,7 +347,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     3,
     '21 (NC)',
     '22 (NC)',
-    'مسار صلب 90° مزدوج (IN+OUT) ينزل بمحاذاة عمود تثبيت FC2 مباشرة نحو JB-01.',
+    'أنبوب غورجي أسود بحلقة برتقالية في الطرفين ينزل بزوايا 90° بمحاذاة عمود FC2 مباشرة نحو JB-01.',
   ),
   makeSensor(
     'XV-05',
@@ -348,7 +364,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     4,
     '1 (COM)',
     '4 (NO)',
-    'سلكان منظمان 90° (IN+OUT) من أعلى أسطوانة 140T بمحاذاة الصفيحة الخلفية نحو JB-01.',
+    'أنبوب غورجي أسود بحلقة سماوية في الطرفين ينزل من أعلى أسطوانة 140T بمحاذاة الصفيحة الخلفية بزاوية 90° إلى JB-01.',
   ),
   makeSensor(
     'XV-06',
@@ -365,7 +381,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     5,
     '13 (COM)',
     '14 (NO)',
-    'كابل مرن مزدوج (IN+OUT) يتابع انزلاق الصفيحة المتحركة إلى مجرى القاعدة ثم JB-01.',
+    'أنبوب غورجي أسود بحلقة بنفسجية في الطرفين يتابع انزلاق البلاتو المتحرك ثم يدخل سكة 90° متوازية نحو JB-01.',
   ),
   makeSensor(
     'XV-07',
@@ -382,7 +398,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     6,
     '21 (NC)',
     '22 (NC)',
-    'سلكا أمان مزدوجان 90° (IN+OUT) داخل مجرى حافة الشاسيه الأمامية نحو JB-01.',
+    'أنبوب غورجي أسود بحلقة وردية في الطرفين يمتد أفقياً متوازياً في مجرى حافة الشاسيه الأمامية نحو JB-01.',
   ),
   makeSensor(
     'XV-08',
@@ -399,7 +415,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     7,
     '21 (NC)',
     '22 (NC)',
-    'سلكا أمان 90° (IN+OUT) يعبران أسفل السطح الحديدي من الجهة الخلفية إلى JB-01.',
+    'أنبوب غورجي أسود بحلقة بيضاء في الطرفين يعبر أسفل الإطار الحديدي بزوايا 90° من الباب الخلفي إلى JB-01.',
   ),
   makeSensor(
     'XV-09',
@@ -416,7 +432,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     8,
     '1 (+5V)',
     '2 (SIG)',
-    'زوج محصّن 90° (IN تغذية + OUT إشارة تناظرية) من الطرف الثابت لمسطرة AD1 نحو JB-01.',
+    'أنبوب غورجي أسود بحلقة ليمونية في الطرفين يربط طرف مسطرة AD1 الثابت متوازياً مع المسارات إلى JB-01.',
   ),
 
   // ═══ ZONE 2: JB-02 (INJECTION / CARRIAGE / RÉGLETTES / RADIAL MOTOR — XV-11 .. XV-16) ═══
@@ -435,7 +451,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     0,
     '13 (COM)',
     '14 (NO)',
-    'كابل مرن مزدوج (IN+OUT) يخرج من أسفل FC_INJ ويتحرك مع عربة الحقن نحو JB-02.',
+    'أنبوب غورجي أسود بحلقة حمراء في الطرفين يتحرك بمرونة مع عربة الحقن نحو مشط التثبيت ثم بزاوية 90° إلى JB-02.',
   ),
   makeSensor(
     'XV-12',
@@ -452,7 +468,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     1,
     '13 (COM)',
     '14 (NO)',
-    'كابل مرن مزدوج (IN+OUT) يتابع حركة عربة الحقن وانزلاق كامة FC_DOS نحو JB-02.',
+    'أنبوب غورجي أسود بحلقة زرقاء في الطرفين موازٍ لـ XV-11 يتابع انزلاق كامة FC_DOS ثم يدخل JB-02 من الأعلى.',
   ),
   makeSensor(
     'XV-13',
@@ -469,7 +485,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     2,
     '13 (COM)',
     '14 (NO)',
-    'سلكان صلبان 90° (IN+OUT) من أسفل مسطرة الفوهة الثابتة عبر حافة الطاولة نحو JB-02.',
+    'أنبوب غورجي أسود بحلقة خضراء في الطرفين يمتد بمسار 90° متوازٍ على حافة الطاولة ليدخل JB-02 من الأسفل.',
   ),
   makeSensor(
     'XV-14',
@@ -486,7 +502,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     3,
     '13 (COM)',
     '14 (NO)',
-    'سلكان صلبان 90° (IN+OUT) موازيان لـ XV-13 داخل مجرى حافة طاولة الحقن نحو JB-02.',
+    'أنبوب غورجي أسود بحلقة برتقالية في الطرفين موازٍ تماماً لـ XV-13 داخل مجرى حافة طاولة الحقن نحو JB-02.',
   ),
   makeSensor(
     'XV-15',
@@ -503,7 +519,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     4,
     'BN (+24V)',
     'BK (PULSE)',
-    'كابل مرن محصّن مزدوج (IN+OUT) من مؤخرة المحرك الخماسي يتابع حركة اللولب نحو JB-02.',
+    'أنبوب غورجي أسود بحلقة سماوية في الطرفين من مؤخرة المحرك الخماسي نحو مشط JB-02 العلوي بزاوية 90°.',
   ),
   makeSensor(
     'XV-16',
@@ -520,7 +536,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     5,
     '1 (+5V)',
     '2 (SIG)',
-    'زوج محصّن 90° (IN+OUT) قصير ومباشر من طرف مسطرة AD2 الثابتة إلى JB-02.',
+    'أنبوب غورجي أسود بحلقة بنفسجية في الطرفين يمتد أفقياً بزاوية 90° من طرف مسطرة AD2 الثابتة إلى أسفل JB-02.',
   ),
 
   // ═══ ZONE 3: JB-03 (HYDRAULIC / LUBRICATION / TANK / FILTERS — XV-21 .. XV-27) ═══
@@ -539,7 +555,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     0,
     'COM (L)',
     'NC (ALM)',
-    'سلكان منظمان 90° (IN+OUT) من علبة مضخة التشحيم على طول العارضة السفلية إلى JB-03.',
+    'أنبوب غورجي أسود بحلقة حمراء في الطرفين يمتد أفقياً بزاوية 90° من مضخة التشحيم على العارضة السفلية إلى JB-03.',
   ),
   makeSensor(
     'XV-22',
@@ -556,7 +572,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     1,
     '1 (COM)',
     '4 (NO)',
-    'سلكان منظمان 90° (IN+OUT) موازيان لـ XV-21 من مضخة التشحيم نحو JB-03.',
+    'أنبوب غورجي أسود بحلقة زرقاء في الطرفين موازٍ لـ XV-21 من مضخة التشحيم على العارضة السفلية إلى JB-03.',
   ),
   makeSensor(
     'XV-23',
@@ -573,7 +589,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     2,
     '1 (COM)',
     '4 (NO)',
-    'سلكان منظمان 90° (IN+OUT) من أعلى المجمع الهيدروليكي الجانبي مباشرة إلى JB-03.',
+    'أنبوب غورجي أسود بحلقة خضراء في الطرفين ينزل بزوايا 90° من أعلى المجمع الهيدروليكي ثم يدخل أسفل JB-03.',
   ),
   makeSensor(
     'XV-24',
@@ -590,7 +606,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     3,
     '1 (+24V)',
     '2 (0-10V)',
-    'زوج محصّن 90° (IN+OUT) من مقبس DIN لحساس PRS على المجمع الهيدروليكي نحو JB-03.',
+    'أنبوب غورجي أسود بحلقة برتقالية في الطرفين موازٍ لـ XV-23 من حساس PRS على المجمع الهيدروليكي نحو JB-03.',
   ),
   makeSensor(
     'XV-25',
@@ -607,7 +623,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     4,
     '21 (NC)',
     '22 (NC)',
-    'سلكا أمان 90° (IN+OUT) من علبة SOLDO فوق صمام السحب عبر قاعدة المحرك نحو JB-03.',
+    'أنبوب غورجي أسود بحلقة سماوية في الطرفين يخرج بزوايا 90° من علبة SOLDO فوق صمام السحب عبر المجرى السفلي إلى JB-03.',
   ),
   makeSensor(
     'XV-26',
@@ -624,7 +640,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     5,
     '1 (COM)',
     '2 (NC)',
-    'سلكان منظمان 90° (IN+OUT) من علبة SG-127 على واجهة خزان الزيت عبر المجرى السفلي نحو JB-03.',
+    'أنبوب غورجي أسود بحلقة بنفسجية في الطرفين يمتد أفقياً بزاوية 90° من SG-127 على واجهة الخزان نحو أسفل JB-03.',
   ),
   makeSensor(
     'XV-27',
@@ -641,7 +657,7 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     6,
     '13 (COM)',
     '14 (NO)',
-    'سلكان منظمان 90° (IN+OUT) من قاطع الفلتر الخارجي موازيان لـ XV-26 نحو JB-03.',
+    'أنبوب غورجي أسود بحلقة وردية في الطرفين موازٍ لـ XV-26 من قاطع انسداد الفلتر الخارجي نحو JB-03.',
   ),
 ] as const;
 
@@ -727,6 +743,7 @@ export interface MachineSensorWiringAuditReport {
   invalidXvCodes: string[];
   duplicateXvCodes: string[];
   duplicateTerminals: string[];
+  duplicateConduitRings: string[];
   missingBoxRefs: string[];
   invalidConductorPairs: string[];
   isValid: boolean;
@@ -742,7 +759,9 @@ export function auditMachineSensorWiring(): MachineSensorWiringAuditReport {
   const missingBoxRefs: string[] = [];
   const invalidConductorPairs: string[] = [];
   const duplicateTerminals: string[] = [];
+  const duplicateConduitRings: string[] = [];
   const seenBoxTerminals = new Set<string>();
+  const seenBoxRingColors = new Set<string>();
 
   let movingSensorCount = 0;
   let stationarySensorCount = 0;
@@ -767,11 +786,16 @@ export function auditMachineSensorWiring(): MachineSensorWiringAuditReport {
     seenBoxTerminals.add(inKey);
     seenBoxTerminals.add(outKey);
 
+    const ringKey = `${s.boxId}:${s.conduitMarker.colorHex}`;
+    if (seenBoxRingColors.has(ringKey)) duplicateConduitRings.push(ringKey);
+    seenBoxRingColors.add(ringKey);
+
     if (
       !s.wireIn.terminalCode.endsWith('-IN') ||
       !s.wireOut.terminalCode.endsWith('-OUT') ||
       s.wireIn.terminalCode === s.wireOut.terminalCode ||
-      s.wireIn.colorHex === s.wireOut.colorHex
+      s.wireIn.colorHex !== SENSOR_WIRE_COLORS.inHex ||
+      s.wireOut.colorHex !== SENSOR_WIRE_COLORS.outHex
     ) {
       invalidConductorPairs.push(s.xvCode);
     }
@@ -787,6 +811,7 @@ export function auditMachineSensorWiring(): MachineSensorWiringAuditReport {
     invalidXvCodes.length === 0 &&
     duplicateXvCodes.length === 0 &&
     duplicateTerminals.length === 0 &&
+    duplicateConduitRings.length === 0 &&
     missingBoxRefs.length === 0 &&
     invalidConductorPairs.length === 0;
 
@@ -799,6 +824,7 @@ export function auditMachineSensorWiring(): MachineSensorWiringAuditReport {
     invalidXvCodes,
     duplicateXvCodes,
     duplicateTerminals,
+    duplicateConduitRings,
     missingBoxRefs,
     invalidConductorPairs,
     isValid,
