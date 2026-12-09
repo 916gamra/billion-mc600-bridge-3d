@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  CameraSensitivitySettings,
+  computeCameraSensitivityMultipliers,
+  getCameraSensitivity,
+  subscribeCameraSensitivity,
+} from '../utils/cameraSensitivity';
 
 export type WorkspaceBoundsId =
   | 'ARMOIRE'
@@ -62,35 +68,33 @@ export interface WorldBoundsConfig {
 export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> = {
   ARMOIRE: {
     id: 'ARMOIRE',
-    center: [0.35, -7.2, 0.2],
-    floorY: -7.2,
+    center: [0.35, -11.5, 0.2],
+    floorY: -11.5,
     stageWidth: 25.2,
     stageDepth: 10.4,
-    roomWidth: 48.0,
-    roomDepth: 54.0,
-    roomHeight: 26.0,
+    roomWidth: 68.0,
+    roomDepth: 68.0,
+    roomHeight: 40.0,
     targetBounds: {
-      min: [-9.6, -5.2, -1.2],
-      max: [9.8, 3.8, 1.8],
+      min: [-12.0, -6.8, -5.0],
+      max: [12.5, 5.2, 5.0],
     },
     cameraBounds: {
-      min: [-21.5, -6.1, 1.2],
-      max: [22.8, 16.5, 25.0],
+      min: [-31.0, -20.5, -31.0],
+      max: [31.5, 24.5, 31.5],
     },
     orbit: {
       rotateSpeed: 0.34,
       panSpeed: 0.44,
       zoomSpeed: 0.56,
       dampingFactor: 0.095,
-      minDistance: 2.8,
-      maxDistance: 25.5,
-      minPolarAngle: 0.3,
-      maxPolarAngle: Math.PI * 0.72,
-      minAzimuthAngle: -Math.PI * 0.42,
-      maxAzimuthAngle: Math.PI * 0.42,
+      minDistance: 2.0,
+      maxDistance: 32.0,
+      minPolarAngle: 0.05,
+      maxPolarAngle: Math.PI * 0.94,
     },
-    fogNear: 24,
-    fogFar: 56,
+    fogNear: 55,
+    fogFar: 145,
   },
   MACHINE: {
     id: 'MACHINE',
@@ -102,11 +106,11 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
     roomDepth: 50.0,
     roomHeight: 24.0,
     targetBounds: {
-      min: [-9.5, 0.35, -5.5],
+      min: [-9.5, 0.05, -5.5],
       max: [10.5, 5.2, 5.5],
     },
     cameraBounds: {
-      min: [-24.2, 0.28, -23.6],
+      min: [-24.2, -12.0, -23.6],
       max: [25.0, 22.5, 23.6],
     },
     orbit: {
@@ -116,8 +120,8 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
       dampingFactor: 0.095,
       minDistance: 2.0,
       maxDistance: 23.0,
-      minPolarAngle: 0.06,
-      maxPolarAngle: Math.PI * 0.494,
+      minPolarAngle: 0.05,
+      maxPolarAngle: Math.PI * 0.94,
     },
     fogNear: 42,
     fogFar: 105,
@@ -132,11 +136,11 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
     roomDepth: 9.4,
     roomHeight: 4.8,
     targetBounds: {
-      min: [-0.75, 0.08, -0.75],
+      min: [-0.75, 0.02, -0.75],
       max: [0.75, 1.05, 0.75],
     },
     cameraBounds: {
-      min: [-4.2, 0.06, -4.2],
+      min: [-4.2, -2.6, -4.2],
       max: [4.2, 4.2, 4.2],
     },
     orbit: {
@@ -146,8 +150,8 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
       dampingFactor: 0.095,
       minDistance: 0.48,
       maxDistance: 3.1,
-      minPolarAngle: 0.14,
-      maxPolarAngle: Math.PI * 0.485,
+      minPolarAngle: 0.05,
+      maxPolarAngle: Math.PI * 0.94,
     },
     fogNear: 4.8,
     fogFar: 12.2,
@@ -162,11 +166,11 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
     roomDepth: 10.8,
     roomHeight: 5.4,
     targetBounds: {
-      min: [-0.9, 0.12, -0.9],
+      min: [-0.9, 0.04, -0.9],
       max: [0.9, 1.15, 0.9],
     },
     cameraBounds: {
-      min: [-4.9, 0.06, -4.9],
+      min: [-4.9, -3.0, -4.9],
       max: [4.9, 4.8, 4.9],
     },
     orbit: {
@@ -176,8 +180,8 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
       dampingFactor: 0.095,
       minDistance: 0.56,
       maxDistance: 3.6,
-      minPolarAngle: 0.14,
-      maxPolarAngle: Math.PI * 0.485,
+      minPolarAngle: 0.05,
+      maxPolarAngle: Math.PI * 0.94,
     },
     fogNear: 5.5,
     fogFar: 13.8,
@@ -192,11 +196,11 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
     roomDepth: 21.6,
     roomHeight: 10.2,
     targetBounds: {
-      min: [-3.4, 0.14, -1.6],
+      min: [-3.4, 0.05, -1.6],
       max: [4.4, 2.2, 1.6],
     },
     cameraBounds: {
-      min: [-10.5, 0.12, -10.1],
+      min: [-10.5, -6.5, -10.1],
       max: [11.5, 9.0, 10.1],
     },
     orbit: {
@@ -206,8 +210,8 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
       dampingFactor: 0.095,
       minDistance: 0.72,
       maxDistance: 9.4,
-      minPolarAngle: 0.14,
-      maxPolarAngle: Math.PI * 0.485,
+      minPolarAngle: 0.05,
+      maxPolarAngle: Math.PI * 0.94,
     },
     fogNear: 11.5,
     fogFar: 27.5,
@@ -222,11 +226,11 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
     roomDepth: 18.6,
     roomHeight: 8.8,
     targetBounds: {
-      min: [-2.8, 0.14, -1.9],
+      min: [-2.8, 0.05, -1.9],
       max: [3.2, 2.1, 1.7],
     },
     cameraBounds: {
-      min: [-8.8, 0.12, -8.8],
+      min: [-8.8, -5.5, -8.8],
       max: [9.2, 7.8, 8.4],
     },
     orbit: {
@@ -236,8 +240,8 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
       dampingFactor: 0.095,
       minDistance: 0.8,
       maxDistance: 7.6,
-      minPolarAngle: 0.14,
-      maxPolarAngle: Math.PI * 0.485,
+      minPolarAngle: 0.05,
+      maxPolarAngle: Math.PI * 0.94,
     },
     fogNear: 9.5,
     fogFar: 23.5,
@@ -252,11 +256,11 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
     roomDepth: 15.6,
     roomHeight: 7.2,
     targetBounds: {
-      min: [-2.2, 0.1, -1.6],
+      min: [-2.2, 0.04, -1.6],
       max: [2.4, 1.7, 1.6],
     },
     cameraBounds: {
-      min: [-7.1, 0.08, -7.1],
+      min: [-7.1, -4.8, -7.1],
       max: [7.1, 6.4, 7.1],
     },
     orbit: {
@@ -266,8 +270,8 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
       dampingFactor: 0.095,
       minDistance: 0.8,
       maxDistance: 6.4,
-      minPolarAngle: 0.14,
-      maxPolarAngle: Math.PI * 0.485,
+      minPolarAngle: 0.05,
+      maxPolarAngle: Math.PI * 0.94,
     },
     fogNear: 7.5,
     fogFar: 19.5,
@@ -282,11 +286,11 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
     roomDepth: 12.5,
     roomHeight: 6.4,
     targetBounds: {
-      min: [-1.4, 0.15, -1.2],
+      min: [-1.4, 0.05, -1.2],
       max: [2.1, 1.5, 1.0],
     },
     cameraBounds: {
-      min: [-6.1, 0.12, -5.6],
+      min: [-6.1, -4.4, -5.6],
       max: [6.4, 5.8, 5.6],
     },
     orbit: {
@@ -296,8 +300,8 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
       dampingFactor: 0.095,
       minDistance: 0.72,
       maxDistance: 5.8,
-      minPolarAngle: 0.14,
-      maxPolarAngle: Math.PI * 0.485,
+      minPolarAngle: 0.05,
+      maxPolarAngle: Math.PI * 0.94,
     },
     fogNear: 6.8,
     fogFar: 17.5,
@@ -379,11 +383,16 @@ export function applyPrecisionOrbitControls(
   isSoftwareGl: boolean,
   onAfterClamp?: () => void,
 ): () => void {
+  const applySensitivity = (settings: CameraSensitivitySettings) => {
+    const { moveScale, zoomScale } = computeCameraSensitivityMultipliers(settings);
+    controls.rotateSpeed = Number((config.orbit.rotateSpeed * moveScale).toFixed(4));
+    controls.panSpeed = Number((config.orbit.panSpeed * moveScale).toFixed(4));
+    controls.zoomSpeed = Number((config.orbit.zoomSpeed * zoomScale).toFixed(4));
+  };
+
   controls.enableDamping = !isSoftwareGl;
   controls.dampingFactor = config.orbit.dampingFactor;
-  controls.rotateSpeed = config.orbit.rotateSpeed;
-  controls.panSpeed = config.orbit.panSpeed;
-  controls.zoomSpeed = config.orbit.zoomSpeed;
+  applySensitivity(getCameraSensitivity());
   controls.minDistance = config.orbit.minDistance;
   controls.maxDistance = config.orbit.maxDistance;
   controls.minPolarAngle = config.orbit.minPolarAngle;
@@ -407,15 +416,19 @@ export function applyPrecisionOrbitControls(
   };
 
   controls.addEventListener('change', handleChange);
+  const unsubscribeSensitivity = subscribeCameraSensitivity(applySensitivity);
   clampOrbitState(camera.position, controls.target, config);
 
   return () => {
     controls.removeEventListener('change', handleChange);
+    unsubscribeSensitivity();
   };
 }
 
 export interface BoundedWorkshopBayHandle {
   readonly group: THREE.Group;
+  /** Hides floor wireframe overlays when camera inspects upward from beneath floorY (while FrontSide floor culls naturally). */
+  syncCameraElevation: (cameraY: number) => void;
   dispose: () => void;
 }
 
@@ -566,13 +579,14 @@ export function buildBoundedWorkshopBay(
   const sw = config.stageWidth;
   const sd = config.stageDepth;
 
-  // 1. Bounded Outer Workshop Bay Floor (skipped when primary scene renders its own full-bay concrete floor slab!)
+  // 1. Bounded Outer Workshop Bay Floor (FrontSide: solid from above, auto-culled from below for underside camera inspection!)
   if (includeInnerFloor) {
     const floorMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x0e141f,
         roughness: 0.9,
         metalness: 0.08,
+        side: THREE.FrontSide,
       }),
     );
     const floorGeo = trackGeo(new THREE.PlaneGeometry(rw, rd));
@@ -583,7 +597,8 @@ export function buildBoundedWorkshopBay(
     group.add(floorMesh);
   }
 
-  // 2. Bounded Metric Floor Grid (strictly contained inside room bounds, never infinite)
+  // 2. Bounded Metric Floor Grid (auto-hidden when camera goes beneath floorY so line segments don't obstruct underside view)
+  let floorGridObj: THREE.GridHelper | null = null;
   if (includeFloorGrid) {
     const gridSpan = Math.min(rw - 1.0, rd - 1.0);
     const divisions = Math.max(14, Math.min(36, Math.round(gridSpan * 1.4)));
@@ -602,6 +617,7 @@ export function buildBoundedWorkshopBay(
       trackMat(gridMat);
     }
     trackGeo(grid.geometry);
+    floorGridObj = grid;
     group.add(grid);
   }
 
@@ -927,6 +943,11 @@ export function buildBoundedWorkshopBay(
 
   return {
     group,
+    syncCameraElevation: (cameraY: number) => {
+      if (floorGridObj) {
+        floorGridObj.visible = cameraY >= fy - 0.02;
+      }
+    },
     dispose: () => {
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();

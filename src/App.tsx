@@ -44,6 +44,13 @@ import {
   resolveInitialUiTheme,
   toggleUiTheme,
 } from './utils/uiTheme';
+import {
+  CameraSensitivitySettings,
+  getCameraSensitivity,
+  resetCameraSensitivity,
+  setCameraSensitivity,
+  subscribeCameraSensitivity,
+} from './utils/cameraSensitivity';
 
 const loadMachineView = () => import('./components/MachineView');
 const loadLubricationPumpView = () => import('./components/LubricationPumpView');
@@ -103,14 +110,33 @@ export default function App() {
   });
   const [webglReady, setWebglReady] = useState(false);
   const [uiTheme, setUiTheme] = useState<UiTheme>(() => resolveInitialUiTheme());
+  const [cameraSensitivity, setCameraSensitivityState] =
+    useState<CameraSensitivitySettings>(() => getCameraSensitivity());
 
   useEffect(() => {
     applyUiThemeToDocument(uiTheme);
     persistUiTheme(uiTheme);
   }, [uiTheme]);
 
+  useEffect(() => {
+    return subscribeCameraSensitivity((next) => {
+      setCameraSensitivityState(next);
+    });
+  }, []);
+
   const handleToggleUiTheme = useCallback(() => {
     setUiTheme((prev) => toggleUiTheme(prev));
+  }, []);
+
+  const handleChangeCameraSensitivity = useCallback(
+    (patch: Partial<CameraSensitivitySettings>) => {
+      setCameraSensitivity(patch);
+    },
+    [],
+  );
+
+  const handleResetCameraSensitivity = useCallback(() => {
+    resetCameraSensitivity();
   }, []);
 
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceMode>('ARMOIRE');
@@ -641,6 +667,9 @@ export default function App() {
         onClearFault={handleClearFault}
         tracedCount={tracedWireIds.size}
         onClearTrace={handleClearTrace}
+        cameraSensitivity={cameraSensitivity}
+        onChangeCameraSensitivity={handleChangeCameraSensitivity}
+        onResetCameraSensitivity={handleResetCameraSensitivity}
       />
 
       {/* Non-intrusive Offline Mode Indicator */}

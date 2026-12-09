@@ -109,6 +109,7 @@ export class StudioAssemblySceneController<
   protected readonly scene: THREE.Scene;
   protected readonly camera: THREE.PerspectiveCamera;
   protected readonly controls: OrbitControls;
+  private readonly disposeOrbitPrecision: () => void;
   protected readonly envTexture: THREE.Texture;
   protected readonly studioBay: BoundedWorkshopBayHandle;
   protected readonly assembly: StudioAssemblyAdapter<TState, TPartId>;
@@ -205,7 +206,7 @@ export class StudioAssemblySceneController<
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(iso.target[0], iso.target[1], iso.target[2]);
-    applyPrecisionOrbitControls(
+    this.disposeOrbitPrecision = applyPrecisionOrbitControls(
       this.controls,
       this.camera,
       opts.boundsConfig,
@@ -547,6 +548,7 @@ export class StudioAssemblySceneController<
     }
 
     this.controls.update();
+    this.studioBay.syncCameraElevation(this.camera.position.y);
     this.renderer.render(this.scene, this.camera);
 
     const needsNextFrame =
@@ -581,6 +583,7 @@ export class StudioAssemblySceneController<
     dom.removeEventListener('webglcontextlost', this.onContextLost);
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
 
+    this.disposeOrbitPrecision();
     this.controls.dispose();
     this.studioBay.dispose();
     this.assembly.dispose();

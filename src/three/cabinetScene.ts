@@ -105,6 +105,7 @@ export class CabinetSceneController {
   private readonly orthoCamera: THREE.OrthographicCamera;
   private activeCamera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
   private controls: OrbitControls;
+  private disposeOrbitPrecision: (() => void) | null = null;
 
   private readonly hardware: HardwareBuildResult;
   private readonly cabling: CablingEngine;
@@ -164,9 +165,9 @@ export class CabinetSceneController {
 
     // Scene & Studio Environment Map
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0d1219);
+    this.scene.background = new THREE.Color(0x070a10);
     this.scene.fog = new THREE.Fog(
-      0x0d1219,
+      0x070a10,
       WORLD_BOUNDS_CONFIGS.ARMOIRE.fogNear,
       WORLD_BOUNDS_CONFIGS.ARMOIRE.fogFar,
     );
@@ -176,7 +177,7 @@ export class CabinetSceneController {
     // Cameras (Perspective 3D + Orthographic Engineering Drafting)
     const aspect = width / height;
     const ov = PRESET_GOALS.OVERVIEW;
-    this.perspCamera = new THREE.PerspectiveCamera(42, aspect, 0.1, 100);
+    this.perspCamera = new THREE.PerspectiveCamera(42, aspect, 0.2, 160);
     this.perspCamera.position.set(ov.pos[0], ov.pos[1], ov.pos[2]);
 
     this.orthoCamera = new THREE.OrthographicCamera(
@@ -184,8 +185,8 @@ export class CabinetSceneController {
       (ORTHO_FRUSTUM_H * aspect) / 2,
       ORTHO_FRUSTUM_H / 2,
       -ORTHO_FRUSTUM_H / 2,
-      0.1,
-      100,
+      0.2,
+      160,
     );
     this.orthoCamera.position.set(ov.target[0], ov.target[1], 13.0);
     this.orthoCamera.zoom = 1.0;
@@ -227,6 +228,7 @@ export class CabinetSceneController {
       enableShadows: !this.isSoftwareGl,
       includeInnerFloor: true,
       includeFloorGrid: true,
+      workshopFinish: true,
     });
     this.scene.add(this.studioBay.group);
 
@@ -259,10 +261,11 @@ export class CabinetSceneController {
   private createControls(
     camera: THREE.PerspectiveCamera | THREE.OrthographicCamera,
   ): OrbitControls {
+    this.disposeOrbitPrecision?.();
     const ov = PRESET_GOALS.OVERVIEW;
     const ctrl = new OrbitControls(camera, this.renderer.domElement);
     ctrl.target.set(ov.target[0], ov.target[1], ov.target[2]);
-    applyPrecisionOrbitControls(
+    this.disposeOrbitPrecision = applyPrecisionOrbitControls(
       ctrl,
       camera,
       WORLD_BOUNDS_CONFIGS.ARMOIRE,
@@ -856,6 +859,7 @@ export class CabinetSceneController {
     }
 
     this.controls.update();
+    this.studioBay.syncCameraElevation(this.activeCamera.position.y);
     const pulsesActive = this.cabling.updatePulses(dt);
     this.renderer.render(this.scene, this.activeCamera);
 
@@ -895,6 +899,8 @@ export class CabinetSceneController {
     dom.removeEventListener('webglcontextlost', this.onContextLost);
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
 
+    this.disposeOrbitPrecision?.();
+    this.disposeOrbitPrecision = null;
     this.controls.dispose();
     this.studioBay.dispose();
     this.cabling.dispose();

@@ -103,6 +103,7 @@ export class MachineSceneController {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
+  private readonly disposeOrbitPrecision: () => void;
   private readonly envTexture: THREE.Texture;
   private readonly studioBay: BoundedWorkshopBayHandle;
   private readonly machine: MachineBuildResult;
@@ -181,7 +182,7 @@ export class MachineSceneController {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(iso.target[0], iso.target[1], iso.target[2]);
-    applyPrecisionOrbitControls(
+    this.disposeOrbitPrecision = applyPrecisionOrbitControls(
       this.controls,
       this.camera,
       WORLD_BOUNDS_CONFIGS.MACHINE,
@@ -197,8 +198,8 @@ export class MachineSceneController {
     });
     this.controls.update();
 
-    // Three-Point Dark Industrial Studio Lighting Rig (1 crisp 2048px shadow caster max, acne-free biases)
-    const hemiLight = new THREE.HemisphereLight(0xb8d0ee, 0x0b0f17, 0.68);
+    // Three-Point Dark Industrial Studio Lighting Rig (1 crisp 2048px shadow caster max, subtle underside bounce)
+    const hemiLight = new THREE.HemisphereLight(0xb8d0ee, 0x1f2b3f, 0.78);
     this.scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(0xfff2dc, 1.56);
@@ -823,6 +824,7 @@ export class MachineSceneController {
     this.internalControlsUpdate = true;
     const controlsMoved = this.controls.update();
     this.internalControlsUpdate = false;
+    this.studioBay.syncCameraElevation(this.camera.position.y);
     this.renderer.render(this.scene, this.camera);
 
     const needsNextFrame =
@@ -861,6 +863,7 @@ export class MachineSceneController {
     dom.removeEventListener('webglcontextlost', this.onContextLost);
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
 
+    this.disposeOrbitPrecision();
     this.controls.dispose();
     this.studioBay.dispose();
     this.machine.dispose();

@@ -54,8 +54,14 @@ import {
   MachineControlState,
   MachineKinematicSnapshot,
   PlcMode,
-  isHydraulicInterlockSafe,
 } from '../three/machineKinematics';
+import {
+  MachineAlertQuickFixAction,
+  MachineBlockedCommandKind,
+  MachineTopAlert,
+  evaluateMachineCommandBlock,
+  resolveActiveMachineTopAlert,
+} from '../three/machineAlerts';
 import { InjectionTuningState } from '../three/assemblies/injectionUnitKinematics';
 import {
   JUNCTION_BOX_REFERENCE_PHOTOS,
@@ -128,10 +134,17 @@ export const MachineView: React.FC<MachineViewProps> = ({
   const [controlState, setControlState] = useState<MachineControlState>(
     INITIAL_MACHINE_CONTROL_STATE,
   );
+  const controlStateRef = useRef<MachineControlState>(
+    INITIAL_MACHINE_CONTROL_STATE,
+  );
   const [telemetry, setTelemetry] = useState<MachineKinematicSnapshot>(
     INITIAL_MACHINE_SNAPSHOT,
   );
-  const [safetyAlert, setSafetyAlert] = useState<string | null>(null);
+  const telemetryRef = useRef<MachineKinematicSnapshot>(INITIAL_MACHINE_SNAPSHOT);
+  const [blockedAlert, setBlockedAlert] = useState<MachineTopAlert | null>(null);
+  const [dismissedAutoAlertId, setDismissedAutoAlertId] = useState<string | null>(
+    null,
+  );
 
   const handleSelectPart = useCallback(
     (partId: MachinePartId | null) => {
@@ -157,6 +170,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
   const handleTelemetryUpdate = useCallback(
     (nextCtrl: MachineControlState, nextSnap: MachineKinematicSnapshot) => {
+      controlStateRef.current = nextCtrl;
+      telemetryRef.current = nextSnap;
       setControlState(nextCtrl);
       setTelemetry(nextSnap);
     },
@@ -253,24 +268,68 @@ export const MachineView: React.FC<MachineViewProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [manualModalOpen, lightboxPhoto]);
 
+  // Auto-clear blocked-command alerts as soon as the operator resolves the underlying condition
+  useEffect(() => {
+    if (!blockedAlert) return;
+    if (
+      (blockedAlert.id === 'blocked-motor-off' && controlState.motorOn) ||
+      (blockedAlert.id === 'blocked-doors-open' &&
+        controlState.doorsMode !== 'OPEN') ||
+      (blockedAlert.id === 'blocked-ejector-extended' &&
+        telemetry.ejectorProgress <= 0.05 &&
+        controlState.ejectorTarget === 'RETRACTED') ||
+      (blockedAlert.id === 'blocked-lbar-crush' &&
+        controlState.lBarOffsetMm <= 12) ||
+      (blockedAlert.id === 'blocked-eject-closed-mold' &&
+        telemetry.clampProgress <= 0.15 &&
+        controlState.clampTarget === 'OPEN')
+    ) {
+      setBlockedAlert(null);
+    }
+  }, [
+    blockedAlert,
+    controlState.motorOn,
+    controlState.doorsMode,
+    controlState.ejectorTarget,
+    controlState.lBarOffsetMm,
+    controlState.clampTarget,
+    telemetry.ejectorProgress,
+    telemetry.clampProgress,
+  ]);
+
+  const activeTopAlert = useMemo(
+    () =>
+      resolveActiveMachineTopAlert({
+        controlState,
+        snapshot: telemetry,
+        blockedAlert,
+        dismissedAutoAlertId,
+      }),
+    [controlState, telemetry, blockedAlert, dismissedAutoAlertId],
+  );
+
   const updateControl = useCallback(
     (
       updater: (prev: MachineControlState) => MachineControlState,
-      requiresInterlock = false,
+      commandKind?: MachineBlockedCommandKind,
     ) => {
-      setControlState((prev) => {
-        const next = updater(prev);
-        if (requiresInterlock) {
-          const check = isHydraulicInterlockSafe(next);
-          if (!check.ok) {
-            setSafetyAlert(check.reasonArabic ?? 'إنترلوك أمان PLC نشط');
-            return prev;
-          }
+      const next = updater(controlStateRef.current);
+      if (commandKind) {
+        const block = evaluateMachineCommandBlock(
+          commandKind,
+          next,
+          telemetryRef.current,
+        );
+        if (block) {
+          setBlockedAlert(block);
+          setDismissedAutoAlertId(null);
+          return;
         }
-        setSafetyAlert(null);
-        controllerRef.current?.applyControlState(next);
-        return next;
-      });
+      }
+      controlStateRef.current = next;
+      setControlState(next);
+      controllerRef.current?.applyControlState(next);
+      setBlockedAlert(null);
     },
     [],
   );
@@ -322,7 +381,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
         overtravelTestActive: false,
         clampTarget: cmd === 'CLOSE' ? 'CLOSED' : 'OPEN',
       }),
-      true,
+      cmd === 'CLOSE' ? 'CLOSE_MOLD' : 'OPEN_MOLD',
     );
   };
 
@@ -339,7 +398,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
         clampTarget: 'CLOSED',
         overtravelTestActive: true,
       }),
-      true,
+      'FC2_TEST',
     );
   };
 
@@ -352,12 +411,13 @@ export const MachineView: React.FC<MachineViewProps> = ({
         overtravelTestActive: false,
         clampTarget: 'CLOSED',
         degassingPhase:
-          telemetry.fc1ToggleStraight && telemetry.plungerProgress >= 0.7
+          telemetryRef.current.fc1ToggleStraight &&
+          telemetryRef.current.plungerProgress >= 0.7
             ? 'RETRACT_PLUNGER'
             : 'PRE_CLOSE',
         degassingTimerSec: 0,
       }),
-      true,
+      'DEGASSING',
     );
   };
 
@@ -370,7 +430,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
         nozzleTarget:
           prev.nozzleTarget === 'ADVANCED' ? 'RETRACTED' : 'ADVANCED',
       }),
-      true,
+      'NOZZLE_TOGGLE',
     );
   };
 
@@ -382,7 +442,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
         autoCycleActive: false,
         screwTarget: prev.screwTarget === 'INJECTED' ? 'RETRACTED' : 'INJECTED',
       }),
-      true,
+      'INJECT',
     );
   };
 
@@ -395,20 +455,12 @@ export const MachineView: React.FC<MachineViewProps> = ({
         screwTarget:
           prev.screwTarget === 'CHARGING' ? 'RETRACTED' : 'CHARGING',
       }),
-      true,
+      'CHARGE',
     );
   };
 
   const handleEjectToggle = () => {
-    if (
-      controlState.ejectorTarget === 'RETRACTED' &&
-      telemetry.clampProgress > 0.15
-    ) {
-      setSafetyAlert(
-        'إنترلوك ميكانيكي: افتح القالب أولاً قبل دفع مسامير الطاردة (Ejector)',
-      );
-      return;
-    }
+    const advancing = controlStateRef.current.ejectorTarget === 'RETRACTED';
     updateControl(
       (prev) => ({
         ...prev,
@@ -417,11 +469,12 @@ export const MachineView: React.FC<MachineViewProps> = ({
         ejectorTarget:
           prev.ejectorTarget === 'ADVANCED' ? 'RETRACTED' : 'ADVANCED',
       }),
-      true,
+      advancing ? 'EJECT_ADVANCE' : undefined,
     );
   };
 
   const handleToggleAutoCycle = () => {
+    const starting = !controlStateRef.current.autoCycleActive;
     updateControl((prev) => {
       if (prev.autoCycleActive) {
         return { ...prev, autoCycleActive: false, autoCyclePhase: 'IDLE' };
@@ -434,7 +487,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
         autoCyclePhase: 'CLOSING',
         autoPhaseTimerSec: 0,
       };
-    }, true);
+    }, starting ? 'AUTO_CYCLE' : undefined);
   };
 
   const handleUpdateInjectionTuning = (patch: Partial<InjectionTuningState>) => {
@@ -453,6 +506,72 @@ export const MachineView: React.FC<MachineViewProps> = ({
       overtravelTestActive: false,
       lBarOffsetMm,
     }));
+  };
+
+  const handleQuickFixAlert = (action: MachineAlertQuickFixAction) => {
+    switch (action) {
+      case 'RETRACT_EJECTOR':
+        updateControl((prev) => ({
+          ...prev,
+          plcMode: 'MANUAL',
+          autoCycleActive: false,
+          ejectorTarget: 'RETRACTED',
+        }));
+        break;
+      case 'CLOSE_DOORS':
+        updateControl((prev) => ({
+          ...prev,
+          doorsMode: 'CLOSED',
+        }));
+        break;
+      case 'START_MOTOR':
+        updateControl((prev) => ({
+          ...prev,
+          motorOn: true,
+        }));
+        break;
+      case 'OPEN_MOLD':
+        updateControl((prev) => ({
+          ...prev,
+          plcMode: 'MANUAL',
+          autoCycleActive: false,
+          degassingPhase: 'IDLE',
+          overtravelTestActive: false,
+          clampTarget: 'OPEN',
+        }));
+        break;
+      case 'RESET_LBAR':
+        updateControl((prev) => ({
+          ...prev,
+          plcMode: 'MANUAL',
+          autoCycleActive: false,
+          overtravelTestActive: false,
+          clampTarget: 'OPEN',
+          lBarOffsetMm: 0,
+        }));
+        break;
+      case 'RETRACT_NOZZLE':
+        updateControl((prev) => ({
+          ...prev,
+          plcMode: 'MANUAL',
+          autoCycleActive: false,
+          nozzleTarget: 'RETRACTED',
+        }));
+        break;
+      case 'ENABLE_HEATERS':
+        updateControl((prev) => ({
+          ...prev,
+          heaterOn: true,
+        }));
+        break;
+      case 'DISMISS':
+        if (blockedAlert) {
+          setBlockedAlert(null);
+        } else if (activeTopAlert) {
+          setDismissedAutoAlertId(activeTopAlert.id);
+        }
+        break;
+    }
   };
 
   const selectedPart = useMemo(
@@ -590,6 +709,104 @@ export const MachineView: React.FC<MachineViewProps> = ({
               تعذّر تشغيل نموذج الآلة ثلاثي الأبعاد
             </h2>
             <p className="text-sm text-slate-300">{webglError}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Samsung One UI 8 Alert & Guidance Capsule below Top Bar */}
+      {activeTopAlert && (
+        <div
+          role="alert"
+          aria-live="polite"
+          data-testid="machine-top-alert-capsule"
+          data-alert-code={activeTopAlert.code}
+          data-alert-severity={activeTopAlert.severity}
+          className="fixed top-[76px] inset-x-3 lg:inset-x-5 z-25 pointer-events-none flex justify-center"
+        >
+          <div
+            className={`pointer-events-auto oneui-floating-bar w-full max-w-[1160px] rounded-[26px] md:rounded-full px-3 py-2 md:px-3.5 md:py-1.5 flex flex-col md:flex-row md:items-center justify-between gap-2 transition-all duration-200 ${
+              activeTopAlert.severity === 'danger'
+                ? '!border-rose-500/45 dark:!border-rose-400/50'
+                : '!border-amber-500/45 dark:!border-amber-400/45'
+            }`}
+          >
+            <div className="flex items-start md:items-center gap-2.5 min-w-0 flex-1">
+              <span
+                className={`w-8 h-8 rounded-full border inline-flex items-center justify-center shrink-0 ${
+                  activeTopAlert.severity === 'danger'
+                    ? 'bg-rose-500/14 border-rose-500/30 text-rose-600 dark:bg-rose-500/20 dark:border-rose-400/35 dark:text-rose-300'
+                    : 'bg-amber-500/14 border-amber-500/30 text-amber-600 dark:bg-amber-500/20 dark:border-amber-400/35 dark:text-amber-300'
+                }`}
+              >
+                {activeTopAlert.severity === 'danger' ? (
+                  <ShieldAlert className="w-4 h-4" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4" />
+                )}
+              </span>
+
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`text-xs font-bold leading-snug ${
+                      activeTopAlert.severity === 'danger'
+                        ? 'text-rose-700 dark:text-rose-200'
+                        : 'text-amber-800 dark:text-amber-200'
+                    }`}
+                  >
+                    {activeTopAlert.titleArabic}
+                  </span>
+                  <span
+                    dir="ltr"
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border shrink-0 ${
+                      activeTopAlert.severity === 'danger'
+                        ? 'bg-rose-500/12 border-rose-500/30 text-rose-700 dark:bg-rose-500/20 dark:border-rose-400/40 dark:text-rose-200'
+                        : 'bg-amber-500/12 border-amber-500/30 text-amber-800 dark:bg-amber-500/20 dark:border-amber-400/40 dark:text-amber-200'
+                    }`}
+                  >
+                    {activeTopAlert.code}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-snug">
+                  <span>{activeTopAlert.causeArabic}</span>{' '}
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                    {activeTopAlert.guidanceArabic}
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0 self-end md:self-center">
+              {activeTopAlert.quickFixAction && activeTopAlert.quickFixLabel && (
+                <button
+                  type="button"
+                  data-testid="machine-alert-quickfix-btn"
+                  onClick={() =>
+                    handleQuickFixAlert(activeTopAlert.quickFixAction!)
+                  }
+                  className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[11px] font-bold border transition-all duration-150 cursor-pointer whitespace-nowrap active:scale-[0.97] ${
+                    activeTopAlert.severity === 'danger'
+                      ? 'bg-rose-600 hover:bg-rose-700 border-rose-500 text-white shadow-sm dark:bg-rose-500 dark:hover:bg-rose-400 dark:text-slate-950'
+                      : 'oneui-active-capsule border-slate-900/15 dark:border-white/25'
+                  }`}
+                >
+                  <Wrench className="w-3 h-3 shrink-0" />
+                  <span>{activeTopAlert.quickFixLabel}</span>
+                </button>
+              )}
+
+              {activeTopAlert.dismissible && (
+                <button
+                  type="button"
+                  data-testid="machine-alert-dismiss-btn"
+                  onClick={() => handleQuickFixAlert('DISMISS')}
+                  aria-label="إغلاق التنبيه"
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-slate-900/[0.06] hover:bg-slate-900/[0.12] border border-slate-900/[0.1] text-slate-700 dark:bg-white/[0.08] dark:hover:bg-white/[0.16] dark:border-white/[0.12] dark:text-slate-200 cursor-pointer transition-all"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1989,27 +2206,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
             </span>
           </>
         }
-        alertBanner={
-          safetyAlert ? (
-            <div
-              role="alert"
-              className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-300 text-xs text-rose-800 dark:bg-rose-950/90 dark:border-rose-500/70 dark:text-rose-200 flex items-center justify-between gap-2"
-            >
-              <span className="flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
-                <span>{safetyAlert}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setSafetyAlert(null)}
-                className="text-rose-600 hover:text-rose-900 dark:text-rose-300 dark:hover:text-white cursor-pointer"
-                aria-label="إغلاق التنبيه"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : undefined
-        }
+        alertBanner={undefined}
       >
         {/* Row 1: PLC & Power | Mechanical Simulation Actuators */}
         <div className="grid grid-cols-1 xl:grid-cols-[auto_1fr] gap-2">

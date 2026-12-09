@@ -6,6 +6,7 @@ import {
   getPinWorldPosition,
 } from '../data/cabinetSchema';
 import { buildInterfaceRelayBankMesh } from './assemblies/interfaceRelayBankBuilder';
+import { WORLD_BOUNDS_CONFIGS } from './worldBounds';
 
 export interface ContactorPlungerHandle {
   group: THREE.Group;
@@ -2828,11 +2829,19 @@ export function buildCabinetHardware(
         transparent: true,
         opacity: 0.65,
         depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+        side: THREE.FrontSide,
       }),
     ),
   );
   shadowPlane.rotation.x = -Math.PI / 2;
-  shadowPlane.position.set(plateCx, plateCy - plateH / 2 - 0.18, 0.35);
+  shadowPlane.position.set(
+    plateCx,
+    WORLD_BOUNDS_CONFIGS.ARMOIRE.floorY + 0.015,
+    0.35,
+  );
   cabinetGroup.add(shadowPlane);
 
   // --- 2. Slotted PVC Cable Trunking Ducts ---

@@ -9,15 +9,25 @@ import {
   Gauge,
   GitBranch,
   Moon,
+  Move,
   PanelLeftClose,
   PanelLeftOpen,
+  RotateCcw,
   Search,
+  Settings,
   Sun,
   Thermometer,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { PWAInstallButton } from './PWAControls';
 import { BillionBrandIcon } from './BillionBrandIcon';
+import {
+  CameraSensitivitySettings,
+  DEFAULT_CAMERA_SENSITIVITY,
+  MAX_SENSITIVITY_PCT,
+  MIN_SENSITIVITY_PCT,
+} from '../utils/cameraSensitivity';
 import { UiTheme } from '../utils/uiTheme';
 
 export type WorkspaceMode =
@@ -155,6 +165,9 @@ export interface TopWorkspaceBarProps {
   onClearFault?: () => void;
   tracedCount?: number;
   onClearTrace?: () => void;
+  cameraSensitivity: CameraSensitivitySettings;
+  onChangeCameraSensitivity: (patch: Partial<CameraSensitivitySettings>) => void;
+  onResetCameraSensitivity: () => void;
 }
 
 /**
@@ -176,10 +189,30 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
   onClearFault,
   tracedCount = 0,
   onClearTrace,
+  cameraSensitivity,
+  onChangeCameraSensitivity,
+  onResetCameraSensitivity,
 }) => {
   const [searchOpen, setSearchOpen] = useState(false);
+  const [cameraSettingsOpen, setCameraSettingsOpen] = useState(false);
   const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraSettingsRef = useRef<HTMLDivElement | null>(null);
+
+  const isSensitivityModified =
+    cameraSensitivity.movePct !== DEFAULT_CAMERA_SENSITIVITY.movePct ||
+    cameraSensitivity.zoomPct !== DEFAULT_CAMERA_SENSITIVITY.zoomPct;
+
+  const moveFillPct = `${Math.round(
+    ((cameraSensitivity.movePct - MIN_SENSITIVITY_PCT) /
+      (MAX_SENSITIVITY_PCT - MIN_SENSITIVITY_PCT)) *
+      100,
+  )}%`;
+  const zoomFillPct = `${Math.round(
+    ((cameraSensitivity.zoomPct - MIN_SENSITIVITY_PCT) /
+      (MAX_SENSITIVITY_PCT - MIN_SENSITIVITY_PCT)) *
+      100,
+  )}%`;
 
   const activeMeta =
     WORKSPACE_TABS.find((t) => t.id === activeWorkspace) ?? WORKSPACE_TABS[0];
@@ -212,6 +245,27 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
     };
   }, [searchOpen]);
 
+  useEffect(() => {
+    if (!cameraSettingsOpen) return undefined;
+    const onOutsideClick = (e: MouseEvent) => {
+      if (
+        cameraSettingsRef.current &&
+        !cameraSettingsRef.current.contains(e.target as Node)
+      ) {
+        setCameraSettingsOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCameraSettingsOpen(false);
+    };
+    window.addEventListener('mousedown', onOutsideClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onOutsideClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [cameraSettingsOpen]);
+
   return (
     <>
       {/* Subtle top ambient vignette separating UI layer from bright 3D geometry */}
@@ -222,9 +276,176 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
 
       <header
         data-testid="floating-top-bar"
-        className="fixed top-3 inset-x-3 lg:inset-x-5 z-30 pointer-events-none flex justify-center"
+        className="fixed top-3 inset-x-3 lg:inset-x-5 z-30 pointer-events-none flex items-center justify-center gap-2"
       >
-        <div className="pointer-events-auto oneui-floating-bar w-full max-w-[1440px] h-[56px] rounded-full px-2 xl:px-2.5 flex items-center justify-between gap-2">
+        {/* Top-Right Circular One UI 8 Gear Control + Global Camera Sensitivity Card (first in RTL = top-right edge) */}
+        <div ref={cameraSettingsRef} className="relative pointer-events-auto shrink-0">
+          <button
+            type="button"
+            data-testid="camera-settings-toggle-btn"
+            onClick={() => {
+              setSearchOpen(false);
+              setCameraSettingsOpen((v) => !v);
+            }}
+            aria-expanded={cameraSettingsOpen}
+            aria-haspopup="dialog"
+            aria-label="إعدادات حساسية حركة الكاميرا والزوم"
+            title="حساسية الكاميرا والزوم"
+            className={`oneui-floating-bar w-12 h-12 sm:w-[54px] sm:h-[54px] rounded-full inline-flex items-center justify-center transition-all duration-150 cursor-pointer active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 ${
+              cameraSettingsOpen
+                ? 'ring-2 ring-sky-500/55 text-sky-700 dark:ring-sky-400/60 dark:text-sky-300'
+                : isSensitivityModified
+                  ? 'text-sky-700 hover:text-sky-900 dark:text-sky-300 dark:hover:text-white'
+                  : 'text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white'
+            }`}
+          >
+            <Settings
+              className={`w-5 h-5 transition-transform duration-200 ${
+                cameraSettingsOpen ? 'rotate-45' : ''
+              }`}
+            />
+          </button>
+
+          {cameraSettingsOpen && (
+            <div
+              role="dialog"
+              aria-label="ضبط حساسية الكاميرا والزوم"
+              data-testid="camera-settings-popover"
+              className="absolute top-[calc(100%+10px)] right-0 w-[308px] sm:w-[332px] max-w-[calc(100vw-24px)] oneui-floating-drawer rounded-[26px] p-4 z-40"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-[13px] font-bold text-slate-900 dark:text-slate-50 leading-snug">
+                    حساسية الكاميرا والتحكم
+                  </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    القيمة الافتراضية المعايرة هي 50%
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="camera-settings-reset-btn"
+                  onClick={onResetCameraSensitivity}
+                  disabled={!isSensitivityModified}
+                  aria-label="إعادة الحساسية إلى 50%"
+                  className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-semibold border transition-all shrink-0 ${
+                    isSensitivityModified
+                      ? 'bg-sky-500/12 hover:bg-sky-500/20 border-sky-500/35 text-sky-800 dark:bg-sky-400/15 dark:hover:bg-sky-400/25 dark:border-sky-400/40 dark:text-sky-200 cursor-pointer'
+                      : 'bg-slate-900/[0.03] border-slate-900/[0.08] text-slate-400 dark:bg-white/[0.03] dark:border-white/[0.08] dark:text-slate-500 opacity-60 cursor-default'
+                  }`}
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>إعادة 50%</span>
+                </button>
+              </div>
+
+              <div className="my-3 border-t border-slate-900/[0.08] dark:border-white/[0.08]" />
+
+              <div className="space-y-3.5">
+                {/* Slider 1: Orbit & Pan Movement Sensitivity */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <label
+                      htmlFor="camera-move-sensitivity-slider"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100"
+                    >
+                      <Move className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <span>حساسية حركة الفأرة والكاميرا</span>
+                    </label>
+                    <span
+                      data-testid="camera-move-sensitivity-value"
+                      dir="ltr"
+                      className="text-xs font-mono font-bold tabular-nums text-sky-700 dark:text-sky-300"
+                    >
+                      {cameraSensitivity.movePct}%
+                    </span>
+                  </div>
+                  <input
+                    id="camera-move-sensitivity-slider"
+                    data-testid="camera-move-sensitivity-slider"
+                    type="range"
+                    dir="ltr"
+                    min={MIN_SENSITIVITY_PCT}
+                    max={MAX_SENSITIVITY_PCT}
+                    step={5}
+                    value={cameraSensitivity.movePct}
+                    onChange={(e) =>
+                      onChangeCameraSensitivity({
+                        movePct: Number(e.target.value),
+                      })
+                    }
+                    style={{ '--range-pct': moveFillPct } as React.CSSProperties}
+                    className="oneui-range-slider"
+                  />
+                  <div
+                    dir="ltr"
+                    className="relative flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 mt-1 px-0.5"
+                  >
+                    <span>10%</span>
+                    <span className="absolute left-[44.44%] -translate-x-1/2 font-semibold text-slate-500 dark:text-slate-400">
+                      50%
+                    </span>
+                    <span>100%</span>
+                  </div>
+                </div>
+
+                {/* Slider 2: Wheel / Pinch Zoom Sensitivity */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <label
+                      htmlFor="camera-zoom-sensitivity-slider"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <span>حساسية التقريب والزوم</span>
+                    </label>
+                    <span
+                      data-testid="camera-zoom-sensitivity-value"
+                      dir="ltr"
+                      className="text-xs font-mono font-bold tabular-nums text-sky-700 dark:text-sky-300"
+                    >
+                      {cameraSensitivity.zoomPct}%
+                    </span>
+                  </div>
+                  <input
+                    id="camera-zoom-sensitivity-slider"
+                    data-testid="camera-zoom-sensitivity-slider"
+                    type="range"
+                    dir="ltr"
+                    min={MIN_SENSITIVITY_PCT}
+                    max={MAX_SENSITIVITY_PCT}
+                    step={5}
+                    value={cameraSensitivity.zoomPct}
+                    onChange={(e) =>
+                      onChangeCameraSensitivity({
+                        zoomPct: Number(e.target.value),
+                      })
+                    }
+                    style={{ '--range-pct': zoomFillPct } as React.CSSProperties}
+                    className="oneui-range-slider"
+                  />
+                  <div
+                    dir="ltr"
+                    className="relative flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 mt-1 px-0.5"
+                  >
+                    <span>10%</span>
+                    <span className="absolute left-[44.44%] -translate-x-1/2 font-semibold text-slate-500 dark:text-slate-400">
+                      50%
+                    </span>
+                    <span>100%</span>
+                  </div>
+                </div>
+              </div>
+
+              <p className="mt-3 pt-2.5 border-t border-slate-900/[0.08] dark:border-white/[0.08] text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                تُطبّق التعديلات فورياً على جميع مشاهد التطبيق الثلاثية الأبعاد.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="pointer-events-auto oneui-floating-bar flex-1 min-w-0 max-w-[1432px] h-[56px] rounded-full px-2 xl:px-2.5 flex items-center justify-between gap-2">
           {/* Zone 1: Sculpted 3D BILLION Brand Emblem & Wordmark */}
           <div className="flex items-center gap-2 pl-1 pr-1 xl:pr-2 shrink-0">
             <BillionBrandIcon

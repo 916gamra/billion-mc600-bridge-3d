@@ -1066,6 +1066,7 @@ export function buildBillionMachine(
         map: floorTex,
         roughness: 0.74,
         metalness: 0.14,
+        side: THREE.FrontSide,
       }),
     ),
   );
@@ -1089,6 +1090,7 @@ export function buildBillionMachine(
         polygonOffset: true,
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -2,
+        side: THREE.FrontSide,
       }),
     ),
   );
