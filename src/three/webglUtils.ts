@@ -46,7 +46,7 @@ export function createStudioWebGLRenderer(
     exposure = 1.12,
     maxPixelRatio = 2,
     shadowMapType = THREE.PCFShadowMap,
-    preserveDrawingBuffer = true,
+    preserveDrawingBuffer = false,
   } = config;
 
   const renderer = new THREE.WebGLRenderer({
@@ -71,9 +71,12 @@ export function createStudioWebGLRenderer(
   return renderer;
 }
 
+const envTargets = new WeakMap<THREE.Texture, THREE.WebGLRenderTarget>();
+
 /**
  * Generates and attaches a neutral PMREM RoomEnvironment for realistic metallic PBR reflections.
- * Disposes temporary generator & environment scene immediately; returns the env Texture for disposal on teardown.
+ * Disposes temporary generator & environment scene immediately; returns the env Texture,
+ * which MUST be released via disposeStudioEnvironment() on teardown to free its framebuffer.
  */
 export function attachStudioEnvironment(
   renderer: THREE.WebGLRenderer,
@@ -82,9 +85,35 @@ export function attachStudioEnvironment(
 ): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const roomEnv = new RoomEnvironment();
-  const envTexture = pmrem.fromScene(roomEnv, sigma).texture;
+  const envTarget = pmrem.fromScene(roomEnv, sigma);
+  const envTexture = envTarget.texture;
+  envTargets.set(envTexture, envTarget);
   scene.environment = envTexture;
   roomEnv.dispose();
   pmrem.dispose();
   return envTexture;
+}
+
+/**
+ * Frees the PMREM WebGLRenderTarget (framebuffer + GPU texture) backing an environment created
+ * by attachStudioEnvironment(). Disposing the texture alone leaves the framebuffer allocated.
+ */
+export function disposeStudioEnvironment(envTexture: THREE.Texture): void {
+  const target = envTargets.get(envTexture);
+  if (target) {
+    target.dispose();
+    envTargets.delete(envTexture);
+  } else {
+    envTexture.dispose();
+  }
+}
+
+/**
+ * Releases Three.js GPU caches and explicitly drops the WebGL context so repeated workspace
+ * switches never accumulate live WebGL contexts (browsers cap active contexts around ~16).
+ * Call ONLY after detaching any `webglcontextlost` event listener on renderer.domElement.
+ */
+export function disposeStudioRenderer(renderer: THREE.WebGLRenderer): void {
+  renderer.dispose();
+  renderer.forceContextLoss();
 }

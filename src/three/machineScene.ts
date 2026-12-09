@@ -4,7 +4,15 @@ import {
   attachStudioEnvironment,
   createStudioWebGLRenderer,
   detectSoftwareWebGL,
+  disposeStudioEnvironment,
+  disposeStudioRenderer,
 } from './webglUtils';
+import {
+  BATCH_SOURCE_LAYER,
+  RigidSubtreeSpec,
+  StaticBatchHandle,
+  optimizeRigidSubtrees,
+} from './staticBatcher';
 import {
   MACHINE_DIMENSIONS as D,
   MachineAssemblyGroupId,
@@ -107,6 +115,7 @@ export class MachineSceneController {
   private readonly envTexture: THREE.Texture;
   private readonly studioBay: BoundedWorkshopBayHandle;
   private readonly machine: MachineBuildResult;
+  private readonly staticBatches: StaticBatchHandle;
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
@@ -133,6 +142,7 @@ export class MachineSceneController {
   private lastFrameTimeMs = performance.now();
   private lastWidth = 0;
   private lastHeight = 0;
+  private wasHidden = false;
   private disposed = false;
 
   private readonly resizeObserver: ResizeObserver;
@@ -237,7 +247,89 @@ export class MachineSceneController {
     this.machine = buildBillionMachine(maxAniso, !this.isSoftwareGl);
     this.scene.add(this.machine.rootGroup);
 
+    // Two-pass optimization (InstancedMesh for repeated fasteners/hardware + static merging per rigid subtree)
+    // Source meshes remain on BATCH_SOURCE_LAYER (layer 1) as zero-draw raycast proxies.
+    this.raycaster.layers.enable(BATCH_SOURCE_LAYER);
+    const rigidSpecs: RigidSubtreeSpec[] = [
+      {
+        root: this.machine.baseGroup,
+        exclude: new Set<THREE.Object3D>([
+          this.machine.lubricationPump.rootGroup,
+          this.machine.pumpShaftGroup,
+          this.machine.safetyDoorsGroup,
+          this.machine.doorCamSpoolGroup,
+          this.machine.ad1WiperGroup,
+          this.machine.ad2WiperGroup,
+          this.machine.injectionReglettesAssembly.carriageRegletteGroup,
+          this.machine.machinePipingAssembly.rootGroup,
+          this.machine.machineSensorHarnessAssembly.rootGroup,
+          this.machine.workshopLogistics.rootGroup,
+        ]),
+      },
+      { root: this.machine.frontSafetyDoor },
+      { root: this.machine.rearSafetyDoor },
+      {
+        root: this.machine.movingPlatenGroup,
+        exclude: new Set<THREE.Object3D>([
+          this.machine.ejectorGroup,
+          this.machine.movingMoldGroup,
+        ]),
+      },
+      { root: this.machine.ejectorGroup },
+      {
+        root: this.machine.movingMoldGroup,
+        exclude: new Set<THREE.Object3D>([
+          this.machine.moldEjectorBatteryGroup,
+          this.machine.ejectedBakelitePartGroup,
+          ...this.machine.moldReturnSpringMeshes,
+        ]),
+      },
+      { root: this.machine.moldEjectorBatteryGroup },
+      { root: this.machine.fixedMoldGroup },
+      { root: this.machine.carriageGroup },
+      {
+        root: this.machine.barrelGroup,
+        exclude: new Set<THREE.Object3D>([
+          this.machine.barrelFrontCutawayGroup,
+          this.machine.meltCushionMesh,
+        ]),
+      },
+      { root: this.machine.barrelFrontCutawayGroup },
+      {
+        root: this.machine.hopperGroup,
+        exclude: new Set<THREE.Object3D>([this.machine.hopperPowderFillMesh]),
+      },
+      {
+        root: this.machine.screwGroup,
+        exclude: new Set<THREE.Object3D>([
+          this.machine.clapetRingGroup,
+          this.machine.clapetFlowMesh,
+        ]),
+      },
+      {
+        root: this.machine.injectionMotorSledGroup,
+        exclude: new Set<THREE.Object3D>([this.machine.hydMotorGroup]),
+      },
+      { root: this.machine.workshopLogistics.rootGroup },
+    ];
+
+    const staticNamedRoots = new Set([
+      'JunctionBox_JB-01',
+      'JunctionBox_JB-02',
+      'JunctionBox_JB-03',
+      'JunctionBox_JB-04',
+      'MassivePlungerCylinderHousing',
+    ]);
+    this.machine.rootGroup.traverse((obj) => {
+      if (staticNamedRoots.has(obj.name)) {
+        rigidSpecs.push({ root: obj });
+      }
+    });
+    this.staticBatches = optimizeRigidSubtrees(rigidSpecs);
+
     if (!this.isSoftwareGl) {
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = true;
       this.renderer.compile(this.scene, this.camera);
     }
 
@@ -271,7 +363,14 @@ export class MachineSceneController {
     dom.addEventListener('pointerleave', this.onPointerLeave);
     dom.addEventListener('webglcontextlost', this.onContextLost);
     dom.addEventListener('webglcontextrestored', this.onContextRestored);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
   }
+
+  private onVisibilityChange = (): void => {
+    if (!document.hidden && !this.disposed) {
+      this.requestRender();
+    }
+  };
 
   private onContextLost = (e: Event): void => {
     e.preventDefault();
@@ -279,6 +378,9 @@ export class MachineSceneController {
   };
 
   private onContextRestored = (): void => {
+    if (!this.isSoftwareGl) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.requestRender();
   };
 
@@ -410,6 +512,9 @@ export class MachineSceneController {
     );
 
     this.syncVisualHighlights();
+    if (!this.isSoftwareGl) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.requestRender();
   }
 
@@ -422,6 +527,9 @@ export class MachineSceneController {
     this.machine.safetyDoorsGroup.visible = nextControl.doorsMode !== 'HIDDEN';
     this.syncKinematicsToScene(0);
     this.callbacks.onTelemetryUpdate?.(this.controlState, this.snapshot);
+    if (!this.isSoftwareGl) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.requestRender();
   }
 
@@ -708,8 +816,16 @@ export class MachineSceneController {
     if (this.disposed) return;
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
-    if (width <= 0 || height <= 0) return;
-    if (width === this.lastWidth && height === this.lastHeight) return;
+    if (width <= 0 || height <= 0) {
+      this.wasHidden = true;
+      return;
+    }
+    const restoredFromHidden = this.wasHidden;
+    this.wasHidden = false;
+    if (width === this.lastWidth && height === this.lastHeight) {
+      if (restoredFromHidden) this.requestRender();
+      return;
+    }
     this.lastWidth = width;
     this.lastHeight = height;
 
@@ -826,6 +942,9 @@ export class MachineSceneController {
     const controlsMoved = this.controls.update(this.isSoftwareGl ? undefined : rawDt);
     this.internalControlsUpdate = false;
     this.studioBay.syncCameraElevation(this.camera.position.y);
+    if (!this.isSoftwareGl && kinematicsMoving) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.renderer.render(this.scene, this.camera);
 
     const needsNextFrame =
@@ -863,13 +982,15 @@ export class MachineSceneController {
     dom.removeEventListener('pointerleave', this.onPointerLeave);
     dom.removeEventListener('webglcontextlost', this.onContextLost);
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
 
     this.disposeOrbitPrecision();
     this.controls.dispose();
     this.studioBay.dispose();
+    this.staticBatches.dispose();
     this.machine.dispose();
-    this.envTexture.dispose();
-    this.renderer.dispose();
+    disposeStudioEnvironment(this.envTexture);
+    disposeStudioRenderer(this.renderer);
     if (dom.parentElement === this.container) {
       this.container.removeChild(dom);
     }

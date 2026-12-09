@@ -4,7 +4,14 @@ import {
   attachStudioEnvironment,
   createStudioWebGLRenderer,
   detectSoftwareWebGL,
+  disposeStudioEnvironment,
+  disposeStudioRenderer,
 } from './webglUtils';
+import {
+  BATCH_SOURCE_LAYER,
+  StaticBatchHandle,
+  optimizeRigidSubtrees,
+} from './staticBatcher';
 import {
   CABINET_SCHEMA,
   CabinetSchema,
@@ -110,6 +117,7 @@ export class CabinetSceneController {
   private disposeOrbitPrecision: (() => void) | null = null;
 
   private readonly hardware: HardwareBuildResult;
+  private readonly staticBatches: StaticBatchHandle;
   private readonly cabling: CablingEngine;
   private readonly studioBay: BoundedWorkshopBayHandle;
   private readonly envTexture: THREE.Texture;
@@ -135,6 +143,7 @@ export class CabinetSceneController {
   private lastFrameTimeMs = performance.now();
   private lastWidth = 0;
   private lastHeight = 0;
+  private wasHidden = false;
   private disposed = false;
 
   private readonly resizeObserver: ResizeObserver;
@@ -239,6 +248,25 @@ export class CabinetSceneController {
     this.hardware = buildCabinetHardware(this.schema, maxAniso);
     this.scene.add(this.hardware.cabinetGroup);
 
+    // Instance repeated screws/terminals & batch static cabinet hardware while keeping pick proxies on layer 1
+    this.raycaster.layers.enable(BATCH_SOURCE_LAYER);
+    const cabinetExcludes = new Set<THREE.Object3D>([
+      this.hardware.ductsGroup,
+      this.hardware.emcZoneGroup,
+      this.hardware.pinLabelsGroup,
+      this.hardware.vfdCoverGroup,
+    ]);
+    for (const handle of this.hardware.componentHandles.values()) {
+      for (const plunger of handle.contactorPlungers.values()) {
+        cabinetExcludes.add(plunger.group);
+      }
+    }
+    this.staticBatches = optimizeRigidSubtrees([
+      { root: this.hardware.cabinetGroup, exclude: cabinetExcludes },
+      { root: this.hardware.ductsGroup },
+      { root: this.hardware.vfdCoverGroup },
+    ]);
+
     this.cabling = new CablingEngine(this.schema);
     this.cabling.setCustomWires(initialState.customWires);
     this.lastCustomWiresRef = initialState.customWires;
@@ -248,6 +276,8 @@ export class CabinetSceneController {
     this.rebuildInteractables();
 
     if (!this.isSoftwareGl) {
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = true;
       this.renderer.compile(this.scene, this.activeCamera);
     }
 
@@ -293,7 +323,14 @@ export class CabinetSceneController {
     dom.addEventListener('pointerleave', this.onPointerLeave);
     dom.addEventListener('webglcontextlost', this.onContextLost);
     dom.addEventListener('webglcontextrestored', this.onContextRestored);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
   }
+
+  private onVisibilityChange = (): void => {
+    if (!document.hidden && !this.disposed) {
+      this.requestRender();
+    }
+  };
 
   private onContextLost = (e: Event): void => {
     e.preventDefault();
@@ -301,6 +338,9 @@ export class CabinetSceneController {
   };
 
   private onContextRestored = (): void => {
+    if (!this.isSoftwareGl) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.requestRender();
   };
 
@@ -413,10 +453,22 @@ export class CabinetSceneController {
       this.rebuildInteractables();
     }
 
+    const prevShowDucts = this.hardware.ductsGroup.visible;
+    const prevVfdCover = this.hardware.vfdCoverGroup.visible;
+
     this.hardware.ductsGroup.visible = next.showDucts;
     this.hardware.emcZoneGroup.visible = next.showEmcOverlay;
     this.hardware.pinLabelsGroup.visible = next.showPinLabels;
     this.hardware.vfdCoverGroup.visible = !next.vfdCoverOpen;
+
+    if (
+      !this.isSoftwareGl &&
+      (interactablesDirty ||
+        prevShowDucts !== this.hardware.ductsGroup.visible ||
+        prevVfdCover !== this.hardware.vfdCoverGroup.visible)
+    ) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
 
     if (prevMode !== next.cameraMode) {
       this.switchCameraMode(next.cameraMode);
@@ -721,10 +773,18 @@ export class CabinetSceneController {
     if (this.disposed) return;
     const rawW = this.container.clientWidth;
     const rawH = this.container.clientHeight;
-    if (rawW <= 0 || rawH <= 0) return;
+    if (rawW <= 0 || rawH <= 0) {
+      this.wasHidden = true;
+      return;
+    }
+    const restoredFromHidden = this.wasHidden;
+    this.wasHidden = false;
     const width = rawW;
     const height = rawH;
-    if (width === this.lastWidth && height === this.lastHeight) return;
+    if (width === this.lastWidth && height === this.lastHeight) {
+      if (restoredFromHidden) this.requestRender();
+      return;
+    }
     this.lastWidth = width;
     this.lastHeight = height;
     const aspect = width / height;
@@ -875,6 +935,9 @@ export class CabinetSceneController {
     const controlsMoved = this.controls.update(this.isSoftwareGl ? undefined : dt);
     this.studioBay.syncCameraElevation(this.activeCamera.position.y);
     const pulsesActive = this.cabling.updatePulses(dt);
+    if (!this.isSoftwareGl && plungerMoving) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.renderer.render(this.scene, this.activeCamera);
 
     const needsNextFrame =
@@ -913,15 +976,17 @@ export class CabinetSceneController {
     dom.removeEventListener('pointerleave', this.onPointerLeave);
     dom.removeEventListener('webglcontextlost', this.onContextLost);
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
 
     this.disposeOrbitPrecision?.();
     this.disposeOrbitPrecision = null;
     this.controls.dispose();
     this.studioBay.dispose();
     this.cabling.dispose();
+    this.staticBatches.dispose();
     this.hardware.dispose();
-    this.envTexture.dispose();
-    this.renderer.dispose();
+    disposeStudioEnvironment(this.envTexture);
+    disposeStudioRenderer(this.renderer);
     if (dom.parentElement === this.container) {
       this.container.removeChild(dom);
     }

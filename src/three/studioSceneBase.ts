@@ -4,6 +4,8 @@ import {
   attachStudioEnvironment,
   createStudioWebGLRenderer,
   detectSoftwareWebGL,
+  disposeStudioEnvironment,
+  disposeStudioRenderer,
 } from './webglUtils';
 import {
   BoundedWorkshopBayHandle,
@@ -146,6 +148,7 @@ export class StudioAssemblySceneController<
   private lastFrameMs = performance.now();
   private lastWidth = 0;
   private lastHeight = 0;
+  private wasHidden = false;
   private disposed = false;
 
   private readonly resizeObserver: ResizeObserver;
@@ -279,6 +282,8 @@ export class StudioAssemblySceneController<
     this.scene.add(this.assembly.rootGroup);
 
     if (!this.isSoftwareGl) {
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = true;
       this.renderer.compile(this.scene, this.camera);
     }
 
@@ -289,6 +294,7 @@ export class StudioAssemblySceneController<
     dom.addEventListener('pointerleave', this.onPointerLeave);
     dom.addEventListener('webglcontextlost', this.onContextLost);
     dom.addEventListener('webglcontextrestored', this.onContextRestored);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(this.container);
@@ -320,6 +326,9 @@ export class StudioAssemblySceneController<
       if (emitImmediately) {
         this.callbacks.onStateUpdate?.(this.state);
       }
+    }
+    if (!this.isSoftwareGl) {
+      this.renderer.shadowMap.needsUpdate = true;
     }
     this.requestRender();
   }
@@ -422,12 +431,26 @@ export class StudioAssemblySceneController<
     this.callbacks.onHoverPart(null);
   };
 
+  private onVisibilityChange = (): void => {
+    if (!document.hidden && !this.disposed) {
+      this.requestRender();
+    }
+  };
+
   private handleResize(): void {
     if (this.disposed) return;
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
-    if (width <= 0 || height <= 0) return;
-    if (width === this.lastWidth && height === this.lastHeight) return;
+    if (width <= 0 || height <= 0) {
+      this.wasHidden = true;
+      return;
+    }
+    const restoredFromHidden = this.wasHidden;
+    this.wasHidden = false;
+    if (width === this.lastWidth && height === this.lastHeight) {
+      if (restoredFromHidden) this.requestRender();
+      return;
+    }
     this.lastWidth = width;
     this.lastHeight = height;
 
@@ -550,6 +573,9 @@ export class StudioAssemblySceneController<
 
     const controlsMoved = this.controls.update(this.isSoftwareGl ? undefined : rawDt);
     this.studioBay.syncCameraElevation(this.camera.position.y);
+    if (!this.isSoftwareGl && active) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.renderer.render(this.scene, this.camera);
 
     const needsNextFrame =
@@ -586,6 +612,7 @@ export class StudioAssemblySceneController<
     dom.removeEventListener('pointerleave', this.onPointerLeave);
     dom.removeEventListener('webglcontextlost', this.onContextLost);
     dom.removeEventListener('webglcontextrestored', this.onContextRestored);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
 
     this.disposeOrbitPrecision();
     this.controls.dispose();
@@ -593,8 +620,8 @@ export class StudioAssemblySceneController<
     this.assembly.dispose();
     for (const g of this.studioGeos) g.dispose();
     for (const m of this.studioMats) m.dispose();
-    this.envTexture.dispose();
-    this.renderer.dispose();
+    disposeStudioEnvironment(this.envTexture);
+    disposeStudioRenderer(this.renderer);
     if (dom.parentElement === this.container) {
       this.container.removeChild(dom);
     }
