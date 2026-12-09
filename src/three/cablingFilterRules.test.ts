@@ -139,3 +139,34 @@ test('requireVerificationForSimulation blocks simulation pulses on unverified cu
   assert.equal(verifiedAllowed.allowPulses, true);
 });
 
+test('evaluateNodeVisibilityAndPulse hides inactive nodes and blocks orphan node pulses when member wires are filtered out', async () => {
+  const { evaluateNodeVisibilityAndPulse } = await import('./cablingFilterRules');
+
+  const activeMember = evaluateWireVisibilityAndPulse(
+    { ...BASE_WIRE, isReferenceWire: false, isVerified: true },
+    BASE_CTX,
+  );
+  const filteredOutMember = evaluateWireVisibilityAndPulse(
+    { ...BASE_WIRE, isReferenceWire: false, isVerified: true },
+    { ...BASE_CTX, categoryFilter: 'INPUT_X' },
+  );
+
+  // Node with active pulsing member is visible & pulses in sync
+  const activeNode = evaluateNodeVisibilityAndPulse([activeMember], true, false);
+  assert.equal(activeNode.isVisible, true);
+  assert.equal(activeNode.isDimmed, false);
+  assert.equal(activeNode.allowPulses, true);
+
+  // Node whose members are filtered out is dimmed and NEVER pulses
+  const filteredNode = evaluateNodeVisibilityAndPulse([filteredOutMember], true, false);
+  assert.equal(filteredNode.isVisible, true);
+  assert.equal(filteredNode.isDimmed, true);
+  assert.equal(filteredNode.allowPulses, false);
+
+  // Inactive node never renders or pulses
+  const inactiveNode = evaluateNodeVisibilityAndPulse([activeMember], false, true);
+  assert.equal(inactiveNode.isVisible, false);
+  assert.equal(inactiveNode.allowPulses, false);
+});
+
+

@@ -89,11 +89,11 @@ function createJunctionBoxHeaderTexture(
   let titleLine = `${box.id}`;
   let subtitleLine = '';
   if (box.boxKind === 'SOLENOIDS_YV') {
-    titleLine = `${box.id}  ·  YV3..YV27 + YV-LUBE`;
-    subtitleLine = 'BOBINES 24V DC · +V(ROUGE) / -V(BLEU)';
+    titleLine = `${box.id}  ·  2 RANGÉES YV (15 BOBINES)`;
+    subtitleLine = 'R1: YV3..YV17 · R2: YV10..YV-LUBE · +V(R)/-V(B)';
   } else if (box.boxKind === 'POWER_380_220') {
-    titleLine = `⚡ ${box.id}  ·  380V 3Ph + 220V`;
-    subtitleLine = 'MOTEUR 18.5kW · KM1/KM2 · GRAISSAGE P1/N';
+    titleLine = `⚡ ${box.id}  ·  380V (U·V·W) + 220V`;
+    subtitleLine = 'M1 18.5kW · KM1/KM2 HAUT MOULE · LUBE P1/N';
   } else {
     const firstXv = sensors[0]?.xvCode ?? 'XV-01';
     const lastXv = sensors[sensors.length - 1]?.xvCode ?? firstXv;
@@ -212,11 +212,13 @@ function createTerminalStripLabelTexture(
 }
 
 /**
- * Generates the JB-05 DIN-rail terminal numbering strip showing each YV coil's Red (+V) & Blue (-V) pair.
+ * Generates a high-readability JB-05 DIN-rail terminal numbering strip for one row (7-8 wide columns)
+ * showing each YV coil's bold code, Red (+V) & Blue (-V) polarity pair, and PLC output channel.
  */
 function createSolenoidStripLabelTexture(
   maxAniso: number,
   solenoids: readonly MachineSolenoidCircuitSpec[],
+  rowTag: string,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
@@ -226,17 +228,17 @@ function createSolenoidStripLabelTexture(
   ctx.fillStyle = '#e2e8f0';
   ctx.fillRect(0, 0, 1024, 208);
 
-  const peW = 36;
-  for (const px of [0, 1024 - peW]) {
+  const peW = 44;
+  for (const [idx, px] of ([0, 1024 - peW] as const).entries()) {
     ctx.fillStyle = '#84cc16';
     ctx.fillRect(px, 0, peW, 208);
     ctx.fillStyle = '#facc15';
-    ctx.fillRect(px + 9, 0, peW - 18, 208);
+    ctx.fillRect(px + 11, 0, peW - 22, 208);
     ctx.fillStyle = '#0f172a';
-    ctx.font = '800 18px monospace';
+    ctx.font = '900 20px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('PE', px + peW * 0.5, 104);
+    ctx.fillText(idx === 0 ? rowTag : 'PE', px + peW * 0.5, 104);
   }
 
   const usableW = 1024 - peW * 2;
@@ -244,39 +246,45 @@ function createSolenoidStripLabelTexture(
 
   solenoids.forEach((sol, idx) => {
     const x0 = peW + idx * colW;
-    const halfW = (colW - 3) * 0.5;
+    const halfW = (colW - 6) * 0.5;
 
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x0, 2, colW, 204);
+
+    // Top conduit marker band
     ctx.fillStyle = sol.conduitMarker.colorHex;
-    ctx.fillRect(x0 + 1, 4, colW - 2, 16);
+    ctx.fillRect(x0 + 2, 3, colW - 4, 18);
 
+    // Large bold YV code header
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(x0 + 1, 24, colW - 2, 40);
+    ctx.fillRect(x0 + 2, 24, colW - 4, 52);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 15px monospace';
+    ctx.font = '900 26px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const shortCode = sol.yvCode === 'YV-LUBE' ? 'LUBE' : sol.yvCode;
-    ctx.fillText(shortCode, x0 + colW * 0.5, 44);
+    const shortCode = sol.yvCode === 'YV-LUBE' ? 'YV-LB' : sol.yvCode;
+    ctx.fillText(shortCode, x0 + colW * 0.5, 50);
 
     // +V (Red)
     ctx.fillStyle = SOLENOID_WIRE_COLORS.plusHex;
-    ctx.fillRect(x0 + 1, 70, halfW, 56);
+    ctx.fillRect(x0 + 2, 80, halfW, 60);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 15px monospace';
-    ctx.fillText('+V', x0 + 1 + halfW * 0.5, 98);
+    ctx.font = '900 22px monospace';
+    ctx.fillText('+V', x0 + 2 + halfW * 0.5, 110);
 
     // -V (Blue)
     ctx.fillStyle = SOLENOID_WIRE_COLORS.minusHex;
-    ctx.fillRect(x0 + 2 + halfW, 70, halfW, 56);
+    ctx.fillRect(x0 + 4 + halfW, 80, halfW, 60);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText('-V', x0 + 2 + halfW * 1.5, 98);
+    ctx.fillText('-V', x0 + 4 + halfW * 1.5, 110);
 
     // PLC channel footer
     ctx.fillStyle = '#334155';
-    ctx.fillRect(x0 + 1, 134, colW - 2, 62);
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '700 14px monospace';
-    ctx.fillText(sol.plcOutput, x0 + colW * 0.5, 165);
+    ctx.fillRect(x0 + 2, 144, colW - 4, 58);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '800 20px monospace';
+    ctx.fillText(sol.plcOutput, x0 + colW * 0.5, 173);
   });
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -286,7 +294,7 @@ function createSolenoidStripLabelTexture(
 }
 
 /**
- * Generates the JB-06 high-power DIN strip showing 380V 3-phase (L1/L2/L3) & 220V (P1/N) bays.
+ * Generates the JB-06 high-power DIN strip showing 380V 3-phase (U/V/W) & 220V (P1/N) bays.
  */
 function createPowerStripLabelTexture(
   maxAniso: number,
@@ -681,7 +689,7 @@ export function buildMachineSensorHarnessAssembly(
   // Strict internal conductor materials:
   //  - JB-01..JB-04 Sensors: Black (IN) & Yellow (OUT)
   //  - JB-05 Solenoids YV: Red (+V / +24V) & Blue (-V / -0V)
-  //  - JB-06 Power: 380V (L1 Brown, L2 Black, L3 Grey) & 220V (P1 Red, N Blue)
+  //  - JB-06 Power: 380V (U Brown, V Black, W Grey) & 220V (P1 Red, N Blue)
   const wireInMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: new THREE.Color(SENSOR_WIRE_COLORS.inHex),
@@ -711,25 +719,25 @@ export function buildMachineSensorHarnessAssembly(
     }),
   );
   const powerWireMats: Record<string, THREE.MeshStandardMaterial> = {
-    L1: trackMat(
+    U: trackMat(
       new THREE.MeshStandardMaterial({
-        color: new THREE.Color(POWER_WIRE_COLORS.l1Hex),
-        roughness: 0.44,
+        color: new THREE.Color(POWER_WIRE_COLORS.uHex),
+        roughness: 0.42,
         metalness: 0.1,
       }),
     ),
-    L2: trackMat(
+    V: trackMat(
       new THREE.MeshStandardMaterial({
-        color: new THREE.Color(POWER_WIRE_COLORS.l2Hex),
+        color: new THREE.Color(POWER_WIRE_COLORS.vHex),
         roughness: 0.48,
         metalness: 0.08,
       }),
     ),
-    L3: trackMat(
+    W: trackMat(
       new THREE.MeshStandardMaterial({
-        color: new THREE.Color(POWER_WIRE_COLORS.l3Hex),
-        roughness: 0.42,
-        metalness: 0.12,
+        color: new THREE.Color(POWER_WIRE_COLORS.wHex),
+        roughness: 0.4,
+        metalness: 0.14,
       }),
     ),
     P1: trackMat(
@@ -907,9 +915,15 @@ export function buildMachineSensorHarnessAssembly(
     const { w, h, d } = box.dimensions;
     const { x, y, z } = box.worldPosition;
 
+    const isRearBox = z < 0;
+    const facingSign = isRearBox ? -1 : 1;
+
     const boxGroup = new THREE.Group();
     boxGroup.name = `JunctionBox_${box.id}`;
     boxGroup.position.set(x, y, z);
+    if (isRearBox) {
+      boxGroup.rotation.y = Math.PI;
+    }
     rootGroup.add(boxGroup);
 
     // 1A. Structural Chassis Mounting Bracket / Stanchion
@@ -953,7 +967,24 @@ export function buildMachineSensorHarnessAssembly(
         box.id,
       );
       backPlate.position.set(0, 0, -d * 0.5 - 0.012);
-    } else if (box.id === 'JB-04' || box.id === 'JB-05' || box.id === 'JB-06') {
+    } else if (box.id === 'JB-05') {
+      // Rear-side (-Z) heavy steel mounting frame bolting JB-05 cleanly onto rearBayWall (z = -1.11)
+      const backPlate = addMesh(
+        boxGroup,
+        box.partId,
+        trackGeo(new THREE.BoxGeometry(w + 0.1, h + 0.08, 0.024)),
+        bracketSteelMat,
+        false,
+        box.id,
+      );
+      backPlate.position.set(0, 0, -d * 0.5 - 0.014);
+
+      const railGeo = trackGeo(new THREE.BoxGeometry(0.075, 0.92, 0.052));
+      for (const rx of [-w * 0.34, w * 0.34]) {
+        const spacer = addMesh(boxGroup, box.partId, railGeo, bracketSteelMat, true, box.id);
+        spacer.position.set(rx, 0.04, -d * 0.5 - 0.046);
+      }
+    } else if (box.id === 'JB-04' || box.id === 'JB-06') {
       // Dedicated stanchion spanning cleanly from subPlinth (y=0.42) up to topDeck (y=1.38)
       const backPlate = addMesh(
         boxGroup,
@@ -968,22 +999,23 @@ export function buildMachineSensorHarnessAssembly(
       const stanchion = addMesh(
         boxGroup,
         box.partId,
-        trackGeo(new THREE.BoxGeometry(box.id === 'JB-05' ? 0.11 : 0.085, 0.96, 0.028)),
+        trackGeo(new THREE.BoxGeometry(0.085, 0.96, 0.028)),
         bracketSteelMat,
         true,
         box.id,
       );
       stanchion.position.set(0, 0.12, -d * 0.5 - 0.028);
     } else {
+      // JB-03: mounted forward on centerPillar (z = 1.09) with solid standoff plate
       const backPlate = addMesh(
         boxGroup,
         box.partId,
-        trackGeo(new THREE.BoxGeometry(w + 0.08, h + 0.06, 0.022)),
+        trackGeo(new THREE.BoxGeometry(w + 0.08, h + 0.06, 0.036)),
         bracketSteelMat,
         false,
         box.id,
       );
-      backPlate.position.set(0, 0, -d * 0.5 - 0.012);
+      backPlate.position.set(0, 0, -d * 0.5 - 0.018);
     }
 
     // 1B. Hollow Molded IP65 Enclosure Shell
@@ -1062,62 +1094,66 @@ export function buildMachineSensorHarnessAssembly(
       latch.position.set(w * 0.5 + 0.01, sy * h, d * 0.38);
     }
 
-    // 1C. Interior 35mm Galvanized DIN Rail + Modular Terminal Blocks + Double-Sided Internal Wiring
+    // 1C. Interior 35mm Galvanized DIN Rail(s) + Modular Terminal Blocks + Double-Sided Internal Wiring
     const innerW = w - 0.08;
-    const dinRail = addMesh(
-      boxGroup,
-      box.partId,
-      trackGeo(new THREE.BoxGeometry(innerW, 0.064, 0.016)),
-      dinRailMat,
-      false,
-      box.id,
-    );
-    dinRail.position.set(0, -0.01, -d * 0.5 + wallT + 0.01);
-
-    const peW = box.boxKind === 'SOLENOIDS_YV' ? 0.02 : 0.026;
-    const peBlockGeo = trackGeo(new THREE.BoxGeometry(peW, 0.115, 0.056));
-    const peStripeGeo = trackGeo(new THREE.BoxGeometry(peW * 0.5, 0.117, 0.058));
-    for (const sx of [-1, 1]) {
-      const px = sx * (innerW * 0.5 - peW * 0.6);
-      const peBody = addMesh(boxGroup, box.partId, peBlockGeo, peGreenMat, false, box.id);
-      peBody.position.set(px, -0.01, -d * 0.5 + wallT + 0.034);
-
-      const peStripe = addMesh(boxGroup, box.partId, peStripeGeo, peYellowMat, false, box.id);
-      peStripe.position.set(px, -0.01, -d * 0.5 + wallT + 0.034);
-    }
-
+    const peW = 0.026;
     const railUsableW = innerW - peW * 2.6;
     const tz = -d * 0.5 + wallT + 0.034;
     const trunkGlandX = box.id === 'JB-02' ? -w * 0.32 : w * 0.36;
 
-    // Helper: internal bottom/top trunk bus collector bar visually tying opposite-side DIN wires to M32 trunk gland
+    const addDinRailAndPeClamps = (railY: number, railH = 0.064, peH = 0.115) => {
+      const rail = addMesh(
+        boxGroup,
+        box.partId,
+        trackGeo(new THREE.BoxGeometry(innerW, railH, 0.016)),
+        dinRailMat,
+        false,
+        box.id,
+      );
+      rail.position.set(0, railY, -d * 0.5 + wallT + 0.01);
+
+      const peBlockGeo = trackGeo(new THREE.BoxGeometry(peW, peH, 0.056));
+      const peStripeGeo = trackGeo(new THREE.BoxGeometry(peW * 0.5, peH + 0.002, 0.058));
+      for (const sx of [-1, 1]) {
+        const px = sx * (innerW * 0.5 - peW * 0.6);
+        const peBody = addMesh(boxGroup, box.partId, peBlockGeo, peGreenMat, false, box.id);
+        peBody.position.set(px, railY, tz);
+
+        const peStripe = addMesh(boxGroup, box.partId, peStripeGeo, peYellowMat, false, box.id);
+        peStripe.position.set(px, railY, tz);
+      }
+    };
+
+    // Helper: internal horizontal trunk bus collector bar visually tying DIN wires to M32 trunk gland
     const addInternalTrunkCollector = (busY: number, colorMat: THREE.Material) => {
-      const busLen = Math.max(0.08, railUsableW * 0.92);
+      const busLen = Math.max(0.08, railUsableW * 0.94);
       const busMesh = addMesh(
         boxGroup,
         box.partId,
-        trackGeo(new THREE.CylinderGeometry(0.0055, 0.0055, busLen, 6)).rotateZ(Math.PI / 2),
+        trackGeo(new THREE.CylinderGeometry(0.0058, 0.0058, busLen, 6)).rotateZ(Math.PI / 2),
         colorMat,
         false,
         box.id,
       );
-      busMesh.position.set(0, busY, tz - 0.01);
+      busMesh.position.set(0, busY, tz + 0.005);
 
       const dropH = Math.abs(busY - (-h * 0.5 + wallT));
       if (dropH > 0.015) {
         const dropMesh = addMesh(
           boxGroup,
           box.partId,
-          trackGeo(new THREE.CylinderGeometry(0.0062, 0.0062, dropH, 6)),
+          trackGeo(new THREE.CylinderGeometry(0.0066, 0.0066, dropH, 6)),
           colorMat,
           false,
           box.id,
         );
-        dropMesh.position.set(trunkGlandX, (-h * 0.5 + wallT + busY) * 0.5, tz - 0.01);
+        dropMesh.position.set(trunkGlandX, (-h * 0.5 + wallT + busY) * 0.5, tz + 0.005);
       }
     };
 
     if (box.boxKind === 'SENSORS') {
+      addDinRailAndPeClamps(-0.01);
+
       const pairStep = railUsableW / Math.max(1, sensors.length);
       const singleTermW = Math.min(0.024, pairStep * 0.44);
       const termGeo = trackGeo(new THREE.BoxGeometry(singleTermW, 0.11, 0.054));
@@ -1142,60 +1178,61 @@ export function buildMachineSensorHarnessAssembly(
         }
 
         // Gland-side separated 2-wire pair: IN = Black (#111827), OUT = Yellow (#facc15)
+        // Positioned forward at tz + 0.008 so wires stay boldly visible through the clear polycarbonate cover!
         const isTopGland =
           box.id === 'JB-01' ||
           sensor.xvCode === 'XV-11' ||
           sensor.xvCode === 'XV-12' ||
           sensor.xvCode === 'XV-15';
-        const stubH = h * 0.5 - 0.075;
-        const stubCenterY = isTopGland ? 0.045 + stubH * 0.5 : -0.065 - stubH * 0.5;
-        const oppStubH = Math.max(0.042, h * 0.5 - 0.115);
-        const oppCenterY = isTopGland ? -0.065 - oppStubH * 0.5 : 0.045 + oppStubH * 0.5;
+        const stubH = h * 0.5 - 0.072;
+        const stubCenterY = isTopGland ? 0.044 + stubH * 0.5 : -0.064 - stubH * 0.5;
+        const oppStubH = Math.max(0.048, h * 0.5 - 0.11);
+        const oppCenterY = isTopGland ? -0.064 - oppStubH * 0.5 : 0.044 + oppStubH * 0.5;
 
         const inStub = addMesh(
           boxGroup,
           'field_sensors',
-          trackGeo(new THREE.CylinderGeometry(0.0044, 0.0044, stubH, 6)),
+          trackGeo(new THREE.CylinderGeometry(0.0052, 0.0052, stubH, 6)),
           wireInMat,
           false,
           box.id,
           sensor.xvCode,
         );
-        inStub.position.set(inX, stubCenterY, tz - 0.006);
+        inStub.position.set(inX, stubCenterY, tz + 0.008);
 
         const outStub = addMesh(
           boxGroup,
           'field_sensors',
-          trackGeo(new THREE.CylinderGeometry(0.0044, 0.0044, stubH, 6)),
+          trackGeo(new THREE.CylinderGeometry(0.0052, 0.0052, stubH, 6)),
           wireOutMat,
           false,
           box.id,
           sensor.xvCode,
         );
-        outStub.position.set(outX, stubCenterY, tz - 0.006);
+        outStub.position.set(outX, stubCenterY, tz + 0.008);
 
         // Opposite-side (Armoire trunk-side) internal jumper wires visibly completing each DIN terminal!
         const inTrunkStub = addMesh(
           boxGroup,
           'field_sensors',
-          trackGeo(new THREE.CylinderGeometry(0.0038, 0.0038, oppStubH, 6)),
+          trackGeo(new THREE.CylinderGeometry(0.0044, 0.0044, oppStubH, 6)),
           wireInMat,
           false,
           box.id,
           sensor.xvCode,
         );
-        inTrunkStub.position.set(inX, oppCenterY, tz - 0.01);
+        inTrunkStub.position.set(inX, oppCenterY, tz + 0.006);
 
         const outTrunkStub = addMesh(
           boxGroup,
           'field_sensors',
-          trackGeo(new THREE.CylinderGeometry(0.0038, 0.0038, oppStubH, 6)),
+          trackGeo(new THREE.CylinderGeometry(0.0044, 0.0044, oppStubH, 6)),
           wireOutMat,
           false,
           box.id,
           sensor.xvCode,
         );
-        outTrunkStub.position.set(outX, oppCenterY, tz - 0.01);
+        outTrunkStub.position.set(outX, oppCenterY, tz + 0.006);
 
         const tLedMat = trackMat(
           new THREE.MeshStandardMaterial({
@@ -1210,7 +1247,7 @@ export function buildMachineSensorHarnessAssembly(
         tLed.position.set(pairCenterX, 0.056, tz + 0.026);
       });
 
-      addInternalTrunkCollector(-h * 0.5 + wallT + 0.026, wireInMat);
+      addInternalTrunkCollector(-h * 0.5 + wallT + 0.024, wireInMat);
       addInternalTrunkCollector(-h * 0.5 + wallT + 0.038, wireOutMat);
 
       const stripTex = trackTex(createTerminalStripLabelTexture(maxAnisotropy, sensors));
@@ -1225,112 +1262,147 @@ export function buildMachineSensorHarnessAssembly(
       );
       stripPlane.position.set(0, 0.124, -d * 0.5 + wallT + 0.045);
     } else if (box.boxKind === 'SOLENOIDS_YV') {
-      // JB-05: 15 pairs of DIN terminals with strict Red (+24V / +V) and Blue (-0V / -V) internal wires!
-      const pairStep = railUsableW / Math.max(1, solenoids.length);
-      const singleTermW = Math.min(0.018, pairStep * 0.44);
-      const termGeo = trackGeo(new THREE.BoxGeometry(singleTermW, 0.11, 0.054));
-      const ledGeo = trackGeo(new THREE.BoxGeometry(Math.min(0.012, singleTermW * 0.72), 0.014, 0.012));
-
-      solenoids.forEach((sol, idx) => {
-        const pairCenterX = -railUsableW * 0.5 + (idx + 0.5) * pairStep;
-        const plusX = pairCenterX - singleTermW * 0.52;
-        const minusX = pairCenterX + singleTermW * 0.52;
-
-        const plusBlock = addMesh(boxGroup, sol.machinePartId, termGeo, terminalBlockMat, false, box.id, sol.yvCode);
-        plusBlock.position.set(plusX, -0.01, tz);
-
-        const minusBlock = addMesh(boxGroup, sol.machinePartId, termGeo, terminalBlockMat, false, box.id, sol.yvCode);
-        minusBlock.position.set(minusX, -0.01, tz);
-
-        for (const tx of [plusX, minusX]) {
-          const scr = addMesh(boxGroup, sol.machinePartId, screwHeadGeo, screwMetalMat, false, box.id, sol.yvCode);
-          scr.position.set(tx, -0.01, tz + 0.028);
-        }
-
-        const isTopGland =
-          sol.mountLocation === 'MANIFOLD_UPPER' || sol.mountLocation === 'MANIFOLD_TOP_RELIEF';
-        const glandStubH = h * 0.5 - 0.075;
-        const glandStubY = isTopGland ? 0.045 + glandStubH * 0.5 : -0.065 - glandStubH * 0.5;
-        const trunkStubH = Math.max(0.045, h * 0.5 - 0.11);
-        const trunkStubY = isTopGland ? -0.065 - trunkStubH * 0.5 : 0.045 + trunkStubH * 0.5;
-
-        // Red (+V) & Blue (-V) wires on BOTH sides of DIN rail!
-        const plusWire = addMesh(
-          boxGroup,
-          sol.machinePartId,
-          trackGeo(new THREE.CylinderGeometry(0.0042, 0.0042, glandStubH, 6)),
-          wireSolPlusMat,
-          false,
-          box.id,
-          sol.yvCode,
-        );
-        plusWire.position.set(plusX, glandStubY, tz - 0.005);
-
-        const minusWire = addMesh(
-          boxGroup,
-          sol.machinePartId,
-          trackGeo(new THREE.CylinderGeometry(0.0042, 0.0042, glandStubH, 6)),
-          wireSolMinusMat,
-          false,
-          box.id,
-          sol.yvCode,
-        );
-        minusWire.position.set(minusX, glandStubY, tz - 0.005);
-
-        const plusTrunk = addMesh(
-          boxGroup,
-          sol.machinePartId,
-          trackGeo(new THREE.CylinderGeometry(0.0036, 0.0036, trunkStubH, 6)),
-          wireSolPlusMat,
-          false,
-          box.id,
-          sol.yvCode,
-        );
-        plusTrunk.position.set(plusX, trunkStubY, tz - 0.01);
-
-        const minusTrunk = addMesh(
-          boxGroup,
-          sol.machinePartId,
-          trackGeo(new THREE.CylinderGeometry(0.0036, 0.0036, trunkStubH, 6)),
-          wireSolMinusMat,
-          false,
-          box.id,
-          sol.yvCode,
-        );
-        minusTrunk.position.set(minusX, trunkStubY, tz - 0.01);
-
-        const sLedMat = trackMat(
-          new THREE.MeshStandardMaterial({
-            color: 0x334155,
-            emissive: 0x000000,
-            emissiveIntensity: 0,
-            roughness: 0.2,
-          }),
-        );
-        boxTerminalLedMats.set(sol.yvCode, sLedMat);
-        const sLed = addMesh(boxGroup, sol.machinePartId, ledGeo, sLedMat, false, box.id, sol.yvCode);
-        sLed.position.set(pairCenterX, 0.056, tz + 0.026);
-      });
-
-      addInternalTrunkCollector(-h * 0.5 + wallT + 0.026, wireSolPlusMat);
-      addInternalTrunkCollector(-h * 0.5 + wallT + 0.038, wireSolMinusMat);
-
-      const stripTex = trackTex(createSolenoidStripLabelTexture(maxAnisotropy, solenoids));
-      const stripMat = trackMat(new THREE.MeshBasicMaterial({ map: stripTex }));
-      const stripPlane = addMesh(
-        boxGroup,
-        box.partId,
-        trackGeo(new THREE.PlaneGeometry(innerW, 0.118)),
-        stripMat,
-        false,
-        box.id,
+      // JB-05 (Rear-mounted enlarged enclosure): TWO spacious horizontal DIN rows (صفّان من الـ Bornes)
+      // Row 1 (Top, y = +0.095): 8 upper & top-relief YV coils (YV3, YV4, YV8, YV5, YV11, YV14, YP1, YV17)
+      // Row 2 (Bottom, y = -0.185): 7 lower & lubrication coils (YV10, YV18, YV9, YV27, YV16, YV15, YV-LUBE)
+      const topSolenoids = solenoids.filter(
+        (sol) => sol.mountLocation === 'MANIFOLD_UPPER' || sol.mountLocation === 'MANIFOLD_TOP_RELIEF',
       );
-      stripPlane.position.set(0, 0.124, -d * 0.5 + wallT + 0.045);
+      const botSolenoids = solenoids.filter(
+        (sol) => sol.mountLocation === 'MANIFOLD_LOWER' || sol.mountLocation === 'LUBE_PUMP_INTERNAL',
+      );
+
+      const buildSolenoidDinRow = (
+        rowList: readonly MachineSolenoidCircuitSpec[],
+        railY: number,
+        stripY: number,
+        isTopRow: boolean,
+        rowTag: string,
+      ) => {
+        addDinRailAndPeClamps(railY, 0.054, 0.096);
+
+        const pairStep = railUsableW / Math.max(1, rowList.length);
+        const singleTermW = Math.min(0.032, pairStep * 0.42);
+        const termGeo = trackGeo(new THREE.BoxGeometry(singleTermW, 0.094, 0.054));
+        const ledGeo = trackGeo(new THREE.BoxGeometry(0.018, 0.015, 0.012));
+
+        rowList.forEach((sol, idx) => {
+          const pairCenterX = -railUsableW * 0.5 + (idx + 0.5) * pairStep;
+          const plusX = pairCenterX - singleTermW * 0.54;
+          const minusX = pairCenterX + singleTermW * 0.54;
+
+          const plusBlock = addMesh(boxGroup, sol.machinePartId, termGeo, terminalBlockMat, false, box.id, sol.yvCode);
+          plusBlock.position.set(plusX, railY, tz);
+
+          const minusBlock = addMesh(boxGroup, sol.machinePartId, termGeo, terminalBlockMat, false, box.id, sol.yvCode);
+          minusBlock.position.set(minusX, railY, tz);
+
+          for (const tx of [plusX, minusX]) {
+            for (const sy of [-0.028, 0.028]) {
+              const scr = addMesh(boxGroup, sol.machinePartId, screwHeadGeo, screwMetalMat, false, box.id, sol.yvCode);
+              scr.position.set(tx, railY + sy, tz + 0.028);
+            }
+          }
+
+          // Gland-side bold Red (+V) & Blue (-V) wires running UP to top glands (Row 1) or DOWN to bottom glands (Row 2)
+          const glandStubH = isTopRow
+            ? Math.max(0.06, h * 0.5 - wallT - (railY + 0.047))
+            : Math.max(0.06, railY - 0.047 - (-h * 0.5 + wallT));
+          const glandStubY = isTopRow
+            ? railY + 0.047 + glandStubH * 0.5
+            : railY - 0.047 - glandStubH * 0.5;
+
+          const trunkStubH = 0.056;
+          const trunkStubY = isTopRow
+            ? railY - 0.047 - trunkStubH * 0.5
+            : railY + 0.047 + trunkStubH * 0.5;
+
+          const plusWire = addMesh(
+            boxGroup,
+            sol.machinePartId,
+            trackGeo(new THREE.CylinderGeometry(0.0052, 0.0052, glandStubH, 6)),
+            wireSolPlusMat,
+            false,
+            box.id,
+            sol.yvCode,
+          );
+          plusWire.position.set(plusX, glandStubY, tz + 0.008);
+
+          const minusWire = addMesh(
+            boxGroup,
+            sol.machinePartId,
+            trackGeo(new THREE.CylinderGeometry(0.0052, 0.0052, glandStubH, 6)),
+            wireSolMinusMat,
+            false,
+            box.id,
+            sol.yvCode,
+          );
+          minusWire.position.set(minusX, glandStubY, tz + 0.008);
+
+          const plusTrunk = addMesh(
+            boxGroup,
+            sol.machinePartId,
+            trackGeo(new THREE.CylinderGeometry(0.0044, 0.0044, trunkStubH, 6)),
+            wireSolPlusMat,
+            false,
+            box.id,
+            sol.yvCode,
+          );
+          plusTrunk.position.set(plusX, trunkStubY, tz + 0.006);
+
+          const minusTrunk = addMesh(
+            boxGroup,
+            sol.machinePartId,
+            trackGeo(new THREE.CylinderGeometry(0.0044, 0.0044, trunkStubH, 6)),
+            wireSolMinusMat,
+            false,
+            box.id,
+            sol.yvCode,
+          );
+          minusTrunk.position.set(minusX, trunkStubY, tz + 0.006);
+
+          const sLedMat = trackMat(
+            new THREE.MeshStandardMaterial({
+              color: 0x334155,
+              emissive: 0x000000,
+              emissiveIntensity: 0,
+              roughness: 0.2,
+            }),
+          );
+          boxTerminalLedMats.set(sol.yvCode, sLedMat);
+          const sLed = addMesh(boxGroup, sol.machinePartId, ledGeo, sLedMat, false, box.id, sol.yvCode);
+          sLed.position.set(pairCenterX, railY + 0.056, tz + 0.028);
+        });
+
+        const stripTex = trackTex(createSolenoidStripLabelTexture(maxAnisotropy, rowList, rowTag));
+        const stripMat = trackMat(new THREE.MeshBasicMaterial({ map: stripTex }));
+        const stripPlane = addMesh(
+          boxGroup,
+          box.partId,
+          trackGeo(new THREE.PlaneGeometry(innerW, 0.104)),
+          stripMat,
+          false,
+          box.id,
+        );
+        stripPlane.position.set(0, stripY, -d * 0.5 + wallT + 0.052);
+      };
+
+      // Row 1 (Upper) & Row 2 (Lower) inside JB-05
+      buildSolenoidDinRow(topSolenoids, 0.095, 0.214, true, 'R1');
+      buildSolenoidDinRow(botSolenoids, -0.185, -0.066, false, 'R2');
+
+      // Central collector duct & bottom collector bus feeding the M32 rear trunk gland
+      addInternalTrunkCollector(0.008, wireSolPlusMat);
+      addInternalTrunkCollector(-0.006, wireSolMinusMat);
+      addInternalTrunkCollector(-h * 0.5 + wallT + 0.022, wireSolPlusMat);
+      addInternalTrunkCollector(-h * 0.5 + wallT + 0.036, wireSolMinusMat);
     } else {
-      // JB-06: High-Power 380V 3Ph (3 wires L1/L2/L3) & 220V (2 wires P1/N) DIN Terminal Bays
+      // JB-06: High-Power 380V 3Ph (3 wires U/V/W) & 220V (2 wires P1/N) DIN Terminal Bays
+      addDinRailAndPeClamps(-0.01);
+
       const totalPoles = powerCircuits.reduce((acc, c) => acc + c.conductors.length, 0);
       const poleStep = railUsableW / Math.max(1, totalPoles);
-      const poleW = Math.min(0.032, poleStep * 0.84);
+      const poleW = Math.min(0.034, poleStep * 0.84);
       const termGeo = trackGeo(new THREE.BoxGeometry(poleW, 0.124, 0.064));
       const ledGeo = trackGeo(new THREE.BoxGeometry(0.016, 0.016, 0.014));
 
@@ -1344,10 +1416,10 @@ export function buildMachineSensorHarnessAssembly(
       let poleCursor = 0;
       for (const pwr of powerCircuits) {
         const isTopGland = pwr.circuitId !== 'PWR-LUBE';
-        const stubH = h * 0.5 - 0.078;
-        const stubY = isTopGland ? 0.05 + stubH * 0.5 : -0.07 - stubH * 0.5;
-        const oppH = Math.max(0.046, h * 0.5 - 0.115);
-        const oppY = isTopGland ? -0.07 - oppH * 0.5 : 0.05 + oppH * 0.5;
+        const stubH = h * 0.5 - 0.074;
+        const stubY = isTopGland ? 0.048 + stubH * 0.5 : -0.068 - stubH * 0.5;
+        const oppH = Math.max(0.048, h * 0.5 - 0.11);
+        const oppY = isTopGland ? -0.068 - oppH * 0.5 : 0.048 + oppH * 0.5;
 
         const firstPoleX = -railUsableW * 0.5 + (poleCursor + 0.5) * poleStep;
         const lastPoleX =
@@ -1366,7 +1438,7 @@ export function buildMachineSensorHarnessAssembly(
           }
 
           const cMat = powerWireMats[cond.phaseLabel] ?? wireInMat;
-          const wireThick = pwr.voltage === '380V_3PH' ? 0.0062 : 0.0052;
+          const wireThick = pwr.voltage === '380V_3PH' ? 0.0066 : 0.0056;
           const topWire = addMesh(
             boxGroup,
             pwr.machinePartId,
@@ -1376,7 +1448,7 @@ export function buildMachineSensorHarnessAssembly(
             box.id,
             pwr.circuitId,
           );
-          topWire.position.set(px, stubY, tz - 0.004);
+          topWire.position.set(px, stubY, tz + 0.008);
 
           const trunkWire = addMesh(
             boxGroup,
@@ -1387,7 +1459,7 @@ export function buildMachineSensorHarnessAssembly(
             box.id,
             pwr.circuitId,
           );
-          trunkWire.position.set(px, oppY, tz - 0.008);
+          trunkWire.position.set(px, oppY, tz + 0.005);
         });
 
         const pLedMat = trackMat(
@@ -1403,7 +1475,7 @@ export function buildMachineSensorHarnessAssembly(
         pLed.position.set((firstPoleX + lastPoleX) * 0.5, 0.06, tz + 0.032);
       }
 
-      addInternalTrunkCollector(-h * 0.5 + wallT + 0.025, powerWireMats.L1);
+      addInternalTrunkCollector(-h * 0.5 + wallT + 0.024, powerWireMats.U);
       addInternalTrunkCollector(-h * 0.5 + wallT + 0.038, powerWireMats.P1);
 
       const stripTex = trackTex(createPowerStripLabelTexture(maxAnisotropy, powerCircuits));
@@ -1480,9 +1552,9 @@ export function buildMachineSensorHarnessAssembly(
         dome.position.set(gx, wallY + signY * 0.032, gz);
 
         const entryWorld: PipePoint3 = {
-          x: x + gx,
+          x: x + facingSign * gx,
           y: y + wallY + signY * 0.044,
-          z: z + gz,
+          z: z + facingSign * gz,
         };
         glandEntryPoints.set(sensor.xvCode, entryWorld);
 
@@ -1505,8 +1577,8 @@ export function buildMachineSensorHarnessAssembly(
       );
 
       const mountSolenoidRow = (list: readonly MachineSolenoidCircuitSpec[], isTopGland: boolean) => {
-        const spanW = isTopGland ? w - 0.1 : w - 0.24; // leave right side on bottom for M32 trunk gland
-        const startX = isTopGland ? -spanW * 0.5 : -w * 0.5 + 0.06;
+        const spanW = isTopGland ? w - 0.14 : w - 0.26; // leave right side on bottom for M32 trunk gland
+        const startX = isTopGland ? -spanW * 0.5 : -w * 0.5 + 0.08;
         const step = spanW / Math.max(1, list.length);
         const signY = isTopGland ? 1 : -1;
         const wallY = signY * (h * 0.5);
@@ -1524,9 +1596,9 @@ export function buildMachineSensorHarnessAssembly(
           dome.position.set(gx, wallY + signY * 0.032, gz);
 
           const entryWorld: PipePoint3 = {
-            x: x + gx,
+            x: x + facingSign * gx,
             y: y + wallY + signY * 0.044,
-            z: z + gz,
+            z: z + facingSign * gz,
           };
           glandEntryPoints.set(sol.yvCode, entryWorld);
 
@@ -1566,9 +1638,9 @@ export function buildMachineSensorHarnessAssembly(
         dome.position.set(gx, wallY + 0.04, gz);
 
         const entryWorld: PipePoint3 = {
-          x: x + gx,
+          x: x + facingSign * gx,
           y: y + wallY + 0.056,
-          z: z + gz,
+          z: z + facingSign * gz,
         };
         glandEntryPoints.set(pwr.circuitId, entryWorld);
 
@@ -1594,9 +1666,9 @@ export function buildMachineSensorHarnessAssembly(
         dome.position.set(gx, wallY - 0.04, gz);
 
         const entryWorld: PipePoint3 = {
-          x: x + gx,
+          x: x + facingSign * gx,
           y: y + wallY - 0.056,
-          z: z + gz,
+          z: z + facingSign * gz,
         };
         glandEntryPoints.set(pwr.circuitId, entryWorld);
 
@@ -2339,11 +2411,9 @@ export function buildMachineSensorHarnessAssembly(
   addSensorMarkerTag(s('XV-33'), -0.34, 3.285, 0.72);
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 5C. ZONE 5 SOLENOID COIL CORRUGATED CONDUITS (`JB-05` · 15 YV COILS · +V RED / -V BLUE)
-  //     - 6 Upper CETOP Coils (YV3, YV4, YV8, YV5, YV11, YV14) -> Top Glands JB-05
-  //     - 2 Top Relief Coils (YP1, YV17) -> Top Glands JB-05
-  //     - 6 Lower CETOP Coils (YV10, YV18, YV9, YV27, YV16, YV15) -> Bottom Glands JB-05
-  //     - 1 Lubrication Pump Internal Solenoid (YV-LUBE) -> Bottom Gland JB-05
+  // 5C. ZONE 5 SOLENOID COIL CORRUGATED CONDUITS (`JB-05` ON OPPOSITE -Z REAR SIDE)
+  //     - Row 1 Top (8): 6 Upper CETOP (YV3..YV14) + 2 Top Relief (YP1, YV17) -> Top Glands JB-05 (-Z)
+  //     - Row 2 Bottom (7): 6 Lower CETOP (YV10..YV15) + YV-LUBE -> Bottom Glands JB-05 (-Z)
   // ═══════════════════════════════════════════════════════════════════════════
   const solByCode = new Map<string, MachineSolenoidCircuitSpec>(
     MACHINE_SOLENOID_CIRCUITS.map((c) => [c.yvCode, c]),
@@ -2363,23 +2433,43 @@ export function buildMachineSensorHarnessAssembly(
   const manifoldWorldZ = D.baseWidth * 0.5 - 0.18; // 0.98
   const manifoldDinZ = manifoldWorldZ + 0.366; // 1.346
 
+  // Rear bulkhead transit comb brackets guiding the 15 YV conduits cleanly into rear JB-05 (-Z)
+  const jb05RearUpperComb = addMesh(
+    rootGroup,
+    'manifold_solenoids',
+    trackGeo(new THREE.BoxGeometry(0.96, 0.042, 0.072)),
+    bracketSteelMat,
+    false,
+    'JB-05',
+  );
+  jb05RearUpperComb.position.set(-1.65, 1.32, -1.24);
+
+  const jb05RearLowerComb = addMesh(
+    rootGroup,
+    'manifold_solenoids',
+    trackGeo(new THREE.BoxGeometry(0.86, 0.042, 0.072)),
+    bracketSteelMat,
+    false,
+    'JB-05',
+  );
+  jb05RearLowerComb.position.set(-1.62, 0.38, -1.24);
+
   const upperStationCodes = ['YV3', 'YV4', 'YV8', 'YV5', 'YV11', 'YV14'] as const;
   const lowerStationCodes = ['YV10', 'YV18', 'YV9', 'YV27', 'YV16', 'YV15'] as const;
 
-  // Upper 6 CETOP solenoid coils -> stepped horizontal upper raceway above manifold -> JB-05 top glands
+  // Upper 6 CETOP solenoid coils -> rise over manifold -> cross cleanly across chassis under topDeck (y = 1.39..1.47) to rear JB-05 (-Z) top glands!
   upperStationCodes.forEach((code, idx) => {
     const sx = manifoldWorldX + (-0.7 + idx * 0.28);
     const startY = manifoldWorldY + 0.14 + 0.044; // top of orange DIN gland (1.124)
-    const laneY = 1.19 + idx * 0.022;
+    const crossY = 1.34 + idx * 0.018;
     const entry = g(code);
     addRigidCorrugatedByTag(
       solRef(code),
       [
         { x: sx, y: startY, z: manifoldDinZ },
-        { x: sx, y: laneY, z: manifoldDinZ },
-        { x: -1.04, y: laneY, z: manifoldDinZ },
-        { x: -1.04, y: laneY, z: entry.z },
-        { x: entry.x, y: laneY, z: entry.z },
+        { x: sx, y: crossY, z: manifoldDinZ },
+        { x: sx, y: crossY, z: entry.z },
+        { x: entry.x, y: crossY, z: entry.z },
         entry,
       ],
       true,
@@ -2388,10 +2478,10 @@ export function buildMachineSensorHarnessAssembly(
     );
   });
 
-  // Top proportional relief coils YP1 & YV17 -> upper manifold shoulder -> JB-05 top glands
-  for (const [rx, code, laneY] of [
-    [-0.36, 'YP1', 1.48],
-    [-0.14, 'YV17', 1.45],
+  // Top proportional relief coils YP1 & YV17 -> cross cleanly under topDeck (y = 1.46 / 1.49) to rear JB-05 (-Z) top glands!
+  for (const [rx, code, crossY] of [
+    [-0.36, 'YP1', 1.465],
+    [-0.14, 'YV17', 1.49],
   ] as const) {
     const wx = manifoldWorldX + rx;
     const entry = g(code);
@@ -2399,9 +2489,9 @@ export function buildMachineSensorHarnessAssembly(
       solRef(code),
       [
         { x: wx, y: manifoldWorldY + 0.475, z: manifoldWorldZ + 0.04 },
-        { x: wx, y: laneY, z: manifoldWorldZ + 0.04 },
-        { x: wx, y: laneY, z: entry.z },
-        { x: entry.x, y: laneY, z: entry.z },
+        { x: wx, y: crossY, z: manifoldWorldZ + 0.04 },
+        { x: wx, y: crossY, z: entry.z },
+        { x: entry.x, y: crossY, z: entry.z },
         entry,
       ],
       true,
@@ -2410,20 +2500,19 @@ export function buildMachineSensorHarnessAssembly(
     );
   }
 
-  // Lower 6 CETOP solenoid coils -> stepped horizontal lower raceway below manifold -> JB-05 bottom glands
+  // Lower 6 CETOP solenoid coils -> drop to under-bed crossover tray (y = 0.34..0.42) -> rear JB-05 (-Z) bottom glands!
   lowerStationCodes.forEach((code, idx) => {
     const sx = manifoldWorldX + (-0.7 + idx * 0.28);
     const startY = manifoldWorldY - 0.14 - 0.044; // bottom of orange DIN gland (0.756)
-    const laneY = 0.56 - idx * 0.018;
+    const crossY = 0.425 - idx * 0.016;
     const entry = g(code);
     addRigidCorrugatedByTag(
       solRef(code),
       [
         { x: sx, y: startY, z: manifoldDinZ },
-        { x: sx, y: laneY, z: manifoldDinZ },
-        { x: -1.04, y: laneY, z: manifoldDinZ },
-        { x: -1.04, y: laneY, z: entry.z },
-        { x: entry.x, y: laneY, z: entry.z },
+        { x: sx, y: crossY, z: manifoldDinZ },
+        { x: sx, y: crossY, z: entry.z },
+        { x: entry.x, y: crossY, z: entry.z },
         entry,
       ],
       true,
@@ -2432,23 +2521,21 @@ export function buildMachineSensorHarnessAssembly(
     );
   });
 
-  // Lubrication Pump internal solenoid coil (`YV-LUBE`) -> exits Lubrication Pump YV gland -> lower tray -> JB-05 bottom gland!
+  // Lubrication Pump internal solenoid coil (`YV-LUBE`) -> exits rear side of Lubrication Pump -> rear tray -> JB-05 (-Z) bottom gland!
   const yvLubeEntry = g('YV-LUBE');
   addRigidCorrugatedByTag(
     solRef('YV-LUBE'),
     [
-      { x: -3.32, y: 0.68, z: 0.64 },
-      { x: -3.32, y: 0.505, z: 0.64 },
-      { x: -3.32, y: 0.505, z: 1.155 },
-      { x: yvLubeEntry.x, y: 0.505, z: 1.155 },
-      { x: yvLubeEntry.x, y: 0.505, z: yvLubeEntry.z },
+      { x: -3.32, y: 0.68, z: 0.38 },
+      { x: -3.32, y: 0.33, z: 0.38 },
+      { x: -3.32, y: 0.33, z: yvLubeEntry.z },
+      { x: yvLubeEntry.x, y: 0.33, z: yvLubeEntry.z },
       yvLubeEntry,
     ],
     true,
     0.032,
     0.0094,
   );
-  // Crisp tag plaque on Lubrication Pump identifying its internal YV-LUBE coil circuit
   const yvLubeTagTex = trackTex(createSensorTagTexture(maxAnisotropy, 'YV-LUBE', '24V +R/-B'));
   const yvLubeTagMesh = addMesh(
     rootGroup,
@@ -2462,10 +2549,10 @@ export function buildMachineSensorHarnessAssembly(
   yvLubeTagMesh.position.set(-3.32, 1.07, 0.72);
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 5D. ZONE 6 POWER CORRUGATED CONDUITS (`JB-06` · 380V 3Ph & 220V P1/N)
-  //     - PWR-M1  : 18.5 kW Hydraulic Motor (380V · 3 wires L1/L2/L3)
-  //     - PWR-KM1 : Fixed Mold Star Heaters (380V · 3 wires L1/L2/L3)
-  //     - PWR-KM2 : Moving Mold Star Heaters (380V · 3 wires L1/L2/L3, DYNAMIC!)
+  // 5D. ZONE 6 POWER CORRUGATED CONDUITS (`JB-06` · 380V U·V·W & 220V P1·N)
+  //     - PWR-M1  : 18.5 kW Hydraulic Motor (380V · 3 distinct U/V/W wires)
+  //     - PWR-KM1 : Fixed Mold TOP-ENTRY Terminal Hood (380V · 3 distinct U/V/W wires · overhead above safety doors!)
+  //     - PWR-KM2 : Moving Mold TOP-ENTRY Terminal Hood (380V · 3 distinct U/V/W wires · dynamic overhead above doors!)
   //     - PWR-LUBE: Lubrication Pump Motor (220V · 2 wires P1 + N)
   // ═══════════════════════════════════════════════════════════════════════════
   const pwrByCode = new Map<string, MachinePowerCircuitSpec>(
@@ -2481,12 +2568,120 @@ export function buildMachineSensorHarnessAssembly(
     };
   };
 
-  // PWR-M1: Main 18.5 kW Hydraulic Motor Top Terminal Box (1.47, 1.24, 0.12) -> JB-06 Top Gland #1
+  // Helper: Industrial Top-Mounted 380V U·V·W 3-Phase Mold Terminal Hood displaying 3 distinct U (Brown), V (Black), W (Grey) wires
+  const buildTopMold3PhaseTerminalHood = (
+    circuitId: 'PWR-KM1' | 'PWR-KM2',
+    labelTop: string,
+  ): THREE.Group => {
+    const hood = new THREE.Group();
+    hood.name = `TopMoldTerminalHood_${circuitId}`;
+
+    // Ceramic-insulated high-temperature mounting plinth flush on top of steel mold (y = 0 .. 0.036)
+    const plinth = addMesh(
+      hood,
+      'bakelite_mold',
+      trackGeo(new THREE.BoxGeometry(0.19, 0.036, 0.24)),
+      bracketSteelMat,
+      true,
+      'JB-06',
+      circuitId,
+    );
+    plinth.position.set(0, 0.018, 0);
+
+    // Open-sided protective terminal arch + top M32 brass/grey cable gland collar (y = 0.14)
+    const topCap = addMesh(
+      hood,
+      'bakelite_mold',
+      trackGeo(new THREE.BoxGeometry(0.16, 0.024, 0.16)),
+      boxGreyMat,
+      false,
+      'JB-06',
+      circuitId,
+    );
+    topCap.position.set(0, 0.116, 0);
+
+    for (const sx of [-0.068, 0.068]) {
+      const post = addMesh(
+        hood,
+        'bakelite_mold',
+        trackGeo(new THREE.BoxGeometry(0.018, 0.08, 0.14)),
+        boxGreyMat,
+        false,
+        'JB-06',
+        circuitId,
+      );
+      post.position.set(sx, 0.072, 0);
+    }
+
+    const glandHex = addMesh(hood, 'bakelite_mold', trunkGlandHexGeo, glandGreyMat, false, 'JB-06', circuitId);
+    glandHex.position.set(0, 0.138, 0);
+    const glandDome = addMesh(hood, 'bakelite_mold', trunkGlandDomeGeo, glandGreyMat, false, 'JB-06', circuitId);
+    glandDome.position.set(0, 0.164, 0);
+
+    // Three distinct 380V conductors U (Brown), V (Black), W (Grey) visibly fanning from M32 gland to 3 ceramic/brass terminal studs!
+    const studGeo = trackGeo(new THREE.CylinderGeometry(0.012, 0.014, 0.026, 8));
+    const phaseOffsets: readonly [number, 'U' | 'V' | 'W'][] = [
+      [-0.065, 'U'],
+      [0.0, 'V'],
+      [0.065, 'W'],
+    ];
+    for (const [pz, pKey] of phaseOffsets) {
+      const stud = addMesh(hood, 'bakelite_mold', studGeo, dinRailMat, false, 'JB-06', circuitId);
+      stud.position.set(0, 0.044, pz);
+
+      const leadLen = Math.hypot(0.072, pz * 0.72);
+      const lead = addMesh(
+        hood,
+        'bakelite_mold',
+        trackGeo(new THREE.CylinderGeometry(0.0072, 0.0072, leadLen, 8)),
+        powerWireMats[pKey],
+        false,
+        'JB-06',
+        circuitId,
+      );
+      lead.position.set(0, 0.082, pz * 0.52);
+      lead.rotation.x = Math.atan2(pz * 0.72, 0.072);
+    }
+
+    // Front & Rear readable 380V U·V·W identification tags on the hood
+    const tagTex = trackTex(createSensorTagTexture(maxAnisotropy, labelTop, '380V U·V·W'));
+    const tagMat = trackMat(new THREE.MeshBasicMaterial({ map: tagTex }));
+    const tagGeo = trackGeo(new THREE.PlaneGeometry(0.18, 0.066));
+    const frontTag = addMesh(hood, 'bakelite_mold', tagGeo, tagMat, false, 'JB-06', circuitId);
+    frontTag.position.set(0, 0.095, 0.125);
+    const rearTag = addMesh(hood, 'bakelite_mold', tagGeo, tagMat, false, 'JB-06', circuitId);
+    rearTag.position.set(0, 0.095, -0.125);
+    rearTag.rotation.y = Math.PI;
+
+    rootGroup.add(hood);
+    return hood;
+  };
+
+  // PWR-M1: Main 18.5 kW Hydraulic Motor Top Terminal Box (1.47, 1.24, 0.12) -> visible U/V/W breakout -> JB-06 Top Gland #1
+  for (const [ox, pKey] of [
+    [-0.036, 'U'],
+    [0, 'V'],
+    [0.036, 'W'],
+  ] as const) {
+    addRigidTubePath(
+      'hydraulic_power_pack',
+      [
+        { x: 1.47 + ox, y: 1.24, z: 0.13 },
+        { x: 1.47 + ox, y: 1.24, z: 0.22 },
+        { x: 1.47, y: 1.24, z: 0.27 },
+      ],
+      0.0068,
+      powerWireMats[pKey],
+      0.018,
+      'JB-06',
+      'PWR-M1',
+    );
+  }
   const m1Entry = g('PWR-M1');
   addRigidCorrugatedByTag(
     pwrRef('PWR-M1'),
     [
-      { x: 1.47, y: 1.24, z: 0.24 },
+      { x: 1.47, y: 1.24, z: 0.27 },
       { x: 1.47, y: 1.24, z: 0.96 },
       { x: m1Entry.x, y: 1.24, z: 0.96 },
       { x: m1Entry.x, y: 1.24, z: m1Entry.z },
@@ -2497,7 +2692,7 @@ export function buildMachineSensorHarnessAssembly(
     POWER_CONDUIT_RADIUS,
     true,
   );
-  const m1TagTex = trackTex(createSensorTagTexture(maxAnisotropy, '380V M1', 'L1·L2·L3'));
+  const m1TagTex = trackTex(createSensorTagTexture(maxAnisotropy, '380V M1', 'U · V · W'));
   const m1TagMesh = addMesh(
     rootGroup,
     'hydraulic_power_pack',
@@ -2509,65 +2704,60 @@ export function buildMachineSensorHarnessAssembly(
   );
   m1TagMesh.position.set(1.47, 1.38, 0.28);
 
-  // PWR-KM1: Fixed Mold Star Heater Bank (380V 3Ph · world x = -0.19, y = 2.74 ± 0.22, z = 0.635)
-  // Add 3 visible exposed heat-resistant L1/L2/L3 pigtails from the 3 copper star posts to the power conduit gland!
-  for (const [py, pKey] of [
-    [2.96, 'L1'],
-    [2.74, 'L2'],
-    [2.52, 'L3'],
-  ] as const) {
-    addRigidTubePath(
-      'bakelite_mold',
-      [
-        { x: -0.19, y: py, z: 0.65 },
-        { x: -0.19, y: py, z: 0.72 },
-        { x: -0.19, y: 2.42, z: 0.72 },
-      ],
-      0.0052,
-      powerWireMats[pKey],
-      0.022,
-      'JB-06',
-      'PWR-KM1',
-    );
-  }
+  // Overhead Power Gantry Support Bracket mounted above Fixed Platen (y = 4.10, well ABOVE safety doors top at y = 3.98!)
+  const overheadGantryArm = addMesh(
+    rootGroup,
+    'bakelite_mold',
+    trackGeo(new THREE.BoxGeometry(0.92, 0.046, 0.12)),
+    bracketSteelMat,
+    false,
+    'JB-06',
+  );
+  overheadGantryArm.position.set(0.32, 4.06, 0.0);
+  const overheadGantryPost = addMesh(
+    rootGroup,
+    'bakelite_mold',
+    trackGeo(new THREE.BoxGeometry(0.055, 0.42, 0.085)),
+    bracketSteelMat,
+    false,
+    'JB-06',
+  );
+  overheadGantryPost.position.set(0.25, 3.87, 0.0);
+
+  // PWR-KM1: Fixed Mold TOP-MOUNTED 380V U·V·W Terminal Hood (x = -0.31, y = 3.30, z = 0.0)
+  // Routes straight UP above the safety door track (y = 4.10 > 3.98), exits past doors at x = 0.76, then drops cleanly to JB-06!
+  const km1TopHood = buildTopMold3PhaseTerminalHood('PWR-KM1', 'KM1 FIXE');
+  km1TopHood.position.set(-0.31, 3.3, 0.0);
+
   const km1Entry = g('PWR-KM1');
   addRigidCorrugatedByTag(
     pwrRef('PWR-KM1'),
     [
-      { x: -0.19, y: 2.42, z: 0.72 },
-      { x: -0.19, y: 2.42, z: 0.96 },
-      { x: -0.19, y: 3.55, z: 0.96 },
-      { x: -0.19, y: 3.55, z: 1.15 },
-      { x: 0.74, y: 3.55, z: 1.15 },
-      { x: 0.74, y: 3.55, z: 1.26 },
-      { x: 0.74, y: 1.24, z: 1.26 },
-      { x: km1Entry.x, y: 1.24, z: 1.26 },
+      { x: -0.31, y: 3.475, z: 0.0 },
+      { x: -0.31, y: 4.1, z: 0.0 },
+      { x: 0.76, y: 4.1, z: 0.0 },
+      { x: 0.76, y: 4.1, z: 1.24 },
+      { x: 0.76, y: 1.24, z: 1.24 },
+      { x: km1Entry.x, y: 1.24, z: 1.24 },
       { x: km1Entry.x, y: 1.24, z: km1Entry.z },
       km1Entry,
     ],
     true,
-    0.04,
+    0.046,
     POWER_CONDUIT_RADIUS,
     true,
   );
-  const km1TagTex = trackTex(createSensorTagTexture(maxAnisotropy, 'KM1 380V', 'L1·L2·L3'));
-  const km1TagMesh = addMesh(
-    rootGroup,
-    'bakelite_mold',
-    trackGeo(new THREE.PlaneGeometry(0.18, 0.066)),
-    trackMat(new THREE.MeshBasicMaterial({ map: km1TagTex })),
-    false,
-    'JB-06',
-    'PWR-KM1',
-  );
-  km1TagMesh.position.set(-0.19, 2.34, 0.77);
 
-  // PWR-KM2: Moving Mold Star Heater Bank (380V 3Ph · dynamic flexible power conduit tracking movingPlatenX!)
-  const km2CombAnchor: PipePoint3 = { x: 0.14, y: 3.58, z: 1.11 };
+  // PWR-KM2: Moving Mold TOP-MOUNTED 380V U·V·W Terminal Hood (tracks movingPlatenX + 0.60, y = 3.30, z = 0.0)
+  // Dynamic overhead festoon loop rises straight UP to overhead boom (y = 4.16, clear of safety doors!) -> drops past door frame at x = 0.82 -> JB-06!
+  const km2TopHood = buildTopMold3PhaseTerminalHood('PWR-KM2', 'KM2 MOB');
+  km2TopHood.position.set(-1.65, 3.3, 0.0);
+
+  const km2OverheadAnchor: PipePoint3 = { x: 0.14, y: 4.16, z: 0.0 };
   const km2Dyn = createDynamicCorrugatedConduitByTag(
     pwrRef('PWR-KM2'),
-    -0.12,
-    0.26,
+    -0.16,
+    0.0,
     false,
     POWER_CONDUIT_RADIUS,
     undefined,
@@ -2577,11 +2767,11 @@ export function buildMachineSensorHarnessAssembly(
   addRigidCorrugatedByTag(
     pwrRef('PWR-KM2'),
     [
-      km2CombAnchor,
-      { x: 0.79, y: 3.58, z: 1.11 },
-      { x: 0.79, y: 3.58, z: 1.29 },
-      { x: 0.79, y: 1.19, z: 1.29 },
-      { x: km2Entry.x, y: 1.19, z: 1.29 },
+      km2OverheadAnchor,
+      { x: 0.82, y: 4.16, z: 0.0 },
+      { x: 0.82, y: 4.16, z: 1.28 },
+      { x: 0.82, y: 1.19, z: 1.28 },
+      { x: km2Entry.x, y: 1.19, z: 1.28 },
       { x: km2Entry.x, y: 1.19, z: km2Entry.z },
       km2Entry,
     ],
@@ -2692,22 +2882,24 @@ export function buildMachineSensorHarnessAssembly(
     'JB-04',
   );
 
-  // JB-05 Solenoid Coils Trunk Cable (32-core 24V DC +V/-V -> lower plinth bus y=0.19 -> Armoire)
+  // JB-05 Rear Solenoid Coils Trunk Cable (32-core 24V DC +V/-V -> rear plinth bus z=-1.24, y=0.22 -> Armoire)
+  const jb05TrunkX = jb05.worldPosition.x - jb05.dimensions.w * 0.36; // mirrored because JB-05 faces -Z (rotation.y = PI)
+  const jb05TrunkZ = jb05.worldPosition.z + 0.02;
   addRigidTubePath(
     'manifold_solenoids',
     [
-      { x: jb05.worldPosition.x + jb05.dimensions.w * 0.36, y: jb05.worldPosition.y - jb05.dimensions.h * 0.5 - 0.04, z: jb05.worldPosition.z - 0.02 },
-      { x: jb05.worldPosition.x + jb05.dimensions.w * 0.36, y: 0.19, z: jb05.worldPosition.z - 0.02 },
-      { x: jb05.worldPosition.x + jb05.dimensions.w * 0.36, y: 0.19, z: 1.19 },
-      { x: -6.12, y: 0.19, z: 1.19 },
+      { x: jb05TrunkX, y: jb05.worldPosition.y - jb05.dimensions.h * 0.5 - 0.04, z: jb05TrunkZ },
+      { x: jb05TrunkX, y: 0.22, z: jb05TrunkZ },
+      { x: jb05TrunkX, y: 0.22, z: -1.24 },
+      { x: -6.12, y: 0.22, z: -1.24 },
     ],
-    0.019,
+    0.02,
     trunkJacketMat,
-    0.05,
+    0.055,
     'JB-05',
   );
 
-  // JB-06 Heavy Armored Power Trunk Cable (380V 3Ph + 220V -> lower plinth bus y=0.145 -> Armoire)
+  // JB-06 Heavy Armored Power Trunk Cable (380V 3Ph U·V·W + 220V P1·N -> lower plinth bus y=0.145 -> Armoire)
   addRigidTubePath(
     'hydraulic_power_pack',
     [
@@ -2798,12 +2990,14 @@ export function buildMachineSensorHarnessAssembly(
       { x: -0.92, y: -0.1, z: -0.35 },
     );
 
-    // PWR-KM2 (Moving Mold 380V 3Ph Star Heaters dynamic power corrugated conduit tracking movingPlatenX)
+    // PWR-KM2 (Moving Mold TOP-MOUNTED 380V U·V·W hood + dynamic overhead festoon clear of safety doors!)
+    const km2HoodWorldX = movingPlatenX + 0.6;
+    km2TopHood.position.x = km2HoodWorldX;
     km2Dyn.updateEndpoints(
-      { x: movingPlatenX + 0.45, y: 2.52, z: 0.67 },
-      km2CombAnchor,
-      { x: 0.18, y: 0.22, z: 0.96 },
-      { x: -0.9, y: -0.12, z: -0.36 },
+      { x: km2HoodWorldX, y: 3.475, z: 0.0 },
+      km2OverheadAnchor,
+      { x: 0.08, y: 0.99, z: 0.0 },
+      { x: -0.96, y: -0.18, z: 0.0 },
     );
 
     // Sync Live Terminal Status LEDs inside JB-01 .. JB-04 (Sensors)

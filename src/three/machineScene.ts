@@ -51,6 +51,7 @@ export interface MachineSceneVisualState {
   selectedPartId: MachinePartId | null;
   doorsMode: SafetyDoorsMode;
   barrelCutaway: boolean;
+  showWiringHarness: boolean;
   highlightGroup: MachineAssemblyGroupId | 'ALL';
 }
 
@@ -93,9 +94,9 @@ const MACHINE_CAMERA_PRESETS: Record<
   HYDRAULIC: { pos: [2.35, 2.55, 8.9], target: [1.55, 1.02, 0.05] },
   JB_CLAMPING: { pos: [-3.95, 1.48, 3.25], target: [-4.08, 0.94, 1.04] },
   JB_INJECTION: { pos: [5.55, 2.42, 3.35], target: [5.75, 1.98, 1.02] },
-  JB_HYDRAULIC: { pos: [0.35, 1.05, 3.25], target: [0.25, 0.64, 1.08] },
+  JB_HYDRAULIC: { pos: [0.35, 1.05, 3.38], target: [0.25, 0.72, 1.2] },
   JB_THERMAL: { pos: [1.55, 1.42, 4.95], target: [1.55, 0.82, 1.05] },
-  JB_SOLENOIDS: { pos: [-0.62, 1.08, 3.35], target: [-0.68, 0.62, 1.24] },
+  JB_SOLENOIDS: { pos: [-1.65, 1.05, -4.05], target: [-1.65, 0.66, -1.26] },
   JB_POWER: { pos: [2.22, 1.08, 3.45], target: [2.14, 0.62, 1.24] },
 };
 
@@ -506,6 +507,9 @@ export class MachineSceneController {
 
     // Safety doors visibility (CLOSED & OPEN visible, HIDDEN hidden)
     this.machine.safetyDoorsGroup.visible = next.doorsMode !== 'HIDDEN';
+
+    // Wiring harness & IP65 junction boxes visibility mode (clean mechanical inspection toggle)
+    this.machine.machineSensorHarnessAssembly.rootGroup.visible = next.showWiringHarness;
 
     // Barrel & 5-Star Radial-Piston Motor cutaway mode (reveals 3D helical Bakelite screw + live 5 pistons!)
     this.machine.barrelFrontCutawayGroup.visible = !next.barrelCutaway;

@@ -122,6 +122,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
   const [selectedPartId, setSelectedPartId] = useState<MachinePartId | null>(null);
   const [hoverInfo, setHoverInfo] = useState<MachineHoverInfo | null>(null);
   const [barrelCutaway, setBarrelCutaway] = useState(false);
+  const [showWiringHarness, setShowWiringHarness] = useState(true);
   const [highlightGroup, setHighlightGroup] = useState<MachineAssemblyGroupId | 'ALL'>('ALL');
   const [activePreset, setActivePreset] = useState<MachineCameraPresetId>('ISOMETRIC');
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -210,6 +211,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
       selectedPartId: null,
       doorsMode: INITIAL_MACHINE_CONTROL_STATE.doorsMode,
       barrelCutaway: false,
+      showWiringHarness: true,
       highlightGroup: 'ALL',
     };
 
@@ -241,15 +243,16 @@ export const MachineView: React.FC<MachineViewProps> = ({
     }
   }, []);
 
-  // Push visual selection / cutaway / doors mode into WebGL controller
+  // Push visual selection / cutaway / wiring visibility / doors mode into WebGL controller
   useEffect(() => {
     controllerRef.current?.applyState({
       selectedPartId,
       doorsMode: controlState.doorsMode,
       barrelCutaway,
+      showWiringHarness,
       highlightGroup,
     });
-  }, [selectedPartId, controlState.doorsMode, barrelCutaway, highlightGroup]);
+  }, [selectedPartId, controlState.doorsMode, barrelCutaway, showWiringHarness, highlightGroup]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -704,6 +707,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
       data-testid="machine-3d-view"
       data-doors-mode={controlState.doorsMode}
       data-barrel-cutaway={barrelCutaway ? 'true' : 'false'}
+      data-wiring-visible={showWiringHarness ? 'true' : 'false'}
       data-selected-machine-part={selectedPartId ?? 'none'}
       data-plc-mode={controlState.plcMode}
       data-motor-on={controlState.motorOn ? 'true' : 'false'}
@@ -1455,8 +1459,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                           : box.id === 'JB-04'
                             ? 'صوندات الحرارة K4/K5 وخزان الزيت'
                             : box.id === 'JB-05'
-                              ? 'بوبينات YV + بوبينة التشحيم'
-                              : 'قدرة 380V محرك ومقاومات + 220V تشحيم';
+                              ? 'الجانب الخلفي · صفّان YV + تشحيم'
+                              : 'قدرة 380V (U·V·W) + 220V تشحيم';
                   return (
                     <div
                       key={box.id}
@@ -1623,7 +1627,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 </span>
                 <span className="inline-flex items-center gap-1 text-orange-800 dark:text-orange-300 font-semibold" dir="ltr">
                   <span className="w-2.5 h-2.5 rounded-full bg-orange-500 inline-block" />
-                  <span>380V (L1·L2·L3) · 220V (P1·N)</span>
+                  <span>380V (U·V·W) · 220V (P1·N)</span>
                 </span>
               </div>
 
@@ -1959,7 +1963,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                                 className="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold border border-orange-500/45 text-orange-700 dark:text-orange-300"
                                 dir="ltr"
                               >
-                                {is380 ? '380V 3Ph (3 أسلاك)' : '220V 1Ph (P1 + N)'}
+                                {is380 ? '380V 3Ph (U·V·W)' : '220V 1Ph (P1 + N)'}
                               </span>
                               <span
                                 className="px-1.5 py-0.5 rounded-md bg-slate-900/[0.07] dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-mono text-[10px] font-bold"
@@ -2725,6 +2729,18 @@ export const MachineView: React.FC<MachineViewProps> = ({
               )}
               <span>
                 {controlState.doorsMode === 'HIDDEN' ? 'إظهار الباب' : 'إخفاء الباب'}
+              </span>
+            </DockButton>
+
+            <DockButton
+              data-testid="machine-toggle-wiring-btn"
+              variant={!showWiringHarness ? 'active' : 'default'}
+              aria-pressed={!showWiringHarness}
+              onClick={() => setShowWiringHarness((v) => !v)}
+            >
+              <Cable className="w-3.5 h-3.5" />
+              <span>
+                {showWiringHarness ? 'إخفاء الأسلاك والعلب' : 'إظهار الأسلاك والعلب'}
               </span>
             </DockButton>
 

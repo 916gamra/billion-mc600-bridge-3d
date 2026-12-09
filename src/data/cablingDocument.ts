@@ -73,6 +73,38 @@ export interface CablingEndpoint {
   direction: CabinetPin['direction'];
 }
 
+export type CablingNodeKind =
+  | 'DISTRIBUTION'
+  | 'COMMON_RETURN'
+  | 'SIGNAL_SPLIT'
+  | 'POWER_BUS';
+
+export interface CablingNodeAnchor {
+  component: string;
+  pin: string;
+}
+
+export interface CablingNode {
+  nodeId: string;
+  label: string;
+  voltageClass: CablingVoltageClass;
+  domain: CablingDomain;
+  kind: CablingNodeKind;
+  anchor: CablingNodeAnchor;
+  allowOverride: boolean;
+  note: string;
+  active: boolean;
+  verified: boolean;
+}
+
+export type CablingNodeDraft = Omit<
+  CablingNode,
+  'nodeId' | 'allowOverride' | 'note' | 'active' | 'verified'
+> &
+  Partial<
+    Pick<CablingNode, 'allowOverride' | 'note' | 'active' | 'verified'>
+  >;
+
 export interface CablingLink {
   linkId: string;
   domain: CablingDomain;
@@ -87,6 +119,7 @@ export interface CablingLink {
   sourceOfTruth: CablingSourceOfTruth;
   lastVerifiedAt: string | null;
   groupId: string;
+  nodeId?: string;
   note: string;
   verified: boolean;
   active: boolean;
@@ -101,6 +134,7 @@ export type CablingLinkDraft = Omit<
   | 'sourceOfTruth'
   | 'lastVerifiedAt'
   | 'groupId'
+  | 'nodeId'
 > &
   Partial<
     Pick<
@@ -111,6 +145,7 @@ export type CablingLinkDraft = Omit<
       | 'sourceOfTruth'
       | 'lastVerifiedAt'
       | 'groupId'
+      | 'nodeId'
     >
   >;
 
@@ -128,6 +163,7 @@ export interface CablingDocument {
   createdAt: string;
   updatedAt: string;
   policy: CablingDocumentPolicy;
+  nodes: CablingNode[];
   links: CablingLink[];
 }
 
@@ -151,6 +187,9 @@ export interface ValidationIssue {
     | 'EK112T_SINK_INFO'
     | 'RELAY_COIL_POLARITY_WARN'
     | 'MULTI_DROP_INFO'
+    | 'NODE_MEMBER_INFO'
+    | 'NODE_VOLTAGE_MISMATCH'
+    | 'NODE_MISSING_WARN'
     | 'SECTION_UNDERSIZED_WARN'
     | 'FIELD_UNSPECIFIED_WARN'
     | 'MISSING_PAIR_WARN';
@@ -161,6 +200,8 @@ export interface ValidationIssue {
 export interface LinkValidationResult {
   valid: boolean;
   isMultiDrop: boolean;
+  requiresNodePrompt: boolean;
+  existingNodeForAnchor?: CablingNode;
   issues: ValidationIssue[];
 }
 
@@ -171,12 +212,15 @@ export interface CablingCounters {
   unverified: number;
   cabinetInternal: number;
   machineField: number;
+  nodesCount: number;
+  activeNodesCount: number;
   byVoltage: Record<CablingVoltageClass, number>;
 }
 
 export interface CablingAuditFinding {
   id: string;
   linkId?: string;
+  nodeId?: string;
   code: ValidationIssue['code'];
   severity: ValidationIssue['severity'];
   messageAr: string;
@@ -191,6 +235,16 @@ export interface ComponentCoverageSummary {
   totalLinks: number;
 }
 
+export interface NodeAuditSummary {
+  node: CablingNode;
+  anchorPinCode: string;
+  anchorComponentLabel: string;
+  memberLinks: CablingLink[];
+  activeMemberCount: number;
+  verifiedMemberCount: number;
+  hasVoltageConflict: boolean;
+}
+
 export interface CablingDocumentAudit {
   errorCount: number;
   warningCount: number;
@@ -201,7 +255,10 @@ export interface CablingDocumentAudit {
     pinId: string;
     pinCode: string;
     linkIds: string[];
+    nodeId?: string;
   }[];
+  nodesSummary: NodeAuditSummary[];
+  mc600amUndocumentedPins: EditablePinDescriptor[];
   missingPairs: CablingAuditFinding[];
   findings: CablingAuditFinding[];
   componentCoverage: ComponentCoverageSummary[];
@@ -274,6 +331,43 @@ export const CABLING_DOMAIN_LABELS_AR: Record<CablingDomain, string> = {
   CABINET_INTERNAL: 'كابلاج داخلي (Armoire)',
   MACHINE_FIELD: 'كابلاج ميداني (الآلة XV)',
 };
+
+export const CABLING_NODE_KIND_LABELS_AR: Record<CablingNodeKind, string> = {
+  DISTRIBUTION: 'عقدة توزيع (1 ← N)',
+  COMMON_RETURN: 'مسار عودة مشترك (0V / COM)',
+  SIGNAL_SPLIT: 'تفريع إشارة (Signal Split)',
+  POWER_BUS: 'قضيب تغذية مشترك (Power Bus)',
+};
+
+export const CABLING_NODE_KIND_DESC_AR: Record<CablingNodeKind, string> = {
+  DISTRIBUTION: 'مخرج واحد يغذي عدة أحمال أو ملفات متوازية.',
+  COMMON_RETURN: 'تجميع خطوط الرجوع المشتركة (0V / XCOM / Neutral).',
+  SIGNAL_SPLIT: 'توزيع إشارة تحكم أو حساس على أكثر من مدخل.',
+  POWER_BUS: 'توزيع جهد تغذية رئيسي (+24V DC أو طور AC).',
+};
+
+export const PIN_DIRECTION_SHORT_AR: Record<CabinetPin['direction'], string> = {
+  SUPPLY: 'تغذية',
+  INPUT: 'مدخل',
+  OUTPUT: 'مخرج',
+  ANALOG: 'تماثلي',
+  COIL_IN: 'ملف',
+  DAC_OUT: 'تناسبي',
+  COMM: 'اتصال',
+  AC_DRIVE: 'قدرة AC',
+};
+
+export const PIN_GROUP_ORDER: readonly PinGroupCategory[] = [
+  'POWER_24V',
+  'INPUT_X',
+  'OUTPUT_Y',
+  'RELAY_COIL',
+  'RELAY_CONTACT',
+  'ANALOG_RULER',
+  'THERMOCOUPLE',
+  'COMM_BUS',
+  'POWER_AC',
+];
 
 export const VOLTAGE_CLASS_DOT_COLORS: Record<CablingVoltageClass, string> = {
   '24V_DC': '#f59e0b',
@@ -697,12 +791,92 @@ export function nextLinkId(links: readonly CablingLink[]): string {
   return `L-${String(maxNum + 1).padStart(3, '0')}`;
 }
 
+export function nextNodeId(nodes: readonly CablingNode[]): string {
+  let maxNum = 0;
+  for (const n of nodes) {
+    const match = /^N-(\d+)$/.exec(n.nodeId);
+    if (match) {
+      maxNum = Math.max(maxNum, Number(match[1]));
+    }
+  }
+  return `N-${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+export function suggestNodeKind(
+  anchorPin: EditablePinDescriptor,
+  voltageClass: CablingVoltageClass,
+): CablingNodeKind {
+  const hay = `${anchorPin.code} ${anchorPin.pinId} ${anchorPin.arabicFunction}`.toLowerCase();
+  if (
+    /0v|gnd|com|xcom|vneg|_n\b|neutral/.test(hay) &&
+    voltageClass !== '380V_AC'
+  ) {
+    return 'COMMON_RETURN';
+  }
+  if (
+    anchorPin.direction === 'SUPPLY' ||
+    voltageClass === '380V_AC' ||
+    voltageClass === '220V_AC'
+  ) {
+    return 'POWER_BUS';
+  }
+  if (
+    anchorPin.direction === 'INPUT' ||
+    anchorPin.direction === 'ANALOG' ||
+    anchorPin.direction === 'COMM'
+  ) {
+    return 'SIGNAL_SPLIT';
+  }
+  return 'DISTRIBUTION';
+}
+
+export function suggestNodeLabel(
+  anchorPin: EditablePinDescriptor,
+  kind: CablingNodeKind,
+): string {
+  switch (kind) {
+    case 'POWER_BUS':
+      return `تغذية مشتركة ${anchorPin.code}`;
+    case 'COMMON_RETURN':
+      return `مشترك ${anchorPin.code}`;
+    case 'SIGNAL_SPLIT':
+      return `تفريع إشارة ${anchorPin.code}`;
+    default:
+      return `عقدة توزيع ${anchorPin.code}`;
+  }
+}
+
+export function createCablingNode(
+  draft: CablingNodeDraft,
+  existingNodes: readonly CablingNode[] = [],
+): CablingNode {
+  return {
+    nodeId: nextNodeId(existingNodes),
+    label: draft.label.trim().slice(0, 64) || `عقدة ${nextNodeId(existingNodes)}`,
+    voltageClass: draft.voltageClass,
+    domain: draft.domain,
+    kind: draft.kind,
+    anchor: {
+      component: draft.anchor.component,
+      pin: draft.anchor.pin,
+    },
+    allowOverride: draft.allowOverride ?? true,
+    note: (draft.note ?? '').trim().slice(0, 220),
+    active: draft.active ?? true,
+    verified: draft.verified ?? false,
+  };
+}
+
 export function createCablingLink(
   draft: CablingLinkDraft,
   existingLinks: readonly CablingLink[] = [],
   now = new Date(),
 ): CablingLink {
   const isoDate = now.toISOString().slice(0, 10);
+  const cleanNodeId =
+    draft.nodeId && /^N-\d{1,4}$/.test(draft.nodeId.trim())
+      ? draft.nodeId.trim()
+      : undefined;
   return {
     linkId: nextLinkId(existingLinks),
     domain: draft.domain,
@@ -719,6 +893,7 @@ export function createCablingLink(
     sourceOfTruth: draft.sourceOfTruth ?? 'MANUAL',
     lastVerifiedAt: draft.verified ? (draft.lastVerifiedAt ?? isoDate) : null,
     groupId: (draft.groupId ?? '').trim().slice(0, 24),
+    ...(cleanNodeId ? { nodeId: cleanNodeId } : {}),
     note: draft.note.trim().slice(0, 220),
     verified: draft.verified,
     active: draft.active,
@@ -726,14 +901,382 @@ export function createCablingLink(
 }
 
 /**
+ * Atomically creates a Gathering Node (CablingNode) anchored on `anchor`, binds all
+ * existing compatible links touching `anchor` to that nodeId, and appends the new
+ * branch link bound to the same node. Rejects cleanly if electrical safety validation fails.
+ */
+export function createNodeAndBindBranch(
+  doc: CablingDocument,
+  anchor: CablingNodeAnchor,
+  newLinkDraft: CablingLinkDraft,
+  nodeOptions?: {
+    kind?: CablingNodeKind;
+    label?: string;
+    note?: string;
+  },
+  now = new Date(),
+):
+  | { ok: true; document: CablingDocument; node: CablingNode; link: CablingLink }
+  | { ok: false; validation: LinkValidationResult } {
+  const anchorMeta = findEditablePin(anchor.component, anchor.pin);
+  const kind =
+    nodeOptions?.kind ??
+    (anchorMeta
+      ? suggestNodeKind(anchorMeta, newLinkDraft.voltageClass)
+      : 'DISTRIBUTION');
+  const label =
+    nodeOptions?.label?.trim() ||
+    (anchorMeta ? suggestNodeLabel(anchorMeta, kind) : `عقدة ${anchor.pin}`);
+
+  const newNode = createCablingNode(
+    {
+      label,
+      voltageClass: newLinkDraft.voltageClass,
+      domain: newLinkDraft.domain,
+      kind,
+      anchor,
+      allowOverride: true,
+      note: nodeOptions?.note ?? '',
+      active: true,
+      verified: false,
+    },
+    doc.nodes,
+  );
+
+  const nextNodes = [...doc.nodes, newNode];
+  const draftWithNode: CablingLinkDraft = {
+    ...newLinkDraft,
+    nodeId: newNode.nodeId,
+  };
+
+  // Validate against strict electrical invariants (node NEVER bypasses voltage or Strong↔Weak errors)
+  const validation = validateCablingLink(
+    draftWithNode,
+    doc.links,
+    undefined,
+    nextNodes,
+  );
+  if (!validation.valid) {
+    return { ok: false, validation };
+  }
+
+  // Bind existing compatible sibling links touching the same anchor pin
+  const updatedExistingLinks = doc.links.map((l) => {
+    const touchesAnchor =
+      (l.from.component === anchor.component && l.from.pin === anchor.pin) ||
+      (l.to.component === anchor.component && l.to.pin === anchor.pin);
+    if (
+      touchesAnchor &&
+      !l.nodeId &&
+      l.voltageClass === newNode.voltageClass
+    ) {
+      return { ...l, nodeId: newNode.nodeId };
+    }
+    return l;
+  });
+
+  const newLink = createCablingLink(draftWithNode, updatedExistingLinks, now);
+  const isoDate = now.toISOString().slice(0, 10);
+
+  return {
+    ok: true,
+    node: newNode,
+    link: newLink,
+    document: {
+      ...doc,
+      updatedAt: isoDate,
+      nodes: nextNodes,
+      links: [...updatedExistingLinks, newLink],
+    },
+  };
+}
+
+/**
+ * Cleanly dissolves a CablingNode and clears dangling nodeId references from member links.
+ */
+export function dissolveNodeInDocument(
+  doc: CablingDocument,
+  nodeId: string,
+  now = new Date(),
+): CablingDocument {
+  return {
+    ...doc,
+    updatedAt: now.toISOString().slice(0, 10),
+    nodes: doc.nodes.filter((n) => n.nodeId !== nodeId),
+    links: doc.links.map((l) => {
+      if (l.nodeId !== nodeId) return l;
+      const copy: CablingLink = { ...l };
+      delete copy.nodeId;
+      return copy;
+    }),
+  };
+}
+
+export interface AdaptivePinConnection {
+  link: CablingLink;
+  role: 'OUT' | 'IN';
+  peerComponentId: string;
+  peerComponentLabel: string;
+  peerPinId: string;
+  peerPinCode: string;
+  peerArabicFunction: string;
+  node?: CablingNode;
+}
+
+export interface AdaptiveComponentGraph {
+  componentId: string;
+  linksByPin: Map<string, AdaptivePinConnection[]>;
+  nodesByPin: Map<string, CablingNode[]>;
+  connectedPeerCounts: Map<string, number>;
+  connectedPeerIdsRanked: string[];
+  totalLinks: number;
+  documentedPinCount: number;
+}
+
+/**
+ * Builds the live bidirectional adaptive wiring graph for any selected component.
+ * Links created while editing another component (e.g., MC600AM → EK112T) automatically
+ * appear under the corresponding pins of EK112T with peer rankings for dropdown prioritization.
+ */
+export function buildAdaptiveComponentGraph(
+  doc: CablingDocument,
+  componentId: string,
+): AdaptiveComponentGraph {
+  const linksByPin = new Map<string, AdaptivePinConnection[]>();
+  const nodesByPin = new Map<string, CablingNode[]>();
+  const connectedPeerCounts = new Map<string, number>();
+  const nodeById = new Map<string, CablingNode>();
+  const compLabelById = new Map<string, string>();
+
+  for (const c of getEditableCablingCatalog()) {
+    compLabelById.set(c.id, c.shortLabel);
+  }
+  for (const n of doc.nodes) {
+    nodeById.set(n.nodeId, n);
+    if (n.anchor.component === componentId) {
+      const bucket = nodesByPin.get(n.anchor.pin) ?? [];
+      bucket.push(n);
+      nodesByPin.set(n.anchor.pin, bucket);
+    }
+  }
+
+  let totalLinks = 0;
+
+  for (const link of doc.links) {
+    const isFrom = link.from.component === componentId;
+    const isTo = link.to.component === componentId;
+    if (!isFrom && !isTo) continue;
+
+    totalLinks++;
+    const node = link.nodeId ? nodeById.get(link.nodeId) : undefined;
+
+    if (isFrom) {
+      const peerMeta = findEditablePin(link.to.component, link.to.pin);
+      const entry: AdaptivePinConnection = {
+        link,
+        role: 'OUT',
+        peerComponentId: link.to.component,
+        peerComponentLabel:
+          compLabelById.get(link.to.component) ?? link.to.component,
+        peerPinId: link.to.pin,
+        peerPinCode: peerMeta?.code ?? link.to.pin,
+        peerArabicFunction: peerMeta?.arabicFunction ?? '',
+        node,
+      };
+      const arr = linksByPin.get(link.from.pin) ?? [];
+      arr.push(entry);
+      linksByPin.set(link.from.pin, arr);
+
+      if (link.to.component !== componentId) {
+        connectedPeerCounts.set(
+          link.to.component,
+          (connectedPeerCounts.get(link.to.component) ?? 0) + 1,
+        );
+      }
+      if (node) {
+        const pinNodes = nodesByPin.get(link.from.pin) ?? [];
+        if (!pinNodes.some((x) => x.nodeId === node.nodeId)) {
+          pinNodes.push(node);
+          nodesByPin.set(link.from.pin, pinNodes);
+        }
+      }
+    }
+
+    if (isTo) {
+      const peerMeta = findEditablePin(link.from.component, link.from.pin);
+      const entry: AdaptivePinConnection = {
+        link,
+        role: 'IN',
+        peerComponentId: link.from.component,
+        peerComponentLabel:
+          compLabelById.get(link.from.component) ?? link.from.component,
+        peerPinId: link.from.pin,
+        peerPinCode: peerMeta?.code ?? link.from.pin,
+        peerArabicFunction: peerMeta?.arabicFunction ?? '',
+        node,
+      };
+      const arr = linksByPin.get(link.to.pin) ?? [];
+      arr.push(entry);
+      linksByPin.set(link.to.pin, arr);
+
+      if (link.from.component !== componentId) {
+        connectedPeerCounts.set(
+          link.from.component,
+          (connectedPeerCounts.get(link.from.component) ?? 0) + 1,
+        );
+      }
+      if (node) {
+        const pinNodes = nodesByPin.get(link.to.pin) ?? [];
+        if (!pinNodes.some((x) => x.nodeId === node.nodeId)) {
+          pinNodes.push(node);
+          nodesByPin.set(link.to.pin, pinNodes);
+        }
+      }
+    }
+  }
+
+  const connectedPeerIdsRanked = Array.from(connectedPeerCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([id]) => id);
+
+  return {
+    componentId,
+    linksByPin,
+    nodesByPin,
+    connectedPeerCounts,
+    connectedPeerIdsRanked,
+    totalLinks,
+    documentedPinCount: linksByPin.size,
+  };
+}
+
+export interface TargetPinCompatibility {
+  pin: EditablePinDescriptor;
+  isCompatible: boolean;
+  sharedVoltages: CablingVoltageClass[];
+  incompatibleReasonAr?: string;
+}
+
+/**
+ * Evaluates candidate destination pins on `targetComp` relative to `sourcePin`.
+ * By default returns only electrically compatible pins; set `includeIncompatible = true`
+ * to expose all pins with clear Arabic incompatibility badges.
+ */
+export function getCompatibleTargetPins(
+  sourcePin: EditablePinDescriptor,
+  targetComp: EditableComponentDescriptor,
+  includeIncompatible = false,
+): TargetPinCompatibility[] {
+  const results: TargetPinCompatibility[] = [];
+
+  for (const candidate of targetComp.pins) {
+    if (
+      candidate.componentId === sourcePin.componentId &&
+      candidate.pinId === sourcePin.pinId
+    ) {
+      continue;
+    }
+
+    const sharedVoltages = candidate.allowedVoltages.filter((v) =>
+      sourcePin.allowedVoltages.includes(v),
+    );
+    let isCompatible = sharedVoltages.length > 0;
+    let incompatibleReasonAr: string | undefined;
+
+    if (!isCompatible) {
+      incompatibleReasonAr = `تعارض جهد (${candidate.allowedVoltages.join('/')})`;
+    } else {
+      // Check Strong Electric ↔ Weak Control isolation guard on the best shared voltage
+      const primaryV = sharedVoltages[0];
+      const isStrongWeak =
+        (sourcePin.circuitDomain === 'STRONG_ELECTRIC' &&
+          candidate.circuitDomain === 'CONTROL_WEAK') ||
+        (sourcePin.circuitDomain === 'CONTROL_WEAK' &&
+          candidate.circuitDomain === 'STRONG_ELECTRIC');
+      const isAllowedInterface =
+        primaryV === 'CAN' ||
+        primaryV === 'ANALOG' ||
+        sourcePin.isDryContact ||
+        candidate.isDryContact ||
+        (sourcePin.componentId === 'power_valves' &&
+          sourcePin.pinId === 'pv_mi1') ||
+        (candidate.componentId === 'power_valves' &&
+          candidate.pinId === 'pv_mi1');
+
+      if (
+        isStrongWeak &&
+        !isAllowedInterface &&
+        (primaryV === '380V_AC' || primaryV === '220V_AC')
+      ) {
+        isCompatible = false;
+        incompatibleReasonAr = 'يتطلب عزل جلفاني (تيار قوي ↔ تحكم ضعيف)';
+      }
+    }
+
+    if (isCompatible || includeIncompatible) {
+      results.push({
+        pin: candidate,
+        isCompatible,
+        sharedVoltages,
+        incompatibleReasonAr,
+      });
+    }
+  }
+
+  return results;
+}
+
+export function groupEditablePins(
+  pins: readonly EditablePinDescriptor[],
+): { group: PinGroupCategory; label: string; pins: EditablePinDescriptor[] }[] {
+  const buckets = new Map<PinGroupCategory, EditablePinDescriptor[]>();
+  for (const p of pins) {
+    const arr = buckets.get(p.group);
+    if (arr) arr.push(p);
+    else buckets.set(p.group, [p]);
+  }
+  const out: {
+    group: PinGroupCategory;
+    label: string;
+    pins: EditablePinDescriptor[];
+  }[] = [];
+  for (const g of PIN_GROUP_ORDER) {
+    const list = buckets.get(g);
+    if (list && list.length > 0) {
+      out.push({ group: g, label: PIN_GROUP_LABELS_AR[g], pins: list });
+    }
+  }
+  return out;
+}
+
+export function getUndocumentedPinsForComponent(
+  doc: CablingDocument,
+  componentId: string,
+): EditablePinDescriptor[] {
+  const comp = getEditableCablingCatalog().find((c) => c.id === componentId);
+  if (!comp) return [];
+  const touched = new Set<string>();
+  for (const l of doc.links) {
+    if (l.from.component === componentId) touched.add(l.from.pin);
+    if (l.to.component === componentId) touched.add(l.to.pin);
+  }
+  return comp.pins.filter((p) => !touched.has(p.pinId));
+}
+
+/**
  * Pure electrical & EMC safety validation engine for Cabling Editor Mode.
  * Enforces voltage compatibility, direction sanity, Strong↔Weak galvanic isolation,
- * multi-drop tagging, conductor section sizing, field-box clarity, and EK112T sink / relay coil polarity guidance.
+ * Gathering Node (CablingNode) validation & multi-drop prompting, conductor section sizing,
+ * field-box clarity, and EK112T sink / relay coil polarity guidance.
+ *
+ * SAFETY INVARIANT: A CablingNode (allowOverride) NEVER bypasses VOLTAGE_MISMATCH,
+ * STRONG_WEAK_NO_ISOLATION, SELF_LOOP, or INVALID_ENDPOINT.
  */
 export function validateCablingLink(
   draft: CablingLinkDraft,
   existingLinks: readonly CablingLink[] = [],
   ignoreLinkId?: string,
+  existingNodes: readonly CablingNode[] = [],
 ): LinkValidationResult {
   const issues: ValidationIssue[] = [];
 
@@ -746,7 +1289,7 @@ export function validateCablingLink(
       severity: 'error',
       messageAr: 'لا يمكن ربط الطرف بنفسه (Self-loop ممنوع).',
     });
-    return { valid: false, isMultiDrop: false, issues };
+    return { valid: false, isMultiDrop: false, requiresNodePrompt: false, issues };
   }
 
   const fromMeta = findEditablePin(draft.from.component, draft.from.pin);
@@ -758,7 +1301,7 @@ export function validateCablingLink(
       severity: 'error',
       messageAr: 'أحد المكوّنات أو الأطراف المختارة غير معرّف في الخزانة أو الآلة.',
     });
-    return { valid: false, isMultiDrop: false, issues };
+    return { valid: false, isMultiDrop: false, requiresNodePrompt: false, issues };
   }
 
   // 1. Voltage compatibility check
@@ -883,20 +1426,67 @@ export function validateCablingLink(
     });
   }
 
-  // 6. Multi-drop awareness (same source pin feeding multiple distinct destinations — allowed & tagged)
-  const siblingTargets = existingLinks.filter(
+  // 6. Multi-drop & Gathering Node (CablingNode) awareness
+  const siblingFromTargets = existingLinks.filter(
     (l) =>
       l.linkId !== ignoreLinkId &&
       l.from.component === draft.from.component &&
       l.from.pin === draft.from.pin &&
       !(l.to.component === draft.to.component && l.to.pin === draft.to.pin),
   );
-  const isMultiDrop = siblingTargets.length > 0;
-  if (isMultiDrop && fromMeta.direction !== 'SUPPLY') {
+  const siblingToSources = existingLinks.filter(
+    (l) =>
+      l.linkId !== ignoreLinkId &&
+      l.to.component === draft.to.component &&
+      l.to.pin === draft.to.pin &&
+      !(l.from.component === draft.from.component && l.from.pin === draft.from.pin),
+  );
+  const isMultiDrop = siblingFromTargets.length > 0 || siblingToSources.length > 0;
+
+  const existingNodeForAnchor = existingNodes.find(
+    (n) =>
+      (n.anchor.component === draft.from.component &&
+        n.anchor.pin === draft.from.pin) ||
+      (n.anchor.component === draft.to.component &&
+        n.anchor.pin === draft.to.pin),
+  );
+
+  let requiresNodePrompt = false;
+
+  if (draft.nodeId) {
+    const linkedNode = existingNodes.find((n) => n.nodeId === draft.nodeId);
+    if (!linkedNode) {
+      issues.push({
+        code: 'NODE_MISSING_WARN',
+        severity: 'warning',
+        messageAr: `العقدة المشار إليها (${draft.nodeId}) غير مسجلة في سجل العقد؛ يُفضّل إنشاؤها أو ربطها بعقدة قائمة.`,
+      });
+    } else if (linkedNode.voltageClass !== draft.voltageClass) {
+      // Safety invariant: node member voltage MUST match node voltageClass
+      issues.push({
+        code: 'NODE_VOLTAGE_MISMATCH',
+        severity: 'error',
+        messageAr: `تعارض جهد مع العقدة ${linkedNode.nodeId} (${linkedNode.label}): العقدة تعمل بـ ${linkedNode.voltageClass} بينما السلك ${draft.voltageClass}.`,
+      });
+    } else {
+      issues.push({
+        code: 'NODE_MEMBER_INFO',
+        severity: 'info',
+        messageAr: `فرع موثّق ضمن عقدة التجميع ${linkedNode.nodeId} (${linkedNode.label} · ${CABLING_NODE_KIND_LABELS_AR[linkedNode.kind]}).`,
+      });
+    }
+  } else if (isMultiDrop) {
+    const branchCount = Math.max(
+      siblingFromTargets.length,
+      siblingToSources.length,
+    ) + 1;
+    const sharedCode =
+      siblingFromTargets.length > 0 ? fromMeta.code : toMeta.code;
+    requiresNodePrompt = true;
     issues.push({
       code: 'MULTI_DROP_INFO',
       severity: 'info',
-      messageAr: `توزيع متعدد (Multi-drop): الطرف ${fromMeta.code} يغذي ${siblingTargets.length + 1} وجهات مختلفة؛ تأكد من عدم تجاوز تيار المخرج المسموح.`,
+      messageAr: `توزيع متعدد (Multi-drop): الطرف ${sharedCode} مشترك بين ${branchCount} فروع؛ يُنصح بتوثيقه كـ «عقدة تجميع (Node)» لتوحيد التمثيل 3D والمحاكاة.`,
     });
   }
 
@@ -939,13 +1529,19 @@ export function validateCablingLink(
         code: 'FIELD_UNSPECIFIED_WARN',
         severity: 'warning',
         messageAr:
-          'رابط ميداني (MACHINE_FIELD) بدون تحديد علبة التجميع (JB-01..JB-04) أو وسم الكابل أو حساس XV.',
+          'رابط ميداني (MACHINE_FIELD) بدون تحديد علبة التجميع (JB-01..JB-06) أو وسم الكابل أو حساس XV.',
       });
     }
   }
 
   const valid = !issues.some((i) => i.severity === 'error');
-  return { valid, isMultiDrop, issues };
+  return {
+    valid,
+    isMultiDrop,
+    requiresNodePrompt,
+    ...(existingNodeForAnchor ? { existingNodeForAnchor } : {}),
+    issues,
+  };
 }
 
 export function computeCablingCounters(doc: CablingDocument): CablingCounters {
@@ -970,6 +1566,9 @@ export function computeCablingCounters(doc: CablingDocument): CablingCounters {
     else machineField++;
   }
 
+  const nodesList = doc.nodes ?? [];
+  const activeNodesCount = nodesList.filter((n) => n.active).length;
+
   return {
     total: doc.links.length,
     active,
@@ -977,6 +1576,8 @@ export function computeCablingCounters(doc: CablingDocument): CablingCounters {
     unverified: doc.links.length - verified,
     cabinetInternal,
     machineField,
+    nodesCount: nodesList.length,
+    activeNodesCount,
     byVoltage,
   };
 }
@@ -985,6 +1586,7 @@ export function auditCablingDocument(doc: CablingDocument): CablingDocumentAudit
   const findings: CablingAuditFinding[] = [];
   const missingPairs: CablingAuditFinding[] = [];
   const sourceMap = new Map<string, { componentId: string; pinId: string; linkIds: string[] }>();
+  const nodesList = doc.nodes ?? [];
 
   let errorCount = 0;
   let warningCount = 0;
@@ -993,7 +1595,7 @@ export function auditCablingDocument(doc: CablingDocument): CablingDocumentAudit
 
   for (const link of doc.links) {
     if (!link.verified) unverifiedCount++;
-    const check = validateCablingLink(link, doc.links, link.linkId);
+    const check = validateCablingLink(link, doc.links, link.linkId, nodesList);
     for (const iss of check.issues) {
       findings.push({
         id: `${link.linkId}:${iss.code}`,
@@ -1093,13 +1695,45 @@ export function auditCablingDocument(doc: CablingDocument): CablingDocumentAudit
 
   const multiDropSources = Array.from(sourceMap.values())
     .filter((entry) => entry.linkIds.length > 1)
-    .map((entry) => ({
-      ...entry,
-      pinCode:
-        findEditablePin(entry.componentId, entry.pinId)?.code ?? entry.pinId,
-    }));
+    .map((entry) => {
+      const matchedNode = nodesList.find(
+        (n) =>
+          n.anchor.component === entry.componentId &&
+          n.anchor.pin === entry.pinId,
+      );
+      return {
+        ...entry,
+        pinCode:
+          findEditablePin(entry.componentId, entry.pinId)?.code ?? entry.pinId,
+        ...(matchedNode ? { nodeId: matchedNode.nodeId } : {}),
+      };
+    });
 
   const catalog = getEditableCablingCatalog();
+  const compById = new Map(catalog.map((c) => [c.id, c]));
+
+  const nodesSummary: NodeAuditSummary[] = nodesList.map((node) => {
+    const memberLinks = doc.links.filter((l) => l.nodeId === node.nodeId);
+    const anchorMeta = findEditablePin(node.anchor.component, node.anchor.pin);
+    return {
+      node,
+      anchorPinCode: anchorMeta?.code ?? node.anchor.pin,
+      anchorComponentLabel:
+        compById.get(node.anchor.component)?.shortLabel ?? node.anchor.component,
+      memberLinks,
+      activeMemberCount: memberLinks.filter((l) => l.active).length,
+      verifiedMemberCount: memberLinks.filter((l) => l.verified).length,
+      hasVoltageConflict: memberLinks.some(
+        (l) => l.voltageClass !== node.voltageClass,
+      ),
+    };
+  });
+
+  const mc600amUndocumentedPins = getUndocumentedPinsForComponent(
+    doc,
+    'mc600am',
+  );
+
   const componentCoverage: ComponentCoverageSummary[] = catalog.map((comp) => {
     const touchedPins = new Set<string>();
     let totalLinks = 0;
@@ -1130,6 +1764,8 @@ export function auditCablingDocument(doc: CablingDocument): CablingDocumentAudit
     infoCount,
     unverifiedCount,
     multiDropSources,
+    nodesSummary,
+    mc600amUndocumentedPins,
     missingPairs,
     findings,
     componentCoverage,
@@ -1147,6 +1783,7 @@ export function createEmptyCablingDocument(now = new Date()): CablingDocument {
     createdAt: iso,
     updatedAt: iso,
     policy: { ...DEFAULT_CABLING_POLICY },
+    nodes: [],
     links: [],
   };
 }
@@ -1193,6 +1830,7 @@ export function serializeCablingDocumentToCsv(doc: CablingDocument): string {
     'CableTag',
     'JunctionBox',
     'GroupID',
+    'NodeID',
     'WireColor',
     'Verified',
     'Active3D',
@@ -1217,6 +1855,7 @@ export function serializeCablingDocumentToCsv(doc: CablingDocument): string {
       link.cableTag,
       link.junctionBox,
       link.groupId,
+      link.nodeId ?? '',
       link.wireColor,
       link.verified ? 'YES' : 'NO',
       link.active ? 'YES' : 'NO',
@@ -1273,6 +1912,12 @@ const VALID_SOURCES = new Set<CablingSourceOfTruth>([
   'FIELD_PHOTO',
   'IMPORTED',
 ]);
+const VALID_NODE_KINDS = new Set<CablingNodeKind>([
+  'DISTRIBUTION',
+  'COMMON_RETURN',
+  'SIGNAL_SPLIT',
+  'POWER_BUS',
+]);
 
 export function parseAndValidateCablingDocument(
   rawJson: string,
@@ -1303,6 +1948,78 @@ export function parseAndValidateCablingDocument(
   }
   if (obj.links.length > 400) {
     return { ok: false, errorAr: 'عدد الروابط يتجاوز الحد الأقصى المسموح (400).' };
+  }
+
+  // Parse optional Gathering Nodes (backward-compatible with v1 and earlier v2 documents)
+  const cleanNodes: CablingNode[] = [];
+  const seenNodeIds = new Set<string>();
+  if (Array.isArray(obj.nodes)) {
+    for (let i = 0; i < Math.min(obj.nodes.length, 150); i++) {
+      const rawNode = obj.nodes[i] as Record<string, unknown> | null;
+      if (!rawNode || typeof rawNode !== 'object') continue;
+      const anchorRaw = rawNode.anchor as Record<string, unknown> | null;
+      if (
+        !anchorRaw ||
+        typeof anchorRaw.component !== 'string' ||
+        typeof anchorRaw.pin !== 'string'
+      ) {
+        continue;
+      }
+      const anchorMeta = findEditablePin(anchorRaw.component, anchorRaw.pin);
+      if (!anchorMeta) continue;
+
+      const rawNodeId =
+        typeof rawNode.nodeId === 'string' && /^N-\d{1,4}$/.test(rawNode.nodeId)
+          ? rawNode.nodeId
+          : nextNodeId(cleanNodes);
+      const nodeId = seenNodeIds.has(rawNodeId)
+        ? nextNodeId(cleanNodes)
+        : rawNodeId;
+      seenNodeIds.add(nodeId);
+
+      const voltageClass: CablingVoltageClass = VALID_VOLTAGES.has(
+        rawNode.voltageClass as CablingVoltageClass,
+      )
+        ? (rawNode.voltageClass as CablingVoltageClass)
+        : anchorMeta.allowedVoltages[0] ?? '24V_DC';
+
+      const domain: CablingDomain = VALID_DOMAINS.has(
+        rawNode.domain as CablingDomain,
+      )
+        ? (rawNode.domain as CablingDomain)
+        : 'CABINET_INTERNAL';
+
+      const kind: CablingNodeKind = VALID_NODE_KINDS.has(
+        rawNode.kind as CablingNodeKind,
+      )
+        ? (rawNode.kind as CablingNodeKind)
+        : suggestNodeKind(anchorMeta, voltageClass);
+
+      cleanNodes.push({
+        nodeId,
+        label:
+          typeof rawNode.label === 'string' && rawNode.label.trim()
+            ? rawNode.label.trim().slice(0, 64)
+            : suggestNodeLabel(anchorMeta, kind),
+        voltageClass,
+        domain,
+        kind,
+        anchor: {
+          component: anchorMeta.componentId,
+          pin: anchorMeta.pinId,
+        },
+        allowOverride:
+          rawNode.allowOverride === undefined
+            ? true
+            : Boolean(rawNode.allowOverride),
+        note:
+          typeof rawNode.note === 'string'
+            ? rawNode.note.trim().slice(0, 220)
+            : '',
+        active: rawNode.active === undefined ? true : Boolean(rawNode.active),
+        verified: Boolean(rawNode.verified),
+      });
+    }
   }
 
   const cleanLinks: CablingLink[] = [];
@@ -1399,6 +2116,12 @@ export function parseAndValidateCablingDocument(
       typeof item.cableTag === 'string' ? item.cableTag.trim().slice(0, 32) : '';
     const groupId =
       typeof item.groupId === 'string' ? item.groupId.trim().slice(0, 24) : '';
+    const nodeId =
+      typeof item.nodeId === 'string' &&
+      /^N-\d{1,4}$/.test(item.nodeId.trim()) &&
+      seenNodeIds.has(item.nodeId.trim())
+        ? item.nodeId.trim()
+        : undefined;
     const note =
       typeof item.note === 'string' ? item.note.trim().slice(0, 220) : '';
 
@@ -1424,12 +2147,13 @@ export function parseAndValidateCablingDocument(
       sourceOfTruth,
       lastVerifiedAt,
       groupId,
+      ...(nodeId ? { nodeId } : {}),
       note,
       verified,
       active: item.active === undefined ? true : Boolean(item.active),
     };
 
-    const check = validateCablingLink(link, cleanLinks);
+    const check = validateCablingLink(link, cleanLinks, undefined, cleanNodes);
     if (!check.valid) {
       const firstErr = check.issues.find((iss) => iss.severity === 'error');
       return {
@@ -1477,6 +2201,7 @@ export function parseAndValidateCablingDocument(
           rawPolicy.requireVerificationForSimulation,
         ),
       },
+      nodes: cleanNodes,
       links: cleanLinks,
     },
   };
@@ -1616,11 +2341,12 @@ export function cablingLinkToCabinetWire(
   const laneSlot = ((index % 9) - 4) * 0.08;
   const zLayer = 3.2 + (index % 5) * 0.45;
   const tagPrefix = link.cableTag ? `[${link.cableTag}] ` : '';
+  const nodePrefix = link.nodeId ? `(${link.nodeId}) ` : '';
 
   return {
     id: `custom_${link.linkId.toLowerCase()}`,
     code: link.cableTag || link.linkId,
-    label: `${tagPrefix}${link.linkId}: ${fromPin.code} → ${toPin.code}`,
+    label: `${nodePrefix}${tagPrefix}${link.linkId}: ${fromPin.code} → ${toPin.code}`,
     from: [link.from.component, link.from.pin],
     to: [link.to.component, link.to.pin],
     color: link.wireColor,
@@ -1633,8 +2359,8 @@ export function cablingLinkToCabinetWire(
     corridor: 'CUSTOM_DYNAMIC_AUTO',
     info:
       link.note ||
-      `رابط ميداني مخصص (${CABLING_DOMAIN_LABELS_AR[link.domain]}) · ${SIGNAL_ROLE_LABELS_AR[link.signalRole]} · مقطع ${link.conductorSection} mm²`,
-    diagnosticCheck: `حالة التحقق الميداني: ${link.verified ? 'موثّق من الخزانة الحقيقية ✓' : 'قيد المراجعة الميدانية'} · فئة الجهد: ${link.voltageClass} · المقطع: ${link.conductorSection} mm²${link.junctionBox ? ` · العلبة: ${link.junctionBox}` : ''}.`,
+      `رابط ميداني مخصص (${CABLING_DOMAIN_LABELS_AR[link.domain]}) · ${SIGNAL_ROLE_LABELS_AR[link.signalRole]} · مقطع ${link.conductorSection} mm²${link.nodeId ? ` · العقدة ${link.nodeId}` : ''}`,
+    diagnosticCheck: `حالة التحقق الميداني: ${link.verified ? 'موثّق من الخزانة الحقيقية ✓' : 'قيد المراجعة الميدانية'} · فئة الجهد: ${link.voltageClass} · المقطع: ${link.conductorSection} mm²${link.junctionBox ? ` · العلبة: ${link.junctionBox}` : ''}${link.nodeId ? ` · عقدة التجميع: ${link.nodeId}` : ''}.`,
     wireScope:
       link.domain === 'MACHINE_FIELD' ? 'MACHINE_FIELD' : 'INTERNAL_CABINET',
     conductorType:
@@ -1643,5 +2369,6 @@ export function cablingLinkToCabinetWire(
         : link.voltageClass === 'CAN'
           ? 'TWISTED_PAIR'
           : 'STANDARD',
+    ...(link.nodeId ? { nodeId: link.nodeId } : {}),
   };
 }

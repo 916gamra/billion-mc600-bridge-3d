@@ -141,6 +141,7 @@ export interface CabinetWire {
   diagnosticCheck: string;
   wireScope: WireScope;
   conductorType: WireConductorType;
+  nodeId?: string;
 }
 
 export interface ReferenceAsset {

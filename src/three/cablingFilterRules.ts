@@ -129,3 +129,44 @@ export function evaluateWireVisibilityAndPulse(
     allowPulses,
   };
 }
+
+export interface NodeVisibilityDecision {
+  isVisible: boolean;
+  isDimmed: boolean;
+  allowPulses: boolean;
+}
+
+/**
+ * Pure filter/pulse evaluator for 3D Gathering Node (CablingNode) junction markers.
+ * A node marker is visible and emits synchronized junction pulses ONLY if the node is
+ * active AND at least one of its active member wires passes the active visibility/pulse rules.
+ * Eliminates orphan glowing nodes when category/component/trace filters hide its branches.
+ */
+export function evaluateNodeVisibilityAndPulse(
+  memberDecisions: readonly WireVisibilityDecision[],
+  nodeActive: boolean,
+  isNodeHighlighted = false,
+): NodeVisibilityDecision {
+  if (!nodeActive || memberDecisions.length === 0) {
+    return { isVisible: false, isDimmed: true, allowPulses: false };
+  }
+
+  const hasNonHiddenMember = memberDecisions.some((d) => !d.isHiddenCompletely);
+  if (!hasNonHiddenMember) {
+    return { isVisible: false, isDimmed: true, allowPulses: false };
+  }
+
+  const hasVisibleMember = memberDecisions.some(
+    (d) => !d.isHiddenCompletely && !d.isDimmed,
+  );
+  const hasPulsingMember = memberDecisions.some(
+    (d) => !d.isHiddenCompletely && d.allowPulses,
+  );
+
+  return {
+    isVisible: true,
+    isDimmed: !hasVisibleMember && !isNodeHighlighted,
+    allowPulses: hasPulsingMember || (isNodeHighlighted && hasNonHiddenMember),
+  };
+}
+

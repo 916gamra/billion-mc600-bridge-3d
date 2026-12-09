@@ -18,6 +18,7 @@ import {
   CabinetWire,
   SignalCategory,
 } from '../data/cabinetSchema';
+import { CablingNode } from '../data/cablingDocument';
 import { CablingEngine } from './cablingEngine';
 import { HardwareBuildResult, buildCabinetHardware } from './hardwareBuilders';
 import {
@@ -31,6 +32,7 @@ export type SelectionTarget =
   | { kind: 'component'; componentId: string }
   | { kind: 'pin'; componentId: string; pinId: string }
   | { kind: 'wire'; wireId: string }
+  | { kind: 'node'; nodeId: string }
   | null;
 
 export type CameraMode = '3D' | 'DRAFTING';
@@ -52,6 +54,7 @@ export interface SceneVisualState {
   componentFilter: string | null;
   showReferenceCabling: boolean;
   customWires: CabinetWire[];
+  customNodes: CablingNode[];
   verifiedCustomWireIds: Set<string>;
   requireVerificationForSimulation: boolean;
   cameraMode: CameraMode;
@@ -129,6 +132,7 @@ export class CabinetSceneController {
   private hoveredTarget: SelectionTarget = null;
   private visualState: SceneVisualState;
   private lastCustomWiresRef: CabinetWire[] | null = null;
+  private lastCustomNodesRef: CablingNode[] | null = null;
   private cameraGoal: CameraGoal | null = null;
 
   private pointerDownPos = { x: 0, y: 0 };
@@ -268,8 +272,12 @@ export class CabinetSceneController {
     ]);
 
     this.cabling = new CablingEngine(this.schema);
-    this.cabling.setCustomWires(initialState.customWires);
+    this.cabling.setCustomWires(
+      initialState.customWires,
+      initialState.customNodes,
+    );
     this.lastCustomWiresRef = initialState.customWires;
+    this.lastCustomNodesRef = initialState.customNodes;
     this.scene.add(this.cabling.rootGroup);
 
     // Populate dedicated raycast interactables array
@@ -363,6 +371,12 @@ export class CabinetSceneController {
     for (const h of hits) {
       if (h.distance > minDist + 0.65) break;
       const ud = h.object.userData;
+      if (ud.pickKind === 'node') {
+        return {
+          kind: 'node',
+          nodeId: String(ud.nodeId),
+        };
+      }
       if (ud.pickKind === 'pin') {
         return {
           kind: 'pin',
@@ -436,6 +450,7 @@ export class CabinetSceneController {
       this.interactables.push(...this.cabling.referenceHitTargets);
     }
     this.interactables.push(...this.cabling.customHitTargets);
+    this.interactables.push(...this.cabling.customNodeHitTargets);
   }
 
   public applyState(next: SceneVisualState): void {
@@ -444,9 +459,13 @@ export class CabinetSceneController {
     this.visualState = next;
 
     let interactablesDirty = prevShowRef !== next.showReferenceCabling;
-    if (this.lastCustomWiresRef !== next.customWires) {
-      this.cabling.setCustomWires(next.customWires);
+    if (
+      this.lastCustomWiresRef !== next.customWires ||
+      this.lastCustomNodesRef !== next.customNodes
+    ) {
+      this.cabling.setCustomWires(next.customWires, next.customNodes);
       this.lastCustomWiresRef = next.customWires;
+      this.lastCustomNodesRef = next.customNodes;
       interactablesDirty = true;
     }
     if (interactablesDirty) {
@@ -553,10 +572,15 @@ export class CabinetSceneController {
     const selectedWireId = selection?.kind === 'wire' ? selection.wireId : null;
     const hoveredWireId =
       this.hoveredTarget?.kind === 'wire' ? this.hoveredTarget.wireId : null;
+    const selectedNodeId = selection?.kind === 'node' ? selection.nodeId : null;
+    const hoveredNodeId =
+      this.hoveredTarget?.kind === 'node' ? this.hoveredTarget.nodeId : null;
 
     this.cabling.applyState({
       selectedWireId,
       hoveredWireId,
+      selectedNodeId,
+      hoveredNodeId,
       tracedWireIds,
       activeStepWireIds,
       primaryStepWireIds,
@@ -571,6 +595,9 @@ export class CabinetSceneController {
       this.cabling.getAnimatedPulseWireCount(),
     );
     this.container.dataset.customWiresCount = String(customWires.length);
+    this.container.dataset.activeNodesCount = String(
+      this.cabling.getVisibleNodeCount(),
+    );
 
     const hasSimulation = activeStepWireIds.size > 0;
     const energizedPinKeys = new Set<string>();
@@ -997,6 +1024,7 @@ function targetsEqual(a: SelectionTarget, b: SelectionTarget): boolean {
   if (a === b) return true;
   if (!a || !b || a.kind !== b.kind) return false;
   if (a.kind === 'wire' && b.kind === 'wire') return a.wireId === b.wireId;
+  if (a.kind === 'node' && b.kind === 'node') return a.nodeId === b.nodeId;
   if (a.kind === 'component' && b.kind === 'component') {
     return a.componentId === b.componentId;
   }

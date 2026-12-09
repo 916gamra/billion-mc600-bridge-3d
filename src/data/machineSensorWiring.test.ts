@@ -75,7 +75,10 @@ describe('machineSensorWiring — 6 IP65 Junction Boxes (XV Sensors, YV Solenoid
       } else if (box.boxKind === 'SOLENOIDS_YV') {
         const members = getSolenoidsByJunctionBox(box.id);
         assert.equal(box.glandCount, members.length, `${box.id} glandCount mismatch`);
-        assert.equal(box.terminalCount, members.length * 2 + 2);
+        // 2 DIN rows: 15 pairs + 4 PE end clamps = 34 Bornes, mounted on opposite (-Z) side
+        assert.equal(box.terminalCount, members.length * 2 + 4);
+        assert.ok(box.worldPosition.z < -1.1, 'JB-05 must be mounted on opposite (-Z) side of machine');
+        assert.ok(box.dimensions.w >= 0.95 && box.dimensions.h >= 0.6, 'JB-05 must be larger 2-row enclosure');
         assert.equal(new Set(members.map((m) => m.glandSlot)).size, members.length);
         assert.equal(new Set(members.map((m) => m.conduitMarker.colorHex)).size, members.length);
       } else {
@@ -114,18 +117,22 @@ describe('machineSensorWiring — 6 IP65 Junction Boxes (XV Sensors, YV Solenoid
     assert.equal(isSolenoidCircuitLiveActive(lubeCoil, activeSnap), true);
   });
 
-  it('enforces 380V 3-phase (3 wires L1/L2/L3) for main motor & mold heaters, and 220V (P1+N) for lubrication pump', () => {
+  it('enforces 380V 3-phase (3 wires U/V/W) for main motor & mold heaters, 220V (P1+N) for lubrication pump, and JB-03 z-clearance', () => {
+    const jb03 = findJunctionBoxById('JB-03')!;
+    assert.ok(jb03.worldPosition.z - jb03.dimensions.d * 0.5 > 1.09, 'JB-03 back wall must clear centerPillar (z=1.09)');
+
     const m1 = MACHINE_POWER_CIRCUITS.find((p) => p.circuitId === 'PWR-M1')!;
     const km1 = MACHINE_POWER_CIRCUITS.find((p) => p.circuitId === 'PWR-KM1')!;
     const km2 = MACHINE_POWER_CIRCUITS.find((p) => p.circuitId === 'PWR-KM2')!;
     const lube = MACHINE_POWER_CIRCUITS.find((p) => p.circuitId === 'PWR-LUBE')!;
 
-    assert.equal(m1.voltage, '380V_3PH');
-    assert.equal(m1.conductors.length, 3);
-    assert.equal(km1.voltage, '380V_3PH');
-    assert.equal(km1.conductors.length, 3);
-    assert.equal(km2.voltage, '380V_3PH');
-    assert.equal(km2.conductors.length, 3);
+    for (const c380 of [m1, km1, km2]) {
+      assert.equal(c380.voltage, '380V_3PH');
+      assert.deepEqual(
+        c380.conductors.map((c) => c.phaseLabel),
+        ['U', 'V', 'W'],
+      );
+    }
     assert.equal(km2.kinematicMount, 'MOVING_PLATEN');
 
     assert.equal(lube.voltage, '220V_1PH');

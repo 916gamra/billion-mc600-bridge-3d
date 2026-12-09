@@ -168,10 +168,10 @@ export interface MachineSolenoidCircuitSpec {
 export type PowerSupplyVoltage = '380V_3PH' | '220V_1PH';
 
 export interface PowerConductorSpec {
-  /** Exact power DIN terminal code inside JB-06 (e.g. "M1-L1", "LP-P1", "LP-N") */
+  /** Exact power DIN terminal code inside JB-06 (e.g. "M1-U", "KM1-V", "LP-P1", "LP-N") */
   terminalCode: string;
-  /** Electrical phase/neutral label ("L1", "L2", "L3", "P1", "N") */
-  phaseLabel: 'L1' | 'L2' | 'L3' | 'P1' | 'N';
+  /** Electrical 380V three-phase (U/V/W) or 220V single-phase (P1/N) conductor label */
+  phaseLabel: 'U' | 'V' | 'W' | 'P1' | 'N';
   /** Arabic/French insulation color name */
   colorName: string;
   /** Standard industrial conductor hex color */
@@ -299,12 +299,12 @@ export const SOLENOID_WIRE_COLORS = {
 } as const;
 
 export const POWER_WIRE_COLORS = {
-  l1Hex: '#92400e',
-  l1NameAr: 'بني (L1 · 380V)',
-  l2Hex: '#111827',
-  l2NameAr: 'أسود (L2 · 380V)',
-  l3Hex: '#64748b',
-  l3NameAr: 'رمادي (L3 · 380V)',
+  uHex: '#92400e',
+  uNameAr: 'بني (U · 380V)',
+  vHex: '#111827',
+  vNameAr: 'أسود (V · 380V)',
+  wHex: '#64748b',
+  wNameAr: 'رمادي (W · 380V)',
   p1Hex: '#dc2626',
   p1NameAr: 'أحمر طور (P1 · 220V)',
   nHex: '#2563eb',
@@ -378,7 +378,7 @@ export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
     subtitleArabic:
       'يستقبل 7 أنابيب غورجي سوداء معلمة بحلقات ملونة، ويفرز داخل الصندوق سلكين لكل حساس: أسود (IN) وأصفر (OUT).',
     accentHex: '#f59e0b',
-    worldPosition: { x: 0.25, y: 0.76, z: 1.11 },
+    worldPosition: { x: 0.25, y: 0.76, z: 1.2 },
     dimensions: { w: 0.62, h: 0.42, d: 0.16 },
     glandCount: 7,
     terminalCount: 16, // 7x2 (IN/OUT) + 2 PE
@@ -409,36 +409,36 @@ export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
     boxKind: 'SOLENOIDS_YV',
     zoneId: 'SOLENOID_VALVES',
     partId: 'manifold_solenoids',
-    arabicTitle: 'صندوق JB-05 · بوبينات الصمامات الهيدروليكية YV وبوبينة التشحيم (24V DC)',
-    frenchTitle: 'Boîte de Jonction JB-05 — Bobines Électrovannes YV & Bobine Graissage (24V DC)',
+    arabicTitle: 'صندوق JB-05 (الجانب الخلفي) · بوبينات YV وبوبينة التشحيم (صفّان DIN · 24V DC)',
+    frenchTitle: 'Boîte de Jonction JB-05 (Face Arrière) — 2 Rangées DIN Bobines YV & YV-LUBE (24V DC)',
     subtitleArabic:
-      'يجمع 15 أنبوب غورجي أسود من جميع بوبينات الموزع (YV3..YV27 · YP1 · YV17) وبوبينة مضخة التشحيم الداخلية (YV-LUBE) بسلكين لكل بوبينة: أحمر (+V) وأزرق (-V).',
+      'مثبت على الجانب الخلفي للآلة لتفادي الاكتظاظ، بصفّين كبيرين من البورنيات (8 علوية + 7 سفلية) لوضوح كامل لكل بوبينة YV وبوبينة التشحيم بسلكين: أحمر (+V) وأزرق (-V).',
     accentHex: '#ef4444',
-    worldPosition: { x: -0.54, y: 0.72, z: 1.25 },
-    dimensions: { w: 0.78, h: 0.44, d: 0.16 },
+    worldPosition: { x: -1.65, y: 0.86, z: -1.26 },
+    dimensions: { w: 0.98, h: 0.64, d: 0.18 },
     glandCount: 15,
-    terminalCount: 32, // 15x2 (+V/-V) + 2 PE
+    terminalCount: 34, // Row 1: 8x2 + 2 PE = 18; Row 2: 7x2 + 2 PE = 16 -> 34 Bornes
     cameraPreset: 'JB_SOLENOIDS',
     trunkCableSpec: 'Câble multiconducteur 32×1.0 mm² (+24V Rouge / -0V Bleu) → Armoire EK112T / Relais K1–K6',
-    enclosureSpec: 'IP65 ABS/PC RAL 7035 · غطاء شفاف · سكة DIN مزدوجة (+V أحمر / -V أزرق) · 15 Presse-étoupes M16/M20 + 1 M32',
+    enclosureSpec: 'IP65 ABS/PC RAL 7035 Grand Format · غطاء شفاف · صفّان DIN 35mm (+V أحمر / -V أزرق) · 15 Presse-étoupes M20 + 1 M32',
   },
   {
     id: 'JB-06',
     boxKind: 'POWER_380_220',
     zoneId: 'MACHINE_POWER',
     partId: 'hydraulic_power_pack',
-    arabicTitle: 'صندوق JB-06 · علبة القدرة الكهربائية (380V ثلاثي الطور + 220V مضخة التشحيم)',
-    frenchTitle: 'Boîte de Puissance JB-06 — Moteur 18.5kW 380V, Résistances Moules 380V & Graissage 220V',
+    arabicTitle: 'صندوق JB-06 · علبة القدرة الكهربائية (380V ثلاثي الطور U·V·W + 220V التشحيم)',
+    frenchTitle: 'Boîte de Puissance JB-06 — Moteur 18.5kW 380V (U·V·W), Résistances Moules & Graissage 220V',
     subtitleArabic:
-      'تجمع كابلات القدرة المعزولة بغورجي سميك: 3 أسلاك 380V (L1/L2/L3) للمحرك الرئيسي ومقاومات القالبين KM1/KM2، وسلكي 220V (P1 طور + N حيادي) لمضخة التشحيم.',
+      'تجمع كابلات القدرة الكبيرة بغورجي سميك: 3 أسلاك 380V (U·V·W) للمحرك الرئيسي ومقاومات القالبين KM1/KM2 (تدخل من أعلى القالب بعيداً عن الأبواب)، وسلكي 220V (P1 + N) لمضخة التشحيم.',
     accentHex: '#f97316',
     worldPosition: { x: 2.22, y: 0.72, z: 1.25 },
-    dimensions: { w: 0.6, h: 0.44, d: 0.17 },
+    dimensions: { w: 0.64, h: 0.44, d: 0.17 },
     glandCount: 4,
-    terminalCount: 14, // (3+3+3) 380V + 2 (220V P1/N) + 3 PE
+    terminalCount: 14, // (3+3+3) 380V U/V/W + 2 (220V P1/N) + 3 PE
     cameraPreset: 'JB_POWER',
-    trunkCableSpec: 'Câbles armés Puissance 4G6 + 2×4G4 (380V) + 3G1.5 (220V) → Armoire DPX³ / VFD-VJ / KM1–KM2 / R3',
-    enclosureSpec: 'IP65 Haute Puissance ⚡ 400V AC · Borniers céramique/DIN 16 mm² · 4 Presse-étoupes M25/M32 + 1 M40',
+    trunkCableSpec: 'Câbles armés Puissance 4G6 + 2×4G4 (380V U·V·W) + 3G1.5 (220V P1·N) → Armoire DPX³ / VFD-VJ / KM1–KM2 / R3',
+    enclosureSpec: 'IP65 Haute Puissance ⚡ 400V AC · Borniers céramique/DIN 16 mm² (U·V·W / P1·N) · 4 Presse-étoupes M25/M32 + 1 M40',
   },
 ] as const;
 
@@ -1155,74 +1155,74 @@ export const MACHINE_POWER_CIRCUITS: readonly MachinePowerCircuitSpec[] = [
   {
     circuitId: 'PWR-M1',
     boxId: 'JB-06',
-    armoireSource: 'VFD-VJ / DPX³ 160 (U-V-W)',
+    armoireSource: 'VFD-VJ / DPX³ 160 (U · V · W)',
     machinePartId: 'hydraulic_power_pack',
-    arabicName: 'المحرك الرئيسي للمضخة الهيدروليكية (18.5 kW · 380V)',
-    frenchName: 'Moteur Principal Pompe Hydraulique 18.5 kW — 380V Triphasé (3 Fils)',
+    arabicName: 'المحرك الرئيسي للمضخة الهيدروليكية (18.5 kW · 380V U·V·W)',
+    frenchName: 'Moteur Principal Pompe Hydraulique 18.5 kW — 380V Triphasé (U · V · W)',
     voltage: '380V_3PH',
-    cableSectionSpec: '4G6 mm² (L1 + L2 + L3 + PE)',
+    cableSectionSpec: '4G6 mm² (U + V + W + PE)',
     kinematicMount: 'STATIONARY',
     conductors: [
-      { terminalCode: 'M1-L1', phaseLabel: 'L1', colorName: POWER_WIRE_COLORS.l1NameAr, colorHex: POWER_WIRE_COLORS.l1Hex },
-      { terminalCode: 'M1-L2', phaseLabel: 'L2', colorName: POWER_WIRE_COLORS.l2NameAr, colorHex: POWER_WIRE_COLORS.l2Hex },
-      { terminalCode: 'M1-L3', phaseLabel: 'L3', colorName: POWER_WIRE_COLORS.l3NameAr, colorHex: POWER_WIRE_COLORS.l3Hex },
+      { terminalCode: 'M1-U', phaseLabel: 'U', colorName: POWER_WIRE_COLORS.uNameAr, colorHex: POWER_WIRE_COLORS.uHex },
+      { terminalCode: 'M1-V', phaseLabel: 'V', colorName: POWER_WIRE_COLORS.vNameAr, colorHex: POWER_WIRE_COLORS.vHex },
+      { terminalCode: 'M1-W', phaseLabel: 'W', colorName: POWER_WIRE_COLORS.wNameAr, colorHex: POWER_WIRE_COLORS.wHex },
     ],
     conduitMarker: {
       colorHex: '#f97316',
-      colorNameAr: 'حلقة برتقالية قدرة (380V محرك)',
+      colorNameAr: 'حلقة برتقالية قدرة (380V U·V·W محرك)',
       ringCode: 'P01',
     },
     glandSlot: 0,
     routingNoteArabic:
-      'غورجي قدرة سميك يخرج من علبة التوصيل العلوية للمحرك الهيدروليكي 18.5kW بثلاثة أسلاك 380V (L1/L2/L3) مباشرة إلى JB-06.',
+      'كابل قدرة كبير 4G6 يحمل 3 أسلاك 380V (U·V·W) معزولاً بغورجي سميك من علبة توصيل المحرك الهيدروليكي 18.5kW إلى JB-06.',
   },
   {
     circuitId: 'PWR-KM1',
     boxId: 'JB-06',
-    armoireSource: 'KM1 (380V Étoile ★ Moule Fixe)',
+    armoireSource: 'KM1 (380V Étoile ★ Moule Fixe · U·V·W)',
     machinePartId: 'bakelite_mold',
-    arabicName: 'مقاومات تسخين القالب الثابت (KM1 · 380V نجمي ★)',
-    frenchName: 'Résistances Chauffantes Moule Fixe KM1 — 380V Triphasé ★ (3 Fils)',
+    arabicName: 'مقاومات تسخين القالب الثابت (KM1 · 380V U·V·W · دخول علوي)',
+    frenchName: 'Résistances Chauffantes Moule Fixe KM1 — 380V Triphasé ★ (U · V · W · Entrée Supérieure)',
     voltage: '380V_3PH',
-    cableSectionSpec: '4G4 mm² Haute Température (L1 + L2 + L3 + PE)',
+    cableSectionSpec: '4G4 mm² Haute Température (U + V + W + PE)',
     kinematicMount: 'STATIONARY',
     conductors: [
-      { terminalCode: 'KM1-L1', phaseLabel: 'L1', colorName: POWER_WIRE_COLORS.l1NameAr, colorHex: POWER_WIRE_COLORS.l1Hex },
-      { terminalCode: 'KM1-L2', phaseLabel: 'L2', colorName: POWER_WIRE_COLORS.l2NameAr, colorHex: POWER_WIRE_COLORS.l2Hex },
-      { terminalCode: 'KM1-L3', phaseLabel: 'L3', colorName: POWER_WIRE_COLORS.l3NameAr, colorHex: POWER_WIRE_COLORS.l3Hex },
+      { terminalCode: 'KM1-U', phaseLabel: 'U', colorName: POWER_WIRE_COLORS.uNameAr, colorHex: POWER_WIRE_COLORS.uHex },
+      { terminalCode: 'KM1-V', phaseLabel: 'V', colorName: POWER_WIRE_COLORS.vNameAr, colorHex: POWER_WIRE_COLORS.vHex },
+      { terminalCode: 'KM1-W', phaseLabel: 'W', colorName: POWER_WIRE_COLORS.wNameAr, colorHex: POWER_WIRE_COLORS.wHex },
     ],
     conduitMarker: {
       colorHex: '#ef4444',
-      colorNameAr: 'حلقة حمراء حرارية (380V قالب ثابت)',
+      colorNameAr: 'حلقة حمراء حرارية (380V U·V·W قالب ثابت)',
       ringCode: 'P02',
     },
     glandSlot: 1,
     routingNoteArabic:
-      'غورجي مقاوم للحرارة يحمل 3 أسلاك 380V (L1/L2/L3) من مقاومات القالب الثابت (KM1) بزاوية 90° عبر العمود الأمامي إلى JB-06.',
+      'كابل كبير 380V (U·V·W) يدخل من أعلى القالب الثابت ويرتفع فوق سكة الأبواب بالكامل (y=4.08) لتفادي انحصاره عند غلق الباب، ثم ينزل على عمود البلاتو الثابت إلى JB-06.',
   },
   {
     circuitId: 'PWR-KM2',
     boxId: 'JB-06',
-    armoireSource: 'KM2 (380V Étoile ★ Moule Mobile)',
+    armoireSource: 'KM2 (380V Étoile ★ Moule Mobile · U·V·W)',
     machinePartId: 'bakelite_mold',
-    arabicName: 'مقاومات تسخين القالب المتحرك (KM2 · 380V نجمي ★)',
-    frenchName: 'Résistances Chauffantes Moule Mobile KM2 — 380V Triphasé ★ (3 Fils)',
+    arabicName: 'مقاومات تسخين القالب المتحرك (KM2 · 380V U·V·W · دخول علوي مرن)',
+    frenchName: 'Résistances Chauffantes Moule Mobile KM2 — 380V Triphasé ★ (U · V · W · Entrée Supérieure)',
     voltage: '380V_3PH',
-    cableSectionSpec: '4G4 mm² Flexible Silicone (L1 + L2 + L3 + PE)',
+    cableSectionSpec: '4G4 mm² Flexible Silicone (U + V + W + PE)',
     kinematicMount: 'MOVING_PLATEN',
     conductors: [
-      { terminalCode: 'KM2-L1', phaseLabel: 'L1', colorName: POWER_WIRE_COLORS.l1NameAr, colorHex: POWER_WIRE_COLORS.l1Hex },
-      { terminalCode: 'KM2-L2', phaseLabel: 'L2', colorName: POWER_WIRE_COLORS.l2NameAr, colorHex: POWER_WIRE_COLORS.l2Hex },
-      { terminalCode: 'KM2-L3', phaseLabel: 'L3', colorName: POWER_WIRE_COLORS.l3NameAr, colorHex: POWER_WIRE_COLORS.l3Hex },
+      { terminalCode: 'KM2-U', phaseLabel: 'U', colorName: POWER_WIRE_COLORS.uNameAr, colorHex: POWER_WIRE_COLORS.uHex },
+      { terminalCode: 'KM2-V', phaseLabel: 'V', colorName: POWER_WIRE_COLORS.vNameAr, colorHex: POWER_WIRE_COLORS.vHex },
+      { terminalCode: 'KM2-W', phaseLabel: 'W', colorName: POWER_WIRE_COLORS.wNameAr, colorHex: POWER_WIRE_COLORS.wHex },
     ],
     conduitMarker: {
       colorHex: '#eab308',
-      colorNameAr: 'حلقة صفراء حرارية (380V قالب متحرك)',
+      colorNameAr: 'حلقة صفراء حرارية (380V U·V·W قالب متحرك)',
       ringCode: 'P03',
     },
     glandSlot: 2,
     routingNoteArabic:
-      'غورجي مرن متحرك يتحرك مع البلاتو المتحرك ويحمل 3 أسلاك 380V (L1/L2/L3) من مقاومات القالب المتحرك (KM2) إلى JB-06.',
+      'كابل مرن 380V (U·V·W) يركب في أعلى القالب المتحرك ويقوّس علوياً فوق الأبواب بالكامل (y=4.14) بعيداً عن مسار الغلق وصولاً إلى JB-06.',
   },
   {
     circuitId: 'PWR-LUBE',
@@ -1495,7 +1495,7 @@ export function auditMachineSensorWiring(): MachineSensorWiringAuditReport {
     }
 
     const labels = pwr.conductors.map((c) => c.phaseLabel).join(',');
-    if (pwr.voltage === '380V_3PH' && labels !== 'L1,L2,L3') {
+    if (pwr.voltage === '380V_3PH' && labels !== 'U,V,W') {
       invalidPowerCircuits.push(pwr.circuitId);
     }
     if (pwr.voltage === '220V_1PH' && labels !== 'P1,N') {

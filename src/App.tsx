@@ -249,6 +249,11 @@ export default function App() {
     [activeFaultId],
   );
 
+  const customNodes = useMemo(
+    () => cablingDoc.nodes ?? [],
+    [cablingDoc.nodes],
+  );
+
   const currentCabinetVisualState = useMemo<SceneVisualState>(
     () => ({
       selection,
@@ -259,6 +264,7 @@ export default function App() {
       componentFilter,
       showReferenceCabling: effectiveShowReferenceCabling,
       customWires,
+      customNodes,
       verifiedCustomWireIds,
       requireVerificationForSimulation:
         cablingDoc.policy.requireVerificationForSimulation,
@@ -279,6 +285,7 @@ export default function App() {
       componentFilter,
       effectiveShowReferenceCabling,
       customWires,
+      customNodes,
       verifiedCustomWireIds,
       cablingDoc.policy.requireVerificationForSimulation,
       cameraMode,
@@ -315,12 +322,20 @@ export default function App() {
       }
       return;
     }
+    if (target?.kind === 'node') {
+      const memberIds = customWires
+        .filter((cw) => cw.nodeId === target.nodeId)
+        .map((cw) => cw.id);
+      setTracedWireIds(new Set(memberIds));
+      setSelection(target);
+      return;
+    }
     setSelection(target);
     if (target && activeWorkspaceRef.current === 'ARMOIRE') {
       setInspectorTab('INSPECT');
       setInspectorOpen(true);
     }
-  }, []);
+  }, [customWires]);
 
   const handleSceneHover = useCallback((info: HoverInfo | null) => {
     setHoverInfo(info);
@@ -480,9 +495,16 @@ export default function App() {
   const handleTraceCurrent = useCallback(() => {
     if (!selection) return;
     setActiveFaultId(null);
+    if (selection.kind === 'node') {
+      const memberIds = customWires
+        .filter((cw) => cw.nodeId === selection.nodeId)
+        .map((cw) => cw.id);
+      setTracedWireIds(new Set(memberIds));
+      return;
+    }
     const traced = traceSignalPath(selection);
     setTracedWireIds(traced);
-  }, [selection]);
+  }, [selection, customWires]);
 
   const handleClearTrace = useCallback(() => {
     setTracedWireIds(new Set());
@@ -509,7 +531,7 @@ export default function App() {
     setInspectorTab('INSPECT');
     setInspectorOpen(true);
     setSearchQuery('');
-    if (item.target) {
+    if (item.target && item.target.kind !== 'node') {
       setTracedWireIds(traceSignalPath(item.target));
     }
   };
@@ -576,6 +598,16 @@ export default function App() {
   const hoverLabel = useMemo(() => {
     if (!hoverInfo?.target) return null;
     const t = hoverInfo.target;
+    if (t.kind === 'node') {
+      const node = customNodes.find((n) => n.nodeId === t.nodeId);
+      if (!node) return null;
+      const memberCnt = customWires.filter((w) => w.nodeId === node.nodeId).length;
+      return {
+        title: `عقدة ${node.nodeId} · ${node.label}`,
+        subtitle: `${node.voltageClass} · ${memberCnt} فروع متزامنة`,
+        color: '#8b5cf6',
+      };
+    }
     if (t.kind === 'wire') {
       const w =
         findWireById(t.wireId) ?? customWires.find((cw) => cw.id === t.wireId);
@@ -595,7 +627,7 @@ export default function App() {
     return comp
       ? { title: comp.arabicTitle, subtitle: comp.spec, color: comp.accent }
       : null;
-  }, [hoverInfo, customWires]);
+  }, [hoverInfo, customWires, customNodes]);
 
   return (
     <div
@@ -610,14 +642,17 @@ export default function App() {
       data-component-filter={componentFilter ?? 'ALL'}
       data-reference-cabling={effectiveShowReferenceCabling ? 'true' : 'false'}
       data-custom-links-count={cablingDoc.links.length}
+      data-custom-nodes-count={customNodes.length}
       data-active-fault={activeFaultId ?? 'none'}
       data-selection={
         selection
           ? selection.kind === 'wire'
             ? `wire:${selection.wireId}`
-            : selection.kind === 'pin'
-              ? `pin:${selection.componentId}:${selection.pinId}`
-              : `component:${selection.componentId}`
+            : selection.kind === 'node'
+              ? `node:${selection.nodeId}`
+              : selection.kind === 'pin'
+                ? `pin:${selection.componentId}:${selection.pinId}`
+                : `component:${selection.componentId}`
           : 'none'
       }
       className="relative w-screen h-screen overflow-hidden bg-[#0d1219] select-none"
@@ -691,6 +726,18 @@ export default function App() {
                   wireId: `custom_${link.linkId.toLowerCase()}`,
                 });
                 handleFocusUnit(link.to.component);
+              }}
+              onFocusNodeIn3D={(nodeId) => {
+                setCablingFullscreenTable(false);
+                const node = customNodes.find((n) => n.nodeId === nodeId);
+                const memberWireIds = customWires
+                  .filter((cw) => cw.nodeId === nodeId)
+                  .map((cw) => cw.id);
+                setTracedWireIds(new Set(memberWireIds));
+                setSelection({ kind: 'node', nodeId });
+                if (node) {
+                  handleFocusUnit(node.anchor.component);
+                }
               }}
               onFocusComponent={(compId) => {
                 setCablingFullscreenTable(false);

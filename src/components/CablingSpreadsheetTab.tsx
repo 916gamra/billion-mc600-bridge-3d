@@ -305,6 +305,8 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
         active,
       },
       cablingDoc.links,
+      undefined,
+      cablingDoc.nodes ?? [],
     );
   }, [
     domain,
@@ -320,6 +322,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
     verified,
     active,
     cablingDoc.links,
+    cablingDoc.nodes,
   ]);
 
   const handleDomainSwitch = (nextDomain: CablingDomain) => {
@@ -411,7 +414,12 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
     patch: Partial<CablingLink>,
   ) => {
     const candidate: CablingLink = { ...link, ...patch };
-    const check = validateCablingLink(candidate, cablingDoc.links, link.linkId);
+    const check = validateCablingLink(
+      candidate,
+      cablingDoc.links,
+      link.linkId,
+      cablingDoc.nodes ?? [],
+    );
     if (!check.valid) {
       const firstErr = check.issues.find((i) => i.severity === 'error');
       setRowErrorId({
@@ -1141,7 +1149,12 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
               {filteredLinks.map((link) => {
                 const fromPin = findEditablePin(link.from.component, link.from.pin);
                 const toPin = findEditablePin(link.to.component, link.to.pin);
-                const check = validateCablingLink(link, cablingDoc.links, link.linkId);
+                const check = validateCablingLink(
+                  link,
+                  cablingDoc.links,
+                  link.linkId,
+                  cablingDoc.nodes ?? [],
+                );
                 const warnIssue = check.issues.find(
                   (i) => i.severity === 'warning' || i.severity === 'error',
                 );
@@ -1158,7 +1171,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                       !link.active ? 'opacity-55' : ''
                     }`}
                   >
-                    {/* Link ID + Wire Color + Domain + Multi-drop indicator */}
+                    {/* Link ID + Wire Color + Domain + Node / Multi-drop indicator */}
                     <td className="py-2 px-2.5 align-middle whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <span
@@ -1169,13 +1182,23 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                         <span className="font-mono font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                           {link.linkId}
                         </span>
-                        {check.isMultiDrop && (
+                        {link.nodeId ? (
                           <span
-                            title="توزيع متعدد من نفس المصدر (Multi-drop)"
-                            className="text-[10px] font-mono text-sky-700 dark:text-sky-300 font-semibold"
+                            title={`فرع موثّق ضمن عقدة التجميع ${link.nodeId}`}
+                            className="px-1.5 py-0.2 rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[10px] font-mono font-bold"
+                            dir="ltr"
                           >
-                            MD
+                            {link.nodeId}
                           </span>
+                        ) : (
+                          check.isMultiDrop && (
+                            <span
+                              title="توزيع متعدد من نفس المصدر (Multi-drop)"
+                              className="text-[10px] font-mono text-sky-700 dark:text-sky-300 font-semibold"
+                            >
+                              MD
+                            </span>
+                          )
                         )}
                         {warnIssue && (
                           <span title={warnIssue.messageAr}>

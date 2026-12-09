@@ -20,12 +20,19 @@ import {
 import {
   CablingDocument,
   CablingLink,
+  CablingLinkDraft,
+  CablingNode,
+  CablingNodeAnchor,
+  CablingNodeKind,
   CablingSnapshotRecord,
   CablingVoltageClass,
   auditCablingDocument,
   computeCablingCounters,
+  createCablingNode,
   createEmptyCablingDocument,
+  createNodeAndBindBranch,
   deleteCablingSnapshot,
+  dissolveNodeInDocument,
   formatCablingCsvFilename,
   formatCablingExportFilename,
   getEditableCablingCatalog,
@@ -45,9 +52,10 @@ import {
 import {
   CablingComponentCentricTab,
   CablingPickAuditTab,
+  ComponentPinJumpTarget,
 } from './CablingComponentAuditTabs';
 
-export type CablingWorkspaceTab = 'SPREADSHEET' | 'COMPONENT' | 'AUDIT';
+export type CablingWorkspaceTab = 'COMPONENT' | 'SPREADSHEET' | 'AUDIT';
 
 export interface CablingWorkspaceViewProps {
   document: CablingDocument;
@@ -66,6 +74,7 @@ export interface CablingWorkspaceViewProps {
     nonce: number;
   } | null;
   onFocusWireIn3D: (link: CablingLink) => void;
+  onFocusNodeIn3D?: (nodeId: string) => void;
   onFocusComponent: (componentId: string) => void;
   onFocusPreset: (preset: CameraPresetId) => void;
 }
@@ -82,13 +91,16 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
   onPickSlotModeChange,
   pickedPinRequest,
   onFocusWireIn3D,
+  onFocusNodeIn3D,
   onFocusComponent,
   onFocusPreset,
 }) => {
   const catalog = useMemo(() => getEditableCablingCatalog(), []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [activeTab, setActiveTab] = useState<CablingWorkspaceTab>('SPREADSHEET');
+  const [activeTab, setActiveTab] = useState<CablingWorkspaceTab>('COMPONENT');
+  const [componentJumpTarget, setComponentJumpTarget] =
+    useState<ComponentPinJumpTarget | null>(null);
   const [filters, setFilters] = useState<SpreadsheetFilters>({
     domain: 'ALL',
     voltage: 'ALL',
@@ -145,6 +157,83 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
       links: cur.links.filter((l) => l.linkId !== linkId),
     }));
     showToast('ok', `تم حذف الرابط ${linkId}.`);
+  };
+
+  const handleCreateNodeWithBranch = (
+    anchor: CablingNodeAnchor,
+    draft: CablingLinkDraft,
+    options?: { kind?: CablingNodeKind; label?: string; note?: string },
+  ): { ok: boolean; nodeId?: string; errorAr?: string } => {
+    const res = createNodeAndBindBranch(cablingDoc, anchor, draft, options);
+    if (!res.ok) {
+      const firstErr = res.validation.issues.find((i) => i.severity === 'error');
+      return {
+        ok: false,
+        errorAr: firstErr?.messageAr ?? 'فشل التحقق الكهربائي للعقدة.',
+      };
+    }
+    onDocumentChange(res.document);
+    return { ok: true, nodeId: res.node.nodeId };
+  };
+
+  const handlePromotePinToNode = (
+    anchor: CablingNodeAnchor,
+    voltageClass: CablingVoltageClass,
+    domain: 'CABINET_INTERNAL' | 'MACHINE_FIELD',
+    kind: CablingNodeKind,
+    label: string,
+  ) => {
+    updateDocument((cur) => {
+      const newNode = createCablingNode(
+        {
+          label,
+          voltageClass,
+          domain,
+          kind,
+          anchor,
+          allowOverride: true,
+          note: '',
+          active: true,
+          verified: false,
+        },
+        cur.nodes ?? [],
+      );
+      const updatedLinks = cur.links.map((l) => {
+        const touches =
+          (l.from.component === anchor.component && l.from.pin === anchor.pin) ||
+          (l.to.component === anchor.component && l.to.pin === anchor.pin);
+        if (touches && !l.nodeId && l.voltageClass === voltageClass) {
+          return { ...l, nodeId: newNode.nodeId };
+        }
+        return l;
+      });
+      return {
+        ...cur,
+        nodes: [...(cur.nodes ?? []), newNode],
+        links: updatedLinks,
+      };
+    });
+    showToast('ok', `تم تحويل الطرف إلى عقدة تجميع مشتركة (${label}).`);
+  };
+
+  const handleUpdateNode = (
+    nodeId: string,
+    updater: (node: CablingNode) => CablingNode,
+  ) => {
+    updateDocument((cur) => ({
+      ...cur,
+      nodes: (cur.nodes ?? []).map((n) => (n.nodeId === nodeId ? updater(n) : n)),
+    }));
+  };
+
+  const handleDissolveNode = (nodeId: string) => {
+    onDocumentChange(dissolveNodeInDocument(cablingDoc, nodeId));
+    showToast('ok', `تم فك العقدة ${nodeId} مع الإبقاء على روابطها.`);
+  };
+
+  const handleJumpToComponentPin = (componentId: string, pinId?: string) => {
+    setActiveTab('COMPONENT');
+    setComponentJumpTarget({ componentId, pinId, nonce: Date.now() });
   };
 
   const handleExportJson = () => {
@@ -233,9 +322,9 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
           >
             {(
               [
-                { id: 'SPREADSHEET', label: 'الجدول السريع', icon: Table2, testId: 'cabling-mode-spreadsheet' },
                 { id: 'COMPONENT', label: 'حسب المكوّن', icon: Cpu, testId: 'cabling-mode-component' },
-                { id: 'AUDIT', label: 'الالتقاط والتدقيق', icon: ShieldCheck, testId: 'cabling-mode-audit' },
+                { id: 'SPREADSHEET', label: 'الجدول السريع', icon: Table2, testId: 'cabling-mode-spreadsheet' },
+                { id: 'AUDIT', label: 'العقد والتدقيق', icon: ShieldCheck, testId: 'cabling-mode-audit' },
               ] as const
             ).map((tab) => {
               const Icon = tab.icon;
@@ -523,6 +612,14 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
               <span className="mx-1.5">·</span>
               <span className="font-sans ml-1">ميدان:</span>
               <strong>{counters.machineField}</strong>
+              <span className="mx-1.5">·</span>
+              <span className="font-sans ml-1 text-violet-700 dark:text-violet-300">عقد:</span>
+              <strong
+                data-testid="counter-nodes"
+                className="text-violet-700 dark:text-violet-300"
+              >
+                {counters.nodesCount}
+              </strong>
             </span>
           </div>
 
@@ -653,10 +750,15 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
           <CablingComponentCentricTab
             document={cablingDoc}
             catalog={catalog}
+            jumpTarget={componentJumpTarget}
             onAddLink={handleAddLink}
             onUpdateLink={handleUpdateLink}
             onDeleteLink={handleDeleteLink}
+            onCreateNodeWithBranch={handleCreateNodeWithBranch}
+            onPromotePinToNode={handlePromotePinToNode}
+            onFocusWireIn3D={onFocusWireIn3D}
             onFocusComponent={onFocusComponent}
+            onFocusNodeIn3D={onFocusNodeIn3D}
             onStatusMessage={showToast}
           />
         ) : (
@@ -666,6 +768,10 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
             onPickSlotModeChange={onPickSlotModeChange}
             onFocusPreset={onFocusPreset}
             onFocusComponent={onFocusComponent}
+            onFocusNodeIn3D={onFocusNodeIn3D}
+            onUpdateNode={handleUpdateNode}
+            onDissolveNode={handleDissolveNode}
+            onJumpToComponentPin={handleJumpToComponentPin}
             onJumpToSpreadsheet={() => setActiveTab('SPREADSHEET')}
           />
         )}

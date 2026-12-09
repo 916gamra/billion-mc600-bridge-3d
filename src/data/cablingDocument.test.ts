@@ -277,3 +277,144 @@ test('auditCablingDocument detects incomplete CAN pair and incomplete 380V 3-pha
   assert.equal(audit.unverifiedCount, 2);
 });
 
+test('Gathering Node binds sibling branches, enforces strict voltage safety invariant, and round-trips JSON/CSV', async () => {
+  const {
+    buildAdaptiveComponentGraph,
+    createNodeAndBindBranch,
+    dissolveNodeInDocument,
+    findEditablePin,
+    getCompatibleTargetPins,
+    getEditableCablingCatalog: getCat,
+    getUndocumentedPinsForComponent,
+  } = await import('./cablingDocument');
+
+  const refDate = new Date('2026-12-09T10:00:00Z');
+  let doc = createEmptyCablingDocument(refDate);
+
+  // 1. Add first link: MC600AM Y00 -> EK112T ek_tbus (24V DC)
+  const link1 = createCablingLink(
+    {
+      domain: 'CABINET_INTERNAL',
+      voltageClass: '24V_DC',
+      from: { component: 'mc600am', pin: 'mc_y00', direction: 'OUTPUT' },
+      to: { component: 'ek112t', pin: 'ek_tbus', direction: 'OUTPUT' },
+      signalRole: 'RELAY_COIL',
+      wireColor: '#22c55e',
+      note: 'Branch 1',
+      verified: true,
+      active: true,
+    },
+    doc.links,
+    refDate,
+  );
+  doc = { ...doc, links: [link1] };
+
+  // 2. Adaptive bidirectional graph: switching to EK112T immediately shows MC600AM Y00!
+  const ekGraph = buildAdaptiveComponentGraph(doc, 'ek112t');
+  assert.equal(ekGraph.totalLinks, 1);
+  assert.deepEqual(ekGraph.connectedPeerIdsRanked, ['mc600am']);
+  const ekConns = ekGraph.linksByPin.get('ek_tbus') ?? [];
+  assert.equal(ekConns.length, 1);
+  assert.equal(ekConns[0].role, 'IN');
+  assert.equal(ekConns[0].peerComponentId, 'mc600am');
+  assert.equal(ekConns[0].peerPinId, 'mc_y00');
+
+  // 3. Compatible pin filtering: MC600AM Y00 (24V_DC) -> repartiteur_4p (380V/220V) yields 0 compatible pins by default
+  const mcY00 = findEditablePin('mc600am', 'mc_y00');
+  const repComp = getCat().find((c) => c.id === 'repartiteur_4p');
+  assert.ok(mcY00 && repComp);
+  const compatOnly = getCompatibleTargetPins(mcY00, repComp, false);
+  assert.equal(compatOnly.length, 0);
+  const allShown = getCompatibleTargetPins(mcY00, repComp, true);
+  assert.ok(allShown.length > 0 && allShown.every((c) => !c.isCompatible));
+
+  // 4. Adding a 2nd branch triggers requiresNodePrompt and creates Gathering Node N-001 atomically
+  const branch2Draft = {
+    domain: 'CABINET_INTERNAL' as const,
+    voltageClass: '24V_DC' as const,
+    from: { component: 'mc600am', pin: 'mc_y00', direction: 'OUTPUT' as const },
+    to: { component: 'relays_k_bank', pin: 'k1_a2', direction: 'COIL_IN' as const },
+    signalRole: 'RELAY_COIL' as const,
+    wireColor: '#22c55e',
+    note: 'Branch 2',
+    verified: false,
+    active: true,
+  };
+  const preCheck = validateCablingLink(branch2Draft, doc.links, undefined, doc.nodes);
+  assert.equal(preCheck.valid, true);
+  assert.equal(preCheck.isMultiDrop, true);
+  assert.equal(preCheck.requiresNodePrompt, true);
+
+  const nodeRes = createNodeAndBindBranch(
+    doc,
+    { component: 'mc600am', pin: 'mc_y00' },
+    branch2Draft,
+    { kind: 'DISTRIBUTION', label: 'عقدة توزيع Y00' },
+    refDate,
+  );
+  assert.equal(nodeRes.ok, true);
+  if (nodeRes.ok) {
+    doc = nodeRes.document;
+    assert.equal(doc.nodes.length, 1);
+    assert.equal(doc.nodes[0].nodeId, 'N-001');
+    // Both sibling link L-001 and new link L-002 are now bound to N-001!
+    assert.equal(doc.links.length, 2);
+    assert.equal(doc.links[0].nodeId, 'N-001');
+    assert.equal(doc.links[1].nodeId, 'N-001');
+
+    // 5. SAFETY INVARIANT: Node NEVER bypasses VOLTAGE_MISMATCH or STRONG_WEAK_NO_ISOLATION
+    const illegalBranch = validateCablingLink(
+      {
+        domain: 'CABINET_INTERNAL',
+        voltageClass: '380V_AC',
+        from: { component: 'mc600am', pin: 'mc_y00', direction: 'OUTPUT' },
+        to: { component: 'repartiteur_4p', pin: 'rep_l1_out2', direction: 'AC_DRIVE' },
+        signalRole: 'POWER',
+        wireColor: '#92400e',
+        nodeId: 'N-001',
+        note: '',
+        verified: false,
+        active: true,
+      },
+      doc.links,
+      undefined,
+      doc.nodes,
+    );
+    assert.equal(illegalBranch.valid, false);
+    assert.ok(illegalBranch.issues.some((i) => i.code === 'VOLTAGE_MISMATCH'));
+    assert.ok(illegalBranch.issues.some((i) => i.code === 'NODE_VOLTAGE_MISMATCH'));
+
+    // 6. JSON round-trip & CSV NodeID column & 3D wire nodeId propagation
+    const reparsed = parseAndValidateCablingDocument(serializeCablingDocument(doc));
+    assert.equal(reparsed.ok, true);
+    if (reparsed.ok) {
+      assert.equal(reparsed.document.nodes.length, 1);
+      assert.equal(reparsed.document.nodes[0].nodeId, 'N-001');
+      assert.equal(reparsed.document.links[0].nodeId, 'N-001');
+    }
+
+    const csv = serializeCablingDocumentToCsv(doc);
+    assert.ok(csv.includes(',NodeID,'));
+    assert.ok(csv.includes('N-001'));
+
+    const wire3d = cablingLinkToCabinetWire(doc.links[0], 0);
+    assert.equal(wire3d?.nodeId, 'N-001');
+
+    // 7. Audit includes nodesSummary and accurate MC600AM undocumented pins
+    const audit = auditCablingDocument(doc);
+    assert.equal(audit.nodesSummary.length, 1);
+    assert.equal(audit.nodesSummary[0].memberLinks.length, 2);
+    const mcUndoc = getUndocumentedPinsForComponent(doc, 'mc600am');
+    assert.equal(audit.mc600amUndocumentedPins.length, mcUndoc.length);
+    assert.ok(!mcUndoc.some((p) => p.pinId === 'mc_y00'));
+
+    // 8. Dissolving node removes node cleanly without leaving dangling nodeId on links
+    const dissolved = dissolveNodeInDocument(doc, 'N-001', refDate);
+    assert.equal(dissolved.nodes.length, 0);
+    assert.equal(dissolved.links.length, 2);
+    assert.equal(dissolved.links[0].nodeId, undefined);
+    assert.equal(dissolved.links[1].nodeId, undefined);
+  }
+});
+
+
