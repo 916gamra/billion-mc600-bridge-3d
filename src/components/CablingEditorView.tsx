@@ -27,6 +27,7 @@ import {
   PIN_GROUP_LABELS_AR,
   PinGroupCategory,
   SIGNAL_ROLE_LABELS_AR,
+  VOLTAGE_CLASS_DOT_COLORS,
   VOLTAGE_CLASS_LABELS_AR,
   WIRE_COLOR_SWATCHES,
   createCablingLink,
@@ -41,16 +42,8 @@ import {
   suggestVoltageClass,
   validateCablingLink,
 } from '../data/cablingDocument';
+import { downloadTextFile } from '../utils/fileDownload';
 import { OneUiSelect, type SelectOptionItem } from './OneUiSelect';
-
-const VOLTAGE_DOT_COLORS: Record<CablingVoltageClass, string> = {
-  '24V_DC': '#f59e0b',
-  '220V_AC': '#f97316',
-  '380V_AC': '#ef4444',
-  ANALOG: '#06b6d4',
-  TC: '#10b981',
-  CAN: '#8b5cf6',
-};
 
 export type CablingPickSlot = 'from' | 'to' | null;
 
@@ -374,15 +367,7 @@ export const CablingEditorView: React.FC<CablingEditorViewProps> = ({
   const handleExportJson = () => {
     const json = serializeCablingDocument(cablingDoc);
     const filename = formatCablingExportFilename();
-    const blob = new Blob([json], { type: 'application/json;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = window.document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    window.document.body.appendChild(a);
-    a.click();
-    window.document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadTextFile(json, filename, 'application/json;charset=utf-8;');
     setStatusBanner({
       tone: 'ok',
       text: `تم تصدير ملف ${filename} (${cablingDoc.links.length} رابط).`,
@@ -816,7 +801,7 @@ export const CablingEditorView: React.FC<CablingEditorViewProps> = ({
               ).map((v) => ({
                 value: v,
                 label: VOLTAGE_CLASS_LABELS_AR[v],
-                dotColor: VOLTAGE_DOT_COLORS[v],
+                dotColor: VOLTAGE_CLASS_DOT_COLORS[v],
                 keywords: v,
               }))}
               menuMinWidth={220}

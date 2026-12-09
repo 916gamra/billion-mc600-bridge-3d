@@ -20,6 +20,7 @@ import {
   CablingVoltageClass,
   EditableComponentDescriptor,
   EditablePinDescriptor,
+  VOLTAGE_CLASS_DOT_COLORS,
   createCablingLink,
   findEditablePin,
   suggestConductorSection,
@@ -32,15 +33,6 @@ import { CameraPresetId } from '../three/cabinetScene';
 import { CablingPickSlot } from './CablingEditorView';
 import { groupEditablePins } from './CablingSpreadsheetTab';
 import { OneUiSelect } from './OneUiSelect';
-
-const VOLTAGE_DOT_COLORS: Record<CablingVoltageClass, string> = {
-  '24V_DC': '#f59e0b',
-  '220V_AC': '#f97316',
-  '380V_AC': '#ef4444',
-  ANALOG: '#06b6d4',
-  TC: '#10b981',
-  CAN: '#8b5cf6',
-};
 
 /* ──────────────────────────────────────────────────────────────────────────
  * MODE 2: COMPONENT-CENTRIC FIELD ENTRY ("حسب المكوّن")
@@ -319,7 +311,7 @@ export const CablingComponentCentricTab: React.FC<CablingComponentCentricTabProp
                 <section key={grp.group} className="space-y-1.5">
                   <h4 className="text-[11px] font-bold text-slate-600 dark:text-slate-300 border-b border-slate-900/[0.07] dark:border-white/[0.08] pb-1 flex items-center justify-between">
                     <span>{grp.label}</span>
-                    <span className="font-mono tabular-nums text-slate-400">
+                    <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400">
                       {grp.pins.length}
                     </span>
                   </h4>
@@ -347,7 +339,7 @@ export const CablingComponentCentricTab: React.FC<CablingComponentCentricTabProp
                                   {pin.arabicFunction}
                                 </span>
                                 <span
-                                  className="text-[10px] font-mono text-slate-400 dark:text-slate-500"
+                                  className="text-[10px] font-mono text-slate-600 dark:text-slate-400"
                                   dir="ltr"
                                 >
                                   {pin.allowedVoltages.join(' / ')}
@@ -507,7 +499,7 @@ export const CablingComponentCentricTab: React.FC<CablingComponentCentricTabProp
                                   options={pin.allowedVoltages.map((v) => ({
                                     value: v,
                                     label: v,
-                                    dotColor: VOLTAGE_DOT_COLORS[v],
+                                    dotColor: VOLTAGE_CLASS_DOT_COLORS[v],
                                   }))}
                                   menuMinWidth={160}
                                   className="w-full"

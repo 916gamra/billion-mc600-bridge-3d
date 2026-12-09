@@ -36,6 +36,7 @@ import {
   serializeCablingDocumentToCsv,
 } from '../data/cablingDocument';
 import { CameraPresetId } from '../three/cabinetScene';
+import { downloadTextFile } from '../utils/fileDownload';
 import { CablingPickSlot } from './CablingEditorView';
 import {
   CablingSpreadsheetTab,
@@ -67,18 +68,6 @@ export interface CablingWorkspaceViewProps {
   onFocusWireIn3D: (link: CablingLink) => void;
   onFocusComponent: (componentId: string) => void;
   onFocusPreset: (preset: CameraPresetId) => void;
-}
-
-function triggerFileDownload(content: string, filename: string, mimeType: string) {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = window.document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  window.document.body.appendChild(a);
-  a.click();
-  window.document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }
 
 export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
@@ -159,7 +148,7 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
   };
 
   const handleExportJson = () => {
-    triggerFileDownload(
+    downloadTextFile(
       serializeCablingDocument(cablingDoc),
       formatCablingExportFilename(),
       'application/json;charset=utf-8',
@@ -168,7 +157,7 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
   };
 
   const handleExportCsv = () => {
-    triggerFileDownload(
+    downloadTextFile(
       serializeCablingDocumentToCsv(cablingDoc),
       formatCablingCsvFilename(),
       'text/csv;charset=utf-8',
@@ -229,10 +218,12 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
     <section
       data-testid="cabling-workspace-panel"
       aria-label="مساحة عمل محرر الكابلاج الميداني"
-      className="flex-1 min-w-0 min-h-[680px] lg:min-h-0 lg:h-full oneui-floating-drawer rounded-[28px] flex flex-col overflow-hidden"
+      className={`flex-1 min-w-0 min-h-[680px] lg:min-h-0 lg:h-full oneui-floating-drawer rounded-[28px] flex flex-col overflow-hidden ${
+        fullscreenTable ? 'max-w-[1920px] w-full' : ''
+      }`}
     >
       {/* Top Workspace Header & Controls */}
-      <div className="px-3.5 sm:px-4 pt-3 pb-2.5 border-b border-slate-900/[0.08] dark:border-white/[0.09] space-y-2 shrink-0">
+      <div className="px-2.5 sm:px-4 pt-3 pb-2.5 border-b border-slate-900/[0.08] dark:border-white/[0.09] space-y-2 shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* Mode Segmented Control */}
           <div
@@ -257,7 +248,7 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
                   aria-selected={isActive}
                   data-testid={tab.testId}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`h-8 px-2.5 sm:px-3 rounded-full inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`h-8 px-2 sm:px-3 rounded-full inline-flex items-center gap-1 sm:gap-1.5 text-[10.5px] sm:text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
                       ? 'oneui-active-capsule'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'

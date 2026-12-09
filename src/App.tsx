@@ -621,7 +621,9 @@ export default function App() {
         <div
           className={
             activeWorkspace === 'CABLING_WORKSPACE'
-              ? 'w-full h-full pt-[74px] pb-3 px-3 lg:px-5 flex flex-col lg:flex-row gap-3 bg-[#e9eef6] dark:bg-[#080c13] overflow-y-auto lg:overflow-hidden tech-scroll'
+              ? `w-full h-full pt-[74px] pb-3 px-3 lg:px-5 2xl:px-6 flex flex-col lg:flex-row gap-3 2xl:gap-4 bg-[#e9eef6] dark:bg-[#080c13] overflow-y-auto lg:overflow-hidden tech-scroll ${
+                  cablingFullscreenTable ? 'justify-center' : ''
+                }`
               : 'absolute inset-0 w-full h-full'
           }
         >
@@ -630,7 +632,7 @@ export default function App() {
               activeWorkspace === 'CABLING_WORKSPACE'
                 ? cablingFullscreenTable
                   ? 'hidden'
-                  : 'relative w-full lg:w-[40%] xl:w-[42%] h-[220px] lg:h-full rounded-[28px] overflow-hidden border border-slate-900/[0.12] dark:border-white/[0.12] bg-[#070a10] shadow-lg shrink-0'
+                  : 'relative w-full lg:w-[40%] xl:w-[42%] 2xl:w-[44%] h-[220px] lg:h-full rounded-[28px] overflow-hidden border border-slate-900/[0.12] dark:border-white/[0.12] bg-[#070a10] shadow-lg shrink-0'
                 : 'absolute inset-0 w-full h-full'
             }
           >

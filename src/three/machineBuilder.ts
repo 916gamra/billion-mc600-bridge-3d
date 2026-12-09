@@ -5058,7 +5058,7 @@ export function buildBillionMachine(
   }
 
   // (Twin 90° parallel copper thermal-oil pipes + live-flexing braided thermal flexibles are routed inside machinePipingAssembly;
-  //  Right Wall 150kg Platform Scale, Left Wall 10-Bag Pallet Stack & Workshop Operator are built inside workshopLogisticsAssembly)
+  //  Right Wall 150kg Platform Scale is built inside workshopLogisticsAssembly)
 
   // Conical Bakelite Feed Hopper (Trémie, mounted squarely atop Central Feed Housing at x = 3.50)
   const hopperGroup = new THREE.Group();

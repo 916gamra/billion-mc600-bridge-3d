@@ -37,6 +37,7 @@ import {
 import { CablingDocument } from '../data/cablingDocument';
 import { CYCLE_PHASES, CycleStepId } from '../state/cycleMachine';
 import { SelectionTarget } from '../three/cabinetScene';
+import { downloadTextFile } from '../utils/fileDownload';
 import { InspectorDrawerShell } from './InspectorShell';
 import { ImageLightboxModal } from './ImageLightboxModal';
 import { CablingEditorView, CablingPickSlot } from './CablingEditorView';
@@ -329,15 +330,7 @@ const WireListView: React.FC<{
 
   const handleExportCsv = () => {
     const csv = generateWireListCsv(CABINET_SCHEMA);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'billion-mc600am-wire-list.csv';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadTextFile(csv, 'billion-mc600am-wire-list.csv', 'text/csv;charset=utf-8;');
   };
 
   const handlePrint = () => {

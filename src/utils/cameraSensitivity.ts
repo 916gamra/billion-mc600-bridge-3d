@@ -63,6 +63,16 @@ export function computeCameraSensitivityMultipliers(
   };
 }
 
+/**
+ * Returns the exact normalized [0..1] thumb travel ratio for a sensitivity percentage
+ * within [MIN_SENSITIVITY_PCT..MAX_SENSITIVITY_PCT] so visual track fill and tick marks
+ * align pixel-accurately with the native range thumb center.
+ */
+export function computeSensitivitySliderRatio(pctRaw: number): number {
+  const pct = clampSensitivityPct(pctRaw, DEFAULT_CAMERA_SENSITIVITY.movePct);
+  return (pct - MIN_SENSITIVITY_PCT) / (MAX_SENSITIVITY_PCT - MIN_SENSITIVITY_PCT);
+}
+
 export interface StorageLike {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;

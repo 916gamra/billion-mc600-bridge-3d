@@ -265,6 +265,15 @@ export const CABLING_DOMAIN_LABELS_AR: Record<CablingDomain, string> = {
   MACHINE_FIELD: 'كابلاج ميداني (الآلة XV)',
 };
 
+export const VOLTAGE_CLASS_DOT_COLORS: Record<CablingVoltageClass, string> = {
+  '24V_DC': '#f59e0b',
+  '220V_AC': '#f97316',
+  '380V_AC': '#ef4444',
+  ANALOG: '#06b6d4',
+  TC: '#10b981',
+  CAN: '#8b5cf6',
+};
+
 export const VOLTAGE_CLASS_LABELS_AR: Record<CablingVoltageClass, string> = {
   '24V_DC': '24V DC (تحكم / ملفات)',
   '220V_AC': '220V AC (ملفات KM / تشحيم)',

@@ -719,8 +719,11 @@ export class CabinetSceneController {
 
   private handleResize(): void {
     if (this.disposed) return;
-    const width = Math.max(this.container.clientWidth, 1);
-    const height = Math.max(this.container.clientHeight, 1);
+    const rawW = this.container.clientWidth;
+    const rawH = this.container.clientHeight;
+    if (rawW <= 0 || rawH <= 0) return;
+    const width = rawW;
+    const height = rawH;
     if (width === this.lastWidth && height === this.lastHeight) return;
     this.lastWidth = width;
     this.lastHeight = height;
@@ -782,7 +785,7 @@ export class CabinetSceneController {
     this.renderDirty = false;
 
     const now = performance.now();
-    const dt = Math.min((now - this.lastFrameTimeMs) / 1000, 0.1);
+    const dt = Math.min(Math.max((now - this.lastFrameTimeMs) / 1000, 0.001), 0.1);
     this.lastFrameTimeMs = now;
 
     let cameraMoving = false;
@@ -869,13 +872,14 @@ export class CabinetSceneController {
       }
     }
 
-    this.controls.update();
+    const controlsMoved = this.controls.update(this.isSoftwareGl ? undefined : dt);
     this.studioBay.syncCameraElevation(this.activeCamera.position.y);
     const pulsesActive = this.cabling.updatePulses(dt);
     this.renderer.render(this.scene, this.activeCamera);
 
     const needsNextFrame =
       this.renderDirty ||
+      controlsMoved ||
       cameraMoving ||
       plungerMoving ||
       pulsesActive ||

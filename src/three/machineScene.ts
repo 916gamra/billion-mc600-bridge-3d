@@ -706,8 +706,9 @@ export class MachineSceneController {
 
   private handleResize(): void {
     if (this.disposed) return;
-    const width = Math.max(this.container.clientWidth, 1);
-    const height = Math.max(this.container.clientHeight, 1);
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    if (width <= 0 || height <= 0) return;
     if (width === this.lastWidth && height === this.lastHeight) return;
     this.lastWidth = width;
     this.lastHeight = height;
@@ -758,7 +759,7 @@ export class MachineSceneController {
     this.renderDirty = false;
 
     const now = performance.now();
-    const rawDt = Math.min((now - this.lastFrameTimeMs) / 1000, 0.1);
+    const rawDt = Math.min(Math.max((now - this.lastFrameTimeMs) / 1000, 0.001), 0.1);
     this.lastFrameTimeMs = now;
     const simDt = this.isSoftwareGl ? 0.14 : rawDt;
 
@@ -822,7 +823,7 @@ export class MachineSceneController {
     }
 
     this.internalControlsUpdate = true;
-    const controlsMoved = this.controls.update();
+    const controlsMoved = this.controls.update(this.isSoftwareGl ? undefined : rawDt);
     this.internalControlsUpdate = false;
     this.studioBay.syncCameraElevation(this.camera.position.y);
     this.renderer.render(this.scene, this.camera);

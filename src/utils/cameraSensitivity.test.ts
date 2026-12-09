@@ -5,6 +5,7 @@ import {
   StorageLike,
   clampSensitivityPct,
   computeCameraSensitivityMultipliers,
+  computeSensitivitySliderRatio,
   loadCameraSensitivityFromStorage,
   persistCameraSensitivityToStorage,
   sensitivityPctToMultiplier,
@@ -58,4 +59,12 @@ test('camera sensitivity persists and restores safely from storage', () => {
     movePct: 50,
     zoomPct: 50,
   });
+});
+
+test('computeSensitivitySliderRatio maps [10..100] accurately onto [0..1] for thumb-aligned track fill', () => {
+  assert.equal(computeSensitivitySliderRatio(10), 0);
+  assert.equal(computeSensitivitySliderRatio(100), 1);
+  assert.ok(Math.abs(computeSensitivitySliderRatio(50) - 4 / 9) < 1e-9);
+  assert.equal(computeSensitivitySliderRatio(-10), 0);
+  assert.equal(computeSensitivitySliderRatio(180), 1);
 });

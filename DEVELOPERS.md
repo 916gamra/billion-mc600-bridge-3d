@@ -1,98 +1,113 @@
-# DEVELOPERS.md — البنية البرمجية والتصميم الهندسي للتطبيق
+# DEVELOPERS.md — المرجع المعماري والتقني للتطبيق
 
-يقدم هذا المستند شرحاً معمارياً وتقنياً مفصلاً للشيفرة المصدرية في مشروع **BILLION H 485/140 — MC600AM 3D Armoire & Machine Digital Twin**، موضحاً طبقات الفصل المعماري، هياكل البيانات، آلات الحالات (`Finite-State Machines`)، المحاكاة الحركية للآلة، ومحركات الرسوميات **Three.js**.
-
----
-
-## 1. الفلسفة المعمارية (`Architectural Separation`)
-
-يعتمد التطبيق على فصل صارم بين **4 طبقات مستقلة** لمنع تداخل منطق الحسابات الهندسية مع دورة حياة واجهة المستخدم أو كائنات **WebGL**:
-
-1. **طبقة المخططات والحقائق المرجعية (`src/data/`)**: تعريفات ساكنة وموثّقة (`Immutable Schemas`) تشمل الأبعاد، الإحداثيات المحلية، المرابط، الأسلاك، الأعطال، ونقاط الصيانة.
-2. **طبقة الحالات النقية والفيزياء الحركية (`src/state/` & `src/three/machineKinematics.ts` & `src/three/routingMath.ts`)**: دوال نقية (`Pure Functions`) خالية من أي اعتماد على **React** أو **DOM** أو **Three.js**، مما يسمح باختبارها مباشرة عبر **`node:test`** والتحقق من ثوابتها الهندسية رياضياً.
-3. **طبقة التوليد الإجرائي ومحركات العرض (`src/three/`)**: بناء المجسمات والأنسجة (`CanvasTexture`) وإدارة دورة حياة **`WebGLRenderer`** والـ **`Raycaster`** وتحرير الموارد الرسومية (`dispose()`).
-4. **طبقة العرض والتفاعل (`src/components/` & `src/App.tsx`)**: مكونات **React 19** وظيفية تستقبل لقطات الحالة المخنّقة زمنياً (`Throttled Telemetry`) دون إعادة تصيير (`Re-render`) بتردد 60Hz.
+يقدّم هذا المستند توثيقاً هندسياً شاملاً للشيفرة المصدرية في مشروع **BILLION H 485/140 — MC600AM 3D Armoire & Machine Digital Twin**، موضّحاً الفصل المعماري الصارم بين الطبقات، محركات **Three.js** المستقلة عن معدل التحديث (`60Hz–120Hz+`)، بنية محرر الكابلاج الميداني `v2`، نظام التصميم **Samsung One UI 8**، واستراتيجية الاختبارات الآلية والعمل دون إنترنت (**Offline-First PWA**).
 
 ---
 
-## 2. تفاصيل الوحدات البرمجية الرئيسية
+## 1. المعمارية وفصل الطبقات (`Layered Architecture`)
 
-### أ. مخطط الخزانة الكهربائية (`src/data/cabinetSchema.ts`)
-يمثل هذا الملف مصدر الحقيقة الوحيد للخزانة الكهربائية عبر الكائن **`CABINET_SCHEMA`** (`CabinetSchema`):
-- **الأنواع الأساسية**:
-  - `CircuitDomain`: يميز بين `'CONTROL_WEAK'` (إشارات 24V/التناسب)، `'POWER_RELAY'` (عزل الترحيل `EK112T` و `KM1/KM2`)، و `'STRONG_ELECTRIC'` (قدرة `380V/400V` وقاطع `DPX³ 160` والموزع و `VFD-VJ`).
-  - `RoutingCorridor`: يحدد **29 ممراً هندسياً** صريحاً تضمن عدم تداخل أسلاك التحكم مع أسلاك القدرة.
-  - `CabinetComponent` & `CabinetPin`: يضم **8 وحدات** تحتوي على **228 مربطاً** بإحداثيات محلية دقيقة (`offset: Vec3Tuple`)، وجه التثبيت (`side`)، نطاق الربط (`CABINET_PACK` أو `MACHINE_FIELD`)، وملاحظات الصيانة والتحذير الكهربائي.
-- **الدوال المساعدة**:
-  - `getPinWorldPosition(component, pin)`: تحسب الموقع العالمي لأي مربط بجمع موقع الوحدة والإزاحة المحلية.
-  - `findComponentById`, `findPin`, `findWireById`, `getWiresForPin`: استعلامات فورية للربط بين النموذج ثلاثي الأبعاد ولوحة الفحص.
+تعتمد الشيفرة على 4 طبقات متجهة للداخل فقط (`UI → State/Utils → Three.js Controllers → Immutable Data/Math`):
 
-### ب. مخطط الآلة الهندسي (`src/data/machineSchema.ts`)
-يُعرّف أبعاد ومكونات آلة **BILLION H 485/140** انطلاقاً من المرجع الهندسي **`Feuillet 5-18`**:
-- **`MACHINE_DIMENSIONS`**: ثوابت إحداثية موحدة (`floorY`, `baseTopY`, `axisY = 2.74`, `tieBarHalfY/Z`, ومحطات المحور الطولي `X` من `-6.42` عند أسطوانة الغلق إلى `+6.42` عند نهاية المحرك الهيدروليكي للبريمة) بحيث تتطابق الصفيحتان الثابتتان والأعمدة والركبة وعربة الحقن دون أي فجوات.
-- **`MACHINE_GROUPS`**: يربط الكود المنطقي بمجموعات **Three.js** الثلاث المستقلة (`baseGroup`, `clampingGroup`, `injectionGroup`).
-- **`MACHINE_PARTS`**: يصف **18 تجميعة فرعية** (`MachinePartSpec`) مع ربط كل تجميعة بزاوية الكاميرا المثلى (`MachineCameraPresetId`) ونقاط الصيانة الدورية (`MaintenancePointRef`).
-
-### ج. محرك توجيه الأسلاك المتعامد (`src/three/routingMath.ts` & `src/three/cablingEngine.ts`)
-- **`computeOrthogonalRoute(wire, fromWorld, toWorld, channels)`**:
-  - يحول أي اتصال ثنائي بين مربطين إلى سلسلة نقاط متعامدة حصرياً (`OrthogonalRoute`) عبر ممرات الخزانة (`trunkY`, `trunkX`) مع إزاحة الحارات (`laneOffset`) وطبقات العمق (`zLayer`) لتفادي التصادم البصري بين الأسلاك المتوازية.
-  - توفر دالة **`isStrictlyOrthogonal(route)`** تحققاً رياضياً من أن كل قطعة بين نقطتين تتغير على محور واحد فقط (`Δx`, `Δy`, أو `Δz`)، وتُستخدم دالة **`sampleRouteAt(route, t)`** للاستيفاء الخطي لموقع نبضات الإشارة.
-- **`CablingEngine`**:
-  - ينشئ أسطوانات الأسلاك ومفاصل الانحناء (`elbowSphereGeo`) وأغلفة التقاط غير مرئية عريضة (`HIT_RADIUS = 0.068`) لتسهيل النقر بالماوس دون تضخيم السمك البصري للسلك (`WIRE_RADIUS = 0.022`).
-  - يعيد استخدام كائنات الرياضيات المؤقتة (`_vecA`, `_vecB`, `_dir`, `_mid`, `_quat`) خارج حلقة الإطارات لمنع استهلاك الذاكرة (`Zero GC Pressure`)، ويدير تحريك 3 كرات نبض مضيئة (`PULSES_PER_WIRE = 3`) لكل سلك منشّط.
-
-### د. التوليد الإجرائي لعتاد الخزانة (`src/three/hardwareBuilders.ts`)
-- يبني **`buildCabinetHardware(schema)`** المجسمات ثلاثية الأبعاد لجميع الوحدات الثماني مع خرائط إضاءة **LED** ومرابط تفاعلية ومضخمات **Contactor Plunger** قابلة للتحريك في `KM1` و `KM2`.
-- **`createMc600FaceplateTexture`**: تولّد نسيج واجهة **PORCHESON MC600AM** عالي الدقة على `Canvas` مع الحفاظ التام على هندسة البراغي والمقابس وشعار `PORCHESON MC600AM` وإضافة مسميات الملحق السادس (**Appendix 6 — p. 86**) لجميع المداخل (`X00–X37`) والمخارج (`Y00–Y32`) وإشارات التناسب (`P1 Pressure`, `F1 Speed`, `P2 Back Press.`) بمحاذاة دقيقة بجانب الإطارات الحاجزة.
-- تتبع كافة الأشكال (`BufferGeometry`) والمواد (`Material`) والأنسجة (`Texture`) لتحريرها بالكامل عند إغلاق المشهد (`dispose()`).
-
-### هـ. آلة الحالات لدورة الخزانة (`src/state/cycleMachine.ts`)
-- نموذج حالة صريح (`CycleStepId: 0 | 1 | 2 | 3 | 4 | 5 | 6`) عبر **`cycleReducer`** يدعم الأفعال: `PLAY`, `PAUSE`, `STEP_NEXT`, `STEP_PREV`, `JUMP_STEP`, `RESET`, `TICK_COMPLETE`.
-- **`traceSignalPath(startWireId, schema)`**: خوارزمية اجتياز بياني (`Graph Traversal`) تتبع الإشارة من أي سلك أو مربط محدد عبر الروابط المتصلة داخل المكونات لكشف الدائرة الكاملة.
-
-### و. الحل الحركي للركبة والتنفيس وإنترلوك الآلة (`src/three/machineKinematics.ts`)
-ملف حسابي صرف يدير الفيزياء الميكانيكية ومنطق الـ **PLC** لآلة **BILLION H 485/140**:
-1. **`solveVToggleGeometry(clampProgress, mainCylRetract)`**:
-   - يحسب بدقة مثلثية إحداثيات الصفيحة المتحركة (`movingPlatenX`)، مفصل الركبة السفلي (`knuckle`)، زوايا الذراعين الثابتين (`rearVLink`, `frontVLink` بطول صارم `armLength = 1.425`)، موضع الـ `crossheadX`، وصلة الدفع (`driveLinkLength = 0.95`)، وتراجع ذراع الأسطوانة الكبيرة (`mainCylRodTipX` بإزاحة `0.22` عند فك القفل)، بالإضافة إلى زاوية وطول الأسطوانة الصغيرة (`secCylAngle`, `secCylLength`) المثبتة في المحور الوسطي `(-3.35, 3.66)`.
-2. **`isHydraulicInterlockSafe(ctrl)`**:
-   - يمنع أي حركة هيدروليكية إذا كان المحرك متوقفاً (`!ctrl.motorOn`) أو كانت أبواب الأمان مفتوحة (`ctrl.doorsMode === 'OPEN'`) مع إرجاع سبب الإنترلوك بالعربية.
-3. **`stepMachineSimulation(prevCtrl, prevSnap, dtRaw)`**:
-   - ينفذ آلة حالات التنفيس (**`DegassingPhase`**) بالتسلسل الفعلي الصارم:
-     `PRE_CLOSE` → `RETRACT_MAIN_CYL` (تراجع `Vérin Principal` أولاً) → `OPEN_V_TOGGLE` (انثناء الركبة عكسياً وفتح خط الفصل وتنفيس الغازات) → `VENT_HOLD` → `RELOCK_TOGGLE` → `EXTEND_MAIN_CYL` → `IDLE`.
-   - يدير أيضاً دورة الأوتوماتيك ونصف الأوتوماتيك (**`AutoCyclePhase`**)، حركة الفوهة، الحقن، التلدين (`CHARGING` مع دوران البريمة وحساس `B5`)، وحدة القذف، وقائمة الملفات النشطة (`activeSolenoids: YVxx`) والمداخل اللحظية (`activeInputs: X00–X16`).
-
-### ز. بناء ومشهد الآلة ثلاثي الأبعاد (`src/three/machineBuilder.ts` & `src/three/machineScene.ts`)
-- **`buildBillionMachine`**: يبني الهيكل الكامل مع:
-  - نقطة ارتكاز وسطية مفتوحة من جهة المشغل (`+Z`) تعتمد على عمود خلفي وجسر علوي مثبت على عمود الربط العلوي لضمان رؤية كاملة للركبة والأسطوانة الصغيرة.
-  - 5 صمامات **CETOP** و 10 ملفات **24V DC (`YV00–YV17`)** بمؤشرات **DIN LED** حية (`solenoidLedMats`) ومحول الضغط `PRS`.
-  - الحساسات الميدانية المثبتة فعلياً على الهيكل: `LS1/LS3`, `LS2/LS4`, المسطرتين `AD1`/`AD2` مع منزلقاتهما المتحركة (`ad1WiperGroup`, `ad2WiperGroup`), حساس `B5` خلف غطاء المحرك الهيدروليكي، ومزدوجات `K0–K5` مع توهج حراري (`heaterGlowMats`).
-- **`CabinetSceneController` و `MachineSceneController`**:
-  - يديران `WebGLRenderer` و `OrbitControls` و `RoomEnvironment` IBL و `ResizeObserver`.
-  - يكتشفان تلقائياً بيئات التصيير البرمجي (**`detectSoftwareWebGL`** مثل `SwiftShader`) ويطبقان جدولة تصيير عند الطلب (`On-Demand Rendering`) مع مزامنة **`gl.fenceSync`** في `afterDraw()` لتفادي اختناق المتصفح أو مهلات الالتقاط.
-  - يتحكم `MachineSceneController` في تغذية الـ `React` بالقياسات الحية بتردد مخنّق (`<= 6Hz` أو فوراً عند تغير الطور أو التوقف) عبر `onTelemetryUpdate`.
-
-### ح. واجهة المستخدم والـ PWA (`src/App.tsx`, `src/components/`, `src/hooks/`)
-- **`App.tsx`**: يدير التبديل بين تبويبي **`ARMOIRE`** و **`MACHINE`**، شريط البحث الفوري عن المكونات والمرابط والأسلاك، ودورة الخزانة الكهربائية.
-- **`InspectorPanel.tsx`**: يوفر 4 تبويبات متخصصة للخزانة (`INSPECT`, `IO_MATRIX` لعرض المرابط وتغيير التغذية، `FAULTS` لمحاكاة الأعطال، `PHOTOS` للصور المرجعية).
-- **`ControlBar.tsx`**: الشريط السفلي للخزانة (تحكم الدورة، مرشحات الفئات، زوايا الكاميرا، فتح غطاء `VFD-VJ`، ووضع `Drafting`).
-- **`MachineView.tsx`**: يدير مشهد الآلة 3D مع شريط سفلي من صفّين (لوحة **PLC** + أزرار الحركة الميكانيكية + زوايا الكاميرا + إخفاء الباب + مقطع البريمة + نافذة دليل `BILLION 5–18`)، بالإضافة إلى درج الفحص الجانبي للمكونات الـ 18 ونقاط التزييت والصيانة والقياسات الحية (`X`, `YV`, `°C`, `Bar`).
-- **`PWAControls.tsx` & `usePWAInstall.ts` & `vite.config.ts`**: إدارة حدث `beforeinstallprompt`، مؤشر العمل دون إنترنت، وتسجيل `Service Worker` عبر `registerSW` في `src/main.tsx`.
+1. **طبقة المخططات والحقائق المرجعية (`src/data/`)**:
+   - مخططات ساكنة وموثّقة خالية من أي اعتماد على DOM أو WebGL.
+   - تشمل `cabinet/` (`10` وحدات، `253+` مربطاً، `89` سلكاً مرجعياً، `7` أعطال)، `cablingDocument.ts` (نموذج المستند الميداني `v2` والتحقق والتدقيق والتصدير)، `machineSchema.ts` (`18` تجميعة، أبعاد `Feuillet 5-18`)، `machineSensorWiring.ts` (حساسات `XV` وعلب `JB-01..JB-04`)، و `preventiveMaintenanceCatalog.ts`.
+2. **طبقة المنطق النقي والفيزياء وآلات الحالات (`src/state/`, `src/utils/`, `src/three/*State.ts`, `src/three/*Kinematics.ts`, `src/three/routingMath.ts`, `src/three/cablingFilterRules.ts`, `src/three/machineAlerts.ts`, `src/three/worldBounds.ts`)**:
+   - دوال نقية (`Pure Functions`) قابلة للاختبار الحتمي عبر `node:test` (`npx --yes tsx --test`) خلال ثوانٍ دون متصفح.
+3. **طبقة الرسوميات الثلاثية الأبعاد (`src/three/`)**:
+   - التوليد الإجرائي الكامل للمجسمات والأنسجة (`CanvasTexture`) دون ملفات `.glb` أو صور خارجية.
+   - 3 متحكمات رئيسية: `CabinetSceneController`، `MachineSceneController`، و **`StudioAssemblySceneController`** (`studioSceneBase.ts`) الذي يوحّد دورة حياة الاستوديوهات الفرعية الستة (`LubePump`, `RadialMotor`, `BakeliteScrew`, `HydraulicCentral`, `Distributor`, `OilThermoregulator`).
+4. **طبقة واجهة المستخدم (`src/components/`, `src/App.tsx`)**:
+   - مكونات **React 19** وظيفية مع تحميل كسول (`React.lazy`) للفضاءات الثانوية + تحمية هادئة أثناء خمول المتصفح (`scheduleIdleWorkspacePrefetch`).
+   - بث القياسات من مشاهد 3D إلى React مخنّق زمنياً (`<= 6–7Hz`) لمنع إعادة تصيير React بتردد 60Hz/120Hz.
 
 ---
 
-## 3. الاختبارات والتحقق الهندسي (`Verification & Testing`)
+## 2. هندسة الأداء لمعدلات التحديث العالية (`60Hz → 120Hz / 144Hz`) و WebGL البرمجي
 
-تم عزل الثوابت الهندسية وآلات الحالات لتكون قابلة للاختبار خارج بيئة المتصفح:
-- **`src/three/routingMath.test.ts`**: يضمن أن جميع الأسلاك الـ 62 في `CABINET_SCHEMA` متعامدة بصرامة (`90°`) وأن الاستيفاء `sampleRouteAt` دقيق عند الأطراف والمنتصف.
-- **`src/state/cycleMachine.test.ts`**: يتحقق من سلامة انتقالات `cycleReducer`، تتبع الإشارات، وتطابق أعداد المرابط (120 لـ `MC600AM`، 9 لـ `LRS-350-24`، 20 لـ `KM1/KM2`، 28 لـ `EK112T`، 16 لـ `VFD-VJ`، 8 لـ `DPX3`، 12 لـ `Répartiteur`، 15 لـ `BILLION Machine Bar`).
-- **`src/data/machineSchema.test.ts`**: يختبر وجود المجموعات الثلاث والـ 18 تجميعة، ثبات أطوال أذرع `Single V-Toggle` رياضياً عبر كامل الشوط `[0, 1]` دون انفصال، تفعيل إنترلوك `PLC` عند توقف المحرك أو فتح الباب، وأسبقية تراجع `Vérin Principal` قبل انثناء الركبة أثناء `Degassing`.
+### أ. استقلالية معدل الإطارات (`Frame-Rate Independence`)
+تم ضمان تطابق سرعة الفيزياء وتخامد الكاميرا بين شاشات `60Hz` و `90Hz` و `120Hz` و `144Hz` في كافة المتحكمات الثلاثة (`cabinetScene.ts`, `machineScene.ts`, `studioSceneBase.ts`):
+- يُحسب فارق الزمن بدقة عالية ويُقيّد ضمن مجال آمن:
+  ```ts
+  const dt = Math.min(Math.max((now - this.lastFrameTimeMs) / 1000, 0.001), 0.1);
+  ```
+  الحد الأدنى `0.001s` يمنع القسمة على الصفر أو تجمد الإطارات المتلاحقة على شاشات 120Hz–240Hz، والحد الأعلى `0.1s` يمنع قفزات الفيزياء عند العودة من تبويب خامل.
+- تُمرَّر `dt` مباشرة إلى **`OrbitControls.update(dt)`** (مدعومة أصلاً في Three.js r187) بحيث يتلاشى قصور الكاميرا (`dampingFactor = 0.095`) بالمعدل الزمني نفسه تماماً على 60Hz و 120Hz، مع متابعة قيمة الإرجاع `controlsMoved` داخل `needsNextFrame` لإكمال التباطؤ بسلاسة قبل التوقف في وضع التصيير عند الطلب (`On-Demand Rendering`).
+- جميع انتقالات زوايا الكاميرا ولسان الكونتاكتورات (`KM1/KM2 Plungers`) تستخدم التخامد الأسي `THREE.MathUtils.damp(current, target, lambda, dt)` بدلاً من `lerp` بثابت إطاري.
+- يُحصر `devicePixelRatio` على وحدات GPU إلى `Math.min(window.devicePixelRatio, 2)` للحفاظ على سلاسة 120Hz على شاشات 4K/Retina دون استنزاف Fill-rate.
 
-### قواعد التطوير والتوسعة (`Contribution Rules`)
-1. **تعديل الأسلاك أو المرابط**: يبدأ دائماً من `src/data/cabinetSchema.ts` مع الحفاظ على ممر توجيه (`RoutingCorridor`) صحيح والتحقق عبر `routingMath.test.ts`.
-2. **تعديل ميكانيكا الآلة**: يتم تحديث المنطق الرياضي في `src/three/machineKinematics.ts` أولاً ثم ربط المجموعات في `src/three/machineBuilder.ts` و `src/three/machineScene.ts` دون تخصيص كائنات `THREE.Vector3` أو `Geometry` داخل حلقة التصيير.
-3. **إلزامية الفحص قبل الاعتماد**:
-   ```bash
-   npx --yes tsx --test src/three/routingMath.test.ts src/state/cycleMachine.test.ts src/data/machineSchema.test.ts
-   npm run lint
-   npm run build
-   ```
+### ب. الكشف عن التصيير البرمجي (`Software WebGL Guard`)
+تقرأ `detectSoftwareWebGL()` (`src/three/webglUtils.ts`) اسم المعالج الرسومي عبر `WEBGL_debug_renderer_info` (لمعالجة `SwiftShader / llvmpipe / WARP`) وتُكيّف **تكلفة التصيير فقط** (دقة البكسل `1.0`، تعطيل الظلال ومضاد التعرج، وجدولة الإطارات عبر `gl.fenceSync` داخل `afterDraw()`). تبقى هندسة المشهد والإضاءة و `RoomEnvironment` IBL مطابقة تماماً لمستخدمي GPU.
+
+### ج. استمرارية سياق WebGL في وضع الشاشة المقسّمة (`Zero-Teardown Split Viewport`)
+في `src/App.tsx`، يبقى عنصر `<div ref={canvasMountRef} />` نفسه مُركَّباً (`mounted`) دون تدمير عند التبديل بين **`ARMOIRE`** و **`CABLING_WORKSPACE`** (`isArmoireWebglActive`)، ويقوم `ResizeObserver` داخل `CabinetSceneController` بتعديل أبعاد `WebGLRenderer` ونسبة العرض (`camera.aspect`) تلقائياً مع الحفاظ على سياق WebGL وحالة الكاميرا والأسلاك.
+
+---
+
+## 3. محرر الكابلاج الميداني (`src/data/cablingDocument.ts` + `src/components/Cabling*`)
+
+### أ. نموذج المستند (`CablingDocument v2`)
+- **ترقية عكسية آمنة (`v1 → v2`)**: تقبل `parseAndValidateCablingDocument()` ملفات `v1` و `v2` وتملأ الحقول المضافة تلقائياً (`conductorSection`, `cableTag`, `junctionBox`, `sourceOfTruth`, `lastVerifiedAt`, `groupId`, `plantLocation`, `author`, `policy`).
+- **التحقق الهندسي الصارم (`validateCablingLink` & `auditCablingDocument`)**:
+  - أخطاء حظر (`error`): `SELF_LOOP`, `ENDPOINT_NOT_FOUND`, `VOLTAGE_MISMATCH`, `STRONG_WEAK_NO_ISOLATION`, `DIRECTION_CONFLICT`, `DUPLICATE_LINK`.
+  - تحذيرات وملاحظات هندسية (`warning / info`): `SECTION_UNDERSIZED_WARN` (مقطع سلك أصغر من المسموح لـ `220V/380V`)، `FIELD_UNSPECIFIED_WARN`، `RELAY_COIL_POLARITY_WARN`، `EK112T_SINK_INFO`، `MULTI_DROP_INFO` (تفرع عدة أسلاك من نفس البرغي)، و `MISSING_PAIR_WARN` على مستوى المستند (كشف نقص زوج `CAN-H/CAN-L` أو `TC+/TC-` أو أطوار `380V 3Ph`).
+- **التخزين والنسخ الاحتياطي المحلي**:
+  - `localStorage` للمستند النشط واللقطات المؤرّخة (`loadCablingSnapshots`, `saveCablingSnapshot`, `deleteCablingSnapshot`).
+  - التصدير عبر أداة موحّدة `src/utils/fileDownload.ts` بصيغتي JSON (`v2`) و **CSV (RFC-4180 + UTF-8 BOM)**.
+
+### ب. ضبط النبضات الحية (`src/three/cablingFilterRules.ts` & `src/three/cablingEngine.ts`)
+- تُعطَّل نبضات الأسلاك المخصّصة تلقائياً في وضع السكون (`!ctx.hasSimulation`) إلا عند التحديد أو التحويم، وتخضع لسياسة `policy.requireVerificationForSimulation` عند تفعيلها بحيث لا تُنشَّط في المحاكاة إلا الروابط الموثّقة ميدانياً (`verified === true`).
+
+---
+
+## 4. نظام التصميم الموحّد وقائمة `OneUiSelect`
+
+- **ثيم مزدوج حقيقي (`Light / Dark`)**: مُفعّل عبر `@custom-variant dark (&:where(.dark, .dark *));` في `src/index.css` وإدارة `src/utils/uiTheme.ts` مع إقران كامل لكل الأسطح والحدود والنصوص لضمان تباين **WCAG AA**.
+- **`OneUiSelect` (`src/components/OneUiSelect.tsx` + `src/utils/selectLayout.ts`)**:
+  - يستبدل 100% من عناصر `<select>` الأصلية عبر التطبيق (`ControlBar`, `CablingEditorView`, `CablingSpreadsheetTab`, `CablingComponentAuditTabs`).
+  - يُصيّر القائمة داخل `document.body` عبر `createPortal` لتفادي القص داخل الجداول والأرصفة القابلة للتمرير.
+  - تحسب الدالة النقية `computeDropdownGeometry()` التموضع الذكي: الانقلاب التلقائي للأعلى قرب أسفل الشاشة (مثل شريط `ControlBar`)، ومحاذاة RTL/LTR، وتقييد العرض ضمن هوامش الشاشة (`390px → 2560px`).
+  - يدعم 3 أنماط (`field`, `pill`, `compact`)، البحث الحي التلقائي عند `>= 8` خيارات، التجميع (`group`)، مؤشرات الألوان (`VOLTAGE_CLASS_DOT_COLORS`)، والتنقل الكامل بلوحة المفاتيح (`ArrowUp/Down`, `Home/End`, `Enter`, `Escape`).
+
+---
+
+## 5. حدود القاعات وحساسية الكاميرا العالمية (`worldBounds.ts` & `cameraSensitivity.ts`)
+
+- **`WORLD_BOUNDS_CONFIGS`**: يعرّف قاعات عرض فسيحة لجميع الفضاءات الـ 9 مع مدار درون حر `360°` وسماح بميلان الكاميرا لفحص أسفل الآلة والخزانة مع حماية من الـ Gimbal Lock (`maxPolarAngle = Math.PI - 0.14`) وظهور تدريجي للأرضية من الأسفل.
+- **`cameraSensitivity.ts`**: يحفظ نسبتي حساسية الحركة والتقريب (`10%–100%`، الافتراضي `50%` = معامل المصنع `1.0×`) ويبث التحديث فورياً عبر حدث مخصّص إلى كافة مثيلات `OrbitControls` النشطة.
+
+---
+
+## 6. جاهزية العمل دون إنترنت (`Offline-First PWA`)
+
+- **`vite.config.ts`**: يستخدم `vite-plugin-pwa` مع **Workbox** (`cleanupOutdatedCaches: true`, `navigateFallback: '/index.html'`, حد تخزين `8 MB` للملف الواحد).
+- **أصول نظيفة 100%**: يحتوي `public/assets/aistudio/` حصراً على الـ **78** صورة ومرجعاً الموثّقة والمستخدمة فعلياً في الشيفرة (بعد إزالة 92 ملفاً غير مستخدم بسعة ~56 MB)، دون أي روابط خارجية (`0 external CDN/Font URLs`).
+- **`src/utils/offlinePreload.ts` & `src/components/SplashScreen.tsx`**: يفحصان فعلياً تسجيل `Service Worker` و `Cache Storage API` ويعرضان حالة الجاهزية الحقيقية، مع دعم `?autostart=1` لتخطي شاشة الإقلاع في الاختبارات والروابط العميقة.
+
+---
+
+## 7. الاختبارات والتحقق الهندسي (`114 Tests / 15 Suites`)
+
+| ملف الاختبار | نطاق التحقق |
+| :--- | :--- |
+| `src/data/cabinet/audit.test.ts` | تدقيق المخطط المرجعي للخزانة (الـ 10 وحدات، 89 سلكاً، سلامة المرابط والألوان) |
+| `src/data/cablingDocument.test.ts` | مخطط الكابلاج v2، الترقية العكسية من v1، تصدير CSV، Multi-Drop، وكشف الأزواج الناقصة |
+| `src/data/machineSchema.test.ts` | المجموعات الـ 3، الـ 18 تجميعة، أطوال أذرع `Single V-Toggle`، الإنترلوك، وتسلسل `Degassing` |
+| `src/data/machineSensorWiring.test.ts` | حساسات `XV`، علب التجميع `JB-01..JB-04`، وتوجيه الأنابيب المتعامدة |
+| `src/state/cycleMachine.test.ts` | انتقالات `cycleReducer` (6 مراحل)، تتبع مسار الإشارة، وأعداد المرابط |
+| `src/three/routingMath.test.ts` | تعامد `90°` لجميع الأسلاك المرجعية ودقة الاستيفاء `sampleRouteAt` |
+| `src/three/cablingFilterRules.test.ts` | تصفية الفئات والمكوّنات، منع نبضات السكون، وسياسة التوثيق الميداني |
+| `src/three/machineAlerts.test.ts` | أولويات تحذيرات `PLC` (القاذفات، القفل، الباب، المعالجة الحرارية) وأزرار الحل الفوري |
+| `src/three/worldBounds.test.ts` | حدود الكاميرا لجميع الفضاءات، حماية أسفل الأرضية، ومدار 360° للخزانة |
+| `src/three/assemblies/pipeRoutingMath.test.ts` | تعامد وتوازي الأنابيب والوصلات المرنة وتجنب التداخل الهندسي |
+| `src/three/assemblies/*State.test.ts` (5 ملفات) | فيزياء الاستوديوهات الفرعية (مضخة التشحيم، المحرك الشعاعي، اللولب، المحطة الهيدروليكية، الموزعات 4/3، مسخّن الزيت) |
+| `src/utils/selectLayout.test.ts` | التموضع الذكي لـ `OneUiSelect`، الانقلاب للأعلى، التقييد على الشاشات الضيقة، البحث والتنقل بلوحة المفاتيح |
+| `src/utils/cameraSensitivity.test.ts` | تحويل نسب الحساسية وتخزينها واستعادتها بأمان |
+| `src/utils/offlinePreload.test.ts` | تخطي الإقلاع، حساب التقدم، وصياغة رسائل الجاهزية المحلية |
+| `src/utils/uiTheme.test.ts` | تبديل وتخزين الوضع الفاتح والداكن |
+
+### أوامر التحقق الإلزامية قبل أي إصدار
+```bash
+npx --yes tsx --test $(find src -name '*.test.ts' | sort -u)
+npx --yes tsc --noEmit --noUnusedLocals --noUnusedParameters
+npm run build
+```

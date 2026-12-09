@@ -28,6 +28,7 @@ import {
   DEFAULT_CAMERA_SENSITIVITY,
   MAX_SENSITIVITY_PCT,
   MIN_SENSITIVITY_PCT,
+  computeSensitivitySliderRatio,
 } from '../utils/cameraSensitivity';
 import { UiTheme } from '../utils/uiTheme';
 
@@ -216,16 +217,12 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
     cameraSensitivity.movePct !== DEFAULT_CAMERA_SENSITIVITY.movePct ||
     cameraSensitivity.zoomPct !== DEFAULT_CAMERA_SENSITIVITY.zoomPct;
 
-  const moveFillPct = `${Math.round(
-    ((cameraSensitivity.movePct - MIN_SENSITIVITY_PCT) /
-      (MAX_SENSITIVITY_PCT - MIN_SENSITIVITY_PCT)) *
-      100,
-  )}%`;
-  const zoomFillPct = `${Math.round(
-    ((cameraSensitivity.zoomPct - MIN_SENSITIVITY_PCT) /
-      (MAX_SENSITIVITY_PCT - MIN_SENSITIVITY_PCT)) *
-      100,
-  )}%`;
+  const moveRatio = computeSensitivitySliderRatio(cameraSensitivity.movePct);
+  const zoomRatio = computeSensitivitySliderRatio(cameraSensitivity.zoomPct);
+  const defaultTickRatio = computeSensitivitySliderRatio(
+    DEFAULT_CAMERA_SENSITIVITY.movePct,
+  );
+  const defaultTickLeft = `calc(10px + (100% - 20px) * ${defaultTickRatio.toFixed(6)})`;
 
   const activeMeta =
     WORKSPACE_TABS.find((t) => t.id === activeWorkspace) ?? WORKSPACE_TABS[0];
@@ -304,19 +301,27 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
             aria-haspopup="dialog"
             aria-label="إعدادات حساسية حركة الكاميرا والزوم"
             title="حساسية الكاميرا والزوم"
-            className={`oneui-floating-bar w-12 h-12 sm:w-[54px] sm:h-[54px] rounded-full inline-flex items-center justify-center transition-all duration-150 cursor-pointer active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/70 ${
-              cameraSettingsOpen
-                ? 'ring-2 ring-sky-500/55 text-sky-700 dark:ring-sky-400/60 dark:text-sky-300'
-                : isSensitivityModified
-                  ? 'text-sky-700 hover:text-sky-900 dark:text-sky-300 dark:hover:text-white'
-                  : 'text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white'
-            }`}
+            className="oneui-floating-bar w-[52px] h-[52px] sm:w-[56px] sm:h-[56px] p-1.5 rounded-full inline-flex items-center justify-center transition-transform duration-150 cursor-pointer active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-500/60 dark:focus-visible:ring-slate-300/60"
           >
-            <Settings
-              className={`w-5 h-5 transition-transform duration-200 ${
-                cameraSettingsOpen ? 'rotate-45' : ''
+            <span
+              className={`relative w-full h-full rounded-full inline-flex items-center justify-center transition-colors duration-150 ${
+                cameraSettingsOpen
+                  ? 'oneui-primary-cta'
+                  : 'bg-slate-900/[0.045] hover:bg-slate-900/[0.09] text-slate-700 hover:text-slate-950 dark:bg-white/[0.06] dark:hover:bg-white/[0.12] dark:text-slate-200 dark:hover:text-white'
               }`}
-            />
+            >
+              <Settings
+                className={`w-[19px] h-[19px] transition-transform duration-200 ${
+                  cameraSettingsOpen ? 'rotate-45' : ''
+                }`}
+              />
+              {isSensitivityModified && !cameraSettingsOpen && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-slate-700 dark:bg-slate-200 ring-2 ring-white dark:ring-[#131b29]"
+                />
+              )}
+            </span>
           </button>
 
           {cameraSettingsOpen && (
@@ -324,15 +329,16 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
               role="dialog"
               aria-label="ضبط حساسية الكاميرا والزوم"
               data-testid="camera-settings-popover"
-              className="absolute top-[calc(100%+10px)] right-0 w-[308px] sm:w-[332px] max-w-[calc(100vw-24px)] oneui-floating-drawer rounded-[26px] p-4 z-40"
+              className="absolute top-[calc(100%+10px)] right-0 w-[316px] sm:w-[344px] max-w-[calc(100vw-24px)] oneui-dock-shell rounded-[28px] p-3.5 z-40"
             >
-              <div className="flex items-start justify-between gap-3">
+              {/* One UI 8 Header Row */}
+              <div className="flex items-center justify-between gap-3 px-1 pb-2.5">
                 <div className="min-w-0">
-                  <h2 className="text-[13px] font-bold text-slate-900 dark:text-slate-50 leading-snug">
+                  <h2 className="text-[13.5px] font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-snug">
                     حساسية الكاميرا والتحكم
                   </h2>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    القيمة الافتراضية المعايرة هي 50%
+                    القيمة الافتراضية المعايرة 50%
                   </p>
                 </div>
 
@@ -342,10 +348,10 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
                   onClick={onResetCameraSensitivity}
                   disabled={!isSensitivityModified}
                   aria-label="إعادة الحساسية إلى 50%"
-                  className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[11px] font-semibold border transition-all shrink-0 ${
+                  className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[11px] font-semibold transition-colors shrink-0 ${
                     isSensitivityModified
-                      ? 'bg-sky-500/12 hover:bg-sky-500/20 border-sky-500/35 text-sky-800 dark:bg-sky-400/15 dark:hover:bg-sky-400/25 dark:border-sky-400/40 dark:text-sky-200 cursor-pointer'
-                      : 'bg-slate-900/[0.03] border-slate-900/[0.08] text-slate-400 dark:bg-white/[0.03] dark:border-white/[0.08] dark:text-slate-500 opacity-60 cursor-default'
+                      ? 'oneui-primary-cta cursor-pointer'
+                      : 'oneui-capsule-track text-slate-400 dark:text-slate-500 opacity-70 cursor-default'
                   }`}
                 >
                   <RotateCcw className="w-3 h-3" />
@@ -353,105 +359,144 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
                 </button>
               </div>
 
-              <div className="my-3 border-t border-slate-900/[0.08] dark:border-white/[0.08]" />
-
-              <div className="space-y-3.5">
+              {/* Samsung One UI 8 Grouped Settings Section Card */}
+              <div className="oneui-section-tray rounded-[20px] divide-y divide-slate-900/[0.075] dark:divide-white/[0.08]">
                 {/* Slider 1: Orbit & Pan Movement Sensitivity */}
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="p-3.5">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
                     <label
                       htmlFor="camera-move-sensitivity-slider"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100"
+                      className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100"
                     >
-                      <Move className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <span className="w-7 h-7 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] inline-flex items-center justify-center shrink-0">
+                        <Move className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
+                      </span>
                       <span>حساسية حركة الفأرة والكاميرا</span>
                     </label>
                     <span
                       data-testid="camera-move-sensitivity-value"
                       dir="ltr"
-                      className="text-xs font-mono font-bold tabular-nums text-sky-700 dark:text-sky-300"
+                      className="px-2.5 py-0.5 rounded-full bg-slate-900/[0.07] dark:bg-white/[0.09] text-[11.5px] font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100"
                     >
                       {cameraSensitivity.movePct}%
                     </span>
                   </div>
-                  <input
-                    id="camera-move-sensitivity-slider"
-                    data-testid="camera-move-sensitivity-slider"
-                    type="range"
-                    dir="ltr"
-                    min={MIN_SENSITIVITY_PCT}
-                    max={MAX_SENSITIVITY_PCT}
-                    step={5}
-                    value={cameraSensitivity.movePct}
-                    onChange={(e) =>
-                      onChangeCameraSensitivity({
-                        movePct: Number(e.target.value),
-                      })
-                    }
-                    style={{ '--range-pct': moveFillPct } as React.CSSProperties}
-                    className="oneui-range-slider"
-                  />
-                  <div
-                    dir="ltr"
-                    className="relative flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 mt-1 px-0.5"
-                  >
-                    <span>10%</span>
-                    <span className="absolute left-[44.44%] -translate-x-1/2 font-semibold text-slate-500 dark:text-slate-400">
-                      50%
-                    </span>
-                    <span>100%</span>
+
+                  <div className="relative" dir="ltr">
+                    <input
+                      id="camera-move-sensitivity-slider"
+                      data-testid="camera-move-sensitivity-slider"
+                      type="range"
+                      dir="ltr"
+                      min={MIN_SENSITIVITY_PCT}
+                      max={MAX_SENSITIVITY_PCT}
+                      step={5}
+                      value={cameraSensitivity.movePct}
+                      onChange={(e) =>
+                        onChangeCameraSensitivity({
+                          movePct: Number(e.target.value),
+                        })
+                      }
+                      style={{ '--range-ratio': moveRatio } as React.CSSProperties}
+                      className="oneui-range-slider"
+                    />
+
+                    {/* Pixel-aligned Samsung scale ticks matching thumb travel endpoints [10px .. calc(100% - 10px)] */}
+                    <div aria-hidden="true" className="relative h-2 mt-0.5">
+                      <span className="absolute left-[10px] top-0.5 -translate-x-1/2 w-[2px] h-1.5 rounded-full bg-slate-400/65 dark:bg-slate-500/65" />
+                      <span
+                        style={{ left: defaultTickLeft }}
+                        className="absolute top-0 -translate-x-1/2 w-[2px] h-2 rounded-full bg-slate-500/90 dark:bg-slate-400/90"
+                      />
+                      <span className="absolute right-[10px] top-0.5 translate-x-1/2 w-[2px] h-1.5 rounded-full bg-slate-400/65 dark:bg-slate-500/65" />
+                    </div>
+
+                    <div className="relative h-4 mt-0.5 text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      <span className="absolute left-[10px] -translate-x-1/2">
+                        10%
+                      </span>
+                      <span
+                        style={{ left: defaultTickLeft }}
+                        className="absolute -translate-x-1/2 font-semibold text-slate-700 dark:text-slate-300"
+                      >
+                        50%
+                      </span>
+                      <span className="absolute right-[10px] translate-x-1/2">
+                        100%
+                      </span>
+                    </div>
                   </div>
                 </div>
 
                 {/* Slider 2: Wheel / Pinch Zoom Sensitivity */}
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="p-3.5">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
                     <label
                       htmlFor="camera-zoom-sensitivity-slider"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100"
+                      className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100"
                     >
-                      <ZoomIn className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <span className="w-7 h-7 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] inline-flex items-center justify-center shrink-0">
+                        <ZoomIn className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
+                      </span>
                       <span>حساسية التقريب والزوم</span>
                     </label>
                     <span
                       data-testid="camera-zoom-sensitivity-value"
                       dir="ltr"
-                      className="text-xs font-mono font-bold tabular-nums text-sky-700 dark:text-sky-300"
+                      className="px-2.5 py-0.5 rounded-full bg-slate-900/[0.07] dark:bg-white/[0.09] text-[11.5px] font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100"
                     >
                       {cameraSensitivity.zoomPct}%
                     </span>
                   </div>
-                  <input
-                    id="camera-zoom-sensitivity-slider"
-                    data-testid="camera-zoom-sensitivity-slider"
-                    type="range"
-                    dir="ltr"
-                    min={MIN_SENSITIVITY_PCT}
-                    max={MAX_SENSITIVITY_PCT}
-                    step={5}
-                    value={cameraSensitivity.zoomPct}
-                    onChange={(e) =>
-                      onChangeCameraSensitivity({
-                        zoomPct: Number(e.target.value),
-                      })
-                    }
-                    style={{ '--range-pct': zoomFillPct } as React.CSSProperties}
-                    className="oneui-range-slider"
-                  />
-                  <div
-                    dir="ltr"
-                    className="relative flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 mt-1 px-0.5"
-                  >
-                    <span>10%</span>
-                    <span className="absolute left-[44.44%] -translate-x-1/2 font-semibold text-slate-500 dark:text-slate-400">
-                      50%
-                    </span>
-                    <span>100%</span>
+
+                  <div className="relative" dir="ltr">
+                    <input
+                      id="camera-zoom-sensitivity-slider"
+                      data-testid="camera-zoom-sensitivity-slider"
+                      type="range"
+                      dir="ltr"
+                      min={MIN_SENSITIVITY_PCT}
+                      max={MAX_SENSITIVITY_PCT}
+                      step={5}
+                      value={cameraSensitivity.zoomPct}
+                      onChange={(e) =>
+                        onChangeCameraSensitivity({
+                          zoomPct: Number(e.target.value),
+                        })
+                      }
+                      style={{ '--range-ratio': zoomRatio } as React.CSSProperties}
+                      className="oneui-range-slider"
+                    />
+
+                    {/* Pixel-aligned Samsung scale ticks matching thumb travel endpoints [10px .. calc(100% - 10px)] */}
+                    <div aria-hidden="true" className="relative h-2 mt-0.5">
+                      <span className="absolute left-[10px] top-0.5 -translate-x-1/2 w-[2px] h-1.5 rounded-full bg-slate-400/65 dark:bg-slate-500/65" />
+                      <span
+                        style={{ left: defaultTickLeft }}
+                        className="absolute top-0 -translate-x-1/2 w-[2px] h-2 rounded-full bg-slate-500/90 dark:bg-slate-400/90"
+                      />
+                      <span className="absolute right-[10px] top-0.5 translate-x-1/2 w-[2px] h-1.5 rounded-full bg-slate-400/65 dark:bg-slate-500/65" />
+                    </div>
+
+                    <div className="relative h-4 mt-0.5 text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      <span className="absolute left-[10px] -translate-x-1/2">
+                        10%
+                      </span>
+                      <span
+                        style={{ left: defaultTickLeft }}
+                        className="absolute -translate-x-1/2 font-semibold text-slate-700 dark:text-slate-300"
+                      >
+                        50%
+                      </span>
+                      <span className="absolute right-[10px] translate-x-1/2">
+                        100%
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <p className="mt-3 pt-2.5 border-t border-slate-900/[0.08] dark:border-white/[0.08] text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              <p className="mt-2.5 px-1.5 text-[10.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
                 تُطبّق التعديلات فورياً على جميع مشاهد التطبيق الثلاثية الأبعاد.
               </p>
             </div>

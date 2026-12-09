@@ -29,6 +29,7 @@ import {
   PIN_GROUP_LABELS_AR,
   PinGroupCategory,
   SIGNAL_ROLE_LABELS_AR,
+  VOLTAGE_CLASS_DOT_COLORS,
   VOLTAGE_CLASS_LABELS_AR,
   WIRE_COLOR_SWATCHES,
   createCablingLink,
@@ -41,15 +42,6 @@ import {
 } from '../data/cablingDocument';
 import { CablingPickSlot } from './CablingEditorView';
 import { OneUiSelect, type SelectOptionItem } from './OneUiSelect';
-
-const VOLTAGE_DOT_COLORS: Record<CablingVoltageClass, string> = {
-  '24V_DC': '#f59e0b',
-  '220V_AC': '#f97316',
-  '380V_AC': '#ef4444',
-  ANALOG: '#06b6d4',
-  TC: '#10b981',
-  CAN: '#8b5cf6',
-};
 
 export interface SpreadsheetFilters {
   domain: 'ALL' | CablingDomain;
@@ -756,7 +748,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   ).map((v) => ({
                     value: v,
                     label: VOLTAGE_CLASS_LABELS_AR[v],
-                    dotColor: VOLTAGE_DOT_COLORS[v],
+                    dotColor: VOLTAGE_CLASS_DOT_COLORS[v],
                     keywords: v,
                   }))}
                   menuMinWidth={230}
@@ -1019,7 +1011,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                 (v) => ({
                   value: v,
                   label: v,
-                  dotColor: VOLTAGE_DOT_COLORS[v],
+                  dotColor: VOLTAGE_CLASS_DOT_COLORS[v],
                 }),
               ),
             ]}
@@ -1214,7 +1206,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                         ).map((v) => ({
                           value: v,
                           label: v,
-                          dotColor: VOLTAGE_DOT_COLORS[v],
+                          dotColor: VOLTAGE_CLASS_DOT_COLORS[v],
                         }))}
                         menuMinWidth={155}
                       />
