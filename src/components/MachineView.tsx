@@ -1457,10 +1457,10 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         : box.id === 'JB-03'
                           ? 'الهيدروليك وتشحيم XV'
                           : box.id === 'JB-04'
-                            ? 'صوندات الحرارة K4/K5 وخزان الزيت'
+                            ? 'الجانب الخلفي · صوندات K4/K5 وخزان الزيت'
                             : box.id === 'JB-05'
                               ? 'الجانب الخلفي · صفّان YV + تشحيم'
-                              : 'قدرة 380V (U·V·W) + 220V تشحيم';
+                              : 'الجانب الخلفي · قدرة 380V (U·V·W) + 220V';
                   return (
                     <div
                       key={box.id}

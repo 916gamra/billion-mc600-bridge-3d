@@ -117,9 +117,26 @@ describe('machineSensorWiring — 6 IP65 Junction Boxes (XV Sensors, YV Solenoid
     assert.equal(isSolenoidCircuitLiveActive(lubeCoil, activeSnap), true);
   });
 
-  it('enforces 380V 3-phase (3 wires U/V/W) for main motor & mold heaters, 220V (P1+N) for lubrication pump, and JB-03 z-clearance', () => {
+  it('enforces 380V 3-phase (3 wires U/V/W) for main motor & mold heaters, 220V (P1+N) for lubrication pump, rear (-Z) JB-04/05/06 placement without overlap, and JB-03 z-clearance', () => {
     const jb03 = findJunctionBoxById('JB-03')!;
+    const jb04 = findJunctionBoxById('JB-04')!;
+    const jb05 = findJunctionBoxById('JB-05')!;
+    const jb06 = findJunctionBoxById('JB-06')!;
     assert.ok(jb03.worldPosition.z - jb03.dimensions.d * 0.5 > 1.09, 'JB-03 back wall must clear centerPillar (z=1.09)');
+
+    // All three high-density / thermal / power junction boxes must be on rear (-Z) side with clean X clearance
+    const rearBoxes = [jb04, jb05, jb06].sort((a, b) => a.worldPosition.x - b.worldPosition.x);
+    for (const rb of rearBoxes) {
+      assert.ok(rb.worldPosition.z < -1.1, `${rb.id} must be mounted on opposite (-Z) side of machine`);
+    }
+    for (let i = 0; i < rearBoxes.length - 1; i++) {
+      const leftEdgeMax = rearBoxes[i].worldPosition.x + rearBoxes[i].dimensions.w * 0.5;
+      const rightEdgeMin = rearBoxes[i + 1].worldPosition.x - rearBoxes[i + 1].dimensions.w * 0.5;
+      assert.ok(
+        rightEdgeMin - leftEdgeMax >= 0.25,
+        `${rearBoxes[i].id} and ${rearBoxes[i + 1].id} must keep >= 0.25 m clearance on rear (-Z) face`,
+      );
+    }
 
     const m1 = MACHINE_POWER_CIRCUITS.find((p) => p.circuitId === 'PWR-M1')!;
     const km1 = MACHINE_POWER_CIRCUITS.find((p) => p.circuitId === 'PWR-KM1')!;

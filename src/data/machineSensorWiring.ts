@@ -391,18 +391,18 @@ export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
     boxKind: 'SENSORS',
     zoneId: 'THERMAL_SONDES',
     partId: 'field_sensors',
-    arabicTitle: 'صندوق JB-04 · صوندات الحرارة (خزان الزيت + القالب المتحرك والثابت)',
-    frenchTitle: 'Boîte de Jonction JB-04 — Sondes Thermiques (Réservoir Huile & Moules K4/K5)',
+    arabicTitle: 'صندوق JB-04 (الجانب الخلفي) · صوندات الحرارة (خزان الزيت + القالبين K4/K5)',
+    frenchTitle: 'Boîte de Jonction JB-04 (Face Arrière) — Sondes Thermiques (Huile & Moules K4/K5)',
     subtitleArabic:
-      'صندوق مخصص لصوندات الحرارة XV-31..XV-33 فقط: يستقبل أنبوب خزان الزيت وكابلي القوالب المضفّرين، ويفرز لكل صوندة سلكين: أسود (IN / +) وأصفر (OUT / -).',
+      'مثبت على الجانب الخلفي للآلة لتفادي الاكتظاظ، ومخصص لصوندات الحرارة XV-31..XV-33 فقط: يستقبل أنبوب خزان الزيت وكابلي القوالب المضفّرين بأسلاك أسود (IN / +) وأصفر (OUT / -).',
     accentHex: '#f43f5e',
-    worldPosition: { x: 1.48, y: 0.77, z: 1.11 },
+    worldPosition: { x: -0.46, y: 0.86, z: -1.25 },
     dimensions: { w: 0.44, h: 0.36, d: 0.16 },
     glandCount: 3,
     terminalCount: 8, // 3x2 (IN/OUT) + 2 PE
     cameraPreset: 'JB_THERMAL',
     trunkCableSpec: 'Câble blindé compensation + PT100 8×0.75 mm² → Armoire MC600AM (T_HUILE · K4 · K5)',
-    enclosureSpec: 'IP65 ABS/PC RAL 7035 · حامل فولاذي مخصص لصوندات الحرارة · سكة DIN · 3 Presse-étoupes M20 + 1 M25',
+    enclosureSpec: 'IP65 ABS/PC RAL 7035 (Face Arrière) · حامل فولاذي مخصص لصوندات الحرارة · سكة DIN · 3 Presse-étoupes M20 + 1 M25',
   },
   {
     id: 'JB-05',
@@ -427,18 +427,18 @@ export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
     boxKind: 'POWER_380_220',
     zoneId: 'MACHINE_POWER',
     partId: 'hydraulic_power_pack',
-    arabicTitle: 'صندوق JB-06 · علبة القدرة الكهربائية (380V ثلاثي الطور U·V·W + 220V التشحيم)',
-    frenchTitle: 'Boîte de Puissance JB-06 — Moteur 18.5kW 380V (U·V·W), Résistances Moules & Graissage 220V',
+    arabicTitle: 'صندوق JB-06 (الجانب الخلفي) · علبة القدرة (380V ثلاثي الطور U·V·W + 220V التشحيم)',
+    frenchTitle: 'Boîte de Puissance JB-06 (Face Arrière) — Moteur 18.5kW 380V (U·V·W), Résistances Moules & Graissage 220V',
     subtitleArabic:
-      'تجمع كابلات القدرة الكبيرة بغورجي سميك: 3 أسلاك 380V (U·V·W) للمحرك الرئيسي ومقاومات القالبين KM1/KM2 (تدخل من أعلى القالب بعيداً عن الأبواب)، وسلكي 220V (P1 + N) لمضخة التشحيم.',
+      'مثبتة على الجانب الخلفي للآلة لتفادي الاكتظاظ، تجمع كابلات القدرة الكبيرة: 3 أسلاك 380V (U·V·W) للمحرك ومقاومات القالبين (تتفرّع بوضوح إلى رؤوس المقاومات الثلاث ★ Étoile من أعلى القالب) وسلكي 220V (P1 + N) للتشحيم.',
     accentHex: '#f97316',
-    worldPosition: { x: 2.22, y: 0.72, z: 1.25 },
+    worldPosition: { x: -3.22, y: 0.86, z: -1.26 },
     dimensions: { w: 0.64, h: 0.44, d: 0.17 },
     glandCount: 4,
     terminalCount: 14, // (3+3+3) 380V U/V/W + 2 (220V P1/N) + 3 PE
     cameraPreset: 'JB_POWER',
     trunkCableSpec: 'Câbles armés Puissance 4G6 + 2×4G4 (380V U·V·W) + 3G1.5 (220V P1·N) → Armoire DPX³ / VFD-VJ / KM1–KM2 / R3',
-    enclosureSpec: 'IP65 Haute Puissance ⚡ 400V AC · Borniers céramique/DIN 16 mm² (U·V·W / P1·N) · 4 Presse-étoupes M25/M32 + 1 M40',
+    enclosureSpec: 'IP65 Haute Puissance ⚡ 400V AC (Face Arrière) · Borniers céramique/DIN 16 mm² (U·V·W / P1·N) · 4 Presse-étoupes M25/M32 + 1 M40',
   },
 ] as const;
 

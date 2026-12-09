@@ -25,21 +25,26 @@ import {
   EditableComponentDescriptor,
   EditablePinDescriptor,
   JUNCTION_BOX_OPTIONS,
+  JUNCTION_BOX_OPTIONS_FR,
   JunctionBoxTag,
-  PIN_GROUP_LABELS_AR,
-  PinGroupCategory,
   SIGNAL_ROLE_LABELS_AR,
+  SIGNAL_ROLE_LABELS_FR,
   VOLTAGE_CLASS_DOT_COLORS,
   VOLTAGE_CLASS_LABELS_AR,
+  VOLTAGE_CLASS_LABELS_FR,
   WIRE_COLOR_SWATCHES,
+  WIRE_COLOR_SWATCHES_FR,
   createCablingLink,
   findEditablePin,
+  getComponentShortLabelFr,
+  groupEditablePins,
   suggestConductorSection,
   suggestSignalRole,
   suggestVoltageClass,
   suggestWireColor,
   validateCablingLink,
 } from '../data/cablingDocument';
+import { CablingLocale } from '../utils/cablingLocale';
 import { CablingPickSlot } from './CablingEditorView';
 import { OneUiSelect, type SelectOptionItem } from './OneUiSelect';
 
@@ -52,6 +57,7 @@ export interface SpreadsheetFilters {
 }
 
 interface CablingSpreadsheetTabProps {
+  locale: CablingLocale;
   document: CablingDocument;
   catalog: EditableComponentDescriptor[];
   filters: SpreadsheetFilters;
@@ -71,37 +77,6 @@ interface CablingSpreadsheetTabProps {
   onStatusMessage: (tone: 'ok' | 'error', text: string) => void;
 }
 
-const PIN_GROUP_ORDER: readonly PinGroupCategory[] = [
-  'POWER_24V',
-  'RELAY_COIL',
-  'RELAY_CONTACT',
-  'OUTPUT_Y',
-  'INPUT_X',
-  'ANALOG_RULER',
-  'THERMOCOUPLE',
-  'COMM_BUS',
-  'POWER_AC',
-];
-
-export function groupEditablePins(
-  pins: readonly EditablePinDescriptor[],
-): { group: PinGroupCategory; label: string; pins: EditablePinDescriptor[] }[] {
-  const byGroup = new Map<PinGroupCategory, EditablePinDescriptor[]>();
-  for (const pin of pins) {
-    const bucket = byGroup.get(pin.group);
-    if (bucket) bucket.push(pin);
-    else byGroup.set(pin.group, [pin]);
-  }
-  const out: { group: PinGroupCategory; label: string; pins: EditablePinDescriptor[] }[] = [];
-  for (const g of PIN_GROUP_ORDER) {
-    const list = byGroup.get(g);
-    if (list && list.length > 0) {
-      out.push({ group: g, label: PIN_GROUP_LABELS_AR[g], pins: list });
-    }
-  }
-  return out;
-}
-
 const QUICK_STARTER_PRESETS: readonly {
   id: string;
   label: string;
@@ -115,7 +90,8 @@ const QUICK_STARTER_PRESETS: readonly {
   section: ConductorSection;
   color: string;
   tag: string;
-  note: string;
+  noteFr: string;
+  noteAr: string;
 }[] = [
   {
     id: 'k1_a1',
@@ -130,7 +106,8 @@ const QUICK_STARTER_PRESETS: readonly {
     section: '0.75',
     color: '#facc15',
     tag: 'W-K1-A1',
-    note: 'تغذية +24V DC مشتركة لملف الريليه K1',
+    noteFr: 'Commun +24V DC bobine relais K1',
+    noteAr: 'تغذية +24V DC مشتركة لملف الريليه K1',
   },
   {
     id: 'ek_k1_a2',
@@ -145,7 +122,8 @@ const QUICK_STARTER_PRESETS: readonly {
     section: '0.75',
     color: '#94a3b8',
     tag: 'W-K1-A2',
-    note: 'أمر سالب (Sink) من EK112T لتفعيل K1',
+    noteFr: 'Commande Sink depuis EK112T vers K1-A2',
+    noteAr: 'أمر سالب (Sink) من EK112T لتفعيل K1',
   },
   {
     id: 'k1_km1',
@@ -160,7 +138,8 @@ const QUICK_STARTER_PRESETS: readonly {
     section: '1.5',
     color: '#ef4444',
     tag: 'W-KM1-A1',
-    note: 'تماس K1 يغذي ملف كونتاكتور التسخين KM1 بـ 220V AC',
+    noteFr: 'Contact K1 NO alimente bobine KM1 en 220V AC',
+    noteAr: 'تماس K1 يغذي ملف كونتاكتور التسخين KM1 بـ 220V AC',
   },
   {
     id: 'xv01_x00',
@@ -175,11 +154,13 @@ const QUICK_STARTER_PRESETS: readonly {
     section: '0.75',
     color: '#22c55e',
     tag: 'JB01-X00',
-    note: 'إشارة حساس أمان الباب من علبة JB-01 إلى مدخل X00',
+    noteFr: 'Capteur sécurité porte via JB-01 vers entrée X00',
+    noteAr: 'إشارة حساس أمان الباب من علبة JB-01 إلى مدخل X00',
   },
 ];
 
 export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
+  locale,
   document: cablingDoc,
   catalog,
   filters,
@@ -193,7 +174,11 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
   pickedPinRequest,
   onStatusMessage,
 }) => {
-  // Quick-add draft state
+  const isAr = locale === 'ar';
+  const menuDir = isAr ? 'rtl' : 'ltr';
+  const voltageLabels = isAr ? VOLTAGE_CLASS_LABELS_AR : VOLTAGE_CLASS_LABELS_FR;
+  const roleLabels = isAr ? SIGNAL_ROLE_LABELS_AR : SIGNAL_ROLE_LABELS_FR;
+
   const [domain, setDomain] = useState<CablingDomain>('CABINET_INTERNAL');
   const [fromCompId, setFromCompId] = useState('lrs350_24');
   const [fromPinId, setFromPinId] = useState('lrs_vpos_1');
@@ -241,15 +226,14 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
   );
 
   const groupedFromPins = useMemo(
-    () => (fromComp ? groupEditablePins(fromComp.pins) : []),
-    [fromComp],
+    () => (fromComp ? groupEditablePins(fromComp.pins, locale) : []),
+    [fromComp, locale],
   );
   const groupedToPins = useMemo(
-    () => (toComp ? groupEditablePins(toComp.pins) : []),
-    [toComp],
+    () => (toComp ? groupEditablePins(toComp.pins, locale) : []),
+    [toComp, locale],
   );
 
-  // Sync 3D screw pick into Quick-Add composer
   useEffect(() => {
     if (!pickedPinRequest) return;
     const comp = catalog.find((c) => c.id === pickedPinRequest.componentId);
@@ -369,7 +353,11 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
       const firstErr = draftValidation.issues.find((i) => i.severity === 'error');
       onStatusMessage(
         'error',
-        firstErr?.messageAr ?? 'تعذّرت إضافة الرابط بسبب تعارض كهربائي.',
+        isAr
+          ? (firstErr?.messageAr ?? 'تعذّرت إضافة الرابط بسبب تعارض كهربائي.')
+          : (firstErr?.messageFr ??
+            firstErr?.messageAr ??
+            'Ajout refusé : incompatibilité électrique.'),
       );
       return;
     }
@@ -405,7 +393,9 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
     setNote('');
     onStatusMessage(
       'ok',
-      `تمت إضافة الرابط ${newLink.linkId} (${fromPinMeta.code} → ${toPinMeta.code}) بنجاح.`,
+      isAr
+        ? `تمت إضافة الرابط ${newLink.linkId} (${fromPinMeta.code} → ${toPinMeta.code}) بنجاح.`
+        : `Liaison ${newLink.linkId} ajoutée (${fromPinMeta.code} → ${toPinMeta.code}).`,
     );
   };
 
@@ -424,7 +414,11 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
       const firstErr = check.issues.find((i) => i.severity === 'error');
       setRowErrorId({
         id: link.linkId,
-        text: firstErr?.messageAr ?? 'تعارض كهربائي غير مسموح به.',
+        text: isAr
+          ? (firstErr?.messageAr ?? 'تعارض كهربائي غير مسموح به.')
+          : (firstErr?.messageFr ??
+            firstErr?.messageAr ??
+            'Modification non conforme.'),
       });
       return;
     }
@@ -457,8 +451,10 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
           link.voltageClass,
           link.signalRole,
           fromPin?.componentName ?? link.from.component,
+          getComponentShortLabelFr(link.from.component, fromPin?.componentName),
           fromPin?.code ?? link.from.pin,
           toPin?.componentName ?? link.to.component,
+          getComponentShortLabelFr(link.to.component, toPin?.componentName),
           toPin?.code ?? link.to.pin,
         ]
           .join(' ')
@@ -477,8 +473,13 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
     filters.search.trim() !== '';
 
   return (
-    <div className="flex flex-col h-full min-h-0 gap-2.5">
-      {/* Compact Collapsible Quick-Add Field Entry Bar */}
+    <div
+      dir={menuDir}
+      className={`flex flex-col h-full min-h-0 gap-2.5 ${
+        isAr ? 'text-right' : 'text-left'
+      }`}
+    >
+      {/* Collapsible Quick-Add Field Entry Bar */}
       <form
         onSubmit={handleQuickAdd}
         data-testid="cabling-quick-add-form"
@@ -495,7 +496,9 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
               <Plus
                 className={`w-3.5 h-3.5 transition-transform ${quickAddOpen ? 'rotate-45 text-slate-500' : 'text-sky-600 dark:text-sky-400'}`}
               />
-              <span>إضافة رابط سلكي جديد</span>
+              <span>
+                {isAr ? 'إضافة رابط سلكي جديد' : 'Nouvelle liaison rapide'}
+              </span>
             </button>
             {quickAddOpen && (
               <div className="inline-flex rounded-lg bg-slate-900/[0.05] dark:bg-black/35 p-0.5 border border-slate-900/[0.08] dark:border-white/[0.08]">
@@ -510,19 +513,24 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    {d === 'CABINET_INTERNAL' ? 'داخل الخزانة' : 'ميدان الآلة (XV)'}
+                    {d === 'CABINET_INTERNAL'
+                      ? isAr
+                        ? 'داخل الخزانة'
+                        : 'Armoire'
+                      : isAr
+                        ? 'ميدان الآلة (XV)'
+                        : 'Terrain (XV)'}
                   </button>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Starter presets */}
           {quickAddOpen && (
             <div className="flex items-center gap-1 flex-wrap">
               <span className="text-[10.5px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-amber-500" />
-                قوالب:
+                {isAr ? 'قوالب:' : 'Modèles :'}
               </span>
               {QUICK_STARTER_PRESETS.map((preset) => (
                 <button
@@ -540,7 +548,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                     setWireColor(preset.color);
                     setCableTag(preset.tag);
                     setJunctionBox(preset.domain === 'MACHINE_FIELD' ? 'JB-01' : '');
-                    setNote(preset.note);
+                    setNote(isAr ? preset.noteAr : preset.noteFr);
                   }}
                   className="px-2 py-0.5 rounded-md text-[10.5px] font-mono bg-white/80 hover:bg-amber-500/12 dark:bg-white/[0.06] dark:hover:bg-amber-400/15 border border-slate-900/[0.09] dark:border-white/[0.1] text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                   dir="ltr"
@@ -556,14 +564,13 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
           <>
             {/* Inputs Row 1: From + To + 3D Pick */}
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
-              {/* From Component */}
               <div className="flex flex-col gap-1 min-w-0">
                 <div className="flex items-center justify-between gap-1">
                   <label
                     htmlFor="ws-from-comp"
                     className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 truncate"
                   >
-                    المكوّن المصدر (From)
+                    {isAr ? 'المكوّن المصدر (From)' : 'Composant Source (From)'}
                   </label>
                   <button
                     type="button"
@@ -578,14 +585,21 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                     }`}
                   >
                     <Crosshair className="w-3 h-3" />
-                    <span>{pickSlotMode === 'from' ? 'انقر 3D...' : '3D'}</span>
+                    <span>
+                      {pickSlotMode === 'from'
+                        ? isAr
+                          ? 'انقر 3D...'
+                          : 'Cliquer 3D...'
+                        : '3D'}
+                    </span>
                   </button>
                 </div>
                 <OneUiSelect
                   id="ws-from-comp"
                   data-testid="ws-from-comp"
-                  ariaLabel="المكوّن المصدر"
+                  ariaLabel={isAr ? 'المكوّن المصدر' : 'Composant Source'}
                   variant="field"
+                  menuDir={menuDir}
                   accent="amber"
                   value={fromComp?.id ?? ''}
                   onChange={(nextCompId) => {
@@ -599,26 +613,28 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   }}
                   options={domainComponents.map((c) => ({
                     value: c.id,
-                    label: c.shortLabel,
+                    label: isAr
+                      ? c.shortLabel
+                      : getComponentShortLabelFr(c.id, c.shortLabel),
                     keywords: `${c.name} ${c.id}`,
                   }))}
                   className="w-full"
                 />
               </div>
 
-              {/* From Pin */}
               <div className="flex flex-col gap-1 min-w-0">
                 <label
                   htmlFor="ws-from-pin"
                   className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 truncate"
                 >
-                  الطرف المصدر (Pin)
+                  {isAr ? 'الطرف المصدر (Pin)' : 'Borne Source (Pin)'}
                 </label>
                 <OneUiSelect
                   id="ws-from-pin"
                   data-testid="ws-from-pin"
-                  ariaLabel="الطرف المصدر"
+                  ariaLabel={isAr ? 'الطرف المصدر' : 'Borne Source'}
                   variant="field"
+                  menuDir={menuDir}
                   accent="amber"
                   mono
                   value={fromPinMeta?.pinId ?? ''}
@@ -630,27 +646,30 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   options={groupedFromPins.flatMap<SelectOptionItem>((grp) =>
                     grp.pins.map((p) => ({
                       value: p.pinId,
-                      label: `${p.code} — ${p.arabicFunction}`,
+                      label: `${p.code} — ${isAr ? p.arabicFunction : p.label}`,
                       code: p.code,
-                      description: p.arabicFunction,
+                      description: isAr ? p.arabicFunction : p.label,
                       group: grp.label,
-                      keywords: `${p.code} ${p.arabicFunction} ${p.pinId}`,
+                      keywords: `${p.code} ${p.label} ${p.arabicFunction} ${p.pinId}`,
                     })),
                   )}
-                  searchPlaceholder="ابحث برمز الطرف أو وظيفته..."
+                  searchPlaceholder={
+                    isAr
+                      ? 'ابحث برمز الطرف أو وظيفته...'
+                      : 'Rechercher code ou fonction...'
+                  }
                   menuMinWidth={290}
                   className="w-full"
                 />
               </div>
 
-              {/* To Component */}
               <div className="flex flex-col gap-1 min-w-0">
                 <div className="flex items-center justify-between gap-1">
                   <label
                     htmlFor="ws-to-comp"
                     className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 truncate"
                   >
-                    المكوّن الوجهة (To)
+                    {isAr ? 'المكوّن الوجهة (To)' : 'Composant Cible (To)'}
                   </label>
                   <button
                     type="button"
@@ -665,14 +684,21 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                     }`}
                   >
                     <Crosshair className="w-3 h-3" />
-                    <span>{pickSlotMode === 'to' ? 'انقر 3D...' : '3D'}</span>
+                    <span>
+                      {pickSlotMode === 'to'
+                        ? isAr
+                          ? 'انقر 3D...'
+                          : 'Cliquer 3D...'
+                        : '3D'}
+                    </span>
                   </button>
                 </div>
                 <OneUiSelect
                   id="ws-to-comp"
                   data-testid="ws-to-comp"
-                  ariaLabel="المكوّن الوجهة"
+                  ariaLabel={isAr ? 'المكوّن الوجهة' : 'Composant Cible'}
                   variant="field"
+                  menuDir={menuDir}
                   accent="sky"
                   value={toComp?.id ?? ''}
                   onChange={(nextCompId) => {
@@ -686,26 +712,28 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   }}
                   options={domainComponents.map((c) => ({
                     value: c.id,
-                    label: c.shortLabel,
+                    label: isAr
+                      ? c.shortLabel
+                      : getComponentShortLabelFr(c.id, c.shortLabel),
                     keywords: `${c.name} ${c.id}`,
                   }))}
                   className="w-full"
                 />
               </div>
 
-              {/* To Pin */}
               <div className="flex flex-col gap-1 min-w-0">
                 <label
                   htmlFor="ws-to-pin"
                   className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-400 truncate"
                 >
-                  الطرف الوجهة (Pin)
+                  {isAr ? 'الطرف الوجهة (Pin)' : 'Borne Cible (Pin)'}
                 </label>
                 <OneUiSelect
                   id="ws-to-pin"
                   data-testid="ws-to-pin"
-                  ariaLabel="الطرف الوجهة"
+                  ariaLabel={isAr ? 'الطرف الوجهة' : 'Borne Cible'}
                   variant="field"
+                  menuDir={menuDir}
                   accent="sky"
                   mono
                   value={toPinMeta?.pinId ?? ''}
@@ -717,34 +745,39 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   options={groupedToPins.flatMap<SelectOptionItem>((grp) =>
                     grp.pins.map((p) => ({
                       value: p.pinId,
-                      label: `${p.code} — ${p.arabicFunction}`,
+                      label: `${p.code} — ${isAr ? p.arabicFunction : p.label}`,
                       code: p.code,
-                      description: p.arabicFunction,
+                      description: isAr ? p.arabicFunction : p.label,
                       group: grp.label,
-                      keywords: `${p.code} ${p.arabicFunction} ${p.pinId}`,
+                      keywords: `${p.code} ${p.label} ${p.arabicFunction} ${p.pinId}`,
                     })),
                   )}
-                  searchPlaceholder="ابحث برمز الطرف أو وظيفته..."
+                  searchPlaceholder={
+                    isAr
+                      ? 'ابحث برمز الطرف أو وظيفته...'
+                      : 'Rechercher code ou fonction...'
+                  }
                   menuMinWidth={290}
                   className="w-full"
                 />
               </div>
             </div>
 
-            {/* Inputs Row 2: Clean Spacious Grid (No 1-col clipping) */}
+            {/* Inputs Row 2: Single-Row Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 items-end">
               <div className="flex flex-col gap-1 min-w-0">
                 <label
                   htmlFor="ws-voltage"
                   className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-400"
                 >
-                  فئة الجهد
+                  {isAr ? 'فئة الجهد' : 'Tension'}
                 </label>
                 <OneUiSelect
                   id="ws-voltage"
                   data-testid="ws-voltage"
-                  ariaLabel="فئة الجهد"
+                  ariaLabel={isAr ? 'فئة الجهد' : 'Classe de tension'}
                   variant="field"
+                  menuDir={menuDir}
                   value={voltageClass}
                   onChange={(v) => {
                     setVoltageClass(v);
@@ -752,14 +785,14 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                     setWireColor(suggestWireColor(v, signalRole));
                   }}
                   options={(
-                    Object.keys(VOLTAGE_CLASS_LABELS_AR) as CablingVoltageClass[]
+                    Object.keys(voltageLabels) as CablingVoltageClass[]
                   ).map((v) => ({
                     value: v,
-                    label: VOLTAGE_CLASS_LABELS_AR[v],
+                    label: voltageLabels[v],
                     dotColor: VOLTAGE_CLASS_DOT_COLORS[v],
                     keywords: v,
                   }))}
-                  menuMinWidth={230}
+                  menuMinWidth={225}
                   className="w-full"
                 />
               </div>
@@ -769,22 +802,23 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   htmlFor="ws-role"
                   className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-400"
                 >
-                  دور الإشارة
+                  {isAr ? 'دور الإشارة' : 'Rôle signal'}
                 </label>
                 <OneUiSelect
                   id="ws-role"
-                  ariaLabel="دور الإشارة"
+                  ariaLabel={isAr ? 'دور الإشارة' : 'Rôle du signal'}
                   variant="field"
+                  menuDir={menuDir}
                   value={signalRole}
                   onChange={(r) => setSignalRole(r)}
-                  options={(
-                    Object.keys(SIGNAL_ROLE_LABELS_AR) as CablingSignalRole[]
-                  ).map((r) => ({
-                    value: r,
-                    label: SIGNAL_ROLE_LABELS_AR[r],
-                    keywords: r,
-                  }))}
-                  menuMinWidth={230}
+                  options={(Object.keys(roleLabels) as CablingSignalRole[]).map(
+                    (r) => ({
+                      value: r,
+                      label: roleLabels[r],
+                      keywords: r,
+                    }),
+                  )}
+                  menuMinWidth={225}
                   className="w-full"
                 />
               </div>
@@ -794,13 +828,14 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   htmlFor="ws-section"
                   className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-400"
                 >
-                  المقطع (mm²)
+                  {isAr ? 'المقطع (mm²)' : 'Section (mm²)'}
                 </label>
                 <OneUiSelect
                   id="ws-section"
                   data-testid="ws-section"
-                  ariaLabel="مقطع السلك"
+                  ariaLabel={isAr ? 'مقطع السلك' : 'Section conducteur'}
                   variant="field"
+                  menuDir={menuDir}
                   mono
                   dir="ltr"
                   searchable={false}
@@ -820,7 +855,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   htmlFor="ws-tag"
                   className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-400"
                 >
-                  وسم السلك
+                  {isAr ? 'وسم السلك' : 'Repère fil'}
                 </label>
                 <input
                   id="ws-tag"
@@ -839,19 +874,27 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   htmlFor="ws-jb"
                   className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-400"
                 >
-                  علبة التجميع
+                  {isAr ? 'علبة التجميع' : 'Boîtier (JB)'}
                 </label>
                 <OneUiSelect
                   id="ws-jb"
-                  ariaLabel="علبة التجميع"
+                  ariaLabel={isAr ? 'علبة التجميع' : 'Boîtier de dérivation'}
                   variant="field"
+                  menuDir={menuDir}
                   searchable={false}
                   value={junctionBox}
                   onChange={(jb) => setJunctionBox(jb)}
-                  options={JUNCTION_BOX_OPTIONS.map((opt) => ({
-                    value: opt.value,
-                    label: opt.labelAr,
-                  }))}
+                  options={
+                    isAr
+                      ? JUNCTION_BOX_OPTIONS.map((opt) => ({
+                          value: opt.value,
+                          label: opt.labelAr,
+                        }))
+                      : JUNCTION_BOX_OPTIONS_FR.map((opt) => ({
+                          value: opt.value,
+                          label: opt.labelFr,
+                        }))
+                  }
                   menuMinWidth={210}
                   className="w-full"
                 />
@@ -862,7 +905,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   htmlFor="ws-note"
                   className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-400"
                 >
-                  ملاحظة ميدانية
+                  {isAr ? 'ملاحظة ميدانية' : 'Note terrain'}
                 </label>
                 <input
                   id="ws-note"
@@ -870,33 +913,40 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   type="text"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="رقم الكابل أو موقع السلك..."
+                  placeholder={
+                    isAr ? 'رقم الكابل أو موقع السلك...' : 'N° câble ou repère...'
+                  }
                   className="h-8 px-2.5 rounded-xl bg-white/95 dark:bg-[#0d1522] border border-slate-900/[0.13] dark:border-white/[0.13] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-sky-500"
                 />
               </div>
             </div>
 
-            {/* Footer Action Row: Color swatches on right + Verified / 3D / Add CTA cleanly separated on left */}
+            {/* Footer Action Row */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-900/[0.06] dark:border-white/[0.06]">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
-                  لون السلك:
+                  {isAr ? 'لون السلك:' : 'Couleur :'}
                 </span>
-                {WIRE_COLOR_SWATCHES.map((sw) => (
-                  <button
-                    key={sw.hex}
-                    type="button"
-                    title={sw.labelAr}
-                    aria-label={`لون السلك ${sw.labelAr}`}
-                    onClick={() => setWireColor(sw.hex)}
-                    className={`w-4 h-4 rounded-full border transition-transform cursor-pointer ${
-                      wireColor === sw.hex
-                        ? 'scale-125 ring-2 ring-sky-500 border-white'
-                        : 'border-slate-900/20 dark:border-white/25 hover:scale-110'
-                    }`}
-                    style={{ backgroundColor: sw.hex }}
-                  />
-                ))}
+                {(isAr ? WIRE_COLOR_SWATCHES : WIRE_COLOR_SWATCHES_FR).map(
+                  (sw) => {
+                    const label = 'labelAr' in sw ? sw.labelAr : sw.labelFr;
+                    return (
+                      <button
+                        key={sw.hex}
+                        type="button"
+                        title={label}
+                        aria-label={label}
+                        onClick={() => setWireColor(sw.hex)}
+                        className={`w-4 h-4 rounded-full border transition-transform cursor-pointer ${
+                          wireColor === sw.hex
+                            ? 'scale-125 ring-2 ring-sky-500 border-white'
+                            : 'border-slate-900/20 dark:border-white/25 hover:scale-110'
+                        }`}
+                        style={{ backgroundColor: sw.hex }}
+                      />
+                    );
+                  },
+                )}
               </div>
 
               <div className="flex items-center gap-3 shrink-0">
@@ -907,7 +957,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                     onChange={(e) => setVerified(e.target.checked)}
                     className="accent-emerald-600 w-3.5 h-3.5 rounded"
                   />
-                  <span>موثّق ميدانياً</span>
+                  <span>{isAr ? 'موثّق ميدانياً' : 'Vérifié'}</span>
                 </label>
                 <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                   <input
@@ -916,7 +966,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                     onChange={(e) => setActive(e.target.checked)}
                     className="accent-sky-600 w-3.5 h-3.5 rounded"
                   />
-                  <span>عرض 3D</span>
+                  <span>{isAr ? 'عرض 3D' : 'Vue 3D'}</span>
                 </label>
                 <button
                   type="submit"
@@ -929,7 +979,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   }`}
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>إضافة الرابط</span>
+                  <span>{isAr ? 'إضافة الرابط' : 'Ajouter'}</span>
                 </button>
               </div>
             </div>
@@ -954,7 +1004,9 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                     ) : (
                       <Info className="w-3.5 h-3.5 shrink-0" />
                     )}
-                    <span>{iss.messageAr}</span>
+                    <span>
+                      {isAr ? iss.messageAr : (iss.messageFr ?? iss.messageAr)}
+                    </span>
                   </span>
                 ))}
               </div>
@@ -967,22 +1019,38 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
           <div className="relative flex-1 min-w-[180px] max-w-[280px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search
+              className={`w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 pointer-events-none ${
+                isAr ? 'right-2.5' : 'left-2.5'
+              }`}
+            />
             <input
               type="text"
               data-testid="ws-table-search"
-              aria-label="بحث داخل جدول الروابط"
+              aria-label={
+                isAr
+                  ? 'بحث داخل جدول الروابط'
+                  : 'Rechercher dans le tableau des liaisons'
+              }
               value={filters.search}
               onChange={(e) => onFiltersChange({ search: e.target.value })}
-              placeholder="ابحث بوسم، طرف، مكون أو ملاحظة..."
-              className="w-full h-8 pr-8 pl-7 rounded-full bg-white/90 dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-sky-500"
+              placeholder={
+                isAr
+                  ? 'ابحث بوسم، طرف، مكون أو ملاحظة...'
+                  : 'Rechercher repère, borne, composant...'
+              }
+              className={`w-full h-8 rounded-full bg-white/90 dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-sky-500 ${
+                isAr ? 'pr-8 pl-7' : 'pl-8 pr-7'
+              }`}
             />
             {filters.search && (
               <button
                 type="button"
-                aria-label="مسح البحث"
+                aria-label={isAr ? 'مسح البحث' : 'Effacer la recherche'}
                 onClick={() => onFiltersChange({ search: '' })}
-                className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                className={`absolute top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer ${
+                  isAr ? 'left-2' : 'right-2'
+                }`}
               >
                 <X className="w-3 h-3" />
               </button>
@@ -991,31 +1059,45 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
 
           <OneUiSelect
             data-testid="ws-filter-domain"
-            ariaLabel="تصفية حسب النطاق"
+            ariaLabel={isAr ? 'تصفية حسب النطاق' : 'Filtrer par domaine'}
             variant="pill"
+            menuDir={menuDir}
             searchable={false}
             activeHighlight={filters.domain !== 'ALL'}
             value={filters.domain}
             onChange={(val) => onFiltersChange({ domain: val })}
             options={[
-              { value: 'ALL' as const, label: 'كل النطاقات' },
-              { value: 'CABINET_INTERNAL' as const, label: 'داخل الخزانة (Armoire)' },
-              { value: 'MACHINE_FIELD' as const, label: 'ميدان الآلة (XV)' },
+              {
+                value: 'ALL' as const,
+                label: isAr ? 'كل النطاقات' : 'Tous domaines',
+              },
+              {
+                value: 'CABINET_INTERNAL' as const,
+                label: isAr ? 'داخل الخزانة (Armoire)' : 'Armoire interne',
+              },
+              {
+                value: 'MACHINE_FIELD' as const,
+                label: isAr ? 'ميدان الآلة (XV)' : 'Terrain (XV)',
+              },
             ]}
             menuMinWidth={200}
           />
 
           <OneUiSelect
             data-testid="ws-filter-voltage"
-            ariaLabel="تصفية حسب فئة الجهد"
+            ariaLabel={isAr ? 'تصفية حسب فئة الجهد' : 'Filtrer par tension'}
             variant="pill"
+            menuDir={menuDir}
             searchable={false}
             activeHighlight={filters.voltage !== 'ALL'}
             value={filters.voltage}
             onChange={(val) => onFiltersChange({ voltage: val })}
             options={[
-              { value: 'ALL' as const, label: 'كل الجهود' },
-              ...(Object.keys(VOLTAGE_CLASS_LABELS_AR) as CablingVoltageClass[]).map(
+              {
+                value: 'ALL' as const,
+                label: isAr ? 'كل الجهود' : 'Toutes tensions',
+              },
+              ...(Object.keys(voltageLabels) as CablingVoltageClass[]).map(
                 (v) => ({
                   value: v,
                   label: v,
@@ -1028,16 +1110,19 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
 
           <OneUiSelect
             data-testid="ws-filter-component"
-            ariaLabel="تصفية حسب المكوّن"
+            ariaLabel={isAr ? 'تصفية حسب المكوّن' : 'Filtrer par composant'}
             variant="pill"
+            menuDir={menuDir}
             activeHighlight={filters.componentId !== ''}
             value={filters.componentId}
             onChange={(val) => onFiltersChange({ componentId: val })}
             options={[
-              { value: '', label: 'كل المكوّنات' },
+              { value: '', label: isAr ? 'كل المكوّنات' : 'Tous composants' },
               ...catalog.map((c) => ({
                 value: c.id,
-                label: c.shortLabel,
+                label: isAr
+                  ? c.shortLabel
+                  : getComponentShortLabelFr(c.id, c.shortLabel),
                 keywords: `${c.name} ${c.id}`,
               })),
             ]}
@@ -1047,16 +1132,26 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
 
           <OneUiSelect
             data-testid="ws-filter-verified"
-            ariaLabel="تصفية حسب حالة التوثيق"
+            ariaLabel={isAr ? 'تصفية حسب التوثيق' : 'Filtrer par vérification'}
             variant="pill"
+            menuDir={menuDir}
             searchable={false}
             activeHighlight={filters.verified !== 'ALL'}
             value={filters.verified}
             onChange={(val) => onFiltersChange({ verified: val })}
             options={[
-              { value: 'ALL' as const, label: 'موثّق وغير موثّق' },
-              { value: 'VERIFIED' as const, label: 'الموثّق ميدانياً فقط' },
-              { value: 'UNVERIFIED' as const, label: 'قيد المراجعة فقط' },
+              {
+                value: 'ALL' as const,
+                label: isAr ? 'موثّق وغير موثّق' : 'Tout statut',
+              },
+              {
+                value: 'VERIFIED' as const,
+                label: isAr ? 'الموثّق فقط' : 'Vérifiés uniquement',
+              },
+              {
+                value: 'UNVERIFIED' as const,
+                label: isAr ? 'قيد المراجعة' : 'À vérifier',
+              },
             ]}
             menuMinWidth={190}
           />
@@ -1075,13 +1170,15 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
               }
               className="h-8 px-2.5 rounded-full text-[11px] font-semibold text-sky-700 hover:bg-sky-500/10 dark:text-sky-300 cursor-pointer"
             >
-              إعادة التصفية
+              {isAr ? 'إعادة التصفية' : 'Réinitialiser'}
             </button>
           )}
         </div>
 
         <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
-          عرض {filteredLinks.length} / {cablingDoc.links.length}
+          {isAr
+            ? `عرض ${filteredLinks.length} / ${cablingDoc.links.length}`
+            : `${filteredLinks.length} / ${cablingDoc.links.length}`}
         </span>
       </div>
 
@@ -1093,14 +1190,15 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
           <span className="inline-flex items-center gap-1.5">
             <ShieldAlert className="w-4 h-4 shrink-0" />
             <span>
-              تعديل مرفوض للرابط <strong className="font-mono">{rowErrorId.id}</strong>:{' '}
+              {isAr ? 'تعديل مرفوض للرابط' : 'Modification refusée sur'}{' '}
+              <strong className="font-mono">{rowErrorId.id}</strong>:{' '}
               {rowErrorId.text}
             </span>
           </span>
           <button
             type="button"
             onClick={() => setRowErrorId(null)}
-            aria-label="إغلاق التنبيه"
+            aria-label={isAr ? 'إغلاق التنبيه' : "Fermer l'alerte"}
             className="text-rose-700 dark:text-rose-300 hover:opacity-75 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
@@ -1117,32 +1215,60 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
           >
             <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
               {cablingDoc.links.length === 0
-                ? 'مستند الكابلاج الميداني فارغ حالياً'
-                : 'لا توجد روابط مطابقة لشروط التصفية الحالية'}
+                ? isAr
+                  ? 'مستند الكابلاج الميداني فارغ حالياً'
+                  : 'Aucune liaison enregistrée'
+                : isAr
+                  ? 'لا توجد روابط مطابقة لشروط التصفية الحالية'
+                  : 'Aucune liaison ne correspond aux filtres'}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md leading-relaxed">
               {cablingDoc.links.length === 0
-                ? 'ابدأ من نموذج الإضافة السريعة أعلاه، أو اختر أحد القوالب الجاهزة، أو انتقل إلى تبويب «حسب المكوّن» لتوثيق أطراف MC600AM و K1–K6 و EK112T مباشرة.'
-                : 'غيّر فئة الجهد أو النطاق أو امسح البحث لعرض جميع الروابط المسجّلة.'}
+                ? isAr
+                  ? 'ابدأ من نموذج الإضافة السريعة أعلاه، أو اختر أحد القوالب الجاهزة، أو انتقل إلى تبويب «حسب المكوّن» لتوثيق أطراف MC600AM و K1–K6 و EK112T مباشرة.'
+                  : 'Utilisez le formulaire ci-dessus, un modèle rapide, ou l’onglet « Par Composant » pour câbler MC600AM, K1–K6 et EK112T.'
+                : isAr
+                  ? 'غيّر فئة الجهد أو النطاق أو امسح البحث لعرض جميع الروابط المسجّلة.'
+                  : 'Modifiez les filtres de tension, de domaine ou la recherche pour afficher vos liaisons.'}
             </p>
           </div>
         ) : (
           <table
             data-testid="cabling-spreadsheet-table"
-            className="w-full min-w-[920px] border-collapse text-right text-xs"
+            className={`w-full min-w-[920px] border-collapse text-xs ${
+              isAr ? 'text-right' : 'text-left'
+            }`}
           >
             <thead className="sticky top-0 z-10 bg-slate-100/95 dark:bg-[#131c2b]/95 backdrop-blur-md border-b border-slate-900/[0.09] dark:border-white/[0.1] text-[11px] font-semibold text-slate-600 dark:text-slate-300">
               <tr>
-                <th className="py-2 px-2.5 whitespace-nowrap">المعرّف</th>
-                <th className="py-2 px-2 whitespace-nowrap">الجهد</th>
-                <th className="py-2 px-2 whitespace-nowrap">المصدر (From)</th>
-                <th className="py-2 px-2 whitespace-nowrap">الوجهة (To)</th>
-                <th className="py-2 px-2 whitespace-nowrap">المقطع</th>
-                <th className="py-2 px-2 whitespace-nowrap">الوسم / العلبة</th>
-                <th className="py-2 px-2 whitespace-nowrap">ملاحظة ميدانية</th>
-                <th className="py-2 px-2 text-center whitespace-nowrap">موثّق</th>
+                <th className="py-2 px-2.5 whitespace-nowrap">
+                  {isAr ? 'المعرّف' : 'ID'}
+                </th>
+                <th className="py-2 px-2 whitespace-nowrap">
+                  {isAr ? 'الجهد' : 'Tension'}
+                </th>
+                <th className="py-2 px-2 whitespace-nowrap">
+                  {isAr ? 'المصدر (From)' : 'Source (From)'}
+                </th>
+                <th className="py-2 px-2 whitespace-nowrap">
+                  {isAr ? 'الوجهة (To)' : 'Cible (To)'}
+                </th>
+                <th className="py-2 px-2 whitespace-nowrap">
+                  {isAr ? 'المقطع' : 'Section'}
+                </th>
+                <th className="py-2 px-2 whitespace-nowrap">
+                  {isAr ? 'الوسم / العلبة' : 'Repère / JB'}
+                </th>
+                <th className="py-2 px-2 whitespace-nowrap">
+                  {isAr ? 'ملاحظة ميدانية' : 'Note terrain'}
+                </th>
+                <th className="py-2 px-2 text-center whitespace-nowrap">
+                  {isAr ? 'موثّق' : 'Vérif.'}
+                </th>
                 <th className="py-2 px-2 text-center whitespace-nowrap">3D</th>
-                <th className="py-2 px-2 text-center whitespace-nowrap">إجراء</th>
+                <th className="py-2 px-2 text-center whitespace-nowrap">
+                  {isAr ? 'إجراء' : 'Actions'}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-900/[0.07] dark:divide-white/[0.07]">
@@ -1171,7 +1297,6 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                       !link.active ? 'opacity-55' : ''
                     }`}
                   >
-                    {/* Link ID + Wire Color + Domain + Node / Multi-drop indicator */}
                     <td className="py-2 px-2.5 align-middle whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
                         <span
@@ -1184,7 +1309,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                         </span>
                         {link.nodeId ? (
                           <span
-                            title={`فرع موثّق ضمن عقدة التجميع ${link.nodeId}`}
+                            title={`${isAr ? 'فرع ضمن العقدة' : 'Nœud commun'} ${link.nodeId}`}
                             className="px-1.5 py-0.2 rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300 text-[10px] font-mono font-bold"
                             dir="ltr"
                           >
@@ -1193,7 +1318,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                         ) : (
                           check.isMultiDrop && (
                             <span
-                              title="توزيع متعدد من نفس المصدر (Multi-drop)"
+                              title="Multi-drop"
                               className="text-[10px] font-mono text-sky-700 dark:text-sky-300 font-semibold"
                             >
                               MD
@@ -1201,22 +1326,34 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                           )
                         )}
                         {warnIssue && (
-                          <span title={warnIssue.messageAr}>
+                          <span
+                            title={
+                              isAr
+                                ? warnIssue.messageAr
+                                : (warnIssue.messageFr ?? warnIssue.messageAr)
+                            }
+                          >
                             <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                           </span>
                         )}
                       </div>
                       <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        {link.domain === 'CABINET_INTERNAL' ? 'خزانة' : 'ميدان XV'}
+                        {link.domain === 'CABINET_INTERNAL'
+                          ? isAr
+                            ? 'خزانة'
+                            : 'Armoire'
+                          : isAr
+                            ? 'ميدان XV'
+                            : 'Terrain XV'}
                       </div>
                     </td>
 
-                    {/* Inline Voltage Select */}
                     <td className="py-2 px-2 align-middle whitespace-nowrap">
                       <OneUiSelect
                         data-testid={`row-voltage-${link.linkId}`}
-                        ariaLabel={`فئة الجهد للرابط ${link.linkId}`}
+                        ariaLabel={`${isAr ? 'الجهد' : 'Tension'} ${link.linkId}`}
                         variant="compact"
+                        menuDir={menuDir}
                         mono
                         dir="ltr"
                         searchable={false}
@@ -1225,7 +1362,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                           handleInlineLinkPatch(link, { voltageClass: v })
                         }
                         options={(
-                          Object.keys(VOLTAGE_CLASS_LABELS_AR) as CablingVoltageClass[]
+                          Object.keys(voltageLabels) as CablingVoltageClass[]
                         ).map((v) => ({
                           value: v,
                           label: v,
@@ -1235,10 +1372,14 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                       />
                     </td>
 
-                    {/* From Endpoint */}
                     <td className="py-2 px-2 align-middle">
                       <div className="font-semibold text-slate-900 dark:text-slate-100 leading-tight">
-                        {fromPin?.componentName ?? link.from.component}
+                        {isAr
+                          ? (fromPin?.componentName ?? link.from.component)
+                          : getComponentShortLabelFr(
+                              link.from.component,
+                              fromPin?.componentName,
+                            )}
                       </div>
                       <div
                         className="text-[11px] font-mono text-sky-700 dark:text-sky-300 mt-0.5"
@@ -1248,10 +1389,14 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                       </div>
                     </td>
 
-                    {/* To Endpoint */}
                     <td className="py-2 px-2 align-middle">
                       <div className="font-semibold text-slate-900 dark:text-slate-100 leading-tight">
-                        {toPin?.componentName ?? link.to.component}
+                        {isAr
+                          ? (toPin?.componentName ?? link.to.component)
+                          : getComponentShortLabelFr(
+                              link.to.component,
+                              toPin?.componentName,
+                            )}
                       </div>
                       <div
                         className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 mt-0.5"
@@ -1261,12 +1406,12 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                       </div>
                     </td>
 
-                    {/* Inline Conductor Section */}
                     <td className="py-2 px-2 align-middle whitespace-nowrap">
                       <OneUiSelect
                         data-testid={`row-section-${link.linkId}`}
-                        ariaLabel={`مقطع السلك للرابط ${link.linkId}`}
+                        ariaLabel={`${isAr ? 'المقطع' : 'Section'} ${link.linkId}`}
                         variant="compact"
+                        menuDir={menuDir}
                         mono
                         dir="ltr"
                         searchable={false}
@@ -1282,12 +1427,11 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                       />
                     </td>
 
-                    {/* Inline Cable Tag + JB */}
                     <td className="py-2 px-2 align-middle">
                       <div className="flex items-center gap-1">
                         <input
                           type="text"
-                          aria-label={`وسم الكابل للرابط ${link.linkId}`}
+                          aria-label={`Tag ${link.linkId}`}
                           value={link.cableTag}
                           onChange={(e) =>
                             handleInlineLinkPatch(link, {
@@ -1300,8 +1444,9 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                         />
                         <OneUiSelect
                           data-testid={`row-jb-${link.linkId}`}
-                          ariaLabel={`علبة التجميع للرابط ${link.linkId}`}
+                          ariaLabel={`JB ${link.linkId}`}
                           variant="compact"
+                          menuDir={menuDir}
                           mono
                           searchable={false}
                           value={link.junctionBox}
@@ -1323,29 +1468,28 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                       </div>
                     </td>
 
-                    {/* Inline Note */}
                     <td className="py-2 px-2 align-middle min-w-[170px]">
                       <input
                         type="text"
-                        aria-label={`ملاحظة للرابط ${link.linkId}`}
+                        aria-label={`Note ${link.linkId}`}
                         value={link.note}
                         onChange={(e) =>
                           handleInlineLinkPatch(link, {
                             note: e.target.value.slice(0, 220),
                           })
                         }
-                        placeholder="أضف ملاحظة ميدانية..."
+                        placeholder={
+                          isAr ? 'أضف ملاحظة ميدانية...' : 'Note terrain...'
+                        }
                         className="w-full h-7 px-2 rounded-md bg-transparent hover:bg-slate-900/[0.04] focus:bg-white dark:focus:bg-[#0d1420] border border-transparent hover:border-slate-900/[0.1] focus:border-sky-500 dark:hover:border-white/[0.12] text-xs text-slate-800 dark:text-slate-200"
                       />
                     </td>
 
-                    {/* Verified Toggle */}
                     <td className="py-2 px-2 align-middle text-center">
                       <button
                         type="button"
                         data-testid={`cabling-verify-${link.linkId}`}
                         aria-pressed={link.verified}
-                        aria-label={`تبديل توثيق الرابط ${link.linkId}`}
                         onClick={() =>
                           handleInlineLinkPatch(link, {
                             verified: !link.verified,
@@ -1368,12 +1512,10 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                       </button>
                     </td>
 
-                    {/* Active 3D Toggle */}
                     <td className="py-2 px-2 align-middle text-center">
                       <button
                         type="button"
                         aria-pressed={link.active}
-                        aria-label={`تفعيل أو إخفاء الرابط ${link.linkId} في 3D`}
                         onClick={() =>
                           handleInlineLinkPatch(link, { active: !link.active })
                         }
@@ -1391,7 +1533,6 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                       </button>
                     </td>
 
-                    {/* Actions: Focus 3D + Delete */}
                     <td className="py-2 px-2 align-middle text-center whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
                         <button
@@ -1400,10 +1541,13 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                           onClick={() => onFocusWireIn3D(link)}
                           title={
                             canRender3D
-                              ? 'تركيز السلك في مشهد الخزانة 3D'
-                              : 'رابط ميداني افتراضي أو غير مفعّل'
+                              ? isAr
+                                ? 'تركيز السلك في مشهد الخزانة 3D'
+                                : "Localiser dans l'armoire 3D"
+                              : isAr
+                                ? 'رابط ميداني افتراضي أو غير مفعّل'
+                                : 'Liaison terrain virtuelle ou masquée'
                           }
-                          aria-label={`تركيز الرابط ${link.linkId} في 3D`}
                           className={`w-7 h-7 rounded-lg inline-flex items-center justify-center transition-colors ${
                             canRender3D
                               ? 'text-slate-600 hover:text-sky-700 hover:bg-sky-500/10 dark:text-slate-300 dark:hover:text-sky-300 cursor-pointer'
@@ -1416,7 +1560,6 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                           type="button"
                           data-testid={`cabling-delete-${link.linkId}`}
                           onClick={() => onDeleteLink(link.linkId)}
-                          aria-label={`حذف الرابط ${link.linkId}`}
                           className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-rose-500/10 dark:text-slate-400 dark:hover:text-rose-400 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

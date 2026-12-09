@@ -95,9 +95,9 @@ const MACHINE_CAMERA_PRESETS: Record<
   JB_CLAMPING: { pos: [-3.95, 1.48, 3.25], target: [-4.08, 0.94, 1.04] },
   JB_INJECTION: { pos: [5.55, 2.42, 3.35], target: [5.75, 1.98, 1.02] },
   JB_HYDRAULIC: { pos: [0.35, 1.05, 3.38], target: [0.25, 0.72, 1.2] },
-  JB_THERMAL: { pos: [1.55, 1.42, 4.95], target: [1.55, 0.82, 1.05] },
-  JB_SOLENOIDS: { pos: [-1.65, 1.05, -4.05], target: [-1.65, 0.66, -1.26] },
-  JB_POWER: { pos: [2.22, 1.08, 3.45], target: [2.14, 0.62, 1.24] },
+  JB_THERMAL: { pos: [-0.46, 1.06, -3.55], target: [-0.46, 0.84, -1.25] },
+  JB_SOLENOIDS: { pos: [-1.65, 1.05, -4.05], target: [-1.65, 0.84, -1.26] },
+  JB_POWER: { pos: [-3.22, 1.06, -3.75], target: [-3.22, 0.84, -1.26] },
 };
 
 

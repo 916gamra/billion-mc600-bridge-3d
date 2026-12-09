@@ -176,6 +176,8 @@ export interface CablingSnapshotRecord {
   document: CablingDocument;
 }
 
+export const MAX_BRANCHES_PER_PIN = 5;
+
 export interface ValidationIssue {
   code:
     | 'SELF_LOOP'
@@ -184,6 +186,7 @@ export interface ValidationIssue {
     | 'STRONG_WEAK_NO_ISOLATION'
     | 'DIRECTION_CONFLICT'
     | 'DUPLICATE_LINK'
+    | 'MAX_BRANCHES_EXCEEDED'
     | 'EK112T_SINK_INFO'
     | 'RELAY_COIL_POLARITY_WARN'
     | 'MULTI_DROP_INFO'
@@ -195,6 +198,7 @@ export interface ValidationIssue {
     | 'MISSING_PAIR_WARN';
   severity: 'error' | 'warning' | 'info';
   messageAr: string;
+  messageFr?: string;
 }
 
 export interface LinkValidationResult {
@@ -224,6 +228,7 @@ export interface CablingAuditFinding {
   code: ValidationIssue['code'];
   severity: ValidationIssue['severity'];
   messageAr: string;
+  messageFr?: string;
 }
 
 export interface ComponentCoverageSummary {
@@ -425,6 +430,113 @@ export const WIRE_COLOR_SWATCHES: readonly { hex: string; labelAr: string }[] = 
   { hex: '#92400e', labelAr: 'بني (طور L1 380V)' },
   { hex: '#1e293b', labelAr: 'أسود (طور L2/L3)' },
 ];
+
+export const JUNCTION_BOX_OPTIONS_FR: readonly { value: JunctionBoxTag; labelFr: string }[] = [
+  { value: '', labelFr: 'Interne armoire (sans boîte)' },
+  { value: 'DIRECT', labelFr: 'Direct vers machine' },
+  { value: 'JB-01', labelFr: 'JB-01 (Fermeture / Moule)' },
+  { value: 'JB-02', labelFr: 'JB-02 (Injection / Vis)' },
+  { value: 'JB-03', labelFr: 'JB-03 (Hydraulique / Graissage)' },
+  { value: 'JB-04', labelFr: 'JB-04 (Sondes TC / PT100)' },
+  { value: 'JB-05', labelFr: 'JB-05 (Électrovannes YV · +24V / -0V)' },
+  { value: 'JB-06', labelFr: 'JB-06 (Puissance 380V + Graissage 220V)' },
+];
+
+export const CABLING_DOMAIN_LABELS_FR: Record<CablingDomain, string> = {
+  CABINET_INTERNAL: 'Armoire interne',
+  MACHINE_FIELD: 'Terrain machine (XV)',
+};
+
+export const CABLING_NODE_KIND_LABELS_FR: Record<CablingNodeKind, string> = {
+  DISTRIBUTION: 'Nœud de distribution (1 → N)',
+  COMMON_RETURN: 'Retour commun (0V / COM)',
+  SIGNAL_SPLIT: 'Dérivation signal (Split)',
+  POWER_BUS: 'Bus d’alimentation (+24V / AC)',
+};
+
+export const CABLING_NODE_KIND_DESC_FR: Record<CablingNodeKind, string> = {
+  DISTRIBUTION: 'Une sortie alimente plusieurs bobines ou charges en parallèle.',
+  COMMON_RETURN: 'Point de regroupement des retours communs (0V / XCOM / Neutre).',
+  SIGNAL_SPLIT: 'Répartition d’un signal capteur ou commande vers plusieurs entrées.',
+  POWER_BUS: 'Distribution d’alimentation principale (+24V DC ou phase AC).',
+};
+
+export const PIN_DIRECTION_SHORT_FR: Record<CabinetPin['direction'], string> = {
+  SUPPLY: 'ALIM',
+  INPUT: 'ENTRÉE',
+  OUTPUT: 'SORTIE',
+  ANALOG: 'ANALO',
+  COIL_IN: 'BOBINE',
+  DAC_OUT: 'PROP',
+  COMM: 'BUS',
+  AC_DRIVE: 'PUISS',
+};
+
+export const VOLTAGE_CLASS_LABELS_FR: Record<CablingVoltageClass, string> = {
+  '24V_DC': '24V DC (Contrôle / Bobines)',
+  '220V_AC': '220V AC (Bobines KM / Graissage)',
+  '380V_AC': '380V AC (Puissance triphasée)',
+  ANALOG: 'Analogique 0–10V (Règles / Pression)',
+  TC: 'Thermocouple mV (K-Type)',
+  CAN: 'Bus CAN / RS485',
+};
+
+export const SIGNAL_ROLE_LABELS_FR: Record<CablingSignalRole, string> = {
+  POWER: 'Alimentation',
+  RELAY_COIL: 'Bobine relais (A1/A2)',
+  RELAY_CONTACT: 'Contact sec (COM/NO/NC)',
+  SOLENOID: 'Électrovanne (YV)',
+  HEATER_CMD: 'Chauffe / Contacteur',
+  SAFETY_LS: 'Sécurité porte (LS/FC)',
+  SENSOR_X: 'Capteur TOR (X)',
+  ANALOG_RULER: 'Règle linéaire / Pression',
+  THERMOCOUPLE: 'Sonde thermique (TC)',
+  COMM_BUS: 'Bus communication (CAN/RS485)',
+  MOTOR_CMD: 'Variateur / Moteur',
+};
+
+export const PIN_GROUP_LABELS_FR: Record<PinGroupCategory, string> = {
+  POWER_24V: 'Alimentation 24V DC / 0V',
+  INPUT_X: 'Entrées TOR X / Capteurs',
+  OUTPUT_Y: 'Sorties commande Y / Vannes',
+  RELAY_COIL: 'Bobines relais (A1 / A2)',
+  RELAY_CONTACT: 'Contacts relais (COM / NO / NC)',
+  ANALOG_RULER: 'Règles & Analogique (AD / DAC)',
+  THERMOCOUPLE: 'Thermocouples (K0–K5)',
+  COMM_BUS: 'Communication (CAN / RS485)',
+  POWER_AC: 'Puissance & Commande 220V / 380V AC',
+};
+
+export const WIRE_COLOR_SWATCHES_FR: readonly { hex: string; labelFr: string }[] = [
+  { hex: '#facc15', labelFr: 'Jaune (+24V)' },
+  { hex: '#94a3b8', labelFr: 'Gris (0V / Sink)' },
+  { hex: '#38bdf8', labelFr: 'Bleu ciel (Signal X/Y)' },
+  { hex: '#22c55e', labelFr: 'Vert (Sécurité / Relais)' },
+  { hex: '#f97316', labelFr: 'Orange (Chauffe)' },
+  { hex: '#ef4444', labelFr: 'Rouge (220V L / Urgence)' },
+  { hex: '#3b82f6', labelFr: 'Bleu foncé (Neutre 220V)' },
+  { hex: '#a855f7', labelFr: 'Violet (Prop / CAN)' },
+  { hex: '#92400e', labelFr: 'Marron (Phase L1 380V)' },
+  { hex: '#1e293b', labelFr: 'Noir (Phase L2/L3)' },
+];
+
+const SHORT_COMPONENT_NAMES_FR: Record<string, string> = {
+  lrs350_24: 'LRS-350-24 (24V)',
+  mc600am: 'MC600AM (PLC)',
+  ek112t: 'EK112T (Isolation)',
+  relays_k_bank: 'Relais K1–K6',
+  heater_contactors: 'KM1 / KM2',
+  power_valves: 'DELTA VFD-VJ',
+  dpx3_160: 'DPX³ 160',
+  repartiteur_4p: 'Répartiteur 4P',
+  mold_star_heaters: 'Résistances Moule ★',
+  billion_machine: 'Faisceau BILLION',
+  machine_xv_sensors: 'Capteurs Machine (XV-01..XV-33)',
+};
+
+export function getComponentShortLabelFr(componentId: string, fallback?: string): string {
+  return SHORT_COMPONENT_NAMES_FR[componentId] ?? fallback ?? componentId;
+}
 
 const SHORT_COMPONENT_NAMES: Record<string, string> = {
   lrs350_24: 'LRS-350-24 (24V)',
@@ -846,6 +958,41 @@ export function suggestNodeLabel(
   }
 }
 
+export function suggestNodeLabelFr(
+  anchorPin: EditablePinDescriptor,
+  kind: CablingNodeKind,
+): string {
+  switch (kind) {
+    case 'POWER_BUS':
+      return `Bus alim ${anchorPin.code}`;
+    case 'COMMON_RETURN':
+      return `Commun ${anchorPin.code}`;
+    case 'SIGNAL_SPLIT':
+      return `Dérivation ${anchorPin.code}`;
+    default:
+      return `Nœud ${anchorPin.code}`;
+  }
+}
+
+export function countBranchesForPin(
+  links: readonly CablingLink[],
+  componentId: string,
+  pinId: string,
+  ignoreLinkId?: string,
+): number {
+  let count = 0;
+  for (const l of links) {
+    if (l.linkId === ignoreLinkId) continue;
+    if (
+      (l.from.component === componentId && l.from.pin === pinId) ||
+      (l.to.component === componentId && l.to.pin === pinId)
+    ) {
+      count++;
+    }
+  }
+  return count;
+}
+
 export function createCablingNode(
   draft: CablingNodeDraft,
   existingNodes: readonly CablingNode[] = [],
@@ -1155,12 +1302,13 @@ export interface TargetPinCompatibility {
   isCompatible: boolean;
   sharedVoltages: CablingVoltageClass[];
   incompatibleReasonAr?: string;
+  incompatibleReasonFr?: string;
 }
 
 /**
  * Evaluates candidate destination pins on `targetComp` relative to `sourcePin`.
  * By default returns only electrically compatible pins; set `includeIncompatible = true`
- * to expose all pins with clear Arabic incompatibility badges.
+ * to expose all pins with clear incompatibility badges.
  */
 export function getCompatibleTargetPins(
   sourcePin: EditablePinDescriptor,
@@ -1182,9 +1330,11 @@ export function getCompatibleTargetPins(
     );
     let isCompatible = sharedVoltages.length > 0;
     let incompatibleReasonAr: string | undefined;
+    let incompatibleReasonFr: string | undefined;
 
     if (!isCompatible) {
       incompatibleReasonAr = `تعارض جهد (${candidate.allowedVoltages.join('/')})`;
+      incompatibleReasonFr = `Conflit tension (${candidate.allowedVoltages.join('/')})`;
     } else {
       // Check Strong Electric ↔ Weak Control isolation guard on the best shared voltage
       const primaryV = sharedVoltages[0];
@@ -1210,6 +1360,7 @@ export function getCompatibleTargetPins(
       ) {
         isCompatible = false;
         incompatibleReasonAr = 'يتطلب عزل جلفاني (تيار قوي ↔ تحكم ضعيف)';
+        incompatibleReasonFr = 'Isolation galvanique requise (Fort ↔ Faible)';
       }
     }
 
@@ -1219,6 +1370,7 @@ export function getCompatibleTargetPins(
         isCompatible,
         sharedVoltages,
         incompatibleReasonAr,
+        incompatibleReasonFr,
       });
     }
   }
@@ -1228,6 +1380,7 @@ export function getCompatibleTargetPins(
 
 export function groupEditablePins(
   pins: readonly EditablePinDescriptor[],
+  locale: 'ar' | 'fr' = 'ar',
 ): { group: PinGroupCategory; label: string; pins: EditablePinDescriptor[] }[] {
   const buckets = new Map<PinGroupCategory, EditablePinDescriptor[]>();
   for (const p of pins) {
@@ -1243,7 +1396,11 @@ export function groupEditablePins(
   for (const g of PIN_GROUP_ORDER) {
     const list = buckets.get(g);
     if (list && list.length > 0) {
-      out.push({ group: g, label: PIN_GROUP_LABELS_AR[g], pins: list });
+      out.push({
+        group: g,
+        label: locale === 'fr' ? PIN_GROUP_LABELS_FR[g] : PIN_GROUP_LABELS_AR[g],
+        pins: list,
+      });
     }
   }
   return out;
@@ -1288,6 +1445,7 @@ export function validateCablingLink(
       code: 'SELF_LOOP',
       severity: 'error',
       messageAr: 'لا يمكن ربط الطرف بنفسه (Self-loop ممنوع).',
+      messageFr: 'Boucle locale interdite : une borne ne peut pas être reliée à elle-même.',
     });
     return { valid: false, isMultiDrop: false, requiresNodePrompt: false, issues };
   }
@@ -1300,6 +1458,7 @@ export function validateCablingLink(
       code: 'INVALID_ENDPOINT',
       severity: 'error',
       messageAr: 'أحد المكوّنات أو الأطراف المختارة غير معرّف في الخزانة أو الآلة.',
+      messageFr: 'Composant ou borne introuvable dans le référentiel armoire/machine.',
     });
     return { valid: false, isMultiDrop: false, requiresNodePrompt: false, issues };
   }
@@ -1312,6 +1471,7 @@ export function validateCablingLink(
       code: 'VOLTAGE_MISMATCH',
       severity: 'error',
       messageAr: `تعارض في فئة الجهد (${draft.voltageClass}): الطرف ${fromMeta.code} يقبل [${fromMeta.allowedVoltages.join(' / ')}] والطرف ${toMeta.code} يقبل [${toMeta.allowedVoltages.join(' / ')}].`,
+      messageFr: `Incompatibilité tension (${draft.voltageClass}) : ${fromMeta.code} accepte [${fromMeta.allowedVoltages.join('/')}], ${toMeta.code} accepte [${toMeta.allowedVoltages.join('/')}].`,
     });
   }
 
@@ -1340,6 +1500,8 @@ export function validateCablingLink(
       severity: 'error',
       messageAr:
         'ممنوع ربط دائرة التيار القوي (220V/380V AC) مباشرة بدائرة التحكم الضعيف (MC600AM) دون طبقة عزل جلفاني عبر EK112T أو ريليهات K1–K6.',
+      messageFr:
+        'Liaison directe Puissance (220V/380V AC) ↔ Contrôle faible (MC600AM) interdite sans isolation galvanique (EK112T ou Relais K1–K6).',
     });
   }
 
@@ -1373,6 +1535,7 @@ export function validateCablingLink(
       code: 'DIRECTION_CONFLICT',
       severity: 'warning',
       messageAr: `تحقق من اتجاه الإشارة: المصدر (${fromMeta.direction}) نحو الوجهة (${toMeta.direction}) — المسار القياسي يكون من مخرج/تغذية إلى مدخل/ملف.`,
+      messageFr: `Sens de signal atypique (${fromMeta.direction} → ${toMeta.direction}) : vérifiez que la source alimente bien l’entrée.`,
     });
   } else if (
     !involvesDryContact &&
@@ -1383,6 +1546,7 @@ export function validateCablingLink(
       code: 'DIRECTION_CONFLICT',
       severity: 'warning',
       messageAr: 'كلا الطرفين عبارة عن مداخل (INPUT → INPUT)؛ تأكد أن أحدهما يمثل مصدراً أو تماساً.',
+      messageFr: 'Deux entrées reliées (INPUT → INPUT) : vérifiez la présence d’une source ou d’un contact sec.',
     });
   }
 
@@ -1398,6 +1562,8 @@ export function validateCablingLink(
         severity: 'info',
         messageAr:
           'ربط مثالي: مخرج EK112T السالب (Sink) يغذي الطرف السالب A2 لملف الريليه (مع تغذية A1 بـ +24V DC مشترك لحماية دايود Flyback).',
+        messageFr:
+          'Câblage conforme : sortie EK112T (Sink) vers bobine A2 du relais (avec +24V commun sur A1 pour diode roue libre).',
       });
     } else if (toMeta.pinId.endsWith('_a1')) {
       issues.push({
@@ -1405,6 +1571,8 @@ export function validateCablingLink(
         severity: 'warning',
         messageAr:
           'تنبيه قطبية: إذا كان مخرج EK112T يقطع المسار السالب (Sink / 0V)، يُفضّل ربطه بـ A2 وتغذية A1 بـ +24V DC من LRS-350-24.',
+        messageFr:
+          'Polarité bobine : si EK112T coupe le 0V (Sink), raccordez-le sur A2 et alimentez A1 en +24V DC.',
       });
     }
   }
@@ -1423,6 +1591,36 @@ export function validateCablingLink(
       code: 'DUPLICATE_LINK',
       severity: 'warning',
       messageAr: 'يوجد رابط مطابق مسبقاً بين نفس الطرفين في الجدول.',
+      messageFr: 'Doublon détecté : cette liaison exacte existe déjà.',
+    });
+  }
+
+  // 5b. Enforce max 5 branches per physical terminal pin
+  const fromBranchCount = countBranchesForPin(
+    existingLinks,
+    draft.from.component,
+    draft.from.pin,
+    ignoreLinkId,
+  );
+  const toBranchCount = countBranchesForPin(
+    existingLinks,
+    draft.to.component,
+    draft.to.pin,
+    ignoreLinkId,
+  );
+  if (fromBranchCount >= MAX_BRANCHES_PER_PIN) {
+    issues.push({
+      code: 'MAX_BRANCHES_EXCEEDED',
+      severity: 'error',
+      messageAr: `بلغ الطرف ${fromMeta.code} الحد الأقصى (${MAX_BRANCHES_PER_PIN} فروع كحد أقصى لكل طرف).`,
+      messageFr: `Limite atteinte sur ${fromMeta.code} : maximum ${MAX_BRANCHES_PER_PIN} branches par borne.`,
+    });
+  } else if (toBranchCount >= MAX_BRANCHES_PER_PIN) {
+    issues.push({
+      code: 'MAX_BRANCHES_EXCEEDED',
+      severity: 'error',
+      messageAr: `بلغ الطرف الوجهة ${toMeta.code} الحد الأقصى (${MAX_BRANCHES_PER_PIN} فروع كحد أقصى لكل طرف).`,
+      messageFr: `Limite atteinte sur la borne cible ${toMeta.code} : maximum ${MAX_BRANCHES_PER_PIN} branches.`,
     });
   }
 
@@ -1460,6 +1658,7 @@ export function validateCablingLink(
         code: 'NODE_MISSING_WARN',
         severity: 'warning',
         messageAr: `العقدة المشار إليها (${draft.nodeId}) غير مسجلة في سجل العقد؛ يُفضّل إنشاؤها أو ربطها بعقدة قائمة.`,
+        messageFr: `Nœud (${draft.nodeId}) introuvable dans le registre.`,
       });
     } else if (linkedNode.voltageClass !== draft.voltageClass) {
       // Safety invariant: node member voltage MUST match node voltageClass
@@ -1467,12 +1666,14 @@ export function validateCablingLink(
         code: 'NODE_VOLTAGE_MISMATCH',
         severity: 'error',
         messageAr: `تعارض جهد مع العقدة ${linkedNode.nodeId} (${linkedNode.label}): العقدة تعمل بـ ${linkedNode.voltageClass} بينما السلك ${draft.voltageClass}.`,
+        messageFr: `Conflit tension avec ${linkedNode.nodeId} (${linkedNode.label}) : Nœud en ${linkedNode.voltageClass}, fil en ${draft.voltageClass}.`,
       });
     } else {
       issues.push({
         code: 'NODE_MEMBER_INFO',
         severity: 'info',
         messageAr: `فرع موثّق ضمن عقدة التجميع ${linkedNode.nodeId} (${linkedNode.label} · ${CABLING_NODE_KIND_LABELS_AR[linkedNode.kind]}).`,
+        messageFr: `Branche rattachée au nœud commun ${linkedNode.nodeId} (${linkedNode.label}).`,
       });
     }
   } else if (isMultiDrop) {
@@ -1487,6 +1688,7 @@ export function validateCablingLink(
       code: 'MULTI_DROP_INFO',
       severity: 'info',
       messageAr: `توزيع متعدد (Multi-drop): الطرف ${sharedCode} مشترك بين ${branchCount} فروع؛ يُنصح بتوثيقه كـ «عقدة تجميع (Node)» لتوحيد التمثيل 3D والمحاكاة.`,
+      messageFr: `Point commun détecté sur ${sharedCode} (${branchCount} branches) : associez un Nœud commun pour unifier la vue 3D et la simulation.`,
     });
   }
 
@@ -1498,6 +1700,7 @@ export function validateCablingLink(
         code: 'SECTION_UNDERSIZED_WARN',
         severity: 'warning',
         messageAr: `مقطع السلك (${draft.conductorSection} mm²) صغير لدائرة قدرة 380V AC؛ يُنصح بمقطع 2.5 mm² على الأقل.`,
+        messageFr: `Section (${draft.conductorSection} mm²) faible pour 380V AC : 2.5 mm² minimum recommandé.`,
       });
     } else if (
       draft.voltageClass === '220V_AC' &&
@@ -1508,6 +1711,7 @@ export function validateCablingLink(
         code: 'SECTION_UNDERSIZED_WARN',
         severity: 'warning',
         messageAr: `مقطع السلك (${draft.conductorSection} mm²) صغير لتغذية أو تسخين 220V AC؛ يُنصح بمقطع 1.5 mm².`,
+        messageFr: `Section (${draft.conductorSection} mm²) faible pour 220V AC : 1.5 mm² recommandé.`,
       });
     }
   }
@@ -1530,6 +1734,8 @@ export function validateCablingLink(
         severity: 'warning',
         messageAr:
           'رابط ميداني (MACHINE_FIELD) بدون تحديد علبة التجميع (JB-01..JB-06) أو وسم الكابل أو حساس XV.',
+        messageFr:
+          'Liaison terrain sans boîte de jonction (JB-01..JB-06), repère câble ou capteur XV.',
       });
     }
   }
@@ -1603,6 +1809,7 @@ export function auditCablingDocument(doc: CablingDocument): CablingDocumentAudit
         code: iss.code,
         severity: iss.severity,
         messageAr: iss.messageAr,
+        ...(iss.messageFr ? { messageFr: iss.messageFr } : {}),
       });
       if (iss.severity === 'error') errorCount++;
       else if (iss.severity === 'warning') warningCount++;
@@ -1640,6 +1847,9 @@ export function auditCablingDocument(doc: CablingDocument): CablingDocumentAudit
         messageAr: hasCanH
           ? 'ناقل CAN غير مكتمل: تم توثيق CAN-H بدون خط CAN-L المقابل.'
           : 'ناقل CAN غير مكتمل: تم توثيق CAN-L بدون خط CAN-H المقابل.',
+        messageFr: hasCanH
+          ? 'Bus CAN incomplet : CAN-H câblé sans son fil différentiel CAN-L.'
+          : 'Bus CAN incomplet : CAN-L câblé sans son fil différentiel CAN-H.',
       };
       missingPairs.push(finding);
       findings.push(finding);
@@ -1663,6 +1873,7 @@ export function auditCablingDocument(doc: CablingDocument): CablingDocumentAudit
         code: 'MISSING_PAIR_WARN',
         severity: 'warning',
         messageAr: `دائرة ثيرموكبل (${groupKey}) تحتوي على سلك فردي واحد (${groupLinks.length})؛ تأكد من توثيق طرفي القياس (+/-).`,
+        messageFr: `Thermocouple (${groupKey}) impair (${groupLinks.length} fil) : vérifiez les deux pôles (+/-).`,
       };
       missingPairs.push(finding);
       findings.push(finding);
@@ -1686,6 +1897,7 @@ export function auditCablingDocument(doc: CablingDocument): CablingDocumentAudit
         code: 'MISSING_PAIR_WARN',
         severity: 'warning',
         messageAr: `مجموعة القدرة ثلاثية الطور 380V (${groupKey}) موثّقة بـ ${groupLinks.length} أطوار فقط بدلاً من 3 أطوار (L1/L2/L3 أو U/V/W).`,
+        messageFr: `Circuit triphasé 380V (${groupKey}) incomplet : ${groupLinks.length}/3 phases (L1/L2/L3 ou U/V/W).`,
       };
       missingPairs.push(finding);
       findings.push(finding);

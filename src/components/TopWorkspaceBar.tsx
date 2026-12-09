@@ -9,6 +9,7 @@ import {
   Flame,
   Gauge,
   GitBranch,
+  Languages,
   Moon,
   Move,
   PanelLeftClose,
@@ -30,6 +31,7 @@ import {
   MIN_SENSITIVITY_PCT,
   computeSensitivitySliderRatio,
 } from '../utils/cameraSensitivity';
+import { CablingLocale } from '../utils/cablingLocale';
 import { UiTheme } from '../utils/uiTheme';
 
 export type WorkspaceMode =
@@ -182,6 +184,8 @@ export interface TopWorkspaceBarProps {
   cameraSensitivity: CameraSensitivitySettings;
   onChangeCameraSensitivity: (patch: Partial<CameraSensitivitySettings>) => void;
   onResetCameraSensitivity: () => void;
+  cablingLocale: CablingLocale;
+  onToggleCablingLocale: () => void;
 }
 
 /**
@@ -206,6 +210,8 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
   cameraSensitivity,
   onChangeCameraSensitivity,
   onResetCameraSensitivity,
+  cablingLocale,
+  onToggleCablingLocale,
 }) => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [cameraSettingsOpen, setCameraSettingsOpen] = useState(false);
@@ -493,6 +499,42 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
                       </span>
                     </div>
                   </div>
+                </div>
+
+                {/* Row 3: Translate Cabling Editor & Table Only (FR <-> AR) */}
+                <div className="p-3.5 flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-7 h-7 rounded-full bg-slate-900/[0.06] dark:bg-white/[0.08] inline-flex items-center justify-center shrink-0">
+                      <Languages className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-800 dark:text-slate-100 leading-snug">
+                        ترجمة محرر الكابلاج والجدول
+                      </div>
+                      <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                        {cablingLocale === 'ar'
+                          ? 'العربية (RTL) للجدول والمحرر فقط'
+                          : 'الفرنسية (LTR) للجدول والمحرر فقط'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-testid="cabling-locale-toggle-btn"
+                    aria-pressed={cablingLocale === 'ar'}
+                    onClick={onToggleCablingLocale}
+                    className={`h-8 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer border ${
+                      cablingLocale === 'ar'
+                        ? 'oneui-primary-cta border-transparent'
+                        : 'bg-slate-900/[0.06] hover:bg-slate-900/[0.11] border-slate-900/[0.12] text-slate-800 dark:bg-white/[0.09] dark:hover:bg-white/[0.15] dark:border-white/[0.14] dark:text-slate-100'
+                    }`}
+                  >
+                    <span>{cablingLocale === 'ar' ? 'العربية' : 'Français'}</span>
+                    <span className="text-[10px] font-mono opacity-75" dir="ltr">
+                      {cablingLocale === 'ar' ? 'AR' : 'FR'}
+                    </span>
+                  </button>
                 </div>
               </div>
 

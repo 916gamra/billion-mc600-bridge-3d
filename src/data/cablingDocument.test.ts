@@ -417,4 +417,56 @@ test('Gathering Node binds sibling branches, enforces strict voltage safety inva
   }
 });
 
+test('pin supports up to 5 branches including same target component, and blocks 6th branch cleanly', async () => {
+  const { MAX_BRANCHES_PER_PIN, countBranchesForPin } = await import('./cablingDocument');
+  assert.equal(MAX_BRANCHES_PER_PIN, 5);
+
+  const doc = createEmptyCablingDocument(new Date('2026-12-09T12:00:00Z'));
+  const relayTargetPins = ['k1_a2', 'k2_a2', 'k3_a2', 'k4_a2', 'k5_a2'];
+
+  // Wire 5 distinct pins of the SAME component (relays_k_bank) onto a single source pin (mc600am mc_y00)
+  for (const targetPin of relayTargetPins) {
+    const link = createCablingLink(
+      {
+        domain: 'CABINET_INTERNAL',
+        voltageClass: '24V_DC',
+        from: { component: 'mc600am', pin: 'mc_y00', direction: 'OUTPUT' },
+        to: { component: 'relays_k_bank', pin: targetPin, direction: 'COIL_IN' },
+        signalRole: 'RELAY_COIL',
+        wireColor: '#22c55e',
+        note: `Branch to ${targetPin}`,
+        verified: false,
+        active: true,
+      },
+      doc.links,
+    );
+    const check = validateCablingLink(link, doc.links, undefined, doc.nodes);
+    assert.equal(check.valid, true, `Branch ${doc.links.length + 1} (${targetPin}) should be valid`);
+    doc.links.push(link);
+  }
+
+  assert.equal(countBranchesForPin(doc.links, 'mc600am', 'mc_y00'), 5);
+
+  // 6th branch on mc600am mc_y00 MUST be blocked
+  const sixthCheck = validateCablingLink(
+    {
+      domain: 'CABINET_INTERNAL',
+      voltageClass: '24V_DC',
+      from: { component: 'mc600am', pin: 'mc_y00', direction: 'OUTPUT' },
+      to: { component: 'relays_k_bank', pin: 'k6_a2', direction: 'COIL_IN' },
+      signalRole: 'RELAY_COIL',
+      wireColor: '#22c55e',
+      note: 'Excess 6th branch',
+      verified: false,
+      active: true,
+    },
+    doc.links,
+    undefined,
+    doc.nodes,
+  );
+  assert.equal(sixthCheck.valid, false);
+  assert.ok(sixthCheck.issues.some((i) => i.code === 'MAX_BRANCHES_EXCEEDED'));
+});
+
+
 

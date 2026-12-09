@@ -967,44 +967,26 @@ export function buildMachineSensorHarnessAssembly(
         box.id,
       );
       backPlate.position.set(0, 0, -d * 0.5 - 0.012);
-    } else if (box.id === 'JB-05') {
-      // Rear-side (-Z) heavy steel mounting frame bolting JB-05 cleanly onto rearBayWall (z = -1.11)
+    } else if (box.id === 'JB-04' || box.id === 'JB-05' || box.id === 'JB-06') {
+      // Rear-side (-Z) heavy steel mounting frame bolting JB-04, JB-05 & JB-06 cleanly onto rearBayWall (z = -1.11)
       const backPlate = addMesh(
         boxGroup,
         box.partId,
-        trackGeo(new THREE.BoxGeometry(w + 0.1, h + 0.08, 0.024)),
+        trackGeo(new THREE.BoxGeometry(w + 0.09, h + 0.07, 0.024)),
         bracketSteelMat,
         false,
         box.id,
       );
       backPlate.position.set(0, 0, -d * 0.5 - 0.014);
 
-      const railGeo = trackGeo(new THREE.BoxGeometry(0.075, 0.92, 0.052));
-      for (const rx of [-w * 0.34, w * 0.34]) {
+      const wallGap = Math.max(0.04, Math.abs(z) - d * 0.5 - 1.11);
+      const railDepth = wallGap + 0.024;
+      const railGeo = trackGeo(new THREE.BoxGeometry(0.068, 0.92, railDepth));
+      const railSpan = box.id === 'JB-04' ? w * 0.28 : w * 0.34;
+      for (const rx of [-railSpan, railSpan]) {
         const spacer = addMesh(boxGroup, box.partId, railGeo, bracketSteelMat, true, box.id);
-        spacer.position.set(rx, 0.04, -d * 0.5 - 0.046);
+        spacer.position.set(rx, 0.04, -d * 0.5 - 0.014 - railDepth * 0.5);
       }
-    } else if (box.id === 'JB-04' || box.id === 'JB-06') {
-      // Dedicated stanchion spanning cleanly from subPlinth (y=0.42) up to topDeck (y=1.38)
-      const backPlate = addMesh(
-        boxGroup,
-        box.partId,
-        trackGeo(new THREE.BoxGeometry(w + 0.08, h + 0.06, 0.022)),
-        bracketSteelMat,
-        false,
-        box.id,
-      );
-      backPlate.position.set(0, 0, -d * 0.5 - 0.012);
-
-      const stanchion = addMesh(
-        boxGroup,
-        box.partId,
-        trackGeo(new THREE.BoxGeometry(0.085, 0.96, 0.028)),
-        bracketSteelMat,
-        true,
-        box.id,
-      );
-      stanchion.position.set(0, 0.12, -d * 0.5 - 0.028);
     } else {
       // JB-03: mounted forward on centerPillar (z = 1.09) with solid standoff plate
       const backPlate = addMesh(
@@ -2333,12 +2315,12 @@ export function buildMachineSensorHarnessAssembly(
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 5B. ZONE 4 THERMAL PROBES (`SONDES THERMIQUES`): JB-04 (XV-31, XV-32, XV-33)
-  //     - XV-31: Oil Tank DIN Form B Spherical Head -> Black Corrugated Gorge -> JB-04
-  //     - XV-32: Moving Mold Wzp-291 Threaded Probe (K4) -> Dynamic Braided Stainless Wire -> JB-04
-  //     - XV-33: Fixed Mold Wzp-291 Threaded Probe (K5) -> Parallel 90° Braided Stainless Wire -> JB-04
+  // 5B. ZONE 4 THERMAL PROBES (`SONDES THERMIQUES`): JB-04 ON REAR -Z SIDE (XV-31, XV-32, XV-33)
+  //     - XV-31: Oil Tank DIN Form B Spherical Head -> Under-chassis Black Corrugated Gorge -> Rear JB-04 (-Z)
+  //     - XV-32: Moving Mold Wzp-291 Threaded Probe (K4) -> Dynamic Braided Stainless Wire -> Rear JB-04 (-Z)
+  //     - XV-33: Fixed Mold Wzp-291 Threaded Probe (K5) -> Parallel 90° Braided Stainless Wire -> Rear JB-04 (-Z)
   // ═══════════════════════════════════════════════════════════════════════════
-  // Fixed Platen upper shoulder comb bracket guiding K4 & K5 braided mold cables outside Fixed Platen
+  // Fixed Platen upper shoulder comb bracket guiding K4 & K5 braided mold cables cleanly to rear (-Z)
   const moldProbeComb = addMesh(
     rootGroup,
     'field_sensors',
@@ -2357,21 +2339,22 @@ export function buildMachineSensorHarnessAssembly(
     false,
     'JB-04',
   );
-  moldDropClip.position.set(0.66, 2.35, 1.215);
+  moldDropClip.position.set(0.64, 2.35, -1.06);
 
-  // XV-31 (Oil Tank PT100 Immersion Probe — DIN Form B Spherical Head side M20 exit at (2.975, 0.98, 1.075))
+  // XV-31 (Oil Tank PT100 Immersion Probe -> crosses under bed below N2 Accumulator -> Rear JB-04 bottom gland)
+  const xv31Entry = g('XV-31');
   addRigidCorrugatedConduit(s('XV-31'), [
     { x: 2.975, y: 0.98, z: 1.075 },
     { x: 2.86, y: 0.98, z: 1.075 },
-    { x: 2.86, y: 0.5, z: 1.075 },
-    { x: 2.86, y: 0.5, z: 1.15 },
-    { x: g('XV-31').x, y: 0.5, z: 1.15 },
-    { x: g('XV-31').x, y: 0.5, z: g('XV-31').z },
-    g('XV-31'),
+    { x: 2.86, y: 0.44, z: 1.075 },
+    { x: 2.86, y: 0.44, z: -1.19 },
+    { x: xv31Entry.x, y: 0.44, z: -1.19 },
+    { x: xv31Entry.x, y: 0.44, z: xv31Entry.z },
+    xv31Entry,
   ]);
   addSensorMarkerTag(s('XV-31'), 3.05, 1.095, 1.12);
 
-  // XV-32 (Moving Mold Wzp-291 K4 Probe): live dynamic braided stainless wire -> comb -> 90° parallel lane -> JB-04
+  // XV-32 (Moving Mold Wzp-291 K4 Probe): dynamic braided stainless wire -> Fixed Platen shoulder -> rear (-Z) drop clear of N2 accumulator -> JB-04
   const xv32CombAnchor: PipePoint3 = { x: 0.02, y: 3.63, z: 1.09 };
   const xv32Dyn = createDynamicCorrugatedConduit(
     s('XV-32'),
@@ -2381,32 +2364,40 @@ export function buildMachineSensorHarnessAssembly(
     0.0085,
     getBraidedProbeMat(s('XV-32').conduitMarker.colorHex),
   );
+  const xv32Entry = g('XV-32');
   addRigidBraidedProbeLead(
     s('XV-32'),
     [
       xv32CombAnchor,
-      { x: 0.64, y: 3.63, z: 1.09 },
-      { x: 0.64, y: 3.63, z: 1.23 },
-      { x: 0.64, y: 0.49, z: 1.23 },
-      { x: 0.64, y: 0.49, z: g('XV-32').z },
-      { x: g('XV-32').x, y: 0.49, z: g('XV-32').z },
-      g('XV-32'),
+      { x: 0.62, y: 3.63, z: 1.09 },
+      { x: 0.62, y: 3.63, z: -1.06 },
+      { x: 0.62, y: 1.48, z: -1.06 },
+      { x: 0.62, y: 1.48, z: -1.19 },
+      { x: -0.14, y: 1.48, z: -1.19 },
+      { x: -0.14, y: 0.49, z: -1.19 },
+      { x: xv32Entry.x, y: 0.49, z: -1.19 },
+      { x: xv32Entry.x, y: 0.49, z: xv32Entry.z },
+      xv32Entry,
     ],
     false,
   );
 
-  // XV-33 (Fixed Mold Wzp-291 K5 Probe): exits front-upper spring -> clears tie-bar (z=0.92) -> parallel 90° braided lead -> JB-04
+  // XV-33 (Fixed Mold Wzp-291 K5 Probe): exits front-upper spring -> clears tie-bar -> crosses over Fixed Platen to rear (-Z) -> JB-04
+  const xv33Entry = g('XV-33');
   addRigidBraidedProbeLead(s('XV-33'), [
     { x: -0.34, y: 3.2, z: 0.725 },
     { x: -0.34, y: 3.2, z: 0.92 },
     { x: -0.34, y: 3.6, z: 0.92 },
     { x: -0.34, y: 3.6, z: 1.09 },
-    { x: 0.68, y: 3.6, z: 1.09 },
-    { x: 0.68, y: 3.6, z: 1.21 },
-    { x: 0.68, y: 0.51, z: 1.21 },
-    { x: 0.68, y: 0.51, z: g('XV-33').z },
-    { x: g('XV-33').x, y: 0.51, z: g('XV-33').z },
-    g('XV-33'),
+    { x: 0.66, y: 3.6, z: 1.09 },
+    { x: 0.66, y: 3.6, z: -1.08 },
+    { x: 0.66, y: 1.44, z: -1.08 },
+    { x: 0.66, y: 1.44, z: -1.21 },
+    { x: -0.18, y: 1.44, z: -1.21 },
+    { x: -0.18, y: 0.53, z: -1.21 },
+    { x: xv33Entry.x, y: 0.53, z: -1.21 },
+    { x: xv33Entry.x, y: 0.53, z: xv33Entry.z },
+    xv33Entry,
   ]);
   addSensorMarkerTag(s('XV-33'), -0.34, 3.285, 0.72);
 
@@ -2549,11 +2540,11 @@ export function buildMachineSensorHarnessAssembly(
   yvLubeTagMesh.position.set(-3.32, 1.07, 0.72);
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 5D. ZONE 6 POWER CORRUGATED CONDUITS (`JB-06` · 380V U·V·W & 220V P1·N)
-  //     - PWR-M1  : 18.5 kW Hydraulic Motor (380V · 3 distinct U/V/W wires)
-  //     - PWR-KM1 : Fixed Mold TOP-ENTRY Terminal Hood (380V · 3 distinct U/V/W wires · overhead above safety doors!)
-  //     - PWR-KM2 : Moving Mold TOP-ENTRY Terminal Hood (380V · 3 distinct U/V/W wires · dynamic overhead above doors!)
-  //     - PWR-LUBE: Lubrication Pump Motor (220V · 2 wires P1 + N)
+  // 5D. ZONE 6 POWER CORRUGATED CONDUITS (`JB-06` ON REAR -Z SIDE · 380V U·V·W & 220V P1·N)
+  //     - PWR-M1  : 18.5 kW Hydraulic Motor (380V · 3 distinct U/V/W wires) -> Rear Upper Power Tray -> JB-06 (-Z)
+  //     - PWR-KM1 : Fixed Mold TOP-ENTRY 3-Way U·V·W Breakout fanning onto all 3 Star-connected heating resistances
+  //     - PWR-KM2 : Moving Mold TOP-ENTRY 3-Way U·V·W Breakout (dynamic) fanning onto all 3 Star-connected resistances
+  //     - PWR-LUBE: Lubrication Pump Motor (220V · 2 wires P1 + N) -> Under-bed -> Rear JB-06 (-Z)
   // ═══════════════════════════════════════════════════════════════════════════
   const pwrByCode = new Map<string, MachinePowerCircuitSpec>(
     MACHINE_POWER_CIRCUITS.map((p) => [p.circuitId, p]),
@@ -2568,96 +2559,167 @@ export function buildMachineSensorHarnessAssembly(
     };
   };
 
-  // Helper: Industrial Top-Mounted 380V U·V·W 3-Phase Mold Terminal Hood displaying 3 distinct U (Brown), V (Black), W (Grey) wires
-  const buildTopMold3PhaseTerminalHood = (
+  const brassLugMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xd97706,
+      roughness: 0.24,
+      metalness: 0.84,
+    }),
+  );
+  const heatShrinkBootMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x111827,
+      roughness: 0.56,
+      metalness: 0.1,
+    }),
+  );
+  const ringLugGeo = trackGeo(new THREE.TorusGeometry(0.024, 0.0058, 8, 16)).rotateX(Math.PI / 2);
+  const frontRingLugGeo = trackGeo(new THREE.TorusGeometry(0.023, 0.0054, 8, 16));
+  const crimpSleeveGeo = trackGeo(new THREE.CylinderGeometry(0.0115, 0.0125, 0.028, 10));
+  const breakoutBootGeo = trackGeo(new THREE.CylinderGeometry(0.021, 0.036, 0.068, 14));
+
+  // Helper: Overhead 380V 3-Phase Breakout Collar & 3 Distinct U (Brown) / V (Black) / W (Grey) High-Temp Leads
+  // Origin of returned group is (phasePostWorldX, D.axisY, 0):
+  //   - Overhead armored 380V cable enters top M32 gland at local (0, +1.045, 0) — well clear of resistors & safety doors!
+  //   - 3 thick insulated phase wires fan cleanly out from the rubber breakout boot directly onto the 3 TOP copper
+  //     phase terminal posts (local y = 0.725, z = -0.26 [U], 0.00 [V], +0.26 [W]) of the Star-connected (★ Étoile) bank!
+  //   - 3 parallel silicone phase leads also drop cleanly along the mold steel front edge (z = 0.558, clear of tie bars
+  //     and thermal probes) onto the 3 FRONT-FACE copper resistance posts (y = +0.22 [U], 0.00 [V], -0.22 [W], z = 0.635)!
+  const buildTopMold3PhaseBreakout = (
     circuitId: 'PWR-KM1' | 'PWR-KM2',
     labelTop: string,
+    starSideDir: -1 | 1,
   ): THREE.Group => {
-    const hood = new THREE.Group();
-    hood.name = `TopMoldTerminalHood_${circuitId}`;
+    const group = new THREE.Group();
+    group.name = `TopMold3PhaseBreakout_${circuitId}`;
 
-    // Ceramic-insulated high-temperature mounting plinth flush on top of steel mold (y = 0 .. 0.036)
-    const plinth = addMesh(
-      hood,
+    // Slim steel riser bracket mounting the breakout collar cleanly above the 3 phase terminal posts without touching resistors
+    const armOffsetX = -starSideDir * 0.052;
+    const riserFoot = addMesh(
+      group,
       'bakelite_mold',
-      trackGeo(new THREE.BoxGeometry(0.19, 0.036, 0.24)),
+      trackGeo(new THREE.BoxGeometry(0.036, 0.024, 0.1)),
       bracketSteelMat,
-      true,
-      'JB-06',
-      circuitId,
-    );
-    plinth.position.set(0, 0.018, 0);
-
-    // Open-sided protective terminal arch + top M32 brass/grey cable gland collar (y = 0.14)
-    const topCap = addMesh(
-      hood,
-      'bakelite_mold',
-      trackGeo(new THREE.BoxGeometry(0.16, 0.024, 0.16)),
-      boxGreyMat,
       false,
       'JB-06',
       circuitId,
     );
-    topCap.position.set(0, 0.116, 0);
+    riserFoot.position.set(armOffsetX, 0.618, 0);
 
-    for (const sx of [-0.068, 0.068]) {
-      const post = addMesh(
-        hood,
-        'bakelite_mold',
-        trackGeo(new THREE.BoxGeometry(0.018, 0.08, 0.14)),
-        boxGreyMat,
-        false,
-        'JB-06',
-        circuitId,
-      );
-      post.position.set(sx, 0.072, 0);
-    }
+    const riserPost = addMesh(
+      group,
+      'bakelite_mold',
+      trackGeo(new THREE.BoxGeometry(0.022, 0.34, 0.044)),
+      bracketSteelMat,
+      false,
+      'JB-06',
+      circuitId,
+    );
+    riserPost.position.set(armOffsetX, 0.795, 0);
 
-    const glandHex = addMesh(hood, 'bakelite_mold', trunkGlandHexGeo, glandGreyMat, false, 'JB-06', circuitId);
-    glandHex.position.set(0, 0.138, 0);
-    const glandDome = addMesh(hood, 'bakelite_mold', trunkGlandDomeGeo, glandGreyMat, false, 'JB-06', circuitId);
-    glandDome.position.set(0, 0.164, 0);
+    const collarPlate = addMesh(
+      group,
+      'bakelite_mold',
+      trackGeo(new THREE.BoxGeometry(0.11, 0.022, 0.092)),
+      bracketSteelMat,
+      false,
+      'JB-06',
+      circuitId,
+    );
+    collarPlate.position.set(armOffsetX * 0.45, 0.962, 0);
 
-    // Three distinct 380V conductors U (Brown), V (Black), W (Grey) visibly fanning from M32 gland to 3 ceramic/brass terminal studs!
-    const studGeo = trackGeo(new THREE.CylinderGeometry(0.012, 0.014, 0.026, 8));
-    const phaseOffsets: readonly [number, 'U' | 'V' | 'W'][] = [
-      [-0.065, 'U'],
+    // Top M32 Armored Cable Gland + Flared Black Heat-Shrink 3-Way Breakout Boot (y = 0.91 .. 1.045)
+    const glandHex = addMesh(group, 'bakelite_mold', trunkGlandHexGeo, glandGreyMat, false, 'JB-06', circuitId);
+    glandHex.position.set(0, 0.985, 0);
+    const glandDome = addMesh(group, 'bakelite_mold', trunkGlandDomeGeo, glandGreyMat, false, 'JB-06', circuitId);
+    glandDome.position.set(0, 1.018, 0);
+
+    const boot = addMesh(group, 'bakelite_mold', breakoutBootGeo, heatShrinkBootMat, false, 'JB-06', circuitId);
+    boot.position.set(0, 0.928, 0);
+
+    // 3 DISTINCT 380V PHASE CONDUCTORS: U (Brown) -> z = -0.26, V (Black) -> z = 0.00, W (Grey) -> z = +0.26
+    const topPhases: readonly [number, 'U' | 'V' | 'W'][] = [
+      [-0.26, 'U'],
       [0.0, 'V'],
-      [0.065, 'W'],
+      [0.26, 'W'],
     ];
-    for (const [pz, pKey] of phaseOffsets) {
-      const stud = addMesh(hood, 'bakelite_mold', studGeo, dinRailMat, false, 'JB-06', circuitId);
-      stud.position.set(0, 0.044, pz);
+    for (const [pz, pKey] of topPhases) {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.91, pz * 0.06),
+        new THREE.Vector3(0, 0.84, pz * 0.38),
+        new THREE.Vector3(0, 0.785, pz * 0.86),
+        new THREE.Vector3(0, 0.725, pz),
+      ]);
+      const wireGeo = trackGeo(new THREE.TubeGeometry(curve, 18, 0.0092, 8, false));
+      addMesh(group, 'bakelite_mold', wireGeo, powerWireMats[pKey], false, 'JB-06', circuitId);
 
-      const leadLen = Math.hypot(0.072, pz * 0.72);
-      const lead = addMesh(
-        hood,
-        'bakelite_mold',
-        trackGeo(new THREE.CylinderGeometry(0.0072, 0.0072, leadLen, 8)),
-        powerWireMats[pKey],
-        false,
-        'JB-06',
-        circuitId,
-      );
-      lead.position.set(0, 0.082, pz * 0.52);
-      lead.rotation.x = Math.atan2(pz * 0.72, 0.072);
+      // Colored silicone heat-sleeve + brass ring crimp lug seated directly on top of the copper resistance post (y=0.645..0.735)!
+      const sleeve = addMesh(group, 'bakelite_mold', crimpSleeveGeo, powerWireMats[pKey], false, 'JB-06', circuitId);
+      sleeve.position.set(0, 0.742, pz);
+
+      const lug = addMesh(group, 'bakelite_mold', ringLugGeo, brassLugMat, false, 'JB-06', circuitId);
+      lug.position.set(0, 0.728, pz);
     }
 
-    // Front & Rear readable 380V U·V·W identification tags on the hood
+    // 3 PARALLEL HIGH-TEMP PHASE LEADS FEEDING THE 3 FRONT-VISIBLE RESISTANCE POSTS (ry = +0.22, 0.00, -0.22, z = +0.635..0.68)
+    // Passes cleanly through the 32 mm gap between mold steel (z=0.56) and upper tie-bar (z>=0.592, y>=0.592), then drops onto front lugs!
+    const frontPostDeltaX = starSideDir * 0.01;
+    const frontPhases: readonly [number, number, 'U' | 'V' | 'W'][] = [
+      [0.22, -0.022, 'U'],
+      [0.0, 0.0, 'V'],
+      [-0.22, 0.022, 'W'],
+    ];
+    for (const [ry, laneDx, pKey] of frontPhases) {
+      const fx = frontPostDeltaX + laneDx;
+      const fPoly = buildFilleted90PipePolyline(
+        [
+          { x: fx, y: 0.905, z: 0.02 },
+          { x: fx, y: 0.875, z: 0.576 },
+          { x: fx, y: 0.51, z: 0.576 },
+          { x: fx, y: 0.51, z: 0.654 },
+          { x: fx, y: ry, z: 0.654 },
+          { x: frontPostDeltaX, y: ry, z: 0.654 },
+          { x: frontPostDeltaX, y: ry, z: 0.672 },
+        ],
+        0.024,
+        5,
+      );
+      const fCurve = new THREE.CatmullRomCurve3(fPoly.map((pt) => new THREE.Vector3(pt.x, pt.y, pt.z)));
+      const fGeo = trackGeo(new THREE.TubeGeometry(fCurve, Math.max(28, fPoly.length * 4), 0.0074, 8, false));
+      addMesh(group, 'bakelite_mold', fGeo, powerWireMats[pKey], false, 'JB-06', circuitId);
+
+      const fLug = addMesh(group, 'bakelite_mold', frontRingLugGeo, brassLugMat, false, 'JB-06', circuitId);
+      fLug.position.set(frontPostDeltaX, ry, 0.672);
+    }
+
+    // Compact Front & Rear 380V U·V·W identification tags on the overhead breakout collar
     const tagTex = trackTex(createSensorTagTexture(maxAnisotropy, labelTop, '380V U·V·W'));
     const tagMat = trackMat(new THREE.MeshBasicMaterial({ map: tagTex }));
-    const tagGeo = trackGeo(new THREE.PlaneGeometry(0.18, 0.066));
-    const frontTag = addMesh(hood, 'bakelite_mold', tagGeo, tagMat, false, 'JB-06', circuitId);
-    frontTag.position.set(0, 0.095, 0.125);
-    const rearTag = addMesh(hood, 'bakelite_mold', tagGeo, tagMat, false, 'JB-06', circuitId);
-    rearTag.position.set(0, 0.095, -0.125);
+    const tagGeo = trackGeo(new THREE.PlaneGeometry(0.17, 0.062));
+    const frontTag = addMesh(group, 'bakelite_mold', tagGeo, tagMat, false, 'JB-06', circuitId);
+    frontTag.position.set(armOffsetX * 0.45, 0.985, 0.052);
+    const rearTag = addMesh(group, 'bakelite_mold', tagGeo, tagMat, false, 'JB-06', circuitId);
+    rearTag.position.set(armOffsetX * 0.45, 0.985, -0.052);
     rearTag.rotation.y = Math.PI;
 
-    rootGroup.add(hood);
-    return hood;
+    rootGroup.add(group);
+    return group;
   };
 
-  // PWR-M1: Main 18.5 kW Hydraulic Motor Top Terminal Box (1.47, 1.24, 0.12) -> visible U/V/W breakout -> JB-06 Top Gland #1
+  // Dedicated steel rear upper power tray brackets supporting PWR-M1 / PWR-KM1 / PWR-KM2 along topDeck (-Z) above JB-04/JB-05
+  for (const px of [-2.75, -1.1, 0.35]) {
+    const pTrayClip = addMesh(
+      rootGroup,
+      'hydraulic_power_pack',
+      trackGeo(new THREE.BoxGeometry(0.048, 0.14, 0.11)),
+      bracketSteelMat,
+      false,
+      'JB-06',
+    );
+    pTrayClip.position.set(px, 1.495, -1.26);
+  }
+
+  // PWR-M1: Main 18.5 kW Hydraulic Motor Top Terminal Box (rear -Z exit at 1.47, 1.24, -0.13) -> visible U/V/W breakout -> Rear Tray -> JB-06 (-Z)
   for (const [ox, pKey] of [
     [-0.036, 'U'],
     [0, 'V'],
@@ -2666,9 +2728,9 @@ export function buildMachineSensorHarnessAssembly(
     addRigidTubePath(
       'hydraulic_power_pack',
       [
-        { x: 1.47 + ox, y: 1.24, z: 0.13 },
-        { x: 1.47 + ox, y: 1.24, z: 0.22 },
-        { x: 1.47, y: 1.24, z: 0.27 },
+        { x: 1.47 + ox, y: 1.24, z: -0.13 },
+        { x: 1.47 + ox, y: 1.24, z: -0.22 },
+        { x: 1.47, y: 1.24, z: -0.27 },
       ],
       0.0068,
       powerWireMats[pKey],
@@ -2681,10 +2743,11 @@ export function buildMachineSensorHarnessAssembly(
   addRigidCorrugatedByTag(
     pwrRef('PWR-M1'),
     [
-      { x: 1.47, y: 1.24, z: 0.27 },
-      { x: 1.47, y: 1.24, z: 0.96 },
-      { x: m1Entry.x, y: 1.24, z: 0.96 },
-      { x: m1Entry.x, y: 1.24, z: m1Entry.z },
+      { x: 1.47, y: 1.24, z: -0.27 },
+      { x: 1.47, y: 1.535, z: -0.27 },
+      { x: 1.47, y: 1.535, z: -1.285 },
+      { x: m1Entry.x, y: 1.535, z: -1.285 },
+      { x: m1Entry.x, y: 1.535, z: m1Entry.z },
       m1Entry,
     ],
     true,
@@ -2702,13 +2765,14 @@ export function buildMachineSensorHarnessAssembly(
     'JB-06',
     'PWR-M1',
   );
-  m1TagMesh.position.set(1.47, 1.38, 0.28);
+  m1TagMesh.position.set(1.47, 1.38, -0.28);
+  m1TagMesh.rotation.y = Math.PI;
 
-  // Overhead Power Gantry Support Bracket mounted above Fixed Platen (y = 4.10, well ABOVE safety doors top at y = 3.98!)
+  // Overhead Power Gantry Support Bracket mounted above Fixed Platen (y = 4.06, well ABOVE safety doors top at y = 3.98!)
   const overheadGantryArm = addMesh(
     rootGroup,
     'bakelite_mold',
-    trackGeo(new THREE.BoxGeometry(0.92, 0.046, 0.12)),
+    trackGeo(new THREE.BoxGeometry(0.96, 0.046, 0.12)),
     bracketSteelMat,
     false,
     'JB-06',
@@ -2724,22 +2788,24 @@ export function buildMachineSensorHarnessAssembly(
   );
   overheadGantryPost.position.set(0.25, 3.87, 0.0);
 
-  // PWR-KM1: Fixed Mold TOP-MOUNTED 380V U·V·W Terminal Hood (x = -0.31, y = 3.30, z = 0.0)
-  // Routes straight UP above the safety door track (y = 4.10 > 3.98), exits past doors at x = 0.76, then drops cleanly to JB-06!
-  const km1TopHood = buildTopMold3PhaseTerminalHood('PWR-KM1', 'KM1 FIXE');
-  km1TopHood.position.set(-0.31, 3.3, 0.0);
+  // PWR-KM1: Fixed Mold TOP-ENTRY 380V U·V·W Breakout centered over Fixed Mold phase terminal posts (x = -0.18, y = D.axisY, z = 0)
+  // Thick 380V cable rises straight UP above safety door track (y = 4.10 > 3.98), routes past rear door at x = 0.76 -> Rear Tray -> JB-06 (-Z)!
+  const km1BreakoutWorldX = D.fixedPlatenX - 0.21 - 0.38 + 0.16; // -0.18 (exact phPost X)
+  const km1TopBreakout = buildTopMold3PhaseBreakout('PWR-KM1', 'KM1 FIXE', -1);
+  km1TopBreakout.position.set(km1BreakoutWorldX, D.axisY, 0.0);
 
   const km1Entry = g('PWR-KM1');
   addRigidCorrugatedByTag(
     pwrRef('PWR-KM1'),
     [
-      { x: -0.31, y: 3.475, z: 0.0 },
-      { x: -0.31, y: 4.1, z: 0.0 },
+      { x: km1BreakoutWorldX, y: D.axisY + 1.045, z: 0.0 },
+      { x: km1BreakoutWorldX, y: 4.1, z: 0.0 },
       { x: 0.76, y: 4.1, z: 0.0 },
-      { x: 0.76, y: 4.1, z: 1.24 },
-      { x: 0.76, y: 1.24, z: 1.24 },
-      { x: km1Entry.x, y: 1.24, z: 1.24 },
-      { x: km1Entry.x, y: 1.24, z: km1Entry.z },
+      { x: 0.76, y: 4.1, z: -1.06 },
+      { x: 0.76, y: 1.495, z: -1.06 },
+      { x: 0.76, y: 1.495, z: -1.295 },
+      { x: km1Entry.x, y: 1.495, z: -1.295 },
+      { x: km1Entry.x, y: 1.495, z: km1Entry.z },
       km1Entry,
     ],
     true,
@@ -2748,15 +2814,15 @@ export function buildMachineSensorHarnessAssembly(
     true,
   );
 
-  // PWR-KM2: Moving Mold TOP-MOUNTED 380V U·V·W Terminal Hood (tracks movingPlatenX + 0.60, y = 3.30, z = 0.0)
-  // Dynamic overhead festoon loop rises straight UP to overhead boom (y = 4.16, clear of safety doors!) -> drops past door frame at x = 0.82 -> JB-06!
-  const km2TopHood = buildTopMold3PhaseTerminalHood('PWR-KM2', 'KM2 MOB');
-  km2TopHood.position.set(-1.65, 3.3, 0.0);
+  // PWR-KM2: Moving Mold TOP-ENTRY 380V U·V·W Breakout (tracks movingPlatenX + 0.44, exact phPost X, y = D.axisY, z = 0)
+  // Dynamic overhead festoon loop rises straight UP to overhead boom (y = 4.16, clear of safety doors!) -> drops past rear door at x = 0.82 -> JB-06 (-Z)!
+  const km2TopBreakout = buildTopMold3PhaseBreakout('PWR-KM2', 'KM2 MOB', 1);
+  km2TopBreakout.position.set(D.movingPlatenOpenX + 0.44, D.axisY, 0.0);
 
   const km2OverheadAnchor: PipePoint3 = { x: 0.14, y: 4.16, z: 0.0 };
   const km2Dyn = createDynamicCorrugatedConduitByTag(
     pwrRef('PWR-KM2'),
-    -0.16,
+    -0.14,
     0.0,
     false,
     POWER_CONDUIT_RADIUS,
@@ -2769,10 +2835,11 @@ export function buildMachineSensorHarnessAssembly(
     [
       km2OverheadAnchor,
       { x: 0.82, y: 4.16, z: 0.0 },
-      { x: 0.82, y: 4.16, z: 1.28 },
-      { x: 0.82, y: 1.19, z: 1.28 },
-      { x: km2Entry.x, y: 1.19, z: 1.28 },
-      { x: km2Entry.x, y: 1.19, z: km2Entry.z },
+      { x: 0.82, y: 4.16, z: -1.1 },
+      { x: 0.82, y: 1.455, z: -1.1 },
+      { x: 0.82, y: 1.455, z: -1.295 },
+      { x: km2Entry.x, y: 1.455, z: -1.295 },
+      { x: km2Entry.x, y: 1.455, z: km2Entry.z },
       km2Entry,
     ],
     false,
@@ -2781,15 +2848,14 @@ export function buildMachineSensorHarnessAssembly(
     true,
   );
 
-  // PWR-LUBE: Lubrication Pump 220V AC Motor Supply (P1 + N) -> lower power tray -> JB-06 bottom gland
+  // PWR-LUBE: Lubrication Pump 220V AC Motor Supply (P1 + N) -> direct under-bed run to Rear JB-06 (-Z) bottom gland
   const pwrLubeEntry = g('PWR-LUBE');
   addRigidCorrugatedByTag(
     pwrRef('PWR-LUBE'),
     [
       { x: -3.5, y: 0.68, z: 0.64 },
       { x: -3.5, y: 0.365, z: 0.64 },
-      { x: -3.5, y: 0.365, z: 1.165 },
-      { x: pwrLubeEntry.x, y: 0.365, z: 1.165 },
+      { x: -3.5, y: 0.365, z: pwrLubeEntry.z },
       { x: pwrLubeEntry.x, y: 0.365, z: pwrLubeEntry.z },
       pwrLubeEntry,
     ],
@@ -2867,14 +2933,16 @@ export function buildMachineSensorHarnessAssembly(
     'JB-02',
   );
 
-  // JB-04 Thermal Compensation Trunk Cable (8-core shielded -> lower plinth bus y=0.23 -> Armoire)
+  // JB-04 Rear Thermal Compensation Trunk Cable (8-core shielded -> rear plinth bus z=-1.24, y=0.27 -> Armoire)
+  const jb04TrunkX = jb04.worldPosition.x - jb04.dimensions.w * 0.36; // mirrored because JB-04 faces -Z
+  const jb04TrunkZ = jb04.worldPosition.z + 0.02;
   addRigidTubePath(
     'field_sensors',
     [
-      { x: jb04.worldPosition.x + jb04.dimensions.w * 0.36, y: jb04.worldPosition.y - jb04.dimensions.h * 0.5 - 0.04, z: jb04.worldPosition.z - 0.02 },
-      { x: jb04.worldPosition.x + jb04.dimensions.w * 0.36, y: 0.23, z: jb04.worldPosition.z - 0.02 },
-      { x: jb04.worldPosition.x + jb04.dimensions.w * 0.36, y: 0.23, z: 1.19 },
-      { x: -6.12, y: 0.23, z: 1.19 },
+      { x: jb04TrunkX, y: jb04.worldPosition.y - jb04.dimensions.h * 0.5 - 0.04, z: jb04TrunkZ },
+      { x: jb04TrunkX, y: 0.27, z: jb04TrunkZ },
+      { x: jb04TrunkX, y: 0.27, z: -1.24 },
+      { x: -6.12, y: 0.27, z: -1.24 },
     ],
     0.014,
     trunkJacketMat,
@@ -2899,14 +2967,16 @@ export function buildMachineSensorHarnessAssembly(
     'JB-05',
   );
 
-  // JB-06 Heavy Armored Power Trunk Cable (380V 3Ph U·V·W + 220V P1·N -> lower plinth bus y=0.145 -> Armoire)
+  // JB-06 Rear Heavy Armored Power Trunk Cable (380V 3Ph U·V·W + 220V P1·N -> rear plinth bus z=-1.24, y=0.165 -> Armoire)
+  const jb06TrunkX = jb06.worldPosition.x - jb06.dimensions.w * 0.36; // mirrored because JB-06 faces -Z
+  const jb06TrunkZ = jb06.worldPosition.z + 0.02;
   addRigidTubePath(
     'hydraulic_power_pack',
     [
-      { x: jb06.worldPosition.x + jb06.dimensions.w * 0.36, y: jb06.worldPosition.y - jb06.dimensions.h * 0.5 - 0.04, z: jb06.worldPosition.z - 0.02 },
-      { x: jb06.worldPosition.x + jb06.dimensions.w * 0.36, y: 0.145, z: jb06.worldPosition.z - 0.02 },
-      { x: jb06.worldPosition.x + jb06.dimensions.w * 0.36, y: 0.145, z: 1.19 },
-      { x: -6.12, y: 0.145, z: 1.19 },
+      { x: jb06TrunkX, y: jb06.worldPosition.y - jb06.dimensions.h * 0.5 - 0.04, z: jb06TrunkZ },
+      { x: jb06TrunkX, y: 0.165, z: jb06TrunkZ },
+      { x: jb06TrunkX, y: 0.165, z: -1.24 },
+      { x: -6.12, y: 0.165, z: -1.24 },
     ],
     0.022,
     trunkJacketMat,
@@ -2990,11 +3060,11 @@ export function buildMachineSensorHarnessAssembly(
       { x: -0.92, y: -0.1, z: -0.35 },
     );
 
-    // PWR-KM2 (Moving Mold TOP-MOUNTED 380V U·V·W hood + dynamic overhead festoon clear of safety doors!)
-    const km2HoodWorldX = movingPlatenX + 0.6;
-    km2TopHood.position.x = km2HoodWorldX;
+    // PWR-KM2 (Moving Mold TOP-ENTRY 380V U·V·W 3-wire breakout + dynamic overhead festoon clear of safety doors!)
+    const km2BreakoutWorldX = movingPlatenX + 0.44; // exact phPost X on movingMoldGroup
+    km2TopBreakout.position.x = km2BreakoutWorldX;
     km2Dyn.updateEndpoints(
-      { x: km2HoodWorldX, y: 3.475, z: 0.0 },
+      { x: km2BreakoutWorldX, y: D.axisY + 1.045, z: 0.0 },
       km2OverheadAnchor,
       { x: 0.08, y: 0.99, z: 0.0 },
       { x: -0.96, y: -0.18, z: 0.0 },

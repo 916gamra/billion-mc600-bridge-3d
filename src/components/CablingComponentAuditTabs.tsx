@@ -21,7 +21,9 @@ import {
 } from 'lucide-react';
 import {
   CABLING_NODE_KIND_DESC_AR,
+  CABLING_NODE_KIND_DESC_FR,
   CABLING_NODE_KIND_LABELS_AR,
+  CABLING_NODE_KIND_LABELS_FR,
   CablingDocument,
   CablingDocumentAudit,
   CablingLink,
@@ -32,8 +34,11 @@ import {
   CablingVoltageClass,
   EditableComponentDescriptor,
   EditablePinDescriptor,
+  MAX_BRANCHES_PER_PIN,
   PIN_DIRECTION_SHORT_AR,
+  PIN_DIRECTION_SHORT_FR,
   PIN_GROUP_LABELS_AR,
+  PIN_GROUP_LABELS_FR,
   PIN_GROUP_ORDER,
   PinGroupCategory,
   VOLTAGE_CLASS_DOT_COLORS,
@@ -41,17 +46,20 @@ import {
   createCablingLink,
   findEditablePin,
   getCompatibleTargetPins,
+  getComponentShortLabelFr,
   groupEditablePins,
   nextNodeId,
   suggestConductorSection,
   suggestNodeKind,
   suggestNodeLabel,
+  suggestNodeLabelFr,
   suggestSignalRole,
   suggestVoltageClass,
   suggestWireColor,
   validateCablingLink,
 } from '../data/cablingDocument';
 import { CameraPresetId } from '../three/cabinetScene';
+import { CablingLocale } from '../utils/cablingLocale';
 import { CablingPickSlot } from './CablingEditorView';
 import {
   OneUiSelect,
@@ -74,10 +82,11 @@ export interface ComponentPinJumpTarget {
 }
 
 /* ============================================================================
- * TAB 1 (DEFAULT): INTELLIGENT COMPONENT-ROW EDITOR WITH ADAPTIVE GRAPH & NODES
+ * TAB 1 (DEFAULT): STRUCTURED SINGLE-ROW TABLE CABLING EDITOR (FR / AR)
  * ========================================================================== */
 
 interface CablingComponentCentricTabProps {
+  locale: CablingLocale;
   document: CablingDocument;
   catalog: EditableComponentDescriptor[];
   jumpTarget: ComponentPinJumpTarget | null;
@@ -91,7 +100,7 @@ interface CablingComponentCentricTabProps {
     anchor: CablingNodeAnchor,
     draft: CablingLinkDraft,
     options?: { kind?: CablingNodeKind; label?: string; note?: string },
-  ) => { ok: boolean; nodeId?: string; errorAr?: string };
+  ) => { ok: boolean; nodeId?: string; errorMessage?: string };
   onPromotePinToNode: (
     anchor: CablingNodeAnchor,
     voltageClass: CablingVoltageClass,
@@ -107,25 +116,10 @@ interface CablingComponentCentricTabProps {
 
 type PinFilterMode = 'ALL' | 'WIRED' | 'EMPTY' | 'NODES';
 
-const NODE_KIND_OPTIONS: OneUiSelectOption<CablingNodeKind>[] = (
-  Object.keys(CABLING_NODE_KIND_LABELS_AR) as CablingNodeKind[]
-).map((k) => ({
-  value: k,
-  label: CABLING_NODE_KIND_LABELS_AR[k],
-  description: CABLING_NODE_KIND_DESC_AR[k],
-  dotColor:
-    k === 'POWER_BUS'
-      ? '#f59e0b'
-      : k === 'COMMON_RETURN'
-        ? '#0ea5e9'
-        : k === 'SIGNAL_SPLIT'
-          ? '#a855f7'
-          : '#10b981',
-}));
-
 export const CablingComponentCentricTab: React.FC<
   CablingComponentCentricTabProps
 > = ({
+  locale,
   document: cablingDoc,
   catalog,
   jumpTarget,
@@ -139,7 +133,35 @@ export const CablingComponentCentricTab: React.FC<
   onFocusNodeIn3D,
   onStatusMessage,
 }) => {
-  // Default to MC600AM PLC (primary cabinet hub)
+  const isAr = locale === 'ar';
+  const menuDir = isAr ? 'rtl' : 'ltr';
+  const dirShortMap = isAr ? PIN_DIRECTION_SHORT_AR : PIN_DIRECTION_SHORT_FR;
+  const groupLabelsMap = isAr ? PIN_GROUP_LABELS_AR : PIN_GROUP_LABELS_FR;
+  const nodeKindLabels = isAr
+    ? CABLING_NODE_KIND_LABELS_AR
+    : CABLING_NODE_KIND_LABELS_FR;
+  const nodeKindDescs = isAr
+    ? CABLING_NODE_KIND_DESC_AR
+    : CABLING_NODE_KIND_DESC_FR;
+
+  const nodeKindOptions = useMemo<OneUiSelectOption<CablingNodeKind>[]>(
+    () =>
+      (Object.keys(nodeKindLabels) as CablingNodeKind[]).map((k) => ({
+        value: k,
+        label: nodeKindLabels[k],
+        description: nodeKindDescs[k],
+        dotColor:
+          k === 'POWER_BUS'
+            ? '#f59e0b'
+            : k === 'COMMON_RETURN'
+              ? '#0ea5e9'
+              : k === 'SIGNAL_SPLIT'
+                ? '#a855f7'
+                : '#10b981',
+      })),
+    [nodeKindLabels, nodeKindDescs],
+  );
+
   const [selectedCompId, setSelectedCompId] = useState<string>('mc600am');
   const [highlightedPinId, setHighlightedPinId] = useState<string | null>(null);
   const [pinSearch, setPinSearch] = useState('');
@@ -147,16 +169,13 @@ export const CablingComponentCentricTab: React.FC<
   const [groupFilter, setGroupFilter] = useState<PinGroupCategory | 'ALL'>('ALL');
   const [showIncompatiblePins, setShowIncompatiblePins] = useState(false);
 
-  // Per-pin inline row drafts (keyed by `${compId}::${pinId}`)
   const [rowDrafts, setRowDrafts] = useState<Record<string, PinRowDraftState>>(
     {},
   );
-  // Expanded `+ فرع` inline composers for pins that already have >=1 link
   const [expandedBranchRows, setExpandedBranchRows] = useState<
     Record<string, boolean>
   >({});
 
-  // Handle jump requests from Audit tab or peer links
   useEffect(() => {
     if (!jumpTarget) return;
     if (catalog.some((c) => c.id === jumpTarget.componentId)) {
@@ -168,7 +187,6 @@ export const CablingComponentCentricTab: React.FC<
     }
   }, [jumpTarget, catalog]);
 
-  // Smoothly scroll highlighted pin into view when jumping from Audit or Peer chip
   useEffect(() => {
     if (!highlightedPinId) return;
     const el = document.querySelector(
@@ -184,13 +202,11 @@ export const CablingComponentCentricTab: React.FC<
     [catalog, selectedCompId],
   );
 
-  // Adaptive bidirectional graph for the currently selected component
   const graph = useMemo(
     () => buildAdaptiveComponentGraph(cablingDoc, selectedComp.id),
     [cablingDoc, selectedComp.id],
   );
 
-  // Component selector dropdown options (showing live link counts)
   const componentCounts = useMemo(() => {
     const map = new Map<string, number>();
     for (const l of cablingDoc.links) {
@@ -202,7 +218,6 @@ export const CablingComponentCentricTab: React.FC<
     return map;
   }, [cablingDoc.links]);
 
-  // Prioritized destination component options: already-connected peers first!
   const targetComponentOptions = useMemo<OneUiSelectOption<string>[]>(() => {
     const connectedIds = new Set(graph.connectedPeerIdsRanked);
     const rankedPeers: OneUiSelectOption<string>[] = [];
@@ -212,25 +227,44 @@ export const CablingComponentCentricTab: React.FC<
       const comp = catalog.find((c) => c.id === peerId);
       if (!comp) continue;
       const cnt = graph.connectedPeerCounts.get(peerId) ?? 0;
+      const shortLbl = isAr
+        ? comp.shortLabel
+        : getComponentShortLabelFr(comp.id, comp.shortLabel);
+      const title = isAr ? comp.arabicTitle : comp.name;
       rankedPeers.push({
         value: comp.id,
-        label: comp.shortLabel,
-        description: `${comp.arabicTitle} · ${cnt} رابط حالي`,
-        group: 'مرتبط بهذا المكوّن سابقاً',
+        label: shortLbl,
+        description:
+          comp.id === selectedComp.id
+            ? isAr
+              ? `${title} · ${cnt} رابط (نفس المكوّن متاح)`
+              : `${title} · ${cnt} liaison(s) · même composant autorisé`
+            : isAr
+              ? `${title} · ${cnt} رابط حالي`
+              : `${title} · ${cnt} liaison(s) active(s)`,
+        group: isAr ? 'مرتبط بهذا المكوّن سابقاً' : 'Déjà liés à ce composant',
+        keywords: `${comp.id} ${comp.name} ${comp.arabicTitle} ${shortLbl}`,
         dotColor: '#10b981',
       });
     }
 
     for (const comp of catalog) {
       if (connectedIds.has(comp.id)) continue;
+      const shortLbl = isAr
+        ? comp.shortLabel
+        : getComponentShortLabelFr(comp.id, comp.shortLabel);
+      const title = isAr ? comp.arabicTitle : comp.name;
       others.push({
         value: comp.id,
-        label: comp.shortLabel,
+        label: shortLbl,
         description:
           comp.id === selectedComp.id
-            ? `${comp.arabicTitle} (ربط داخلي بين طرفين مختلفين)`
-            : comp.arabicTitle,
-        group: 'مكوّنات الخزانة والميدان',
+            ? isAr
+              ? `${title} (ربط داخلي بين طرفين مختلفين)`
+              : `${title} (câblage interne / même composant)`
+            : title,
+        group: isAr ? 'مكوّنات الخزانة والميدان' : 'Composants armoire & terrain',
+        keywords: `${comp.id} ${comp.name} ${comp.arabicTitle} ${shortLbl}`,
         dotColor:
           comp.circuitDomain === 'STRONG_ELECTRIC'
             ? '#ef4444'
@@ -241,16 +275,14 @@ export const CablingComponentCentricTab: React.FC<
     }
 
     return [...rankedPeers, ...others];
-  }, [catalog, graph, selectedComp.id]);
+  }, [catalog, graph, selectedComp.id, isAr]);
 
-  // Available pin groups inside selected component
   const availableGroups = useMemo(() => {
     const set = new Set<PinGroupCategory>();
     for (const p of selectedComp.pins) set.add(p.group);
     return PIN_GROUP_ORDER.filter((g) => set.has(g));
   }, [selectedComp]);
 
-  // Filtered pin rows
   const filteredPins = useMemo(() => {
     const q = pinSearch.trim().toLowerCase();
     return selectedComp.pins.filter((p) => {
@@ -264,18 +296,21 @@ export const CablingComponentCentricTab: React.FC<
         const peerText = conns
           .map(
             (c) =>
-              `${c.peerComponentLabel} ${c.peerPinCode} ${c.link.linkId} ${c.link.nodeId ?? ''} ${c.link.note}`,
+              `${getComponentShortLabelFr(c.peerComponentId, c.peerComponentLabel)} ${c.peerComponentLabel} ${c.peerPinCode} ${c.link.linkId} ${c.link.nodeId ?? ''} ${c.link.note}`,
           )
           .join(' ');
         const hay =
-          `${p.code} ${p.arabicFunction} ${p.label} ${PIN_GROUP_LABELS_AR[p.group]} ${peerText}`.toLowerCase();
+          `${p.code} ${p.label} ${p.arabicFunction} ${groupLabelsMap[p.group]} ${peerText}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [selectedComp, pinSearch, pinFilter, groupFilter, graph]);
+  }, [selectedComp, pinSearch, pinFilter, groupFilter, graph, groupLabelsMap]);
 
-  const pinGroups = useMemo(() => groupEditablePins(filteredPins), [filteredPins]);
+  const pinGroups = useMemo(
+    () => groupEditablePins(filteredPins, locale),
+    [filteredPins, locale],
+  );
 
   const getRowKey = (pinId: string) => `${selectedComp.id}::${pinId}`;
 
@@ -375,15 +410,21 @@ export const CablingComponentCentricTab: React.FC<
 
   return (
     <div
+      dir={menuDir}
       data-testid="cabling-component-tab"
-      className="flex flex-col h-full gap-2.5 overflow-hidden"
+      className={`flex flex-col h-full gap-2 overflow-hidden ${
+        isAr ? 'text-right' : 'text-left'
+      }`}
     >
-      {/* Top Component Switcher Strip (Samsung One UI 8 Capsules) */}
+      {/* Top Component Switcher + Summary Toolbar */}
       <div className="shrink-0 space-y-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {catalog.map((comp) => {
             const isSel = comp.id === selectedComp.id;
             const linkCnt = componentCounts.get(comp.id) ?? 0;
+            const shortLbl = isAr
+              ? comp.shortLabel
+              : getComponentShortLabelFr(comp.id, comp.shortLabel);
             return (
               <button
                 key={comp.id}
@@ -395,15 +436,15 @@ export const CablingComponentCentricTab: React.FC<
                   setPinSearch('');
                   setHighlightedPinId(null);
                 }}
-                className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                className={`h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isSel
-                    ? 'bg-sky-600 text-white border-sky-500 shadow-sm dark:bg-sky-500 dark:border-sky-400'
+                    ? 'bg-sky-600 text-white border-sky-500 shadow-xs dark:bg-sky-500 dark:border-sky-400'
                     : 'bg-slate-900/[0.04] hover:bg-slate-900/[0.08] border-slate-900/[0.09] text-slate-700 dark:bg-white/[0.05] dark:hover:bg-white/[0.1] dark:border-white/[0.1] dark:text-slate-200'
                 }`}
               >
-                <span>{comp.shortLabel}</span>
+                <span>{shortLbl}</span>
                 <span
-                  className={`text-[10.5px] font-mono tabular-nums ${
+                  className={`text-[10px] font-mono tabular-nums ${
                     isSel
                       ? 'text-sky-100'
                       : linkCnt > 0
@@ -412,62 +453,65 @@ export const CablingComponentCentricTab: React.FC<
                   }`}
                   dir="ltr"
                 >
-                  {linkCnt > 0 ? `${linkCnt}` : `0`}
+                  {linkCnt}
                 </span>
               </button>
             );
           })}
         </div>
 
-        {/* Selected Component Engineering Summary + Filter Controls */}
-        <div className="rounded-2xl border border-slate-900/[0.09] dark:border-white/[0.1] bg-slate-900/[0.025] dark:bg-white/[0.03] px-3 py-2.5 space-y-2">
+        {/* Selected Component Compact Single-Bar Summary + Filter Strip */}
+        <div className="rounded-2xl border border-slate-900/[0.09] dark:border-white/[0.1] bg-slate-900/[0.025] dark:bg-white/[0.03] px-3 py-2 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  {selectedComp.arabicTitle}
-                </h3>
-                <span
-                  className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums"
-                  dir="ltr"
-                >
-                  {graph.documentedPinCount}/{selectedComp.pins.length} طرف موثّق ·{' '}
-                  {graph.totalLinks} رابط
-                </span>
-              </div>
-              {graph.connectedPeerIdsRanked.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px] text-slate-600 dark:text-slate-300">
-                  <span className="text-slate-500 dark:text-slate-400">
-                    مرتبط بـ:
-                  </span>
-                  {graph.connectedPeerIdsRanked.map((peerId) => {
-                    const peerComp = catalog.find((c) => c.id === peerId);
-                    const cnt = graph.connectedPeerCounts.get(peerId) ?? 0;
-                    if (!peerComp) return null;
-                    return (
-                      <button
-                        key={peerId}
-                        type="button"
-                        onClick={() => {
-                          setSelectedCompId(peerId);
-                          setGroupFilter('ALL');
-                          setHighlightedPinId(null);
-                        }}
-                        className="px-2 py-0.5 rounded-full bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 font-semibold text-[10.5px] inline-flex items-center gap-1 cursor-pointer transition-colors"
-                      >
-                        <ArrowLeftRight className="w-2.5 h-2.5" />
-                        <span>{peerComp.shortLabel}</span>
-                        <span className="font-mono tabular-nums" dir="ltr">
-                          ({cnt})
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                {isAr ? selectedComp.arabicTitle : selectedComp.name}
+              </h3>
+              <span
+                className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums"
+                dir="ltr"
+              >
+                {graph.documentedPinCount}/{selectedComp.pins.length}{' '}
+                {isAr ? 'طرف' : 'bornes'} · {graph.totalLinks}{' '}
+                {isAr
+                  ? 'رابط'
+                  : graph.totalLinks > 1
+                    ? 'liaisons'
+                    : 'liaison'}
+              </span>
+              {graph.connectedPeerIdsRanked.map((peerId) => {
+                const peerComp = catalog.find((c) => c.id === peerId);
+                const cnt = graph.connectedPeerCounts.get(peerId) ?? 0;
+                if (!peerComp) return null;
+                return (
+                  <button
+                    key={peerId}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCompId(peerId);
+                      setGroupFilter('ALL');
+                      setHighlightedPinId(null);
+                    }}
+                    className="px-2 py-0.5 rounded-full bg-emerald-500/12 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-800 dark:text-emerald-200 font-semibold text-[10px] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <ArrowLeftRight className="w-2.5 h-2.5" />
+                    <span>
+                      {isAr
+                        ? peerComp.shortLabel
+                        : getComponentShortLabelFr(
+                            peerComp.id,
+                            peerComp.shortLabel,
+                          )}
+                    </span>
+                    <span className="font-mono tabular-nums" dir="ltr">
+                      ({cnt})
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               {selectedComp.id !== 'machine_xv_sensors' && (
                 <button
                   type="button"
@@ -475,14 +519,13 @@ export const CablingComponentCentricTab: React.FC<
                   className="h-7 px-2.5 rounded-full text-[11px] font-semibold bg-sky-500/12 hover:bg-sky-500/20 text-sky-800 dark:text-sky-200 border border-sky-500/30 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Crosshair className="w-3 h-3" />
-                  <span>تركيز 3D</span>
+                  <span>{isAr ? 'تركيز 3D' : 'Focus 3D'}</span>
                 </button>
               )}
 
               <label
                 data-testid="toggle-show-incompatible-pins"
                 className="h-7 px-2.5 rounded-full text-[11px] font-semibold bg-slate-900/[0.04] dark:bg-white/[0.06] border border-slate-900/[0.09] dark:border-white/[0.1] text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer select-none"
-                title="تصفية الأطراف المتوافقة كهربائياً افتراضياً؛ فعّل لإظهار جميع الأطراف واختبار حماية التعارض"
               >
                 <input
                   type="checkbox"
@@ -490,35 +533,61 @@ export const CablingComponentCentricTab: React.FC<
                   onChange={(e) => setShowIncompatiblePins(e.target.checked)}
                   className="accent-sky-600 w-3 h-3 rounded"
                 />
-                <span>إظهار كل الأطراف</span>
+                <span>{isAr ? 'إظهار كل الأطراف' : 'Toutes les bornes'}</span>
               </label>
             </div>
           </div>
 
-          {/* Search + Status Filter + Pin Group Filter */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-900/[0.06] dark:border-white/[0.07]">
-            <div className="relative flex-1 min-w-[155px] max-w-[260px]">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-900/[0.06] dark:border-white/[0.07]">
+            <div className="relative flex-1 min-w-[180px] max-w-[280px]">
+              <Search
+                className={`w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 pointer-events-none ${
+                  isAr ? 'right-2.5' : 'left-2.5'
+                }`}
+              />
               <input
                 type="text"
                 data-testid="component-pin-search"
                 value={pinSearch}
                 onChange={(e) => setPinSearch(e.target.value)}
-                placeholder="بحث برمز الطرف أو الوظيفة (Y00, X05, A2)..."
-                className="w-full h-8 pr-8 pl-2.5 rounded-xl bg-white dark:bg-[#0f1724] border border-slate-900/[0.1] dark:border-white/[0.12] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
+                placeholder={
+                  isAr
+                    ? 'بحث برمز الطرف أو الوظيفة (Y00, X05, A2)...'
+                    : 'Rechercher borne ou fonction (Y00, X05, A2)...'
+                }
+                className={`w-full h-7 rounded-xl bg-white dark:bg-[#0f1724] border border-slate-900/[0.1] dark:border-white/[0.12] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 ${
+                  isAr ? 'pr-8 pl-2.5' : 'pl-8 pr-2.5'
+                }`}
               />
             </div>
 
-            <div className="inline-flex items-center gap-1 bg-slate-900/[0.04] dark:bg-white/[0.04] p-0.5 rounded-full">
+            <div className="inline-flex items-center gap-0.5 bg-slate-900/[0.04] dark:bg-white/[0.04] p-0.5 rounded-full">
               {(
                 [
-                  { id: 'ALL', label: `الكل (${selectedComp.pins.length})` },
-                  { id: 'WIRED', label: `مربوط (${graph.documentedPinCount})` },
+                  {
+                    id: 'ALL',
+                    label: isAr
+                      ? `الكل (${selectedComp.pins.length})`
+                      : `Toutes (${selectedComp.pins.length})`,
+                  },
+                  {
+                    id: 'WIRED',
+                    label: isAr
+                      ? `مربوط (${graph.documentedPinCount})`
+                      : `Câblées (${graph.documentedPinCount})`,
+                  },
                   {
                     id: 'EMPTY',
-                    label: `فارغ (${selectedComp.pins.length - graph.documentedPinCount})`,
+                    label: isAr
+                      ? `فارغ (${selectedComp.pins.length - graph.documentedPinCount})`
+                      : `Libres (${selectedComp.pins.length - graph.documentedPinCount})`,
                   },
-                  { id: 'NODES', label: `عقد (${graph.nodesByPin.size})` },
+                  {
+                    id: 'NODES',
+                    label: isAr
+                      ? `عقد (${graph.nodesByPin.size})`
+                      : `Nœuds (${graph.nodesByPin.size})`,
+                  },
                 ] as const
               ).map((f) => (
                 <button
@@ -526,7 +595,7 @@ export const CablingComponentCentricTab: React.FC<
                   type="button"
                   data-testid={`pin-filter-${f.id.toLowerCase()}`}
                   onClick={() => setPinFilter(f.id)}
-                  className={`h-7 px-2.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`h-6 px-2.5 rounded-full text-[10.5px] font-semibold transition-colors cursor-pointer ${
                     pinFilter === f.id
                       ? 'bg-white dark:bg-[#1a2538] text-slate-900 dark:text-white shadow-xs'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -538,21 +607,27 @@ export const CablingComponentCentricTab: React.FC<
             </div>
 
             {availableGroups.length > 1 && (
-              <div className="min-w-[145px]">
+              <div className="min-w-[155px]">
                 <OneUiSelect
-                  ariaLabel="تصفية حسب نوع الطرف"
+                  ariaLabel={
+                    isAr ? 'تصفية حسب نوع الطرف' : 'Filtrer par type de borne'
+                  }
                   variant="compact"
+                  menuDir={menuDir}
                   searchable={false}
                   value={groupFilter}
                   onChange={setGroupFilter}
                   options={[
-                    { value: 'ALL' as const, label: 'كل الأنواع' },
+                    {
+                      value: 'ALL' as const,
+                      label: isAr ? 'كل الأنواع' : 'Tous les groupes',
+                    },
                     ...availableGroups.map((g) => ({
                       value: g,
-                      label: PIN_GROUP_LABELS_AR[g],
+                      label: groupLabelsMap[g],
                     })),
                   ]}
-                  menuMinWidth={185}
+                  menuMinWidth={200}
                 />
               </div>
             )}
@@ -560,662 +635,978 @@ export const CablingComponentCentricTab: React.FC<
         </div>
       </div>
 
-      {/* Component-Row Pin Table */}
+      {/* Real Aligned Table (Single Horizontal Row per Pin / Branch) */}
       <div
         data-testid="component-pins-list"
-        className="flex-1 min-h-0 overflow-y-auto tech-scroll space-y-3 pl-0.5"
+        className="flex-1 min-h-0 overflow-auto tech-scroll rounded-2xl border border-slate-900/[0.09] dark:border-white/[0.1] bg-white/85 dark:bg-[#0b111c]/90"
       >
         {pinGroups.length === 0 ? (
-          <div className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-            لا توجد أطراف مطابقة للبحث أو التصفية الحالية.
+          <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
+            {isAr
+              ? 'لا توجد أطراف مطابقة للبحث أو التصفية الحالية.'
+              : 'Aucune borne ne correspond aux filtres actuels.'}
           </div>
         ) : (
-          pinGroups.map((bucket) => (
-            <section
-              key={bucket.group}
-              className="rounded-2xl border border-slate-900/[0.08] dark:border-white/[0.09] bg-white/80 dark:bg-[#0e1522]/85 overflow-hidden"
-            >
-              {/* Group Section Header */}
-              <div className="px-3 py-1.5 bg-slate-100/90 dark:bg-[#141e2f]/95 border-b border-slate-900/[0.07] dark:border-white/[0.08] flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-slate-200">
-                <span>{bucket.label}</span>
-                <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                  {bucket.pins.length} طرف
-                </span>
-              </div>
+          <table
+            data-testid="component-pins-table"
+            className={`w-full min-w-[760px] table-fixed border-collapse text-xs ${
+              isAr ? 'text-right' : 'text-left'
+            }`}
+          >
+            <colgroup>
+              <col className="w-[27%]" />
+              <col className="w-[15.5%]" />
+              <col className="w-[21%]" />
+              <col className="w-[15.5%]" />
+              <col className="w-[21%]" />
+            </colgroup>
+            <thead className="sticky top-0 z-10 bg-slate-100/95 dark:bg-[#131c2b]/95 backdrop-blur-md border-b border-slate-900/[0.09] dark:border-white/[0.1] text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              <tr>
+                <th className="py-2 px-2 whitespace-nowrap">
+                  {isAr ? 'الطرف' : 'Borne'}
+                </th>
+                <th className="py-2 px-2 whitespace-nowrap">
+                  {isAr ? 'الوظيفة' : 'Fonction'}
+                </th>
+                <th className="py-2 px-2 whitespace-nowrap">
+                  {isAr ? 'المكوّن الوجهة / الرابط' : 'Composant cible / Liaison'}
+                </th>
+                <th className="py-2 px-2 whitespace-nowrap">
+                  {isAr ? 'الطرف الوجهة (Pin)' : 'Borne cible (Pin)'}
+                </th>
+                <th className="py-2 px-2 whitespace-nowrap text-center">
+                  {isAr ? 'إجراء' : 'Actions'}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-900/[0.06] dark:divide-white/[0.07]">
+              {pinGroups.map((bucket) => (
+                <React.Fragment key={bucket.group}>
+                  {/* Group Divider Row */}
+                  <tr className="bg-slate-100/80 dark:bg-[#141e2f]/90 border-y border-slate-900/[0.07] dark:border-white/[0.08]">
+                    <td
+                      colSpan={5}
+                      className="px-3 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span>{bucket.label}</span>
+                        <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                          {bucket.pins.length} {isAr ? 'طرف' : 'bornes'}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
 
-              <div className="divide-y divide-slate-900/[0.06] dark:divide-white/[0.07]">
-                {bucket.pins.map((pin) => {
-                  const rowKey = getRowKey(pin.pinId);
-                  const conns = graph.linksByPin.get(pin.pinId) ?? [];
-                  const pinNodes = graph.nodesByPin.get(pin.pinId) ?? [];
-                  const primaryNode = pinNodes[0];
-                  const isHighlighted = highlightedPinId === pin.pinId;
-                  const isBranchOpen =
-                    conns.length === 0 || Boolean(expandedBranchRows[rowKey]);
+                  {bucket.pins.map((pin) => {
+                    const rowKey = getRowKey(pin.pinId);
+                    const conns = graph.linksByPin.get(pin.pinId) ?? [];
+                    const pinNodes = graph.nodesByPin.get(pin.pinId) ?? [];
+                    const primaryNode = pinNodes[0];
+                    const isHighlighted = highlightedPinId === pin.pinId;
+                    const atMaxBranches = conns.length >= MAX_BRANCHES_PER_PIN;
+                    const isComposerOpen =
+                      !atMaxBranches &&
+                      (conns.length === 0 || Boolean(expandedBranchRows[rowKey]));
 
-                  const rowState: PinRowDraftState = rowDrafts[rowKey] ?? {
-                    targetCompId: '',
-                    targetPinId: '',
-                    note: '',
-                  };
+                    const rowState: PinRowDraftState = rowDrafts[rowKey] ?? {
+                      targetCompId: '',
+                      targetPinId: '',
+                      note: '',
+                    };
 
-                  const targetComp = rowState.targetCompId
-                    ? catalog.find((c) => c.id === rowState.targetCompId)
-                    : undefined;
+                    const targetComp = rowState.targetCompId
+                      ? catalog.find((c) => c.id === rowState.targetCompId)
+                      : undefined;
 
-                  const targetPinCandidates = targetComp
-                    ? getCompatibleTargetPins(
-                        pin,
-                        targetComp,
-                        showIncompatiblePins,
-                      )
-                    : [];
+                    const targetPinCandidates = targetComp
+                      ? getCompatibleTargetPins(
+                          pin,
+                          targetComp,
+                          showIncompatiblePins,
+                        )
+                      : [];
 
-                  const targetPinOptions: OneUiSelectOption<string>[] =
-                    targetPinCandidates.map((cand) => ({
-                      value: cand.pin.pinId,
-                      code: cand.pin.code,
-                      label: `${cand.pin.code} — ${cand.pin.arabicFunction}`,
-                      description: cand.isCompatible
-                        ? `${PIN_DIRECTION_SHORT_AR[cand.pin.direction]} · ${cand.pin.allowedVoltages.join('/')}`
-                        : `⚠ ${cand.incompatibleReasonAr}`,
-                      group: PIN_GROUP_LABELS_AR[cand.pin.group],
-                      dotColor: cand.isCompatible
-                        ? VOLTAGE_CLASS_DOT_COLORS[
-                            cand.sharedVoltages[0] ??
-                              cand.pin.allowedVoltages[0]
-                          ]
-                        : '#ef4444',
-                    }));
+                    const targetPinOptions: OneUiSelectOption<string>[] =
+                      targetPinCandidates.map((cand) => ({
+                        value: cand.pin.pinId,
+                        code: cand.pin.code,
+                        label: `${cand.pin.code} — ${isAr ? cand.pin.arabicFunction : cand.pin.label}`,
+                        description: cand.isCompatible
+                          ? `${dirShortMap[cand.pin.direction]} · ${cand.pin.allowedVoltages.join('/')}`
+                          : `⚠ ${isAr ? cand.incompatibleReasonAr : (cand.incompatibleReasonFr ?? cand.incompatibleReasonAr)}`,
+                        group: groupLabelsMap[cand.pin.group],
+                        keywords: `${cand.pin.code} ${cand.pin.label} ${cand.pin.arabicFunction}`,
+                        dotColor: cand.isCompatible
+                          ? VOLTAGE_CLASS_DOT_COLORS[
+                              cand.sharedVoltages[0] ??
+                                cand.pin.allowedVoltages[0]
+                            ]
+                          : '#ef4444',
+                      }));
 
-                  const draftBuilt = buildDraftForPinRow(
-                    pin,
-                    rowState,
-                    primaryNode,
-                  );
+                    const draftBuilt = buildDraftForPinRow(
+                      pin,
+                      rowState,
+                      primaryNode,
+                    );
 
-                  const liveValidation = draftBuilt
-                    ? validateCablingLink(
+                    const liveValidation = draftBuilt
+                      ? validateCablingLink(
+                          draftBuilt.draft,
+                          cablingDoc.links,
+                          undefined,
+                          cablingDoc.nodes ?? [],
+                        )
+                      : null;
+
+                    const showNodeConfirmPrompt = Boolean(
+                      draftBuilt &&
+                        liveValidation?.valid &&
+                        conns.length > 0 &&
+                        !primaryNode,
+                    );
+
+                    const defaultNodeKind =
+                      rowState.nodeKind ??
+                      (draftBuilt
+                        ? suggestNodeKind(pin, draftBuilt.draft.voltageClass)
+                        : 'DISTRIBUTION');
+                    const defaultNodeLabel =
+                      rowState.nodeLabel ??
+                      (isAr
+                        ? suggestNodeLabel(pin, defaultNodeKind)
+                        : suggestNodeLabelFr(pin, defaultNodeKind));
+
+                    const hardErrors =
+                      liveValidation?.issues.filter(
+                        (i) => i.severity === 'error',
+                      ) ?? [];
+                    const softNotices =
+                      liveValidation?.issues.filter(
+                        (i) => i.severity !== 'error',
+                      ) ?? [];
+
+                    const handleCommitDirectLink = () => {
+                      if (!draftBuilt || !liveValidation?.valid) return;
+                      const created = createCablingLink(
                         draftBuilt.draft,
                         cablingDoc.links,
-                        undefined,
-                        cablingDoc.nodes ?? [],
-                      )
-                    : null;
-
-                  // Needs inline Node prompt when pin ALREADY has >=1 connection, NO active node on this pin yet,
-                  // and the candidate link is electrically valid!
-                  const showNodeConfirmPrompt = Boolean(
-                    draftBuilt &&
-                      liveValidation?.valid &&
-                      conns.length > 0 &&
-                      !primaryNode,
-                  );
-
-                  const defaultNodeKind =
-                    rowState.nodeKind ??
-                    (draftBuilt
-                      ? suggestNodeKind(pin, draftBuilt.draft.voltageClass)
-                      : 'DISTRIBUTION');
-                  const defaultNodeLabel =
-                    rowState.nodeLabel ??
-                    suggestNodeLabel(pin, defaultNodeKind);
-
-                  const hardErrors =
-                    liveValidation?.issues.filter(
-                      (i) => i.severity === 'error',
-                    ) ?? [];
-                  const softNotices =
-                    liveValidation?.issues.filter(
-                      (i) => i.severity !== 'error',
-                    ) ?? [];
-
-                  const handleCommitDirectLink = () => {
-                    if (!draftBuilt || !liveValidation?.valid) return;
-                    const created = createCablingLink(
-                      draftBuilt.draft,
-                      cablingDoc.links,
-                    );
-                    onAddLink(created);
-                    onStatusMessage(
-                      'ok',
-                      primaryNode
-                        ? `تمت إضافة الفرع ${created.linkId} داخل العقدة ${primaryNode.nodeId} (${pin.code} → ${draftBuilt.targetPin.code}).`
-                        : `تم ربط ${pin.code} ← ${draftBuilt.targetPin.code} (${created.linkId}).`,
-                    );
-                    clearRowDraft(pin.pinId);
-                  };
-
-                  const handleCommitWithNewNode = () => {
-                    if (!draftBuilt || !liveValidation?.valid) return;
-                    const res = onCreateNodeWithBranch(
-                      { component: pin.componentId, pin: pin.pinId },
-                      draftBuilt.draft,
-                      {
-                        kind: defaultNodeKind,
-                        label: defaultNodeLabel,
-                      },
-                    );
-                    if (!res.ok) {
-                      onStatusMessage(
-                        'error',
-                        res.errorAr ?? 'تعذّر إنشاء العقدة بسبب تعارض كهربائي.',
                       );
-                      return;
-                    }
-                    onStatusMessage(
-                      'ok',
-                      `تم إنشاء عقدة التجميع ${res.nodeId} وربط جميع الفروع المشتركة على الطرف ${pin.code}.`,
-                    );
-                    clearRowDraft(pin.pinId);
-                  };
+                      onAddLink(created);
+                      onStatusMessage(
+                        'ok',
+                        primaryNode
+                          ? isAr
+                            ? `تمت إضافة الفرع ${created.linkId} داخل العقدة ${primaryNode.nodeId} (${pin.code} → ${draftBuilt.targetPin.code}).`
+                            : `Branche ${created.linkId} ajoutée au nœud ${primaryNode.nodeId} (${pin.code} → ${draftBuilt.targetPin.code}).`
+                          : isAr
+                            ? `تم ربط ${pin.code} ← ${draftBuilt.targetPin.code} (${created.linkId}).`
+                            : `Liaison ${created.linkId} créée (${pin.code} → ${draftBuilt.targetPin.code}).`,
+                      );
+                      clearRowDraft(pin.pinId);
+                    };
 
-                  return (
-                    <div
-                      key={pin.pinId}
-                      data-testid={`component-pin-row-${pin.pinId}`}
-                      className={`px-3 py-2.5 transition-colors ${
-                        isHighlighted
-                          ? 'bg-sky-500/10 ring-1 ring-inset ring-sky-500/45'
-                          : conns.length > 0
-                            ? 'bg-emerald-500/[0.025] dark:bg-emerald-400/[0.03]'
-                            : ''
-                      }`}
-                    >
-                      {/* Row Top Band: Pin Identity + Badges + Existing Status */}
-                      <div className="flex flex-col xl:flex-row xl:items-center gap-2">
-                        {/* Col 1: Pin Identity & Electrical Intelligence */}
-                        <div className="xl:w-[290px] shrink-0 min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className="px-2 py-0.5 rounded-lg bg-slate-900/[0.07] dark:bg-white/[0.09] font-mono text-xs font-bold text-slate-900 dark:text-white"
-                              dir="ltr"
+                    const handleCommitWithNewNode = () => {
+                      if (!draftBuilt || !liveValidation?.valid) return;
+                      const res = onCreateNodeWithBranch(
+                        { component: pin.componentId, pin: pin.pinId },
+                        draftBuilt.draft,
+                        {
+                          kind: defaultNodeKind,
+                          label: defaultNodeLabel,
+                        },
+                      );
+                      if (!res.ok) {
+                        onStatusMessage(
+                          'error',
+                          res.errorMessage ??
+                            (isAr
+                              ? 'تعذّر إنشاء العقدة بسبب تعارض كهربائي.'
+                              : 'Impossible de créer le nœud commun (conflit électrique).'),
+                        );
+                        return;
+                      }
+                      onStatusMessage(
+                        'ok',
+                        isAr
+                          ? `تم إنشاء عقدة التجميع ${res.nodeId} وربط الفروع على الطرف ${pin.code}.`
+                          : `Nœud commun ${res.nodeId} créé et branches associées sur ${pin.code}.`,
+                      );
+                      clearRowDraft(pin.pinId);
+                    };
+
+                    const pinFunctionText = isAr ? pin.arabicFunction : pin.label;
+                    const firstConn = conns[0];
+                    const rowTone = isHighlighted
+                      ? 'bg-sky-500/10'
+                      : conns.length > 0
+                        ? 'bg-emerald-500/[0.025] dark:bg-emerald-400/[0.03]'
+                        : 'hover:bg-sky-500/[0.03]';
+
+                    const renderBranchActions = (
+                      conn: (typeof conns)[number],
+                    ) => {
+                      const canRender3D =
+                        conn.link.active &&
+                        !pin.isVirtualMachineSensor &&
+                        !findEditablePin(
+                          conn.peerComponentId,
+                          conn.peerPinId,
+                        )?.isVirtualMachineSensor;
+
+                      return (
+                        <div className="inline-flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateLink(conn.link.linkId, (l) => ({
+                                ...l,
+                                verified: !l.verified,
+                                lastVerifiedAt: !l.verified
+                                  ? new Date().toISOString().slice(0, 10)
+                                  : null,
+                              }))
+                            }
+                            title={
+                              isAr
+                                ? conn.link.verified
+                                  ? 'موثّق ميدانياً'
+                                  : 'تأكيد التوثيق'
+                                : conn.link.verified
+                                  ? 'Vérifié terrain'
+                                  : 'Marquer vérifié'
+                            }
+                            className={`w-5 h-5 rounded-md inline-flex items-center justify-center cursor-pointer ${
+                              conn.link.verified
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'text-slate-400 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08]'
+                            }`}
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          </button>
+                          {canRender3D && (
+                            <button
+                              type="button"
+                              onClick={() => onFocusWireIn3D(conn.link)}
+                              title={
+                                isAr
+                                  ? 'عرض السلك في الخزانة 3D'
+                                  : "Localiser dans l'armoire 3D"
+                              }
+                              className="w-5 h-5 rounded-md inline-flex items-center justify-center text-slate-500 hover:text-sky-600 hover:bg-sky-500/10 dark:text-slate-400 dark:hover:text-sky-300 cursor-pointer"
                             >
-                              {pin.code}
-                            </span>
-                            <span className="text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md bg-sky-500/10 text-sky-800 dark:text-sky-200">
-                              {PIN_DIRECTION_SHORT_AR[pin.direction]}
-                            </span>
-                            <span
-                              className="inline-flex items-center gap-1 text-[10.5px] font-mono text-slate-600 dark:text-slate-300"
-                              dir="ltr"
-                            >
-                              <span
-                                className="w-2 h-2 rounded-full shrink-0"
-                                style={{
-                                  backgroundColor:
-                                    VOLTAGE_CLASS_DOT_COLORS[
-                                      pin.allowedVoltages[0]
-                                    ],
-                                }}
-                              />
-                              {pin.allowedVoltages.join('/')}
-                            </span>
-                            {primaryNode ? (
+                              <Crosshair className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onDeleteLink(conn.link.linkId)}
+                            title={isAr ? 'حذف الرابط' : 'Supprimer'}
+                            className="w-5 h-5 rounded-md inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-500/10 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    };
+
+                    const compactVoltageShort = (v: CablingVoltageClass) =>
+                      v === '24V_DC'
+                        ? '24V'
+                        : v === '220V_AC'
+                          ? '220V'
+                          : v === '380V_AC'
+                            ? '380V'
+                            : v === 'ANALOG'
+                              ? '0-10V'
+                              : v === 'TC'
+                                ? 'TC-K'
+                                : v === 'CAN'
+                                  ? 'CAN'
+                                  : v;
+
+                    const renderPinIdentityCell = () => (
+                      <div className="flex items-center gap-1 min-w-0 overflow-hidden">
+                        <span
+                          className="px-1.5 py-0.5 rounded bg-slate-900/[0.07] dark:bg-white/[0.09] font-mono text-[10.5px] font-bold text-slate-900 dark:text-white shrink-0"
+                          dir="ltr"
+                        >
+                          {pin.code}
+                        </span>
+                        <span className="text-[9.5px] font-semibold px-1 py-0.5 rounded bg-sky-500/10 text-sky-800 dark:text-sky-200 shrink-0">
+                          {dirShortMap[pin.direction]}
+                        </span>
+                        <span
+                          title={pin.allowedVoltages.join(' / ')}
+                          className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-600 dark:text-slate-300 shrink-0"
+                          dir="ltr"
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{
+                              backgroundColor:
+                                VOLTAGE_CLASS_DOT_COLORS[
+                                  pin.allowedVoltages[0]
+                                ],
+                            }}
+                          />
+                          {compactVoltageShort(pin.allowedVoltages[0])}
+                        </span>
+                        <span
+                          data-testid={`pin-branch-count-${pin.pinId}`}
+                          dir="ltr"
+                          className={`px-1 py-0.5 rounded font-mono text-[9.5px] font-bold tabular-nums shrink-0 ${
+                            atMaxBranches
+                              ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                              : conns.length > 0
+                                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                                : 'bg-slate-900/[0.05] dark:bg-white/[0.07] text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          {conns.length}/{MAX_BRANCHES_PER_PIN}
+                        </span>
+                        {primaryNode && (
+                          <button
+                            type="button"
+                            data-testid={`pin-node-badge-${pin.pinId}`}
+                            onClick={() => onFocusNodeIn3D?.(primaryNode.nodeId)}
+                            title={`${primaryNode.label} · ${nodeKindLabels[primaryNode.kind]}`}
+                            className="px-1.5 py-0.5 rounded-full bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 text-violet-800 dark:text-violet-200 font-mono text-[9.5px] font-bold inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                            dir="ltr"
+                          >
+                            <Network className="w-2.5 h-2.5 shrink-0" />
+                            <span>{primaryNode.nodeId}×{conns.length}</span>
+                          </button>
+                        )}
+                      </div>
+                    );
+
+                    const renderComposerCells = (isExtraBranchRow: boolean) => (
+                      <>
+                        {isExtraBranchRow && (
+                          <>
+                            <td className="py-1.5 px-2 align-middle whitespace-nowrap text-[10.5px] font-mono font-bold text-sky-700 dark:text-sky-300">
+                              ↳ B{conns.length + 1}/{MAX_BRANCHES_PER_PIN}
+                            </td>
+                            <td className="py-1.5 px-2 align-middle truncate text-[10.5px] text-slate-400 dark:text-slate-500">
+                              {isAr
+                                ? 'فرع إضافي (نفس المكوّن متاح)'
+                                : 'Nouvelle branche (même comp. OK)'}
+                            </td>
+                          </>
+                        )}
+                        <td className="py-1.5 px-2 align-middle">
+                          <OneUiSelect
+                            data-testid={`row-target-comp-${pin.pinId}`}
+                            ariaLabel={
+                              isAr
+                                ? `اختر المكوّن الوجهة للطرف ${pin.code}`
+                                : `Composant cible pour ${pin.code}`
+                            }
+                            variant="compact"
+                            menuDir={menuDir}
+                            placeholder={
+                              isAr ? 'المكوّن الوجهة...' : 'Composant cible...'
+                            }
+                            searchPlaceholder={
+                              isAr ? 'ابحث عن مكوّن...' : 'Rechercher un composant...'
+                            }
+                            value={rowState.targetCompId}
+                            onChange={(nextCompId) =>
+                              patchRowDraft(pin, {
+                                targetCompId: nextCompId,
+                                targetPinId: '',
+                                voltageClass: undefined,
+                              })
+                            }
+                            options={targetComponentOptions}
+                            menuMinWidth={260}
+                            className="w-full"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2 align-middle">
+                          <OneUiSelect
+                            data-testid={`row-target-pin-${pin.pinId}`}
+                            ariaLabel={
+                              isAr
+                                ? `اختر الطرف الوجهة للطرف ${pin.code}`
+                                : `Borne cible pour ${pin.code}`
+                            }
+                            variant="compact"
+                            menuDir={menuDir}
+                            disabled={!rowState.targetCompId}
+                            placeholder={
+                              !rowState.targetCompId
+                                ? isAr
+                                  ? 'اختر المكوّن أولاً...'
+                                  : 'Choisir composant...'
+                                : targetPinOptions.length === 0
+                                  ? isAr
+                                    ? 'لا أطراف متوافقة'
+                                    : 'Aucune borne compatible'
+                                  : isAr
+                                    ? 'اختر الطرف الوجهة...'
+                                    : 'Borne cible...'
+                            }
+                            searchPlaceholder={
+                              isAr
+                                ? 'ابحث برمز الطرف أو وظيفته...'
+                                : 'Rechercher code ou fonction...'
+                            }
+                            value={rowState.targetPinId}
+                            onChange={(nextPinId) =>
+                              patchRowDraft(pin, {
+                                targetPinId: nextPinId,
+                                voltageClass: undefined,
+                              })
+                            }
+                            options={targetPinOptions}
+                            menuMinWidth={300}
+                            className="w-full"
+                          />
+                        </td>
+                        <td className="py-1.5 px-2.5 align-middle whitespace-nowrap text-center">
+                          <div className="inline-flex items-center justify-center gap-1">
+                            {draftBuilt &&
+                            liveValidation?.valid &&
+                            !showNodeConfirmPrompt ? (
                               <button
                                 type="button"
-                                data-testid={`pin-node-badge-${pin.pinId}`}
-                                onClick={() =>
-                                  onFocusNodeIn3D?.(primaryNode.nodeId)
-                                }
-                                title={`${primaryNode.label} · ${CABLING_NODE_KIND_LABELS_AR[primaryNode.kind]}`}
-                                className="px-2 py-0.5 rounded-full bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 text-violet-800 dark:text-violet-200 font-mono text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                data-testid={`row-commit-btn-${pin.pinId}`}
+                                onClick={handleCommitDirectLink}
+                                className={`h-7 px-3 rounded-full text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shadow-xs transition-colors ${
+                                  primaryNode
+                                    ? 'bg-violet-600 hover:bg-violet-500 text-white'
+                                    : 'bg-sky-600 hover:bg-sky-500 text-white'
+                                }`}
                               >
-                                <Network className="w-3 h-3" />
-                                <span dir="ltr">{primaryNode.nodeId}</span>
-                                <span>×{conns.length}</span>
+                                <Plus className="w-3 h-3" />
+                                <span>
+                                  {primaryNode
+                                    ? `+ ${primaryNode.nodeId}`
+                                    : isAr
+                                      ? 'ربط'
+                                      : 'Lier'}
+                                </span>
                               </button>
-                            ) : conns.length > 0 ? (
-                              <span className="text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300">
-                                مربوط ×{conns.length}
-                              </span>
                             ) : (
-                              <span className="text-[10.5px] text-slate-400 dark:text-slate-500">
-                                فارغ
+                              <span className="text-[11px] text-slate-300 dark:text-slate-600 font-mono">
+                                —
                               </span>
                             )}
+                            {(rowState.targetCompId ||
+                              rowState.targetPinId ||
+                              isExtraBranchRow) && (
+                              <button
+                                type="button"
+                                onClick={() => clearRowDraft(pin.pinId)}
+                                title={isAr ? 'إلغاء' : 'Fermer'}
+                                className="w-7 h-7 rounded-full inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-900/[0.06] dark:hover:text-white dark:hover:bg-white/[0.08] cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
-                          <div className="text-xs text-slate-700 dark:text-slate-300 mt-0.5 truncate" title={pin.arabicFunction}>
-                            {pin.arabicFunction}
-                          </div>
-                        </div>
+                        </td>
+                      </>
+                    );
 
-                        {/* Col 2: Inline Row Destination Pickers (Direct Wiring!) */}
-                        <div className="flex-1 min-w-0">
-                          {conns.length > 0 && (
-                            <div className="space-y-1 mb-1.5">
-                              {conns.map((conn) => {
-                                const canRender3D =
-                                  conn.link.active &&
-                                  !pin.isVirtualMachineSensor &&
-                                  !findEditablePin(
-                                    conn.peerComponentId,
-                                    conn.peerPinId,
-                                  )?.isVirtualMachineSensor;
+                    return (
+                      <React.Fragment key={pin.pinId}>
+                        {/* Primary Single-Row Pin Entry */}
+                        <tr
+                          data-testid={`component-pin-row-${pin.pinId}`}
+                          className={`transition-colors ${rowTone}`}
+                        >
+                          <td className="py-2 px-2 align-middle">
+                            {renderPinIdentityCell()}
+                          </td>
 
-                                return (
-                                  <div
-                                    key={conn.link.linkId}
-                                    data-testid={`pin-connection-${conn.link.linkId}`}
-                                    className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#131d2e] border border-slate-900/[0.08] dark:border-white/[0.1] text-xs"
+                          <td
+                            className="py-2 px-2 align-middle truncate text-slate-700 dark:text-slate-300"
+                            title={pinFunctionText}
+                          >
+                            {pinFunctionText}
+                          </td>
+
+                          {conns.length === 0 ? (
+                            renderComposerCells(false)
+                          ) : (
+                            <>
+                              {/* Wired Branch 1 displayed inline on the exact same row */}
+                              <td
+                                data-testid={`pin-connection-${firstConn.link.linkId}`}
+                                className="py-2 px-2 align-middle"
+                              >
+                                <div className="flex items-center gap-1 min-w-0">
+                                  <span className="px-1 py-0.2 rounded bg-slate-900/[0.06] dark:bg-white/[0.08] font-mono text-[9.5px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                                    B1
+                                  </span>
+                                  <span
+                                    className="w-2 h-2 rounded-full shrink-0 border border-slate-900/20 dark:border-white/25"
+                                    style={{
+                                      backgroundColor: firstConn.link.wireColor,
+                                    }}
+                                  />
+                                  <span
+                                    className="font-mono font-bold text-[10.5px] text-slate-500 dark:text-slate-400 shrink-0"
+                                    dir="ltr"
                                   >
-                                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                                      <span
-                                        className="w-2.5 h-2.5 rounded-full shrink-0 border border-slate-900/20 dark:border-white/25"
-                                        style={{
-                                          backgroundColor: conn.link.wireColor,
-                                        }}
-                                      />
-                                      <span
-                                        className="font-mono font-bold text-[11px] text-slate-500 dark:text-slate-400"
-                                        dir="ltr"
-                                      >
-                                        {conn.link.linkId}
-                                      </span>
-                                      <span
-                                        className={`text-[11px] font-bold ${
-                                          conn.role === 'OUT'
-                                            ? 'text-sky-700 dark:text-sky-300'
-                                            : 'text-emerald-700 dark:text-emerald-300'
-                                        }`}
-                                      >
-                                        {conn.role === 'OUT' ? '→' : '←'}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleJumpToPeer(
-                                            conn.peerComponentId,
-                                            conn.peerPinId,
+                                    {firstConn.link.linkId}
+                                  </span>
+                                  <span
+                                    className={`text-[11px] font-bold shrink-0 ${
+                                      firstConn.role === 'OUT'
+                                        ? 'text-sky-700 dark:text-sky-300'
+                                        : 'text-emerald-700 dark:text-emerald-300'
+                                    }`}
+                                  >
+                                    {firstConn.role === 'OUT'
+                                      ? isAr
+                                        ? '←'
+                                        : '→'
+                                      : isAr
+                                        ? '→'
+                                        : '←'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleJumpToPeer(
+                                        firstConn.peerComponentId,
+                                        firstConn.peerPinId,
+                                      )
+                                    }
+                                    className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 hover:text-sky-600 dark:hover:text-sky-300 underline decoration-dotted underline-offset-2 cursor-pointer truncate min-w-0"
+                                    title={
+                                      isAr
+                                        ? firstConn.peerComponentLabel
+                                        : getComponentShortLabelFr(
+                                            firstConn.peerComponentId,
+                                            firstConn.peerComponentLabel,
                                           )
-                                        }
-                                        title="الانتقال إلى هذا المكوّن لمشاهدة الربط المتبادل"
-                                        className="font-semibold text-slate-900 dark:text-slate-100 hover:text-sky-600 dark:hover:text-sky-300 underline decoration-dotted underline-offset-2 cursor-pointer"
-                                      >
-                                        {conn.peerComponentLabel}
-                                      </button>
-                                      <span
-                                        className="font-mono font-bold text-[11px] text-sky-700 dark:text-sky-300"
-                                        dir="ltr"
-                                      >
-                                        {conn.peerPinCode}
-                                      </span>
-                                      <span
-                                        className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400"
-                                        dir="ltr"
-                                      >
-                                        {conn.link.voltageClass}
-                                      </span>
-                                      {conn.link.nodeId && (
-                                        <span
-                                          className="px-1.5 py-0.2 rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300 font-mono text-[10px] font-bold"
-                                          dir="ltr"
-                                        >
-                                          {conn.link.nodeId}
-                                        </span>
-                                      )}
-                                      {conn.peerArabicFunction && (
-                                        <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline truncate max-w-[180px]">
-                                          · {conn.peerArabicFunction}
-                                        </span>
-                                      )}
-                                    </div>
+                                    }
+                                  >
+                                    {isAr
+                                      ? firstConn.peerComponentLabel
+                                      : getComponentShortLabelFr(
+                                          firstConn.peerComponentId,
+                                          firstConn.peerComponentLabel,
+                                        )}
+                                  </button>
+                                </div>
+                              </td>
 
-                                    <div className="flex items-center gap-1 shrink-0">
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          onUpdateLink(conn.link.linkId, (l) => ({
-                                            ...l,
-                                            verified: !l.verified,
-                                            lastVerifiedAt: !l.verified
-                                              ? new Date()
-                                                  .toISOString()
-                                                  .slice(0, 10)
-                                              : null,
-                                          }))
-                                        }
-                                        title={
-                                          conn.link.verified
-                                            ? 'موثّق ميدانياً'
-                                            : 'تأكيد التوثيق الميداني'
-                                        }
-                                        className={`w-6 h-6 rounded-lg inline-flex items-center justify-center cursor-pointer ${
-                                          conn.link.verified
-                                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                            : 'text-slate-400 hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08]'
-                                        }`}
-                                      >
-                                        <CheckCircle2 className="w-3.5 h-3.5" />
-                                      </button>
-                                      {canRender3D && (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            onFocusWireIn3D(conn.link)
-                                          }
-                                          title="عرض السلك في الخزانة 3D"
-                                          className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-sky-600 hover:bg-sky-500/10 dark:text-slate-400 dark:hover:text-sky-300 cursor-pointer"
-                                        >
-                                          <Crosshair className="w-3.5 h-3.5" />
-                                        </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          onDeleteLink(conn.link.linkId)
-                                        }
-                                        title="حذف الرابط"
-                                        className="w-6 h-6 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-500/10 cursor-pointer"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
-                                    </div>
-                                  </div>
-                                );
-                              })}
+                              <td className="py-2 px-2 align-middle">
+                                <div className="flex items-center gap-1 min-w-0">
+                                  <span
+                                    className="font-mono font-bold text-[11px] text-sky-700 dark:text-sky-300 shrink-0"
+                                    dir="ltr"
+                                  >
+                                    {firstConn.peerPinCode}
+                                  </span>
+                                  <span
+                                    className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400 shrink-0"
+                                    dir="ltr"
+                                    title={firstConn.link.voltageClass}
+                                  >
+                                    {compactVoltageShort(firstConn.link.voltageClass)}
+                                  </span>
+                                  {firstConn.link.nodeId && (
+                                    <span
+                                      className="px-1 py-0.2 rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300 font-mono text-[9.5px] font-bold shrink-0"
+                                      dir="ltr"
+                                    >
+                                      {firstConn.link.nodeId}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
 
-                              {/* Action Strip for Wired Pin: + Branch & Promote to Node */}
-                              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                <button
-                                  type="button"
-                                  data-testid={`add-branch-btn-${pin.pinId}`}
-                                  onClick={() =>
-                                    setExpandedBranchRows((prev) => ({
-                                      ...prev,
-                                      [rowKey]: !prev[rowKey],
-                                    }))
-                                  }
-                                  className={`h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 border transition-colors cursor-pointer ${
-                                    expandedBranchRows[rowKey]
-                                      ? 'bg-slate-900/10 dark:bg-white/15 border-slate-900/20 dark:border-white/20 text-slate-800 dark:text-white'
-                                      : 'bg-violet-500/10 hover:bg-violet-500/18 border-violet-500/30 text-violet-800 dark:text-violet-200'
+                              <td className="py-2 px-2 align-middle whitespace-nowrap text-center">
+                                <div className="inline-flex items-center justify-center gap-1">
+                                  {renderBranchActions(firstConn)}
+
+                                  <button
+                                    type="button"
+                                    data-testid={`add-branch-btn-${pin.pinId}`}
+                                    disabled={atMaxBranches}
+                                    onClick={() =>
+                                      setExpandedBranchRows((prev) => ({
+                                        ...prev,
+                                        [rowKey]: !prev[rowKey],
+                                      }))
+                                    }
+                                    title={
+                                      atMaxBranches
+                                        ? isAr
+                                          ? `الحد الأقصى ${MAX_BRANCHES_PER_PIN} فروع`
+                                          : `Max ${MAX_BRANCHES_PER_PIN} branches`
+                                        : isAr
+                                          ? 'إضافة مكوّن/فرع إضافي (بحد 5)'
+                                          : 'Ajouter une branche (max 5)'
+                                    }
+                                    className={`h-6 px-1.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-0.5 border transition-colors shrink-0 ${
+                                      atMaxBranches
+                                        ? 'bg-slate-900/[0.04] dark:bg-white/[0.04] border-slate-900/[0.08] dark:border-white/[0.08] text-slate-400 cursor-not-allowed'
+                                        : expandedBranchRows[rowKey]
+                                          ? 'bg-slate-900/10 dark:bg-white/15 border-slate-900/20 dark:border-white/20 text-slate-800 dark:text-white cursor-pointer'
+                                          : 'bg-sky-500/12 hover:bg-sky-500/20 border-sky-500/35 text-sky-800 dark:text-sky-200 cursor-pointer'
+                                    }`}
+                                  >
+                                    {atMaxBranches ? (
+                                      <>
+                                        <GitBranch className="w-2.5 h-2.5 shrink-0" />
+                                        <span>
+                                          {isAr ? 'الحد 5/5' : 'Max 5/5'}
+                                        </span>
+                                      </>
+                                    ) : expandedBranchRows[rowKey] ? (
+                                      <>
+                                        <X className="w-2.5 h-2.5 shrink-0" />
+                                        <span>{isAr ? 'إغلاق' : 'Fermer'}</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Plus className="w-2.5 h-2.5 shrink-0" />
+                                        <span>
+                                          {isAr
+                                            ? `فرع ${conns.length}/5`
+                                            : `Br. ${conns.length}/5`}
+                                        </span>
+                                      </>
+                                    )}
+                                  </button>
+
+                                  {!primaryNode && (
+                                    <button
+                                      type="button"
+                                      data-testid={`promote-node-btn-${pin.pinId}`}
+                                      onClick={() => {
+                                        const kind = suggestNodeKind(
+                                          pin,
+                                          firstConn.link.voltageClass,
+                                        );
+                                        const label = isAr
+                                          ? suggestNodeLabel(pin, kind)
+                                          : suggestNodeLabelFr(pin, kind);
+                                        onPromotePinToNode(
+                                          {
+                                            component: pin.componentId,
+                                            pin: pin.pinId,
+                                          },
+                                          firstConn.link.voltageClass,
+                                          firstConn.link.domain,
+                                          kind,
+                                          label,
+                                        );
+                                      }}
+                                      className="h-6 px-1.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-0.5 bg-violet-500/12 hover:bg-violet-500/22 border border-violet-500/35 text-violet-800 dark:text-violet-200 transition-colors cursor-pointer shrink-0"
+                                      title={
+                                        isAr
+                                          ? 'إنشاء عقدة تجميع مشتركة على هذا الطرف'
+                                          : 'Créer un nœud commun sur cette borne'
+                                      }
+                                    >
+                                      <Network className="w-2.5 h-2.5 shrink-0" />
+                                      <span>{isAr ? '+ عقدة' : '+ Nœud'}</span>
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </>
+                          )}
+                        </tr>
+
+                        {/* Extra Branches B2..B5 aligned in exact same columns */}
+                        {conns.slice(1).map((conn, idx) => (
+                          <tr
+                            key={conn.link.linkId}
+                            data-testid={`pin-connection-${conn.link.linkId}`}
+                            className="bg-emerald-500/[0.015] dark:bg-emerald-400/[0.02]"
+                          >
+                            <td className="py-1.5 px-2 align-middle whitespace-nowrap text-[10.5px] font-mono text-slate-500 dark:text-slate-400">
+                              ↳ B{idx + 2}
+                            </td>
+                            <td className="py-1.5 px-2 align-middle truncate text-[10.5px] text-slate-400 dark:text-slate-500">
+                              {conn.link.nodeId
+                                ? `${isAr ? 'عقدة' : 'Nœud'} ${conn.link.nodeId}`
+                                : isAr
+                                  ? 'توزيع متعدد'
+                                  : 'Multi-départ'}
+                            </td>
+                            <td className="py-1.5 px-2 align-middle">
+                              <div className="flex items-center gap-1 min-w-0">
+                                <span className="px-1 py-0.2 rounded bg-slate-900/[0.06] dark:bg-white/[0.08] font-mono text-[9.5px] font-bold text-slate-600 dark:text-slate-300 shrink-0">
+                                  B{idx + 2}
+                                </span>
+                                <span
+                                  className="w-2 h-2 rounded-full shrink-0 border border-slate-900/20 dark:border-white/25"
+                                  style={{ backgroundColor: conn.link.wireColor }}
+                                />
+                                <span
+                                  className="font-mono font-bold text-[10.5px] text-slate-500 dark:text-slate-400 shrink-0"
+                                  dir="ltr"
+                                >
+                                  {conn.link.linkId}
+                                </span>
+                                <span
+                                  className={`text-[11px] font-bold shrink-0 ${
+                                    conn.role === 'OUT'
+                                      ? 'text-sky-700 dark:text-sky-300'
+                                      : 'text-emerald-700 dark:text-emerald-300'
                                   }`}
                                 >
-                                  {expandedBranchRows[rowKey] ? (
-                                    <>
-                                      <X className="w-3 h-3" />
-                                      <span>إغلاق الفرع</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <GitBranch className="w-3 h-3" />
-                                      <span>
-                                        {primaryNode
-                                          ? `+ فرع في ${primaryNode.nodeId}`
-                                          : '+ فرع / عقدة تجميع'}
-                                      </span>
-                                    </>
-                                  )}
+                                  {conn.role === 'OUT'
+                                    ? isAr
+                                      ? '←'
+                                      : '→'
+                                    : isAr
+                                      ? '→'
+                                      : '←'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleJumpToPeer(
+                                      conn.peerComponentId,
+                                      conn.peerPinId,
+                                    )
+                                  }
+                                  className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 hover:text-sky-600 dark:hover:text-sky-300 underline decoration-dotted underline-offset-2 cursor-pointer truncate min-w-0"
+                                  title={
+                                    isAr
+                                      ? conn.peerComponentLabel
+                                      : getComponentShortLabelFr(
+                                          conn.peerComponentId,
+                                          conn.peerComponentLabel,
+                                        )
+                                  }
+                                >
+                                  {isAr
+                                    ? conn.peerComponentLabel
+                                    : getComponentShortLabelFr(
+                                        conn.peerComponentId,
+                                        conn.peerComponentLabel,
+                                      )}
                                 </button>
-
-                                {!primaryNode && (
-                                  <button
-                                    type="button"
-                                    data-testid={`promote-node-btn-${pin.pinId}`}
-                                    onClick={() => {
-                                      const firstConn = conns[0].link;
-                                      const kind = suggestNodeKind(
-                                        pin,
-                                        firstConn.voltageClass,
-                                      );
-                                      const label = suggestNodeLabel(pin, kind);
-                                      onPromotePinToNode(
-                                        {
-                                          component: pin.componentId,
-                                          pin: pin.pinId,
-                                        },
-                                        firstConn.voltageClass,
-                                        firstConn.domain,
-                                        kind,
-                                        label,
-                                      );
-                                    }}
-                                    className="h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 bg-slate-900/[0.04] hover:bg-violet-500/15 border border-slate-900/[0.09] hover:border-violet-500/35 text-slate-600 hover:text-violet-800 dark:bg-white/[0.05] dark:text-slate-300 dark:hover:text-violet-200 transition-colors cursor-pointer"
-                                    title="تعيين هذا الطرف كنقطة تجميع مشتركة (Gathering Node)"
+                              </div>
+                            </td>
+                            <td className="py-1.5 px-2 align-middle">
+                              <div className="flex items-center gap-1 min-w-0">
+                                <span
+                                  className="font-mono font-bold text-[11px] text-sky-700 dark:text-sky-300 shrink-0"
+                                  dir="ltr"
+                                >
+                                  {conn.peerPinCode}
+                                </span>
+                                <span
+                                  className="text-[9.5px] font-mono text-slate-500 dark:text-slate-400 shrink-0"
+                                  dir="ltr"
+                                  title={conn.link.voltageClass}
+                                >
+                                  {compactVoltageShort(conn.link.voltageClass)}
+                                </span>
+                                {conn.link.nodeId && (
+                                  <span
+                                    className="px-1 py-0.2 rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300 font-mono text-[9.5px] font-bold shrink-0"
+                                    dir="ltr"
                                   >
-                                    <Network className="w-3 h-3" />
-                                    <span>تحويل إلى عقدة</span>
-                                  </button>
+                                    {conn.link.nodeId}
+                                  </span>
                                 )}
                               </div>
-                            </div>
-                          )}
+                            </td>
+                            <td className="py-1.5 px-2 align-middle whitespace-nowrap text-center">
+                              {renderBranchActions(conn)}
+                            </td>
+                          </tr>
+                        ))}
 
-                          {/* Inline Row Dropdowns (Component -> Grouped Compatible Pins -> Instant Action) */}
-                          {isBranchOpen && (
-                            <div className="space-y-1.5 min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                                <div className="min-w-0 w-full sm:w-[175px] shrink-0">
-                                  <OneUiSelect
-                                    data-testid={`row-target-comp-${pin.pinId}`}
-                                    ariaLabel={`اختر المكوّن الوجهة للطرف ${pin.code}`}
-                                    variant="compact"
-                                    placeholder="المكوّن الوجهة..."
-                                    searchPlaceholder="ابحث عن مكوّن..."
-                                    value={rowState.targetCompId}
-                                    onChange={(nextCompId) =>
-                                      patchRowDraft(pin, {
-                                        targetCompId: nextCompId,
-                                        targetPinId: '',
-                                        voltageClass: undefined,
-                                      })
-                                    }
-                                    options={targetComponentOptions}
-                                    menuMinWidth={240}
-                                  />
-                                </div>
+                        {/* Expanded New Branch Composer Row (aligned in same columns) */}
+                        {conns.length > 0 && isComposerOpen && (
+                          <tr className="bg-sky-500/[0.04] dark:bg-sky-400/[0.05]">
+                            {renderComposerCells(true)}
+                          </tr>
+                        )}
 
-                                <div className="min-w-0 flex-1 basis-[180px] max-w-full">
-                                  <OneUiSelect
-                                    data-testid={`row-target-pin-${pin.pinId}`}
-                                    ariaLabel={`اختر الطرف الوجهة للطرف ${pin.code}`}
-                                    variant="compact"
-                                    disabled={!rowState.targetCompId}
-                                    placeholder={
-                                      !rowState.targetCompId
-                                        ? 'اختر المكوّن أولاً...'
-                                        : targetPinOptions.length === 0
-                                          ? 'لا أطراف متوافقة الجهد'
-                                          : 'اختر الطرف (مجمّعة حسب النوع)...'
-                                    }
-                                    searchPlaceholder="ابحث برمز الطرف أو وظيفته..."
-                                    value={rowState.targetPinId}
-                                    onChange={(nextPinId) =>
-                                      patchRowDraft(pin, {
-                                        targetPinId: nextPinId,
-                                        voltageClass: undefined,
-                                      })
-                                    }
-                                    options={targetPinOptions}
-                                    menuMinWidth={300}
-                                  />
-                                </div>
-
-                                {/* Direct 1-click commit button when valid & NOT needing first-time Node confirmation */}
-                                {draftBuilt &&
-                                  liveValidation?.valid &&
-                                  !showNodeConfirmPrompt && (
-                                    <button
-                                      type="button"
-                                      data-testid={`row-commit-btn-${pin.pinId}`}
-                                      onClick={handleCommitDirectLink}
-                                      className={`h-8 px-3 rounded-full text-xs font-bold inline-flex items-center gap-1 cursor-pointer shadow-xs transition-colors ${
-                                        primaryNode
-                                          ? 'bg-violet-600 hover:bg-violet-500 text-white'
-                                          : 'bg-sky-600 hover:bg-sky-500 text-white'
-                                      }`}
-                                    >
-                                      <Plus className="w-3.5 h-3.5" />
+                        {/* Inline Contextual Prompts / Errors (Only shown when active) */}
+                        {(isComposerOpen || conns.length === 0) &&
+                          ((targetComp &&
+                            targetPinOptions.length === 0 &&
+                            !showIncompatiblePins) ||
+                            hardErrors.length > 0 ||
+                            (showNodeConfirmPrompt && draftBuilt) ||
+                            (hardErrors.length === 0 &&
+                              !showNodeConfirmPrompt &&
+                              softNotices.length > 0)) && (
+                            <tr className="bg-slate-50/70 dark:bg-white/[0.02]">
+                              <td colSpan={5} className="px-3 py-2 space-y-1.5">
+                                {targetComp &&
+                                  targetPinOptions.length === 0 &&
+                                  !showIncompatiblePins && (
+                                    <div className="px-2.5 py-1 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
                                       <span>
-                                        {primaryNode
-                                          ? `إضافة لـ ${primaryNode.nodeId}`
-                                          : 'ربط'}
+                                        {isAr
+                                          ? `لا توجد أطراف متوافقة الجهد (${pin.allowedVoltages.join('/')}) داخل ${targetComp.shortLabel} — يتطلب عزل جلفاني.`
+                                          : `Aucune borne compatible (${pin.allowedVoltages.join('/')}) sur ${getComponentShortLabelFr(targetComp.id, targetComp.shortLabel)} — isolation galvanique requise.`}
                                       </span>
-                                    </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setShowIncompatiblePins(true)
+                                        }
+                                        className="underline font-bold shrink-0 cursor-pointer"
+                                      >
+                                        {isAr ? 'إظهار الكل' : 'Tout afficher'}
+                                      </button>
+                                    </div>
                                   )}
 
-                                {(rowState.targetCompId ||
-                                  rowState.targetPinId) && (
-                                  <button
-                                    type="button"
-                                    onClick={() => clearRowDraft(pin.pinId)}
-                                    title="مسح الاختيار"
-                                    className="w-7 h-7 rounded-full inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-900/[0.06] dark:hover:text-white dark:hover:bg-white/[0.08] cursor-pointer"
+                                {hardErrors.length > 0 && (
+                                  <div
+                                    data-testid={`row-error-${pin.pinId}`}
+                                    role="alert"
+                                    className="px-2.5 py-1.5 rounded-xl bg-rose-500/12 border border-rose-500/35 text-[11px] text-rose-800 dark:text-rose-200 flex flex-wrap items-center gap-2"
                                   >
-                                    <X className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-
-                              {/* Helpful hint when destination component has 0 compatible pins and toggle is off */}
-                              {targetComp &&
-                                targetPinOptions.length === 0 &&
-                                !showIncompatiblePins && (
-                                  <div className="px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
-                                    <span>
-                                      لا توجد أطراف متوافقة الجهد ({pin.allowedVoltages.join('/')}) داخل {targetComp.shortLabel} — يتطلب عزل جلفاني عبر ريليه أو EK112T.
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setShowIncompatiblePins(true)
-                                      }
-                                      className="underline font-bold shrink-0 cursor-pointer"
-                                    >
-                                      إظهار الكل
-                                    </button>
-                                  </div>
-                                )}
-
-                              {/* Hard Electrical Errors (NEVER bypassed by Node!) */}
-                              {hardErrors.length > 0 && (
-                                <div
-                                  data-testid={`row-error-${pin.pinId}`}
-                                  role="alert"
-                                  className="px-2.5 py-2 rounded-xl bg-rose-500/12 border border-rose-500/35 text-[11.5px] text-rose-800 dark:text-rose-200 space-y-1"
-                                >
-                                  {hardErrors.map((err) => (
-                                    <div
-                                      key={err.code}
-                                      className="flex items-start gap-1.5 font-semibold"
-                                    >
-                                      <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
-                                      <span>{err.messageAr}</span>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-
-                              {/* Inline Gathering Node Confirmation Panel (on 2nd branch from already-wired pin) */}
-                              {showNodeConfirmPrompt && draftBuilt && (
-                                <div
-                                  data-testid={`row-node-prompt-${pin.pinId}`}
-                                  className="p-2.5 rounded-2xl bg-violet-500/[0.09] dark:bg-violet-500/[0.14] border border-violet-500/35 space-y-2"
-                                >
-                                  <div className="flex items-start gap-2 text-xs text-violet-900 dark:text-violet-100">
-                                    <Network className="w-4 h-4 text-violet-600 dark:text-violet-300 shrink-0 mt-0.5" />
-                                    <div>
-                                      <div className="font-bold">
-                                        هذا الطرف مربوط مسبقاً — تحويل إلى عقدة تجميع ({upcomingNodeId}) وإضافة الفرع؟
-                                      </div>
-                                      <div className="text-[11px] text-violet-800/80 dark:text-violet-200/80 mt-0.5">
-                                        سيتم ربط الفرع السابق والجديد معاً ضمن عقدة واحدة تظهر في مشهد الخزانة 3D والمحاكاة الكهربائية المتزامنة.
-                                      </div>
-                                    </div>
-                                  </div>
-
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                    <OneUiSelect
-                                      data-testid={`node-kind-select-${pin.pinId}`}
-                                      ariaLabel="نوع عقدة التجميع"
-                                      variant="compact"
-                                      searchable={false}
-                                      value={defaultNodeKind}
-                                      onChange={(nextKind) =>
-                                        patchRowDraft(pin, {
-                                          nodeKind: nextKind,
-                                          nodeLabel: suggestNodeLabel(
-                                            pin,
-                                            nextKind,
-                                          ),
-                                        })
-                                      }
-                                      options={NODE_KIND_OPTIONS}
-                                      menuMinWidth={240}
-                                    />
-                                    <input
-                                      type="text"
-                                      data-testid={`node-label-input-${pin.pinId}`}
-                                      value={defaultNodeLabel}
-                                      onChange={(e) =>
-                                        patchRowDraft(pin, {
-                                          nodeLabel: e.target.value.slice(0, 64),
-                                        })
-                                      }
-                                      placeholder="تسمية العقدة..."
-                                      className="h-8 px-2.5 rounded-xl bg-white dark:bg-[#0d1420] border border-violet-500/35 text-xs text-slate-900 dark:text-slate-100"
-                                    />
-                                  </div>
-
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <button
-                                      type="button"
-                                      data-testid={`confirm-create-node-btn-${pin.pinId}`}
-                                      onClick={handleCommitWithNewNode}
-                                      className="h-8 px-3.5 rounded-full bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
-                                    >
-                                      <Sparkles className="w-3.5 h-3.5" />
-                                      <span>
-                                        إنشاء العقدة {upcomingNodeId} وربط الفرع
-                                      </span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      data-testid={`bypass-node-direct-btn-${pin.pinId}`}
-                                      onClick={handleCommitDirectLink}
-                                      className="h-8 px-3 rounded-full bg-white/80 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-slate-900/12 dark:border-white/15 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer"
-                                    >
-                                      ربط كفرع بدون عقدة
-                                    </button>
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* Soft Info / Engineering Hints */}
-                              {hardErrors.length === 0 &&
-                                !showNodeConfirmPrompt &&
-                                softNotices.length > 0 && (
-                                  <div className="space-y-1">
-                                    {softNotices.map((iss) => (
-                                      <div
-                                        key={iss.code}
-                                        className={`px-2.5 py-1 rounded-xl text-[11px] flex items-start gap-1.5 ${
-                                          iss.severity === 'warning'
-                                            ? 'bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200'
-                                            : 'bg-sky-500/10 border border-sky-500/25 text-sky-800 dark:text-sky-200'
-                                        }`}
+                                    {hardErrors.map((err) => (
+                                      <span
+                                        key={err.code}
+                                        className="inline-flex items-center gap-1.5 font-semibold"
                                       >
-                                        {iss.severity === 'warning' ? (
-                                          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                                        ) : (
-                                          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                                        )}
-                                        <span>{iss.messageAr}</span>
-                                      </div>
+                                        <ShieldAlert className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
+                                        <span>
+                                          {isAr
+                                            ? err.messageAr
+                                            : (err.messageFr ?? err.messageAr)}
+                                        </span>
+                                      </span>
                                     ))}
                                   </div>
                                 )}
-                            </div>
+
+                                {showNodeConfirmPrompt && draftBuilt && (
+                                  <div
+                                    data-testid={`row-node-prompt-${pin.pinId}`}
+                                    className="px-3 py-2 rounded-xl bg-violet-500/[0.09] dark:bg-violet-500/[0.14] border border-violet-500/35 flex flex-wrap items-center justify-between gap-2"
+                                  >
+                                    <div className="inline-flex items-center gap-2 text-xs font-bold text-violet-900 dark:text-violet-100">
+                                      <Network className="w-4 h-4 text-violet-600 dark:text-violet-300 shrink-0" />
+                                      <span>
+                                        {isAr
+                                          ? `الطرف مربوط مسبقاً — إنشاء عقدة تجميع (${upcomingNodeId})؟`
+                                          : `Point commun détecté — Créer Nœud commun (${upcomingNodeId}) ?`}
+                                      </span>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-1.5 flex-1 justify-end">
+                                      <div className="w-[185px]">
+                                        <OneUiSelect
+                                          data-testid={`node-kind-select-${pin.pinId}`}
+                                          ariaLabel={
+                                            isAr
+                                              ? 'نوع عقدة التجميع'
+                                              : 'Type de nœud commun'
+                                          }
+                                          variant="compact"
+                                          menuDir={menuDir}
+                                          searchable={false}
+                                          value={defaultNodeKind}
+                                          onChange={(nextKind) =>
+                                            patchRowDraft(pin, {
+                                              nodeKind: nextKind,
+                                              nodeLabel: isAr
+                                                ? suggestNodeLabel(pin, nextKind)
+                                                : suggestNodeLabelFr(
+                                                    pin,
+                                                    nextKind,
+                                                  ),
+                                            })
+                                          }
+                                          options={nodeKindOptions}
+                                          menuMinWidth={240}
+                                          className="w-full"
+                                        />
+                                      </div>
+
+                                      <input
+                                        type="text"
+                                        data-testid={`node-label-input-${pin.pinId}`}
+                                        value={defaultNodeLabel}
+                                        onChange={(e) =>
+                                          patchRowDraft(pin, {
+                                            nodeLabel: e.target.value.slice(0, 64),
+                                          })
+                                        }
+                                        placeholder={
+                                          isAr ? 'تسمية العقدة...' : 'Nom du nœud...'
+                                        }
+                                        className="w-[175px] h-8 px-2.5 rounded-xl bg-white dark:bg-[#0d1420] border border-violet-500/35 text-xs text-slate-900 dark:text-slate-100"
+                                      />
+
+                                      <button
+                                        type="button"
+                                        data-testid={`confirm-create-node-btn-${pin.pinId}`}
+                                        onClick={handleCommitWithNewNode}
+                                        className="h-8 px-3 rounded-full bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0"
+                                      >
+                                        <Sparkles className="w-3.5 h-3.5" />
+                                        <span>
+                                          {isAr
+                                            ? `إنشاء ${upcomingNodeId} وربط`
+                                            : `Créer Nœud ${upcomingNodeId} & Lier`}
+                                        </span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        data-testid={`bypass-node-direct-btn-${pin.pinId}`}
+                                        onClick={handleCommitDirectLink}
+                                        className="h-8 px-2.5 rounded-full bg-white/80 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 border border-slate-900/12 dark:border-white/15 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer shrink-0"
+                                      >
+                                        {isAr ? 'فرع بدون عقدة' : 'Lier sans nœud'}
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+
+                                {hardErrors.length === 0 &&
+                                  !showNodeConfirmPrompt &&
+                                  softNotices.length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      {softNotices.map((iss) => (
+                                        <span
+                                          key={iss.code}
+                                          className={`px-2.5 py-1 rounded-xl text-[10.5px] inline-flex items-center gap-1.5 ${
+                                            iss.severity === 'warning'
+                                              ? 'bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200'
+                                              : 'bg-sky-500/10 border border-sky-500/25 text-sky-800 dark:text-sky-200'
+                                          }`}
+                                        >
+                                          {iss.severity === 'warning' ? (
+                                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                          ) : (
+                                            <Info className="w-3.5 h-3.5 shrink-0" />
+                                          )}
+                                          <span>
+                                            {isAr
+                                              ? iss.messageAr
+                                              : (iss.messageFr ?? iss.messageAr)}
+                                          </span>
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                              </td>
+                            </tr>
                           )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          ))
+                      </React.Fragment>
+                    );
+                  })}
+                </React.Fragment>
+              ))}
+            </tbody>
+          </table>
         )}
       </div>
     </div>
@@ -1223,10 +1614,11 @@ export const CablingComponentCentricTab: React.FC<
 };
 
 /* ============================================================================
- * TAB 3: GATHERING NODES REGISTRY, MC600AM COVERAGE, 3D PICK & AUDIT
+ * TAB 3: COMMON NODES REGISTRY, MC600AM COVERAGE, 3D PICK & AUDIT (FR / AR)
  * ========================================================================== */
 
 interface CablingPickAuditTabProps {
+  locale: CablingLocale;
   audit: CablingDocumentAudit;
   pickSlotMode: CablingPickSlot;
   onPickSlotModeChange: (slot: CablingPickSlot) => void;
@@ -1243,6 +1635,7 @@ interface CablingPickAuditTabProps {
 }
 
 export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
+  locale,
   audit,
   pickSlotMode,
   onPickSlotModeChange,
@@ -1254,6 +1647,11 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
   onJumpToComponentPin,
   onJumpToSpreadsheet,
 }) => {
+  const isAr = locale === 'ar';
+  const nodeKindLabels = isAr
+    ? CABLING_NODE_KIND_LABELS_AR
+    : CABLING_NODE_KIND_LABELS_FR;
+
   const mcCoverage = audit.componentCoverage.find(
     (c) => c.componentId === 'mc600am',
   );
@@ -1264,10 +1662,13 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
 
   return (
     <div
+      dir={isAr ? 'rtl' : 'ltr'}
       data-testid="cabling-audit-tab"
-      className="flex flex-col h-full gap-3 overflow-y-auto tech-scroll pl-0.5"
+      className={`flex flex-col h-full gap-3 overflow-y-auto tech-scroll ${
+        isAr ? 'pl-0.5 text-right' : 'pr-0.5 text-left'
+      }`}
     >
-      {/* 1. Gathering Nodes Registry (العقد المشتركة) */}
+      {/* 1. Common Nodes Registry */}
       <div
         data-testid="audit-nodes-section"
         className="rounded-2xl border border-violet-500/25 bg-violet-500/[0.04] dark:bg-violet-500/[0.07] p-3 space-y-2.5"
@@ -1276,31 +1677,44 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
           <div>
             <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
               <Network className="w-4 h-4 text-violet-600 dark:text-violet-300" />
-              <span>سجل العقد المشتركة (Gathering Nodes)</span>
+              <span>
+                {isAr
+                  ? 'سجل العقد المشتركة (Gathering Nodes)'
+                  : 'Nœuds communs (Points de répartition)'}
+              </span>
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              تُظهر العقد الفروع المتعددة الموحدة كهربائياً وتنعكس كنقطة تفرّع 3D ونبضات متزامنة في الخزانة.
+              {isAr
+                ? 'تُظهر العقد الفروع المتعددة الموحدة كهربائياً وتنعكس كنقطة تفرّع 3D ونبضات متزامنة في الخزانة.'
+                : 'Regroupent plusieurs branches sur une même borne avec repère 3D et impulsions synchronisées.'}
             </p>
           </div>
           <span
             className="text-xs font-mono font-bold text-violet-700 dark:text-violet-300 tabular-nums"
             dir="ltr"
           >
-            {audit.nodesSummary.length} Nodes
+            {audit.nodesSummary.length}{' '}
+            {isAr
+              ? 'Nodes'
+              : audit.nodesSummary.length > 1
+                ? 'Nœuds'
+                : 'Nœud'}
           </span>
         </div>
 
         {audit.nodesSummary.length === 0 ? (
-          <div className="px-3 py-3 rounded-xl bg-white/70 dark:bg-[#0e1624]/80 border border-slate-900/[0.07] dark:border-white/[0.08] text-xs text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2">
+          <div className="px-3 py-3 rounded-xl bg-white/70 dark:bg-[#0e1624]/80 border border-slate-900/[0.07] dark:border-white/[0.08] text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center justify-between gap-2">
             <span>
-              لا توجد عقد تجميع بعد. عند إضافة فرع ثانٍ على أي طرف في تبويب «حسب المكوّن»، سيقترح المحرر إنشاء عقدة تجميع تلقائياً.
+              {isAr
+                ? 'لا توجد عقد تجميع بعد. عند إضافة فرع ثانٍ أو الضغط على «+ عقدة» في «حسب المكوّن»، سيتم إنشاؤها فوراً.'
+                : 'Aucun nœud commun pour l’instant. Ajoutez une 2ᵉ branche ou cliquez sur « + Nœud commun » dans « Par Composant ».'}
             </span>
             <button
               type="button"
               onClick={() => onJumpToComponentPin('mc600am')}
               className="h-7 px-3 rounded-full bg-violet-600 hover:bg-violet-500 text-white text-[11px] font-bold shrink-0 cursor-pointer"
             >
-              فتح محرر المكوّن
+              {isAr ? 'فتح محرر المكوّن' : 'Ouvrir Par Composant'}
             </button>
           </div>
         ) : (
@@ -1323,7 +1737,7 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
                       {entry.node.label}
                     </span>
                     <span className="text-[10.5px] px-1.5 py-0.5 rounded-md bg-slate-900/[0.05] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300">
-                      {CABLING_NODE_KIND_LABELS_AR[entry.node.kind]}
+                      {nodeKindLabels[entry.node.kind]}
                     </span>
                     <span
                       className="text-[10.5px] font-mono text-slate-500 dark:text-slate-400"
@@ -1333,7 +1747,8 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
                     </span>
                     {entry.hasVoltageConflict && (
                       <span className="text-[10.5px] font-bold text-rose-600 dark:text-rose-400 inline-flex items-center gap-0.5">
-                        <ShieldAlert className="w-3 h-3" /> تعارض جهد
+                        <ShieldAlert className="w-3 h-3" />{' '}
+                        {isAr ? 'تعارض جهد' : 'Conflit tension'}
                       </span>
                     )}
                   </div>
@@ -1349,13 +1764,13 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
                       }
                       className="h-7 px-2 rounded-lg text-[11px] font-semibold text-sky-700 dark:text-sky-300 hover:bg-sky-500/10 cursor-pointer"
                     >
-                      تحرير الطرف
+                      {isAr ? 'تحرير الطرف' : 'Éditer borne'}
                     </button>
                     {onFocusNodeIn3D && (
                       <button
                         type="button"
                         onClick={() => onFocusNodeIn3D(entry.node.nodeId)}
-                        title="تركيز العقدة وفروعها في 3D"
+                        title={isAr ? 'تركيز العقدة في 3D' : 'Localiser en 3D'}
                         className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-violet-600 hover:bg-violet-500/10 dark:text-slate-300 cursor-pointer"
                       >
                         <Crosshair className="w-3.5 h-3.5" />
@@ -1369,7 +1784,7 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
                           verified: !n.verified,
                         }))
                       }
-                      title="تبديل حالة التوثيق"
+                      title={isAr ? 'تبديل التوثيق' : 'Basculer vérifié'}
                       className={`w-7 h-7 rounded-lg inline-flex items-center justify-center cursor-pointer ${
                         entry.node.verified
                           ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -1386,7 +1801,7 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
                           active: !n.active,
                         }))
                       }
-                      title="إظهار أو إخفاء العقدة في 3D"
+                      title={isAr ? 'إظهار/إخفاء في 3D' : 'Afficher/masquer 3D'}
                       className={`w-7 h-7 rounded-lg inline-flex items-center justify-center cursor-pointer ${
                         entry.node.active
                           ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
@@ -1403,7 +1818,11 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
                       type="button"
                       data-testid={`dissolve-node-${entry.node.nodeId}`}
                       onClick={() => onDissolveNode(entry.node.nodeId)}
-                      title="فك العقدة (مع الإبقاء على الروابط)"
+                      title={
+                        isAr
+                          ? 'فك العقدة (مع الإبقاء على الروابط)'
+                          : 'Dissocier le nœud'
+                      }
                       className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-500/10 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -1413,21 +1832,32 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
 
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300">
                   <span>
-                    المرساة:{' '}
+                    {isAr ? 'المرساة:' : 'Ancrage :'}{' '}
                     <strong className="text-slate-900 dark:text-white">
-                      {entry.anchorComponentLabel}
+                      {isAr
+                        ? entry.anchorComponentLabel
+                        : getComponentShortLabelFr(
+                            entry.node.anchor.component,
+                            entry.anchorComponentLabel,
+                          )}
                     </strong>{' '}
-                    <span className="font-mono text-sky-700 dark:text-sky-300" dir="ltr">
+                    <span
+                      className="font-mono text-sky-700 dark:text-sky-300"
+                      dir="ltr"
+                    >
                       {entry.anchorPinCode}
                     </span>
                   </span>
                   <span>·</span>
                   <span>
-                    الفروع:{' '}
+                    {isAr ? 'الفروع:' : 'Branches :'}{' '}
                     <strong className="font-mono tabular-nums" dir="ltr">
                       {entry.memberLinks.length}
                     </strong>{' '}
-                    ({entry.activeMemberCount} مفعّل 3D · {entry.verifiedMemberCount} موثّق)
+                    ({entry.activeMemberCount}{' '}
+                    {isAr ? 'مفعّل 3D' : 'actives 3D'} ·{' '}
+                    {entry.verifiedMemberCount}{' '}
+                    {isAr ? 'موثّق' : 'vérifiées'})
                   </span>
                 </div>
               </div>
@@ -1436,7 +1866,7 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
         )}
       </div>
 
-      {/* 2. MC600AM Undocumented Pins Coverage Report */}
+      {/* 2. MC600AM Coverage */}
       <div
         data-testid="audit-mc600am-coverage"
         className="rounded-2xl border border-slate-900/[0.09] dark:border-white/[0.1] bg-slate-900/[0.025] dark:bg-white/[0.03] p-3 space-y-2"
@@ -1444,17 +1874,22 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-              تغطية أطراف PLC MC600AM غير الموثّقة
+              {isAr
+                ? 'تغطية أطراف PLC MC600AM غير الموثّقة'
+                : 'Couverture des bornes PLC MC600AM'}
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              انقر على أي طرف غير موثّق للانتقال المباشر إليه في جدول المكوّن وربطه فوراً.
+              {isAr
+                ? 'انقر على أي طرف غير موثّق للانتقال المباشر إليه وربطه فوراً.'
+                : 'Cliquez sur une borne libre pour l’ouvrir directement dans « Par Composant ».'}
             </p>
           </div>
           <span
             className="text-xs font-mono font-bold text-sky-700 dark:text-sky-300 tabular-nums"
             dir="ltr"
           >
-            {mcCoverage?.documentedPins ?? 0} / {mcCoverage?.totalPins ?? 0} ({mcPercent}%)
+            {mcCoverage?.documentedPins ?? 0} / {mcCoverage?.totalPins ?? 0} (
+            {mcPercent}%)
           </span>
         </div>
 
@@ -1468,7 +1903,11 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
         {audit.mc600amUndocumentedPins.length === 0 ? (
           <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4" />
-            <span>جميع أطراف MC600AM موثّقة بالكامل!</span>
+            <span>
+              {isAr
+                ? 'جميع أطراف MC600AM موثّقة بالكامل!'
+                : 'Toutes les bornes MC600AM sont documentées !'}
+            </span>
           </div>
         ) : (
           <div className="flex flex-wrap gap-1 max-h-[120px] overflow-y-auto tech-scroll pt-0.5">
@@ -1477,7 +1916,7 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
                 key={p.pinId}
                 type="button"
                 onClick={() => onJumpToComponentPin('mc600am', p.pinId)}
-                title={`${p.code} — ${p.arabicFunction}`}
+                title={`${p.code} — ${isAr ? p.arabicFunction : p.label}`}
                 className="px-2 py-0.5 rounded-lg bg-white dark:bg-[#111927] hover:bg-sky-500/15 border border-slate-900/[0.09] dark:border-white/[0.1] hover:border-sky-500/40 font-mono text-[10.5px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
                 dir="ltr"
               >
@@ -1486,22 +1925,27 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
             ))}
             {audit.mc600amUndocumentedPins.length > 48 && (
               <span className="text-[11px] text-slate-500 dark:text-slate-400 self-center px-1">
-                +{audit.mc600amUndocumentedPins.length - 48} طرف آخر
+                +{audit.mc600amUndocumentedPins.length - 48}{' '}
+                {isAr ? 'طرف آخر' : 'autres'}
               </span>
             )}
           </div>
         )}
       </div>
 
-      {/* 3. 3D Pick-to-Wire Mode & Quick Camera Presets */}
+      {/* 3. 3D Pick-to-Wire & Presets */}
       <div className="rounded-2xl border border-slate-900/[0.09] dark:border-white/[0.1] bg-slate-900/[0.025] dark:bg-white/[0.03] p-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-              التقاط البراغي المباشر من الخزانة 3D (Pick-to-Wire)
+              {isAr
+                ? 'التقاط البراغي المباشر من الخزانة 3D (Pick-to-Wire)'
+                : 'Capture directe 3D (Pick-to-Wire)'}
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              انقر لتحديد المصدر أو الوجهة مباشرة على مجسم الخزانة، مع تكبير فوري للمنطقة المطلوبة.
+              {isAr
+                ? 'انقر لتحديد المصدر أو الوجهة مباشرة على مجسم الخزانة.'
+                : 'Sélectionnez une borne Source ou Cible directement sur le modèle 3D.'}
             </p>
           </div>
           <div className="flex items-center gap-1.5">
@@ -1518,7 +1962,7 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
               }`}
             >
               <Crosshair className="w-3.5 h-3.5" />
-              <span>التقاط المصدر</span>
+              <span>{isAr ? 'التقاط المصدر' : 'Capturer Source'}</span>
             </button>
             <button
               type="button"
@@ -1533,7 +1977,7 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
               }`}
             >
               <Crosshair className="w-3.5 h-3.5" />
-              <span>التقاط الوجهة</span>
+              <span>{isAr ? 'التقاط الوجهة' : 'Capturer Cible'}</span>
             </button>
           </div>
         </div>
@@ -1541,12 +1985,30 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
         <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-900/[0.06] dark:border-white/[0.07]">
           {(
             [
-              { id: 'OVERVIEW', label: 'الخزانة كاملة' },
-              { id: 'K_RELAYS', label: 'تكبير ريليهات K1–K6' },
-              { id: 'CONTROL', label: 'MC600AM PLC' },
-              { id: 'RELAY', label: 'وحدة EK112T' },
-              { id: 'FIELD', label: 'LRS-350 + KM1/KM2' },
-              { id: 'STRONG', label: 'التيار القوي 380V' },
+              {
+                id: 'OVERVIEW',
+                label: isAr ? 'الخزانة كاملة' : 'Vue générale',
+              },
+              {
+                id: 'K_RELAYS',
+                label: isAr ? 'تكبير ريليهات K1–K6' : 'Relais K1–K6',
+              },
+              {
+                id: 'CONTROL',
+                label: isAr ? 'MC600AM PLC' : 'PLC MC600AM',
+              },
+              {
+                id: 'RELAY',
+                label: isAr ? 'وحدة EK112T' : 'Module EK112T',
+              },
+              {
+                id: 'FIELD',
+                label: 'LRS-350 + KM1/KM2',
+              },
+              {
+                id: 'STRONG',
+                label: isAr ? 'التيار القوي 380V' : 'Puissance 380V',
+              },
             ] as const
           ).map((p) => (
             <button
@@ -1561,34 +2023,48 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
         </div>
       </div>
 
-      {/* 4. Audit Summary Metrics (Unboxed Tabular Strip) */}
+      {/* 4. Audit Summary Metrics */}
       <div className="rounded-2xl border border-slate-900/[0.09] dark:border-white/[0.1] bg-slate-900/[0.025] dark:bg-white/[0.03] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums">
           <span className="text-rose-700 dark:text-rose-300">
-            <span className="font-sans ml-1">أخطاء:</span>
+            <span className={`font-sans ${isAr ? 'ml-1' : 'mr-1'}`}>
+              {isAr ? 'أخطاء:' : 'Erreurs:'}
+            </span>
             <strong data-testid="audit-error-count">{audit.errorCount}</strong>
           </span>
           <span className="text-amber-700 dark:text-amber-300">
-            <span className="font-sans ml-1">تحذيرات:</span>
+            <span className={`font-sans ${isAr ? 'ml-1' : 'mr-1'}`}>
+              {isAr ? 'تحذيرات:' : 'Alertes:'}
+            </span>
             <strong data-testid="audit-warning-count">{audit.warningCount}</strong>
           </span>
           <span className="text-slate-700 dark:text-slate-300">
-            <span className="font-sans ml-1">غير موثّق:</span>
+            <span className={`font-sans ${isAr ? 'ml-1' : 'mr-1'}`}>
+              {isAr ? 'غير موثّق:' : 'Non vérifiés:'}
+            </span>
             <strong>{audit.unverifiedCount}</strong>
           </span>
           <span className="text-violet-700 dark:text-violet-300">
-            <span className="font-sans ml-1">عقد التجميع:</span>
-            <strong data-testid="audit-nodes-count">{audit.nodesSummary.length}</strong>
+            <span className={`font-sans ${isAr ? 'ml-1' : 'mr-1'}`}>
+              {isAr ? 'عقد التجميع:' : 'Nœuds:'}
+            </span>
+            <strong data-testid="audit-nodes-count">
+              {audit.nodesSummary.length}
+            </strong>
           </span>
           <span className="text-sky-700 dark:text-sky-300">
-            <span className="font-sans ml-1">نقاط Multi-drop:</span>
+            <span className={`font-sans ${isAr ? 'ml-1' : 'mr-1'}`}>
+              Multi-drop:
+            </span>
             <strong>{audit.multiDropSources.length}</strong>
           </span>
         </div>
         {audit.errorCount === 0 && audit.warningCount === 0 && (
           <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-semibold">
             <ShieldCheck className="w-4 h-4" />
-            <span>السجل الكهربائي سليم هندسياً</span>
+            <span>
+              {isAr ? 'السجل الكهربائي سليم هندسياً' : 'Schéma conforme'}
+            </span>
           </span>
         )}
       </div>
@@ -1596,7 +2072,9 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
       {/* 5. Component Coverage Grid */}
       <div className="rounded-2xl border border-slate-900/[0.09] dark:border-white/[0.1] p-3 space-y-2">
         <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-          نسبة تغطية وتوثيق مكوّنات الخزانة والآلة
+          {isAr
+            ? 'نسبة تغطية وتوثيق مكوّنات الخزانة والآلة'
+            : 'Couverture par composant'}
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
           {audit.componentCoverage.map((cov) => {
@@ -1613,9 +2091,13 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
                   <button
                     type="button"
                     onClick={() => onJumpToComponentPin(cov.componentId)}
-                    className="text-xs font-bold text-slate-900 dark:text-slate-100 hover:text-sky-600 dark:hover:text-sky-300 text-right cursor-pointer"
+                    className={`text-xs font-bold text-slate-900 dark:text-slate-100 hover:text-sky-600 dark:hover:text-sky-300 cursor-pointer ${
+                      isAr ? 'text-right' : 'text-left'
+                    }`}
                   >
-                    {cov.shortLabel}
+                    {isAr
+                      ? cov.shortLabel
+                      : getComponentShortLabelFr(cov.componentId, cov.shortLabel)}
                   </button>
                   <button
                     type="button"
@@ -1633,9 +2115,11 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
                   />
                 </div>
                 <div className="flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400">
-                  <span>{cov.totalLinks} رابط</span>
+                  <span>
+                    {cov.totalLinks} {isAr ? 'رابط' : 'liaisons'}
+                  </span>
                   <span className="text-emerald-700 dark:text-emerald-300">
-                    {cov.verifiedLinks} موثّق
+                    {cov.verifiedLinks} {isAr ? 'موثّق' : 'vérifiées'}
                   </span>
                 </div>
               </div>
@@ -1644,12 +2128,16 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
         </div>
       </div>
 
-      {/* 6. Multi-Drop Sources & Missing Pairs & All Audit Findings */}
+      {/* 6. Multi-Drop Sources & Audit Findings */}
       {audit.multiDropSources.length > 0 && (
         <div className="rounded-2xl border border-sky-500/25 bg-sky-500/[0.05] p-3 space-y-1.5">
           <h3 className="text-xs font-bold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
             <Link2 className="w-3.5 h-3.5" />
-            <span>مصادر التوزيع المتعدد (Multi-drop Sources)</span>
+            <span>
+              {isAr
+                ? 'مصادر التوزيع المتعدد (Multi-drop Sources)'
+                : 'Sources multi-départs (Multi-drop)'}
+            </span>
           </h3>
           {audit.multiDropSources.map((src) => (
             <div
@@ -1664,10 +2152,16 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
                 className="font-mono hover:underline cursor-pointer"
                 dir="ltr"
               >
-                {src.componentId} · {src.pinCode}
+                {isAr
+                  ? src.componentId
+                  : getComponentShortLabelFr(src.componentId)}{' '}
+                · {src.pinCode}
                 {src.nodeId ? ` (${src.nodeId})` : ''}
               </button>
-              <span className="font-mono text-[11px] text-sky-700 dark:text-sky-300" dir="ltr">
+              <span
+                className="font-mono text-[11px] text-sky-700 dark:text-sky-300"
+                dir="ltr"
+              >
                 {src.linkIds.join(', ')}
               </span>
             </div>
@@ -1678,7 +2172,9 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
       {audit.findings.length > 0 && (
         <div className="rounded-2xl border border-slate-900/[0.09] dark:border-white/[0.1] p-3 space-y-1.5">
           <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
-            نتائج التدقيق الهندسي التلقائي ({audit.findings.length})
+            {isAr
+              ? `نتائج التدقيق الهندسي التلقائي (${audit.findings.length})`
+              : `Résultats de l’audit automatique (${audit.findings.length})`}
           </h3>
           {audit.findings.map((f) => (
             <div
@@ -1700,11 +2196,14 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
               )}
               <div>
                 {f.linkId && (
-                  <span className="font-mono font-bold ml-1.5" dir="ltr">
+                  <span
+                    className={`font-mono font-bold ${isAr ? 'ml-1.5' : 'mr-1.5'}`}
+                    dir="ltr"
+                  >
                     [{f.linkId}]
                   </span>
                 )}
-                <span>{f.messageAr}</span>
+                <span>{isAr ? f.messageAr : (f.messageFr ?? f.messageAr)}</span>
               </div>
             </div>
           ))}

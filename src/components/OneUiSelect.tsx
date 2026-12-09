@@ -42,6 +42,9 @@ export interface OneUiSelectProps<T extends string = string> {
   menuMaxWidth?: number;
   /** Text direction for trigger value (e.g. 'ltr' for wire section or voltage codes) */
   dir?: 'rtl' | 'ltr';
+  /** Optional explicit text direction for the floating dropdown menu */
+  menuDir?: 'rtl' | 'ltr';
+  emptyLabel?: string;
   mono?: boolean;
   disabled?: boolean;
   className?: string;
@@ -63,6 +66,8 @@ export function OneUiSelect<T extends string = string>({
   menuMinWidth,
   menuMaxWidth = 360,
   dir,
+  menuDir,
+  emptyLabel,
   mono = false,
   disabled = false,
   className = '',
@@ -81,6 +86,7 @@ export function OneUiSelect<T extends string = string>({
   const [activeIndex, setActiveIndex] = useState<number>(-1);
   const [geometry, setGeometry] = useState<DropdownGeometry | null>(null);
   const [triggerBottomOffset, setTriggerBottomOffset] = useState<number>(0);
+  const [resolvedMenuRtl, setResolvedMenuRtl] = useState<boolean>(true);
 
   const showSearch = searchable ?? options.length >= 8;
 
@@ -125,10 +131,15 @@ export function OneUiSelect<T extends string = string>({
       setIsOpen(false);
       return;
     }
-    const isRtl =
-      typeof document !== 'undefined'
-        ? (document.documentElement.dir || 'rtl').toLowerCase() !== 'ltr'
-        : true;
+    const ancestorDir =
+      menuDir ??
+      (el.closest('[dir]')?.getAttribute('dir') as 'rtl' | 'ltr' | null) ??
+      (typeof document !== 'undefined'
+        ? ((document.documentElement.dir || 'rtl') as 'rtl' | 'ltr')
+        : 'rtl');
+    const isRtl = ancestorDir.toLowerCase() !== 'ltr';
+    setResolvedMenuRtl(isRtl);
+
     const geom = computeDropdownGeometry({
       trigger: {
         top: rect.top,
@@ -151,7 +162,7 @@ export function OneUiSelect<T extends string = string>({
     });
     setGeometry(geom);
     setTriggerBottomOffset(Math.max(12, Math.round(window.innerHeight - rect.top + 6)));
-  }, [menuMaxWidth, resolvedMinWidth, showSearch]);
+  }, [menuDir, menuMaxWidth, resolvedMinWidth, showSearch]);
 
   const openMenu = useCallback(() => {
     if (disabled) return;
@@ -379,6 +390,7 @@ export function OneUiSelect<T extends string = string>({
             ref={menuRef}
             id={listboxId}
             role="listbox"
+            dir={resolvedMenuRtl ? 'rtl' : 'ltr'}
             aria-label={ariaLabel}
             data-testid={testId ? `${testId}-menu` : undefined}
             data-placement={geometry.placement}
@@ -399,7 +411,9 @@ export function OneUiSelect<T extends string = string>({
               <div className="px-1 pt-0.5 pb-1.5 border-b border-slate-900/[0.07] dark:border-white/[0.08] shrink-0">
                 <div className="relative">
                   <Search
-                    className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className={`w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 pointer-events-none ${
+                      resolvedMenuRtl ? 'right-2.5' : 'left-2.5'
+                    }`}
                     aria-hidden="true"
                   />
                   <input
@@ -410,17 +424,21 @@ export function OneUiSelect<T extends string = string>({
                     onKeyDown={handleKeyboardNavigation}
                     placeholder={searchPlaceholder}
                     aria-label={searchPlaceholder}
-                    className="w-full h-8 pr-8 pl-7 rounded-full bg-slate-900/[0.045] dark:bg-white/[0.06] border border-slate-900/[0.08] dark:border-white/[0.1] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-sky-500"
+                    className={`w-full h-8 rounded-full bg-slate-900/[0.045] dark:bg-white/[0.06] border border-slate-900/[0.08] dark:border-white/[0.1] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-sky-500 ${
+                      resolvedMenuRtl ? 'pr-8 pl-7' : 'pl-8 pr-7'
+                    }`}
                   />
                   {query && (
                     <button
                       type="button"
-                      aria-label="مسح البحث"
+                      aria-label={resolvedMenuRtl ? 'مسح البحث' : 'Effacer'}
                       onClick={() => {
                         setQuery('');
                         searchInputRef.current?.focus();
                       }}
-                      className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                      className={`absolute top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 dark:hover:text-white cursor-pointer ${
+                        resolvedMenuRtl ? 'left-2' : 'right-2'
+                      }`}
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -435,7 +453,8 @@ export function OneUiSelect<T extends string = string>({
             >
               {filteredOptions.length === 0 ? (
                 <div className="px-3 py-5 text-center text-xs text-slate-500 dark:text-slate-400">
-                  لا توجد خيارات مطابقة
+                  {emptyLabel ??
+                    (resolvedMenuRtl ? 'لا توجد خيارات مطابقة' : 'Aucune option correspondante')}
                 </div>
               ) : (
                 groupedBuckets.map((bucket, bucketIdx) => (
@@ -468,7 +487,9 @@ export function OneUiSelect<T extends string = string>({
                           disabled={opt.disabled}
                           onMouseEnter={() => setActiveIndex(idx)}
                           onClick={() => commitSelection(opt)}
-                          className={`w-full min-h-[34px] px-2.5 py-1.5 rounded-[13px] flex items-center justify-between gap-2 text-right transition-colors duration-100 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                          className={`w-full min-h-[34px] px-2.5 py-1.5 rounded-[13px] flex items-center justify-between gap-2 transition-colors duration-100 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                            resolvedMenuRtl ? 'text-right' : 'text-left'
+                          } ${
                             isSelected
                               ? 'bg-sky-500/[0.13] text-sky-950 dark:bg-sky-400/[0.18] dark:text-sky-50 font-semibold'
                               : isHighlighted

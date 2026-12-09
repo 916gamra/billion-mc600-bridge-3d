@@ -57,6 +57,12 @@ import {
   SUB_ASSEMBLY_WIP_NOTICE_AR,
   isSubAssemblyWipWorkspace,
 } from './utils/workspaceNotice';
+import {
+  CablingLocale,
+  persistCablingLocale,
+  resolveInitialCablingLocale,
+  toggleCablingLocale,
+} from './utils/cablingLocale';
 
 const loadMachineView = () => import('./components/MachineView');
 const loadLubricationPumpView = () => import('./components/LubricationPumpView');
@@ -172,6 +178,17 @@ export default function App() {
   );
   const [cablingPickSlot, setCablingPickSlot] = useState<CablingPickSlot>(null);
   const [cablingFullscreenTable, setCablingFullscreenTable] = useState(false);
+  const [cablingLocale, setCablingLocale] = useState<CablingLocale>(() =>
+    resolveInitialCablingLocale(),
+  );
+
+  useEffect(() => {
+    persistCablingLocale(cablingLocale);
+  }, [cablingLocale]);
+
+  const handleToggleCablingLocale = useCallback(() => {
+    setCablingLocale((prev) => toggleCablingLocale(prev));
+  }, []);
   const [pickedPinRequest, setPickedPinRequest] = useState<{
     slot: 'from' | 'to';
     componentId: string;
@@ -212,8 +229,13 @@ export default function App() {
   }, [cablingDoc.links]);
 
   const effectiveShowReferenceCabling =
-    showReferenceCabling &&
-    !(cablingDoc.policy.hideReferenceWhenCustomActive && customWires.length > 0);
+    activeWorkspace === 'CABLING_WORKSPACE'
+      ? false
+      : showReferenceCabling &&
+        !(
+          cablingDoc.policy.hideReferenceWhenCustomActive &&
+          customWires.length > 0
+        );
 
   const handleToggleReferenceCabling = useCallback(() => {
     if (
@@ -244,6 +266,25 @@ export default function App() {
     [cycleState.step],
   );
 
+  const effectiveTracedWireIds = useMemo(() => {
+    if (activeWorkspace !== 'CABLING_WORKSPACE') return tracedWireIds;
+    const customOnly = new Set<string>();
+    tracedWireIds.forEach((id) => {
+      if (id.startsWith('custom_')) customOnly.add(id);
+    });
+    return customOnly;
+  }, [activeWorkspace, tracedWireIds]);
+
+  const effectiveActiveStepWireIds = useMemo(() => {
+    if (activeWorkspace !== 'CABLING_WORKSPACE') return activeStepWireIds;
+    return cycleState.status === 'RUNNING' ? activeStepWireIds : new Set<string>();
+  }, [activeWorkspace, activeStepWireIds, cycleState.status]);
+
+  const effectivePrimaryStepWireIds = useMemo(() => {
+    if (activeWorkspace !== 'CABLING_WORKSPACE') return primaryStepWireIds;
+    return new Set<string>();
+  }, [activeWorkspace, primaryStepWireIds]);
+
   const activeFault = useMemo(
     () => CABINET_SCHEMA.faultScenarios.find((f) => f.id === activeFaultId) ?? null,
     [activeFaultId],
@@ -257,9 +298,9 @@ export default function App() {
   const currentCabinetVisualState = useMemo<SceneVisualState>(
     () => ({
       selection,
-      tracedWireIds,
-      activeStepWireIds,
-      primaryStepWireIds,
+      tracedWireIds: effectiveTracedWireIds,
+      activeStepWireIds: effectiveActiveStepWireIds,
+      primaryStepWireIds: effectivePrimaryStepWireIds,
       categoryFilter,
       componentFilter,
       showReferenceCabling: effectiveShowReferenceCabling,
@@ -274,13 +315,15 @@ export default function App() {
       showPinLabels,
       vfdCoverOpen,
       simulationRunning: cycleState.status === 'RUNNING',
-      psuFaultActive: activeFaultId === 'fault_psu_overload',
+      psuFaultActive:
+        activeWorkspace !== 'CABLING_WORKSPACE' &&
+        activeFaultId === 'fault_psu_overload',
     }),
     [
       selection,
-      tracedWireIds,
-      activeStepWireIds,
-      primaryStepWireIds,
+      effectiveTracedWireIds,
+      effectiveActiveStepWireIds,
+      effectivePrimaryStepWireIds,
       categoryFilter,
       componentFilter,
       effectiveShowReferenceCabling,
@@ -294,6 +337,7 @@ export default function App() {
       showPinLabels,
       vfdCoverOpen,
       cycleState.status,
+      activeWorkspace,
       activeFaultId,
     ],
   );
@@ -669,11 +713,12 @@ export default function App() {
           }
         >
           <div
+            data-testid="armoire-3d-viewport"
             className={
               activeWorkspace === 'CABLING_WORKSPACE'
                 ? cablingFullscreenTable
                   ? 'hidden'
-                  : 'relative w-full lg:w-[40%] xl:w-[42%] 2xl:w-[44%] h-[220px] lg:h-full rounded-[28px] overflow-hidden border border-slate-900/[0.12] dark:border-white/[0.12] bg-[#070a10] shadow-lg shrink-0'
+                  : 'relative w-full shrink-0 lg:w-[34%] xl:w-[36%] 2xl:w-[37%] h-[260px] sm:h-[320px] lg:h-full rounded-[28px] overflow-hidden border border-slate-900/[0.12] dark:border-white/[0.12] bg-[#070a10] shadow-lg'
                 : 'absolute inset-0 w-full h-full'
             }
           >
@@ -685,10 +730,17 @@ export default function App() {
 
             {activeWorkspace === 'CABLING_WORKSPACE' && cablingPickSlot && (
               <div className="absolute top-3 inset-x-3 z-20 pointer-events-none flex justify-center">
-                <div className="px-3.5 py-1.5 rounded-full bg-amber-400 text-slate-950 text-xs font-bold shadow-lg">
-                  {cablingPickSlot === 'from'
-                    ? 'انقر على برغي المصدر (From) في الخزانة 3D'
-                    : 'انقر على برغي الوجهة (To) في الخزانة 3D'}
+                <div
+                  dir={cablingLocale === 'ar' ? 'rtl' : 'ltr'}
+                  className="px-3.5 py-1.5 rounded-full bg-amber-400 text-slate-950 text-xs font-bold shadow-lg"
+                >
+                  {cablingLocale === 'ar'
+                    ? cablingPickSlot === 'from'
+                      ? 'انقر على البرغي المصدر (From) في الخزانة 3D'
+                      : 'انقر على البرغي الوجهة (To) في الخزانة 3D'
+                    : cablingPickSlot === 'from'
+                      ? 'Cliquez sur la borne Source (From) dans l’armoire 3D'
+                      : 'Cliquez sur la borne Cible (To) dans l’armoire 3D'}
                 </div>
               </div>
             )}
@@ -707,14 +759,18 @@ export default function App() {
 
           {activeWorkspace === 'CABLING_WORKSPACE' && (
             <CablingWorkspaceView
+              locale={cablingLocale}
               document={cablingDoc}
               onDocumentChange={setCablingDoc}
-              effectiveShowReferenceCabling={effectiveShowReferenceCabling}
-              showReferenceCabling={showReferenceCabling}
-              onToggleReferenceCabling={handleToggleReferenceCabling}
               fullscreenTable={cablingFullscreenTable}
               onToggleFullscreenTable={() =>
                 setCablingFullscreenTable((v) => !v)
+              }
+              simulationRunning={cycleState.status === 'RUNNING'}
+              onToggleSimulation={() =>
+                dispatchCycle({
+                  type: cycleState.status === 'RUNNING' ? 'PAUSE' : 'PLAY',
+                })
               }
               pickSlotMode={cablingPickSlot}
               onPickSlotModeChange={setCablingPickSlot}
@@ -838,6 +894,8 @@ export default function App() {
         cameraSensitivity={cameraSensitivity}
         onChangeCameraSensitivity={handleChangeCameraSensitivity}
         onResetCameraSensitivity={handleResetCameraSensitivity}
+        cablingLocale={cablingLocale}
+        onToggleCablingLocale={handleToggleCablingLocale}
       />
 
       {/* Work-in-Progress Notice Capsule — strictly for the 6 Sub-Assembly Tabs only */}
@@ -879,34 +937,39 @@ export default function App() {
       {/* Non-intrusive Offline Mode Indicator */}
       <OfflineIndicator />
 
-      {/* Armoire-Specific Floating Hover Readout, Inspector & Bottom Control Dock */}
+      {/* Hover Readout shared across Armoire & Cabling Workspace 3D */}
+      {isArmoireWebglActive &&
+        !(activeWorkspace === 'CABLING_WORKSPACE' && cablingFullscreenTable) &&
+        hoverInfo &&
+        hoverLabel && (
+          <div
+            className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-xl oneui-floating-bar max-w-[260px]"
+            style={{
+              left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 270),
+              top: Math.max(82, hoverInfo.screenY - 46),
+            }}
+          >
+            <div className="flex items-center gap-2">
+              <span
+                className="w-2 h-2 rounded-xs shrink-0"
+                style={{ backgroundColor: hoverLabel.color }}
+              />
+              <span
+                className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate font-mono"
+                dir="ltr"
+              >
+                {hoverLabel.title}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate mt-0.5">
+              {hoverLabel.subtitle}
+            </div>
+          </div>
+        )}
+
+      {/* Armoire-Specific Inspector & Bottom Control Dock */}
       {activeWorkspace === 'ARMOIRE' && (
         <>
-          {hoverInfo && hoverLabel && (
-            <div
-              className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-xl oneui-floating-bar max-w-[260px]"
-              style={{
-                left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 270),
-                top: Math.max(82, hoverInfo.screenY - 46),
-              }}
-            >
-              <div className="flex items-center gap-2">
-                <span
-                  className="w-2 h-2 rounded-xs shrink-0"
-                  style={{ backgroundColor: hoverLabel.color }}
-                />
-                <span
-                  className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate font-mono"
-                  dir="ltr"
-                >
-                  {hoverLabel.title}
-                </span>
-              </div>
-              <div className="text-[11px] text-slate-600 dark:text-slate-400 truncate mt-0.5">
-                {hoverLabel.subtitle}
-              </div>
-            </div>
-          )}
 
           <InspectorPanel
             open={inspectorOpen}
