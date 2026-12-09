@@ -33,6 +33,8 @@ export interface CablingEngineState {
   categoryFilter: SignalCategory | 'ALL';
   componentFilter: string | null;
   showReferenceCabling: boolean;
+  verifiedCustomWireIds?: Set<string>;
+  requireVerificationForSimulation?: boolean;
 }
 
 const PULSES_PER_WIRE = 3;
@@ -329,9 +331,13 @@ export class CablingEngine {
       const isSelected = state.selectedWireId === wire.id;
       const isHovered = state.hoveredWireId === wire.id;
       const isTraced = state.tracedWireIds.has(wire.id);
+      const isVerified = rec.isReferenceWire
+        ? true
+        : (state.verifiedCustomWireIds?.has(wire.id) ?? true);
       const isActive = rec.isReferenceWire
         ? state.activeStepWireIds.has(wire.id)
-        : true;
+        : hasSimulation &&
+          (!state.requireVerificationForSimulation || isVerified);
       const isPrimary = rec.isReferenceWire
         ? state.primaryStepWireIds.has(wire.id)
         : isSelected;
@@ -348,6 +354,7 @@ export class CablingEngine {
           isPrimaryInStep: isPrimary,
           isReferenceWire: rec.isReferenceWire,
           isLinkActive: true,
+          isVerified,
         },
         {
           categoryFilter: state.categoryFilter,
@@ -355,6 +362,8 @@ export class CablingEngine {
           hasTrace,
           hasSimulation,
           showReferenceCabling: state.showReferenceCabling,
+          requireVerificationForSimulation:
+            state.requireVerificationForSimulation,
         },
       );
 

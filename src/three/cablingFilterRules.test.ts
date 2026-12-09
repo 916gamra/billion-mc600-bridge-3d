@@ -93,3 +93,49 @@ test('inactive editable link or hidden reference cabling renders neither mesh no
   assert.equal(hiddenRef.isHiddenCompletely, true);
   assert.equal(hiddenRef.allowPulses, false);
 });
+
+test('custom wire does not emit pulses when simulation is idle unless selected or hovered', () => {
+  const customWire: WireRuntimeFlags = {
+    ...BASE_WIRE,
+    isReferenceWire: false,
+    isPrimaryInStep: false,
+    isActiveInStep: true,
+    isVerified: true,
+  };
+  const idle = evaluateWireVisibilityAndPulse(customWire, {
+    ...BASE_CTX,
+    hasSimulation: false,
+  });
+  assert.equal(idle.isHiddenCompletely, false);
+  assert.equal(idle.allowPulses, false);
+
+  const selectedIdle = evaluateWireVisibilityAndPulse(
+    { ...customWire, isSelected: true },
+    { ...BASE_CTX, hasSimulation: false },
+  );
+  assert.equal(selectedIdle.allowPulses, true);
+});
+
+test('requireVerificationForSimulation blocks simulation pulses on unverified custom links', () => {
+  const unverifiedCustom: WireRuntimeFlags = {
+    ...BASE_WIRE,
+    isReferenceWire: false,
+    isPrimaryInStep: false,
+    isActiveInStep: true,
+    isVerified: false,
+  };
+  const blocked = evaluateWireVisibilityAndPulse(unverifiedCustom, {
+    ...BASE_CTX,
+    hasSimulation: true,
+    requireVerificationForSimulation: true,
+  });
+  assert.equal(blocked.allowPulses, false);
+  assert.equal(blocked.isDimmed, true);
+
+  const verifiedAllowed = evaluateWireVisibilityAndPulse(
+    { ...unverifiedCustom, isVerified: true },
+    { ...BASE_CTX, hasSimulation: true, requireVerificationForSimulation: true },
+  );
+  assert.equal(verifiedAllowed.allowPulses, true);
+});
+

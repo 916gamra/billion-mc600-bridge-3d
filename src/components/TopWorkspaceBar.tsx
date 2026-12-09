@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Cable,
   Cog,
   Cpu,
   Disc3,
@@ -32,6 +33,7 @@ import { UiTheme } from '../utils/uiTheme';
 
 export type WorkspaceMode =
   | 'ARMOIRE'
+  | 'CABLING_WORKSPACE'
   | 'MACHINE'
   | 'LUBE_PUMP'
   | 'RADIAL_MOTOR'
@@ -69,6 +71,17 @@ const WORKSPACE_TABS: readonly WorkspaceTabDef[] = [
     inspectorTestId: 'toggle-inspector-btn',
     inspectorLabel: 'المفتش و I/O',
     inspectorAccent: 'text-amber-600 dark:text-amber-300',
+  },
+  {
+    id: 'CABLING_WORKSPACE',
+    testId: 'workspace-tab-cabling',
+    label: 'محرر الكابلاج',
+    icon: Cable,
+    activeIconColor: 'text-emerald-600',
+    inactiveIconColor: 'text-emerald-600/85 dark:text-emerald-300/80',
+    inspectorTestId: 'toggle-cabling-3d-btn',
+    inspectorLabel: 'مشهد 3D',
+    inspectorAccent: 'text-emerald-600 dark:text-emerald-300',
   },
   {
     id: 'MACHINE',
@@ -653,7 +666,15 @@ export const TopWorkspaceBar: React.FC<TopWorkspaceBarProps> = ({
               ) : (
                 <PanelLeftOpen className={`w-3.5 h-3.5 shrink-0 ${activeMeta.inspectorAccent}`} />
               )}
-              <span>{inspectorOpen ? 'إخفاء المفتش' : activeMeta.inspectorLabel}</span>
+              <span>
+                {activeWorkspace === 'CABLING_WORKSPACE'
+                  ? inspectorOpen
+                    ? 'إخفاء 3D'
+                    : 'إظهار 3D'
+                  : inspectorOpen
+                    ? 'إخفاء المفتش'
+                    : activeMeta.inspectorLabel}
+              </span>
             </button>
           </div>
         </div>

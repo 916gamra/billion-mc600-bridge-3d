@@ -45,6 +45,8 @@ export interface SceneVisualState {
   componentFilter: string | null;
   showReferenceCabling: boolean;
   customWires: CabinetWire[];
+  verifiedCustomWireIds: Set<string>;
+  requireVerificationForSimulation: boolean;
   cameraMode: CameraMode;
   showDucts: boolean;
   showEmcOverlay: boolean;
@@ -492,6 +494,8 @@ export class CabinetSceneController {
       componentFilter,
       showReferenceCabling,
       customWires,
+      verifiedCustomWireIds,
+      requireVerificationForSimulation,
     } = this.visualState;
 
     const selectedWireId = selection?.kind === 'wire' ? selection.wireId : null;
@@ -507,6 +511,8 @@ export class CabinetSceneController {
       categoryFilter,
       componentFilter,
       showReferenceCabling,
+      verifiedCustomWireIds,
+      requireVerificationForSimulation,
     });
 
     this.container.dataset.activePulseWires = String(
@@ -514,6 +520,7 @@ export class CabinetSceneController {
     );
     this.container.dataset.customWiresCount = String(customWires.length);
 
+    const hasSimulation = activeStepWireIds.size > 0;
     const energizedPinKeys = new Set<string>();
     const primaryPinKeys = new Set<string>();
     if (showReferenceCabling) {
@@ -535,10 +542,14 @@ export class CabinetSceneController {
       }
     }
     for (const cw of customWires) {
+      const isAllowed =
+        !requireVerificationForSimulation || verifiedCustomWireIds.has(cw.id);
       const fk = `${cw.from[0]}::${cw.from[1]}`;
       const tk = `${cw.to[0]}::${cw.to[1]}`;
-      energizedPinKeys.add(fk);
-      energizedPinKeys.add(tk);
+      if (hasSimulation && isAllowed) {
+        energizedPinKeys.add(fk);
+        energizedPinKeys.add(tk);
+      }
       if (selectedWireId === cw.id || tracedWireIds.has(cw.id)) {
         primaryPinKeys.add(fk);
         primaryPinKeys.add(tk);

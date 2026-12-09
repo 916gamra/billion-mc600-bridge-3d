@@ -8,6 +8,7 @@ import {
   EyeOff,
   Info,
   Layers,
+  Maximize2,
   Plus,
   ShieldAlert,
   Trash2,
@@ -18,6 +19,7 @@ import {
   CablingDocument,
   CablingDomain,
   CablingLink,
+  CablingLinkDraft,
   CablingSignalRole,
   CablingVoltageClass,
   EditableComponentDescriptor,
@@ -27,6 +29,7 @@ import {
   SIGNAL_ROLE_LABELS_AR,
   VOLTAGE_CLASS_LABELS_AR,
   WIRE_COLOR_SWATCHES,
+  createCablingLink,
   createEmptyCablingDocument,
   findEditablePin,
   formatCablingExportFilename,
@@ -56,6 +59,7 @@ interface CablingEditorViewProps {
   } | null;
   onInspectCustomWire: (wireId: string) => void;
   onFocusRelays: () => void;
+  onOpenFullWorkspace?: () => void;
 }
 
 type TableFilter = 'ALL' | 'CABINET_INTERNAL' | 'MACHINE_FIELD' | 'VERIFIED';
@@ -108,6 +112,7 @@ export const CablingEditorView: React.FC<CablingEditorViewProps> = ({
   pickedPinRequest,
   onInspectCustomWire,
   onFocusRelays,
+  onOpenFullWorkspace,
 }) => {
   const catalog = useMemo(() => getEditableCablingCatalog(), []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -275,7 +280,7 @@ export const CablingEditorView: React.FC<CablingEditorViewProps> = ({
     applySmartDefaults(fromPinMeta, pin);
   };
 
-  const draftLink: Omit<CablingLink, 'linkId'> | null = useMemo(() => {
+  const draftLink: CablingLinkDraft | null = useMemo(() => {
     if (!fromPinMeta || !toPinMeta) return null;
     return {
       domain,
@@ -310,7 +315,7 @@ export const CablingEditorView: React.FC<CablingEditorViewProps> = ({
 
   const validation = useMemo(() => {
     if (!draftLink) {
-      return { valid: false, issues: [] };
+      return { valid: false, isMultiDrop: false, issues: [] };
     }
     return validateCablingLink(draftLink, cablingDoc.links);
   }, [draftLink, cablingDoc.links]);
@@ -318,8 +323,7 @@ export const CablingEditorView: React.FC<CablingEditorViewProps> = ({
   const handleAddLink = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draftLink || !validation.valid) return;
-    const linkId = nextLinkId(cablingDoc.links);
-    const nextLink: CablingLink = { linkId, ...draftLink };
+    const nextLink: CablingLink = createCablingLink(draftLink, cablingDoc.links);
     const today = new Date().toISOString().slice(0, 10);
     onDocumentChange({
       ...cablingDoc,
@@ -330,7 +334,7 @@ export const CablingEditorView: React.FC<CablingEditorViewProps> = ({
     onPickSlotModeChange(null);
     setStatusBanner({
       tone: 'ok',
-      text: `تمت إضافة الرابط ${linkId} وحفظه تلقائياً في المستند.`,
+      text: `تمت إضافة الرابط ${nextLink.linkId} وحفظه تلقائياً في المستند.`,
     });
   };
 
@@ -447,6 +451,17 @@ export const CablingEditorView: React.FC<CablingEditorViewProps> = ({
 
   return (
     <div data-testid="cabling-editor-view" className="space-y-3.5">
+      {onOpenFullWorkspace && (
+        <button
+          type="button"
+          data-testid="open-full-cabling-workspace-btn"
+          onClick={onOpenFullWorkspace}
+          className="w-full py-2.5 px-3.5 rounded-2xl oneui-primary-cta inline-flex items-center justify-center gap-2 text-xs font-bold cursor-pointer active:scale-[0.99] transition-transform"
+        >
+          <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+          <span>فتح مساحة عمل «محرر الكابلاج» الكاملة (جدول + مكوّنات + تدقيق)</span>
+        </button>
+      )}
       {/* Compact Telemetry & Reference Layer Switch */}
       <div className="grid grid-cols-3 gap-1.5 text-center">
         <div className="rounded-xl p-2 bg-white/85 border border-slate-900/[0.09] dark:bg-[#141d2a] dark:border-slate-800">

@@ -32,6 +32,7 @@ import {
 import { ControlBar } from './components/ControlBar';
 import { InspectorPanel, InspectorTab } from './components/InspectorPanel';
 import { CablingPickSlot } from './components/CablingEditorView';
+import { CablingWorkspaceView } from './components/CablingWorkspaceView';
 import { OfflineIndicator } from './components/PWAControls';
 import { TopWorkspaceBar, WorkspaceMode } from './components/TopWorkspaceBar';
 import { SplashScreen } from './components/SplashScreen';
@@ -164,6 +165,7 @@ export default function App() {
     loadCablingDocumentFromStorage(),
   );
   const [cablingPickSlot, setCablingPickSlot] = useState<CablingPickSlot>(null);
+  const [cablingFullscreenTable, setCablingFullscreenTable] = useState(false);
   const [pickedPinRequest, setPickedPinRequest] = useState<{
     slot: 'from' | 'to';
     componentId: string;
@@ -193,6 +195,40 @@ export default function App() {
     return wires;
   }, [cablingDoc.links]);
 
+  const verifiedCustomWireIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const link of cablingDoc.links) {
+      if (link.verified) {
+        set.add(`custom_${link.linkId.toLowerCase()}`);
+      }
+    }
+    return set;
+  }, [cablingDoc.links]);
+
+  const effectiveShowReferenceCabling =
+    showReferenceCabling &&
+    !(cablingDoc.policy.hideReferenceWhenCustomActive && customWires.length > 0);
+
+  const handleToggleReferenceCabling = useCallback(() => {
+    if (
+      showReferenceCabling &&
+      cablingDoc.policy.hideReferenceWhenCustomActive &&
+      customWires.length > 0
+    ) {
+      setCablingDoc((prev) => ({
+        ...prev,
+        policy: { ...prev.policy, hideReferenceWhenCustomActive: false },
+      }));
+      setShowReferenceCabling(true);
+      return;
+    }
+    setShowReferenceCabling((v) => !v);
+  }, [
+    showReferenceCabling,
+    cablingDoc.policy.hideReferenceWhenCustomActive,
+    customWires.length,
+  ]);
+
   const activeStepWireIds = useMemo(
     () => getActiveWireIdsForStep(cycleState.step),
     [cycleState.step],
@@ -215,8 +251,11 @@ export default function App() {
       primaryStepWireIds,
       categoryFilter,
       componentFilter,
-      showReferenceCabling,
+      showReferenceCabling: effectiveShowReferenceCabling,
       customWires,
+      verifiedCustomWireIds,
+      requireVerificationForSimulation:
+        cablingDoc.policy.requireVerificationForSimulation,
       cameraMode,
       showDucts,
       showEmcOverlay,
@@ -232,8 +271,10 @@ export default function App() {
       primaryStepWireIds,
       categoryFilter,
       componentFilter,
-      showReferenceCabling,
+      effectiveShowReferenceCabling,
       customWires,
+      verifiedCustomWireIds,
+      cablingDoc.policy.requireVerificationForSimulation,
       cameraMode,
       showDucts,
       showEmcOverlay,
@@ -248,6 +289,8 @@ export default function App() {
 
   const pickSlotRef = useRef<CablingPickSlot>(null);
   pickSlotRef.current = cablingPickSlot;
+  const activeWorkspaceRef = useRef<WorkspaceMode>(activeWorkspace);
+  activeWorkspaceRef.current = activeWorkspace;
 
   // Build stable callbacks ref so WebGL controller mounts cleanly
   const handleSceneSelect = useCallback((target: SelectionTarget) => {
@@ -260,12 +303,14 @@ export default function App() {
         nonce: Date.now(),
       });
       setCablingPickSlot(null);
-      setInspectorTab('CABLING');
-      setInspectorOpen(true);
+      if (activeWorkspaceRef.current === 'ARMOIRE') {
+        setInspectorTab('CABLING');
+        setInspectorOpen(true);
+      }
       return;
     }
     setSelection(target);
-    if (target) {
+    if (target && activeWorkspaceRef.current === 'ARMOIRE') {
       setInspectorTab('INSPECT');
       setInspectorOpen(true);
     }
@@ -286,9 +331,12 @@ export default function App() {
     onWebglError: (msg: string) => setWebglError(msg),
   };
 
-  // Mount Cabinet Three.js controller ONLY when ARMOIRE tab is active (1 WebGL context at a time)
+  const isArmoireWebglActive =
+    activeWorkspace === 'ARMOIRE' || activeWorkspace === 'CABLING_WORKSPACE';
+
+  // Keep Cabinet Three.js controller alive across ARMOIRE <-> CABLING_WORKSPACE (1 WebGL context, zero teardown)
   useEffect(() => {
-    if (activeWorkspace !== 'ARMOIRE') {
+    if (!isArmoireWebglActive) {
       setHoverInfo(null);
       return undefined;
     }
@@ -318,7 +366,7 @@ export default function App() {
       setWebglError('تعذّر تهيئة بيئة العرض ثلاثي الأبعاد WebGL على هذا الجهاز.');
       return undefined;
     }
-  }, [activeWorkspace]);
+  }, [isArmoireWebglActive]);
 
   // Quietly prefetch lazy-loaded secondary 3D workspace bundles during idle browser slices
   useEffect(() => {
@@ -336,9 +384,9 @@ export default function App() {
 
   // Push reactive UI state into the Three.js controller without recreating canvas
   useEffect(() => {
-    if (activeWorkspace !== 'ARMOIRE') return;
+    if (!isArmoireWebglActive) return;
     controllerRef.current?.applyState(currentCabinetVisualState);
-  }, [activeWorkspace, currentCabinetVisualState]);
+  }, [isArmoireWebglActive, currentCabinetVisualState]);
 
   // Auto-advance cycle timer when running
   useEffect(() => {
@@ -463,24 +511,29 @@ export default function App() {
   const activeInspectorOpen =
     activeWorkspace === 'ARMOIRE'
       ? inspectorOpen
-      : activeWorkspace === 'MACHINE'
-        ? machineInspectorOpen
-        : activeWorkspace === 'LUBE_PUMP'
-          ? lubeInspectorOpen
-          : activeWorkspace === 'RADIAL_MOTOR'
-            ? radialMotorInspectorOpen
-            : activeWorkspace === 'BAKELITE_SCREW'
-              ? bakeliteScrewInspectorOpen
-              : activeWorkspace === 'HYDRAULIC_CENTRAL'
-                ? hydraulicCentralInspectorOpen
-                : activeWorkspace === 'DISTRIBUTOR'
-                  ? distributorInspectorOpen
-                  : oilThermoInspectorOpen;
+      : activeWorkspace === 'CABLING_WORKSPACE'
+        ? !cablingFullscreenTable
+        : activeWorkspace === 'MACHINE'
+          ? machineInspectorOpen
+          : activeWorkspace === 'LUBE_PUMP'
+            ? lubeInspectorOpen
+            : activeWorkspace === 'RADIAL_MOTOR'
+              ? radialMotorInspectorOpen
+              : activeWorkspace === 'BAKELITE_SCREW'
+                ? bakeliteScrewInspectorOpen
+                : activeWorkspace === 'HYDRAULIC_CENTRAL'
+                  ? hydraulicCentralInspectorOpen
+                  : activeWorkspace === 'DISTRIBUTOR'
+                    ? distributorInspectorOpen
+                    : oilThermoInspectorOpen;
 
   const handleToggleActiveInspector = useCallback(() => {
     switch (activeWorkspace) {
       case 'ARMOIRE':
         setInspectorOpen((v) => !v);
+        break;
+      case 'CABLING_WORKSPACE':
+        setCablingFullscreenTable((v) => !v);
         break;
       case 'MACHINE':
         setMachineInspectorOpen((v) => !v);
@@ -549,7 +602,7 @@ export default function App() {
       data-vfd-cover-open={vfdCoverOpen ? 'true' : 'false'}
       data-traced-count={tracedWireIds.size}
       data-component-filter={componentFilter ?? 'ALL'}
-      data-reference-cabling={showReferenceCabling ? 'true' : 'false'}
+      data-reference-cabling={effectiveShowReferenceCabling ? 'true' : 'false'}
       data-custom-links-count={cablingDoc.links.length}
       data-active-fault={activeFaultId ?? 'none'}
       data-selection={
@@ -563,26 +616,86 @@ export default function App() {
       }
       className="relative w-screen h-screen overflow-hidden bg-[#0d1219] select-none"
     >
-      {/* Active 3D Workspace Viewport (Strictly 1 WebGL context mounted at a time) */}
-      {activeWorkspace === 'ARMOIRE' ? (
-        <>
+      {/* Active 3D Workspace Viewport (Strictly 1 WebGL context mounted at a time; shared across ARMOIRE & CABLING_WORKSPACE) */}
+      {isArmoireWebglActive ? (
+        <div
+          className={
+            activeWorkspace === 'CABLING_WORKSPACE'
+              ? 'w-full h-full pt-[74px] pb-3 px-3 lg:px-5 flex flex-col lg:flex-row gap-3 bg-[#e9eef6] dark:bg-[#080c13] overflow-y-auto lg:overflow-hidden tech-scroll'
+              : 'absolute inset-0 w-full h-full'
+          }
+        >
           <div
-            ref={canvasMountRef}
-            data-testid="cabinet-canvas-container"
-            className="absolute inset-0 w-full h-full"
-          />
+            className={
+              activeWorkspace === 'CABLING_WORKSPACE'
+                ? cablingFullscreenTable
+                  ? 'hidden'
+                  : 'relative w-full lg:w-[40%] xl:w-[42%] h-[220px] lg:h-full rounded-[28px] overflow-hidden border border-slate-900/[0.12] dark:border-white/[0.12] bg-[#070a10] shadow-lg shrink-0'
+                : 'absolute inset-0 w-full h-full'
+            }
+          >
+            <div
+              ref={canvasMountRef}
+              data-testid="cabinet-canvas-container"
+              className="w-full h-full"
+            />
 
-          {webglError && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0d1219] p-6">
-              <div className="max-w-md p-6 rounded-xl bg-[#131b26] border border-slate-700 text-center space-y-2">
-                <h2 className="text-base font-bold text-amber-300">
-                  تعذّر تشغيل المشهد ثلاثي الأبعاد
-                </h2>
-                <p className="text-sm text-slate-300">{webglError}</p>
+            {activeWorkspace === 'CABLING_WORKSPACE' && cablingPickSlot && (
+              <div className="absolute top-3 inset-x-3 z-20 pointer-events-none flex justify-center">
+                <div className="px-3.5 py-1.5 rounded-full bg-amber-400 text-slate-950 text-xs font-bold shadow-lg">
+                  {cablingPickSlot === 'from'
+                    ? 'انقر على برغي المصدر (From) في الخزانة 3D'
+                    : 'انقر على برغي الوجهة (To) في الخزانة 3D'}
+                </div>
               </div>
-            </div>
+            )}
+
+            {webglError && (
+              <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0d1219] p-6">
+                <div className="max-w-md p-6 rounded-xl bg-[#131b26] border border-slate-700 text-center space-y-2">
+                  <h2 className="text-base font-bold text-amber-300">
+                    تعذّر تشغيل المشهد ثلاثي الأبعاد
+                  </h2>
+                  <p className="text-sm text-slate-300">{webglError}</p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {activeWorkspace === 'CABLING_WORKSPACE' && (
+            <CablingWorkspaceView
+              document={cablingDoc}
+              onDocumentChange={setCablingDoc}
+              effectiveShowReferenceCabling={effectiveShowReferenceCabling}
+              showReferenceCabling={showReferenceCabling}
+              onToggleReferenceCabling={handleToggleReferenceCabling}
+              fullscreenTable={cablingFullscreenTable}
+              onToggleFullscreenTable={() =>
+                setCablingFullscreenTable((v) => !v)
+              }
+              pickSlotMode={cablingPickSlot}
+              onPickSlotModeChange={setCablingPickSlot}
+              pickedPinRequest={pickedPinRequest}
+              onFocusWireIn3D={(link) => {
+                setCablingFullscreenTable(false);
+                setSelection({
+                  kind: 'wire',
+                  wireId: `custom_${link.linkId.toLowerCase()}`,
+                });
+                handleFocusUnit(link.to.component);
+              }}
+              onFocusComponent={(compId) => {
+                setCablingFullscreenTable(false);
+                setSelection({ kind: 'component', componentId: compId });
+                handleFocusUnit(compId);
+              }}
+              onFocusPreset={(preset) => {
+                setCablingFullscreenTable(false);
+                handleFocusPreset(preset);
+              }}
+            />
           )}
-        </>
+        </div>
       ) : (
         <Suspense fallback={<WorkspaceSuspenseFallback />}>
           {activeWorkspace === 'MACHINE' ? (
@@ -713,7 +826,7 @@ export default function App() {
             currentStep={cycleState.step}
             cablingDoc={cablingDoc}
             customWires={customWires}
-            showReferenceCabling={showReferenceCabling}
+            showReferenceCabling={effectiveShowReferenceCabling}
             pickSlotMode={cablingPickSlot}
             pickedPinRequest={pickedPinRequest}
             onTabChange={setInspectorTab}
@@ -729,9 +842,13 @@ export default function App() {
             onClearFault={handleClearFault}
             onJumpToStep={(s) => dispatchCycle({ type: 'JUMP_STEP', step: s })}
             onCablingDocChange={setCablingDoc}
-            onToggleReferenceCabling={() => setShowReferenceCabling((v) => !v)}
+            onToggleReferenceCabling={handleToggleReferenceCabling}
             onPickSlotModeChange={setCablingPickSlot}
             onFocusRelays={() => handleFocusPreset('K_RELAYS')}
+            onOpenCablingWorkspace={() => {
+              setInspectorOpen(false);
+              setActiveWorkspace('CABLING_WORKSPACE');
+            }}
           />
 
           <ControlBar
@@ -745,7 +862,7 @@ export default function App() {
             showEmcOverlay={showEmcOverlay}
             showPinLabels={showPinLabels}
             vfdCoverOpen={vfdCoverOpen}
-            showReferenceCabling={showReferenceCabling}
+            showReferenceCabling={effectiveShowReferenceCabling}
             categoryFilter={categoryFilter}
             componentFilter={componentFilter}
             onPlayPause={() =>
@@ -766,7 +883,7 @@ export default function App() {
             onToggleEmcOverlay={() => setShowEmcOverlay((v) => !v)}
             onTogglePinLabels={() => setShowPinLabels((v) => !v)}
             onToggleVfdCover={() => setVfdCoverOpen((v) => !v)}
-            onToggleReferenceCabling={() => setShowReferenceCabling((v) => !v)}
+            onToggleReferenceCabling={handleToggleReferenceCabling}
             onCategoryFilterChange={(c) => setCategoryFilter(c)}
             onComponentFilterChange={(cid) => setComponentFilter(cid)}
             onFocusPreset={handleFocusPreset}

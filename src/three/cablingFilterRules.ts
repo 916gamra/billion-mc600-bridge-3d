@@ -6,6 +6,7 @@ export interface WireVisibilityContext {
   hasTrace: boolean;
   hasSimulation: boolean;
   showReferenceCabling: boolean;
+  requireVerificationForSimulation?: boolean;
 }
 
 export interface WireRuntimeFlags {
@@ -19,6 +20,7 @@ export interface WireRuntimeFlags {
   isPrimaryInStep: boolean;
   isReferenceWire: boolean;
   isLinkActive: boolean;
+  isVerified?: boolean;
 }
 
 export interface WireVisibilityDecision {
@@ -32,8 +34,8 @@ export interface WireVisibilityDecision {
 
 /**
  * Single pure source of truth deciding both wire mesh visibility and animated
- * current-pulse eligibility. Eliminates the simulation filter bug where hidden
- * or component-isolated wires kept rendering floating signal-pulse beads.
+ * current-pulse eligibility. Eliminates ghost pulses on filtered-out wires,
+ * idle custom links, or unverified links when verification-gated simulation is active.
  */
 export function evaluateWireVisibilityAndPulse(
   wire: WireRuntimeFlags,
@@ -98,14 +100,23 @@ export function evaluateWireVisibilityAndPulse(
     };
   }
 
+  const verificationBlocked =
+    !wire.isReferenceWire &&
+    Boolean(ctx.requireVerificationForSimulation) &&
+    wire.isVerified === false;
+
   // Simulation active without trace: pulses appear only on matching visible wires
-  // that belong to the current cycle step (or are highlighted by selection/hover)
+  // that belong to the current cycle step (never when idle, and never if blocked by verification policy)
   const isEnergizedForStep =
-    wire.isPrimaryInStep ||
-    (wire.isActiveInStep && wire.wireCategory !== 'POWER');
+    ctx.hasSimulation &&
+    !verificationBlocked &&
+    (wire.isPrimaryInStep ||
+      (wire.isActiveInStep && wire.wireCategory !== 'POWER'));
 
   const isDimmed =
-    !isHighlighted && ctx.hasSimulation && !wire.isActiveInStep && !wire.isPrimaryInStep;
+    !isHighlighted &&
+    ctx.hasSimulation &&
+    (verificationBlocked || (!wire.isActiveInStep && !wire.isPrimaryInStep));
 
   const allowPulses = isHighlighted || isEnergizedForStep;
 

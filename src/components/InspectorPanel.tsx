@@ -79,6 +79,7 @@ interface InspectorPanelProps {
   onToggleReferenceCabling: () => void;
   onPickSlotModeChange: (slot: CablingPickSlot) => void;
   onFocusRelays: () => void;
+  onOpenCablingWorkspace?: () => void;
 }
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
@@ -106,6 +107,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onToggleReferenceCabling,
   onPickSlotModeChange,
   onFocusRelays,
+  onOpenCablingWorkspace,
 }) => {
   const [lightboxAsset, setLightboxAsset] = useState<ReferenceAsset | null>(null);
 
@@ -212,6 +214,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 onTabChange('INSPECT');
               }}
               onFocusRelays={onFocusRelays}
+              onOpenFullWorkspace={onOpenCablingWorkspace}
             />
           ) : activeTab === 'WIRES' ? (
             <WireListView

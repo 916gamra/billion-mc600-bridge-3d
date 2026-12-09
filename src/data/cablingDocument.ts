@@ -45,6 +45,20 @@ export type PinGroupCategory =
   | 'COMM_BUS'
   | 'POWER_AC';
 
+export type ConductorSection =
+  | '0.5'
+  | '0.75'
+  | '1.0'
+  | '1.5'
+  | '2.5'
+  | '4.0'
+  | '6.0'
+  | '10.0';
+
+export type JunctionBoxTag = '' | 'JB-01' | 'JB-02' | 'JB-03' | 'JB-04' | 'DIRECT';
+
+export type CablingSourceOfTruth = 'MANUAL' | 'FIELD_PHOTO' | 'IMPORTED';
+
 export interface CablingEndpoint {
   component: string;
   pin: string;
@@ -59,18 +73,63 @@ export interface CablingLink {
   to: CablingEndpoint;
   signalRole: CablingSignalRole;
   wireColor: string;
+  conductorSection: ConductorSection;
+  cableTag: string;
+  junctionBox: JunctionBoxTag;
+  sourceOfTruth: CablingSourceOfTruth;
+  lastVerifiedAt: string | null;
+  groupId: string;
   note: string;
   verified: boolean;
   active: boolean;
 }
 
+export type CablingLinkDraft = Omit<
+  CablingLink,
+  | 'linkId'
+  | 'conductorSection'
+  | 'cableTag'
+  | 'junctionBox'
+  | 'sourceOfTruth'
+  | 'lastVerifiedAt'
+  | 'groupId'
+> &
+  Partial<
+    Pick<
+      CablingLink,
+      | 'conductorSection'
+      | 'cableTag'
+      | 'junctionBox'
+      | 'sourceOfTruth'
+      | 'lastVerifiedAt'
+      | 'groupId'
+    >
+  >;
+
+export interface CablingDocumentPolicy {
+  hideReferenceWhenCustomActive: boolean;
+  requireVerificationForSimulation: boolean;
+}
+
 export interface CablingDocument {
-  version: 1;
+  version: 2;
   machine: string;
   controller: string;
+  plantLocation: string;
+  author: string;
   createdAt: string;
   updatedAt: string;
+  policy: CablingDocumentPolicy;
   links: CablingLink[];
+}
+
+export interface CablingSnapshotRecord {
+  id: string;
+  label: string;
+  savedAt: string;
+  linkCount: number;
+  verifiedCount: number;
+  document: CablingDocument;
 }
 
 export interface ValidationIssue {
@@ -82,14 +141,62 @@ export interface ValidationIssue {
     | 'DIRECTION_CONFLICT'
     | 'DUPLICATE_LINK'
     | 'EK112T_SINK_INFO'
-    | 'RELAY_COIL_POLARITY_WARN';
+    | 'RELAY_COIL_POLARITY_WARN'
+    | 'MULTI_DROP_INFO'
+    | 'SECTION_UNDERSIZED_WARN'
+    | 'FIELD_UNSPECIFIED_WARN'
+    | 'MISSING_PAIR_WARN';
   severity: 'error' | 'warning' | 'info';
   messageAr: string;
 }
 
 export interface LinkValidationResult {
   valid: boolean;
+  isMultiDrop: boolean;
   issues: ValidationIssue[];
+}
+
+export interface CablingCounters {
+  total: number;
+  active: number;
+  verified: number;
+  unverified: number;
+  cabinetInternal: number;
+  machineField: number;
+  byVoltage: Record<CablingVoltageClass, number>;
+}
+
+export interface CablingAuditFinding {
+  id: string;
+  linkId?: string;
+  code: ValidationIssue['code'];
+  severity: ValidationIssue['severity'];
+  messageAr: string;
+}
+
+export interface ComponentCoverageSummary {
+  componentId: string;
+  shortLabel: string;
+  totalPins: number;
+  documentedPins: number;
+  verifiedLinks: number;
+  totalLinks: number;
+}
+
+export interface CablingDocumentAudit {
+  errorCount: number;
+  warningCount: number;
+  infoCount: number;
+  unverifiedCount: number;
+  multiDropSources: {
+    componentId: string;
+    pinId: string;
+    pinCode: string;
+    linkIds: string[];
+  }[];
+  missingPairs: CablingAuditFinding[];
+  findings: CablingAuditFinding[];
+  componentCoverage: ComponentCoverageSummary[];
 }
 
 export interface EditablePinDescriptor {
@@ -120,6 +227,38 @@ export interface EditableComponentDescriptor {
 }
 
 export const CABLING_STORAGE_KEY = 'billion_h485_cabling_doc_v1';
+export const CABLING_SNAPSHOTS_STORAGE_KEY = 'billion_h485_cabling_snapshots_v2';
+
+export const CONDUCTOR_SECTIONS: readonly ConductorSection[] = [
+  '0.5',
+  '0.75',
+  '1.0',
+  '1.5',
+  '2.5',
+  '4.0',
+  '6.0',
+  '10.0',
+];
+
+export const JUNCTION_BOX_OPTIONS: readonly { value: JunctionBoxTag; labelAr: string }[] = [
+  { value: '', labelAr: 'داخل الخزانة (بدون علبة)' },
+  { value: 'DIRECT', labelAr: 'مباشر إلى الآلة' },
+  { value: 'JB-01', labelAr: 'JB-01 (وحدة الغلق / القالب)' },
+  { value: 'JB-02', labelAr: 'JB-02 (وحدة الحقن / الفيس)' },
+  { value: 'JB-03', labelAr: 'JB-03 (الهيدروليك / التشحيم)' },
+  { value: 'JB-04', labelAr: 'JB-04 (صوندات الحرارة TC/PT100)' },
+];
+
+export const SOURCE_OF_TRUTH_LABELS_AR: Record<CablingSourceOfTruth, string> = {
+  MANUAL: 'فحص ميداني يدوي',
+  FIELD_PHOTO: 'موثّق من صورة الخزانة',
+  IMPORTED: 'مستورد من ملف JSON',
+};
+
+export const DEFAULT_CABLING_POLICY: CablingDocumentPolicy = {
+  hideReferenceWhenCustomActive: false,
+  requireVerificationForSimulation: false,
+};
 
 export const CABLING_DOMAIN_LABELS_AR: Record<CablingDomain, string> = {
   CABINET_INTERNAL: 'كابلاج داخلي (Armoire)',
@@ -496,6 +635,38 @@ export function suggestSignalRole(
   return 'SOLENOID';
 }
 
+export function suggestConductorSection(
+  voltageClass: CablingVoltageClass,
+  role?: CablingSignalRole,
+): ConductorSection {
+  if (voltageClass === '380V_AC') {
+    return role === 'MOTOR_CMD' ? '4.0' : '2.5';
+  }
+  if (voltageClass === '220V_AC') {
+    return role === 'HEATER_CMD' || role === 'POWER' ? '1.5' : '1.0';
+  }
+  if (voltageClass === 'ANALOG' || voltageClass === 'TC' || voltageClass === 'CAN') {
+    return '0.5';
+  }
+  return role === 'POWER' ? '1.0' : '0.75';
+}
+
+export function suggestWireColor(
+  voltageClass: CablingVoltageClass,
+  role?: CablingSignalRole,
+): string {
+  if (voltageClass === '380V_AC') return '#92400e';
+  if (voltageClass === '220V_AC') return '#ef4444';
+  if (voltageClass === 'ANALOG' || voltageClass === 'CAN') return '#a855f7';
+  if (voltageClass === 'TC') return '#f97316';
+  if (role === 'POWER') return '#facc15';
+  if (role === 'RELAY_COIL' || role === 'RELAY_CONTACT' || role === 'SAFETY_LS') {
+    return '#22c55e';
+  }
+  if (role === 'HEATER_CMD') return '#f97316';
+  return '#38bdf8';
+}
+
 export function nextLinkId(links: readonly CablingLink[]): string {
   let maxNum = 0;
   for (const l of links) {
@@ -507,13 +678,41 @@ export function nextLinkId(links: readonly CablingLink[]): string {
   return `L-${String(maxNum + 1).padStart(3, '0')}`;
 }
 
+export function createCablingLink(
+  draft: CablingLinkDraft,
+  existingLinks: readonly CablingLink[] = [],
+  now = new Date(),
+): CablingLink {
+  const isoDate = now.toISOString().slice(0, 10);
+  return {
+    linkId: nextLinkId(existingLinks),
+    domain: draft.domain,
+    voltageClass: draft.voltageClass,
+    from: draft.from,
+    to: draft.to,
+    signalRole: draft.signalRole,
+    wireColor: draft.wireColor,
+    conductorSection:
+      draft.conductorSection ??
+      suggestConductorSection(draft.voltageClass, draft.signalRole),
+    cableTag: (draft.cableTag ?? '').trim().slice(0, 32),
+    junctionBox: draft.junctionBox ?? '',
+    sourceOfTruth: draft.sourceOfTruth ?? 'MANUAL',
+    lastVerifiedAt: draft.verified ? (draft.lastVerifiedAt ?? isoDate) : null,
+    groupId: (draft.groupId ?? '').trim().slice(0, 24),
+    note: draft.note.trim().slice(0, 220),
+    verified: draft.verified,
+    active: draft.active,
+  };
+}
+
 /**
  * Pure electrical & EMC safety validation engine for Cabling Editor Mode.
  * Enforces voltage compatibility, direction sanity, Strong↔Weak galvanic isolation,
- * and EK112T sink / relay coil polarity guidance.
+ * multi-drop tagging, conductor section sizing, field-box clarity, and EK112T sink / relay coil polarity guidance.
  */
 export function validateCablingLink(
-  draft: Omit<CablingLink, 'linkId'>,
+  draft: CablingLinkDraft,
   existingLinks: readonly CablingLink[] = [],
   ignoreLinkId?: string,
 ): LinkValidationResult {
@@ -528,7 +727,7 @@ export function validateCablingLink(
       severity: 'error',
       messageAr: 'لا يمكن ربط الطرف بنفسه (Self-loop ممنوع).',
     });
-    return { valid: false, issues };
+    return { valid: false, isMultiDrop: false, issues };
   }
 
   const fromMeta = findEditablePin(draft.from.component, draft.from.pin);
@@ -540,7 +739,7 @@ export function validateCablingLink(
       severity: 'error',
       messageAr: 'أحد المكوّنات أو الأطراف المختارة غير معرّف في الخزانة أو الآلة.',
     });
-    return { valid: false, issues };
+    return { valid: false, isMultiDrop: false, issues };
   }
 
   // 1. Voltage compatibility check
@@ -665,18 +864,270 @@ export function validateCablingLink(
     });
   }
 
+  // 6. Multi-drop awareness (same source pin feeding multiple distinct destinations — allowed & tagged)
+  const siblingTargets = existingLinks.filter(
+    (l) =>
+      l.linkId !== ignoreLinkId &&
+      l.from.component === draft.from.component &&
+      l.from.pin === draft.from.pin &&
+      !(l.to.component === draft.to.component && l.to.pin === draft.to.pin),
+  );
+  const isMultiDrop = siblingTargets.length > 0;
+  if (isMultiDrop && fromMeta.direction !== 'SUPPLY') {
+    issues.push({
+      code: 'MULTI_DROP_INFO',
+      severity: 'info',
+      messageAr: `توزيع متعدد (Multi-drop): الطرف ${fromMeta.code} يغذي ${siblingTargets.length + 1} وجهات مختلفة؛ تأكد من عدم تجاوز تيار المخرج المسموح.`,
+    });
+  }
+
+  // 7. Conductor cross-section safety check for AC power circuits
+  if (draft.conductorSection) {
+    const sectionMm2 = Number(draft.conductorSection);
+    if (draft.voltageClass === '380V_AC' && sectionMm2 < 2.5) {
+      issues.push({
+        code: 'SECTION_UNDERSIZED_WARN',
+        severity: 'warning',
+        messageAr: `مقطع السلك (${draft.conductorSection} mm²) صغير لدائرة قدرة 380V AC؛ يُنصح بمقطع 2.5 mm² على الأقل.`,
+      });
+    } else if (
+      draft.voltageClass === '220V_AC' &&
+      (draft.signalRole === 'HEATER_CMD' || draft.signalRole === 'POWER') &&
+      sectionMm2 < 1.0
+    ) {
+      issues.push({
+        code: 'SECTION_UNDERSIZED_WARN',
+        severity: 'warning',
+        messageAr: `مقطع السلك (${draft.conductorSection} mm²) صغير لتغذية أو تسخين 220V AC؛ يُنصح بمقطع 1.5 mm².`,
+      });
+    }
+  }
+
+  // 8. MACHINE_FIELD traceability check (encourage JB / cableTag / specific XV endpoint)
+  if (draft.domain === 'MACHINE_FIELD') {
+    const hasSpecificFieldEndpoint =
+      fromMeta.isVirtualMachineSensor ||
+      toMeta.isVirtualMachineSensor ||
+      fromMeta.componentId === 'mold_star_heaters' ||
+      toMeta.componentId === 'mold_star_heaters';
+    const hasFieldTracking = Boolean(
+      draft.junctionBox ||
+        (draft.cableTag && draft.cableTag.trim().length > 0) ||
+        draft.note.trim().length > 0,
+    );
+    if (!hasSpecificFieldEndpoint && !hasFieldTracking) {
+      issues.push({
+        code: 'FIELD_UNSPECIFIED_WARN',
+        severity: 'warning',
+        messageAr:
+          'رابط ميداني (MACHINE_FIELD) بدون تحديد علبة التجميع (JB-01..JB-04) أو وسم الكابل أو حساس XV.',
+      });
+    }
+  }
+
   const valid = !issues.some((i) => i.severity === 'error');
-  return { valid, issues };
+  return { valid, isMultiDrop, issues };
+}
+
+export function computeCablingCounters(doc: CablingDocument): CablingCounters {
+  const byVoltage: Record<CablingVoltageClass, number> = {
+    '24V_DC': 0,
+    '220V_AC': 0,
+    '380V_AC': 0,
+    ANALOG: 0,
+    TC: 0,
+    CAN: 0,
+  };
+  let active = 0;
+  let verified = 0;
+  let cabinetInternal = 0;
+  let machineField = 0;
+
+  for (const link of doc.links) {
+    byVoltage[link.voltageClass]++;
+    if (link.active) active++;
+    if (link.verified) verified++;
+    if (link.domain === 'CABINET_INTERNAL') cabinetInternal++;
+    else machineField++;
+  }
+
+  return {
+    total: doc.links.length,
+    active,
+    verified,
+    unverified: doc.links.length - verified,
+    cabinetInternal,
+    machineField,
+    byVoltage,
+  };
+}
+
+export function auditCablingDocument(doc: CablingDocument): CablingDocumentAudit {
+  const findings: CablingAuditFinding[] = [];
+  const missingPairs: CablingAuditFinding[] = [];
+  const sourceMap = new Map<string, { componentId: string; pinId: string; linkIds: string[] }>();
+
+  let errorCount = 0;
+  let warningCount = 0;
+  let infoCount = 0;
+  let unverifiedCount = 0;
+
+  for (const link of doc.links) {
+    if (!link.verified) unverifiedCount++;
+    const check = validateCablingLink(link, doc.links, link.linkId);
+    for (const iss of check.issues) {
+      findings.push({
+        id: `${link.linkId}:${iss.code}`,
+        linkId: link.linkId,
+        code: iss.code,
+        severity: iss.severity,
+        messageAr: iss.messageAr,
+      });
+      if (iss.severity === 'error') errorCount++;
+      else if (iss.severity === 'warning') warningCount++;
+      else infoCount++;
+    }
+
+    const srcKey = `${link.from.component}::${link.from.pin}`;
+    const existing = sourceMap.get(srcKey);
+    if (existing) {
+      existing.linkIds.push(link.linkId);
+    } else {
+      sourceMap.set(srcKey, {
+        componentId: link.from.component,
+        pinId: link.from.pin,
+        linkIds: [link.linkId],
+      });
+    }
+  }
+
+  // Document-level pair completeness checks:
+  // 1) CAN bus H / L pair
+  const canLinks = doc.links.filter((l) => l.voltageClass === 'CAN');
+  if (canLinks.length > 0) {
+    const hasCanH = canLinks.some(
+      (l) => /canh|can_h|_h\b/i.test(l.from.pin) || /canh|can_h|_h\b/i.test(l.to.pin),
+    );
+    const hasCanL = canLinks.some(
+      (l) => /canl|can_l|_l\b/i.test(l.from.pin) || /canl|can_l|_l\b/i.test(l.to.pin),
+    );
+    if (hasCanH !== hasCanL) {
+      const finding: CablingAuditFinding = {
+        id: 'pair:CAN_HL',
+        code: 'MISSING_PAIR_WARN',
+        severity: 'warning',
+        messageAr: hasCanH
+          ? 'ناقل CAN غير مكتمل: تم توثيق CAN-H بدون خط CAN-L المقابل.'
+          : 'ناقل CAN غير مكتمل: تم توثيق CAN-L بدون خط CAN-H المقابل.',
+      };
+      missingPairs.push(finding);
+      findings.push(finding);
+      warningCount++;
+    }
+  }
+
+  // 2) Thermocouple +/- pair by groupId (or overall if no groupId)
+  const tcGroups = new Map<string, CablingLink[]>();
+  for (const l of doc.links) {
+    if (l.voltageClass !== 'TC') continue;
+    const key = l.groupId || `${l.from.component}->${l.to.component}`;
+    const bucket = tcGroups.get(key);
+    if (bucket) bucket.push(l);
+    else tcGroups.set(key, [l]);
+  }
+  for (const [groupKey, groupLinks] of tcGroups.entries()) {
+    if (groupLinks.length % 2 === 1) {
+      const finding: CablingAuditFinding = {
+        id: `pair:TC:${groupKey}`,
+        code: 'MISSING_PAIR_WARN',
+        severity: 'warning',
+        messageAr: `دائرة ثيرموكبل (${groupKey}) تحتوي على سلك فردي واحد (${groupLinks.length})؛ تأكد من توثيق طرفي القياس (+/-).`,
+      };
+      missingPairs.push(finding);
+      findings.push(finding);
+      warningCount++;
+    }
+  }
+
+  // 3) 380V AC 3-phase completeness by groupId (when explicitly grouped)
+  const ac3Groups = new Map<string, CablingLink[]>();
+  for (const l of doc.links) {
+    if (l.voltageClass !== '380V_AC') continue;
+    const key = l.groupId || `${l.from.component}->${l.to.component}`;
+    const bucket = ac3Groups.get(key);
+    if (bucket) bucket.push(l);
+    else ac3Groups.set(key, [l]);
+  }
+  for (const [groupKey, groupLinks] of ac3Groups.entries()) {
+    if (groupLinks.length > 0 && groupLinks.length < 3) {
+      const finding: CablingAuditFinding = {
+        id: `pair:3PH:${groupKey}`,
+        code: 'MISSING_PAIR_WARN',
+        severity: 'warning',
+        messageAr: `مجموعة القدرة ثلاثية الطور 380V (${groupKey}) موثّقة بـ ${groupLinks.length} أطوار فقط بدلاً من 3 أطوار (L1/L2/L3 أو U/V/W).`,
+      };
+      missingPairs.push(finding);
+      findings.push(finding);
+      warningCount++;
+    }
+  }
+
+  const multiDropSources = Array.from(sourceMap.values())
+    .filter((entry) => entry.linkIds.length > 1)
+    .map((entry) => ({
+      ...entry,
+      pinCode:
+        findEditablePin(entry.componentId, entry.pinId)?.code ?? entry.pinId,
+    }));
+
+  const catalog = getEditableCablingCatalog();
+  const componentCoverage: ComponentCoverageSummary[] = catalog.map((comp) => {
+    const touchedPins = new Set<string>();
+    let totalLinks = 0;
+    let verifiedLinks = 0;
+    for (const l of doc.links) {
+      const hitsFrom = l.from.component === comp.id;
+      const hitsTo = l.to.component === comp.id;
+      if (hitsFrom) touchedPins.add(l.from.pin);
+      if (hitsTo) touchedPins.add(l.to.pin);
+      if (hitsFrom || hitsTo) {
+        totalLinks++;
+        if (l.verified) verifiedLinks++;
+      }
+    }
+    return {
+      componentId: comp.id,
+      shortLabel: comp.shortLabel,
+      totalPins: comp.pins.length,
+      documentedPins: touchedPins.size,
+      verifiedLinks,
+      totalLinks,
+    };
+  });
+
+  return {
+    errorCount,
+    warningCount,
+    infoCount,
+    unverifiedCount,
+    multiDropSources,
+    missingPairs,
+    findings,
+    componentCoverage,
+  };
 }
 
 export function createEmptyCablingDocument(now = new Date()): CablingDocument {
   const iso = now.toISOString().slice(0, 10);
   return {
-    version: 1,
+    version: 2,
     machine: 'BILLION H 485/140',
     controller: 'MC600AM',
+    plantLocation: 'Atelier Bakélite',
+    author: '',
     createdAt: iso,
     updatedAt: iso,
+    policy: { ...DEFAULT_CABLING_POLICY },
     links: [],
   };
 }
@@ -688,8 +1139,77 @@ export function formatCablingExportFilename(now = new Date()): string {
   return `armoire-cabling-${y}${m}${d}.json`;
 }
 
+export function formatCablingCsvFilename(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `armoire-cabling-${y}${m}${d}.csv`;
+}
+
 export function serializeCablingDocument(doc: CablingDocument): string {
   return JSON.stringify(doc, null, 2);
+}
+
+function escapeCsvCell(value: string): string {
+  if (/[",\r\n]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+/**
+ * Generates an RFC-4180 UTF-8 BOM CSV wire schedule ready for Excel / workshop printing.
+ */
+export function serializeCablingDocumentToCsv(doc: CablingDocument): string {
+  const headers = [
+    'LinkID',
+    'Domain',
+    'VoltageClass',
+    'FromComponent',
+    'FromPin',
+    'ToComponent',
+    'ToPin',
+    'SignalRole',
+    'Section_mm2',
+    'CableTag',
+    'JunctionBox',
+    'GroupID',
+    'WireColor',
+    'Verified',
+    'Active3D',
+    'SourceOfTruth',
+    'LastVerifiedAt',
+    'Note',
+  ];
+
+  const rows = doc.links.map((link) => {
+    const fromPin = findEditablePin(link.from.component, link.from.pin);
+    const toPin = findEditablePin(link.to.component, link.to.pin);
+    return [
+      link.linkId,
+      link.domain,
+      link.voltageClass,
+      fromPin?.componentName ?? link.from.component,
+      fromPin?.code ?? link.from.pin,
+      toPin?.componentName ?? link.to.component,
+      toPin?.code ?? link.to.pin,
+      link.signalRole,
+      link.conductorSection,
+      link.cableTag,
+      link.junctionBox,
+      link.groupId,
+      link.wireColor,
+      link.verified ? 'YES' : 'NO',
+      link.active ? 'YES' : 'NO',
+      link.sourceOfTruth,
+      link.lastVerifiedAt ?? '',
+      link.note,
+    ]
+      .map((cell) => escapeCsvCell(String(cell)))
+      .join(',');
+  });
+
+  return `\uFEFF${headers.join(',')}\r\n${rows.join('\r\n')}`;
 }
 
 const VALID_DOMAINS = new Set<CablingDomain>([
@@ -718,6 +1238,21 @@ const VALID_ROLES = new Set<CablingSignalRole>([
   'MOTOR_CMD',
 ]);
 
+const VALID_SECTIONS = new Set<ConductorSection>(CONDUCTOR_SECTIONS);
+const VALID_JBS = new Set<JunctionBoxTag>([
+  '',
+  'DIRECT',
+  'JB-01',
+  'JB-02',
+  'JB-03',
+  'JB-04',
+]);
+const VALID_SOURCES = new Set<CablingSourceOfTruth>([
+  'MANUAL',
+  'FIELD_PHOTO',
+  'IMPORTED',
+]);
+
 export function parseAndValidateCablingDocument(
   rawJson: string,
 ): { ok: true; document: CablingDocument } | { ok: false; errorAr: string } {
@@ -736,10 +1271,10 @@ export function parseAndValidateCablingDocument(
   }
 
   const obj = parsed as Record<string, unknown>;
-  if (obj.version !== 1) {
+  if (obj.version !== 1 && obj.version !== 2) {
     return {
       ok: false,
-      errorAr: 'إصدار ملف الكابلاج غير مدعوم (المتوقع version: 1).',
+      errorAr: 'إصدار ملف الكابلاج غير مدعوم (المتوقع version: 1 أو 2).',
     };
   }
   if (!Array.isArray(obj.links)) {
@@ -751,6 +1286,7 @@ export function parseAndValidateCablingDocument(
 
   const cleanLinks: CablingLink[] = [];
   const seenIds = new Set<string>();
+  const today = new Date().toISOString().slice(0, 10);
 
   for (let i = 0; i < obj.links.length; i++) {
     const item = obj.links[i] as Record<string, unknown> | null;
@@ -812,8 +1348,36 @@ export function parseAndValidateCablingDocument(
     const wireColor =
       typeof item.wireColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(item.wireColor)
         ? item.wireColor
-        : '#38bdf8';
+        : suggestWireColor(voltageClass, signalRole);
 
+    const sectionCandidate = item.conductorSection as ConductorSection;
+    const conductorSection: ConductorSection = VALID_SECTIONS.has(sectionCandidate)
+      ? sectionCandidate
+      : suggestConductorSection(voltageClass, signalRole);
+
+    const jbCandidate = item.junctionBox as JunctionBoxTag;
+    const junctionBox: JunctionBoxTag = VALID_JBS.has(jbCandidate)
+      ? jbCandidate
+      : '';
+
+    const sourceCandidate = item.sourceOfTruth as CablingSourceOfTruth;
+    const sourceOfTruth: CablingSourceOfTruth = VALID_SOURCES.has(sourceCandidate)
+      ? sourceCandidate
+      : 'MANUAL';
+
+    const verified = Boolean(item.verified);
+    const lastVerifiedAt =
+      typeof item.lastVerifiedAt === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(item.lastVerifiedAt)
+        ? item.lastVerifiedAt
+        : verified
+          ? today
+          : null;
+
+    const cableTag =
+      typeof item.cableTag === 'string' ? item.cableTag.trim().slice(0, 32) : '';
+    const groupId =
+      typeof item.groupId === 'string' ? item.groupId.trim().slice(0, 24) : '';
     const note =
       typeof item.note === 'string' ? item.note.trim().slice(0, 220) : '';
 
@@ -833,8 +1397,14 @@ export function parseAndValidateCablingDocument(
       },
       signalRole,
       wireColor,
+      conductorSection,
+      cableTag,
+      junctionBox,
+      sourceOfTruth,
+      lastVerifiedAt,
+      groupId,
       note,
-      verified: Boolean(item.verified),
+      verified,
       active: item.active === undefined ? true : Boolean(item.active),
     };
 
@@ -850,11 +1420,15 @@ export function parseAndValidateCablingDocument(
     cleanLinks.push(link);
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const rawPolicy =
+    obj.policy && typeof obj.policy === 'object' && !Array.isArray(obj.policy)
+      ? (obj.policy as Record<string, unknown>)
+      : {};
+
   return {
     ok: true,
     document: {
-      version: 1,
+      version: 2,
       machine:
         typeof obj.machine === 'string' && obj.machine.trim()
           ? obj.machine.trim().slice(0, 80)
@@ -863,11 +1437,25 @@ export function parseAndValidateCablingDocument(
         typeof obj.controller === 'string' && obj.controller.trim()
           ? obj.controller.trim().slice(0, 80)
           : 'MC600AM',
+      plantLocation:
+        typeof obj.plantLocation === 'string' && obj.plantLocation.trim()
+          ? obj.plantLocation.trim().slice(0, 80)
+          : 'Atelier Bakélite',
+      author:
+        typeof obj.author === 'string' ? obj.author.trim().slice(0, 60) : '',
       createdAt:
         typeof obj.createdAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.createdAt)
           ? obj.createdAt
           : today,
       updatedAt: today,
+      policy: {
+        hideReferenceWhenCustomActive: Boolean(
+          rawPolicy.hideReferenceWhenCustomActive,
+        ),
+        requireVerificationForSimulation: Boolean(
+          rawPolicy.requireVerificationForSimulation,
+        ),
+      },
       links: cleanLinks,
     },
   };
@@ -895,6 +1483,78 @@ export function saveCablingDocumentToStorage(doc: CablingDocument): void {
   } catch {
     // Ignore storage quota exceptions gracefully
   }
+}
+
+export function loadCablingSnapshots(): CablingSnapshotRecord[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(CABLING_SNAPSHOTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const valid: CablingSnapshotRecord[] = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== 'object') continue;
+      const docCheck = parseAndValidateCablingDocument(
+        JSON.stringify((entry as Record<string, unknown>).document),
+      );
+      if (!docCheck.ok) continue;
+      valid.push({
+        id: String((entry as Record<string, unknown>).id ?? Date.now()),
+        label: String((entry as Record<string, unknown>).label ?? 'نسخة محفوظة').slice(0, 64),
+        savedAt: String((entry as Record<string, unknown>).savedAt ?? new Date().toISOString()),
+        linkCount: docCheck.document.links.length,
+        verifiedCount: docCheck.document.links.filter((l) => l.verified).length,
+        document: docCheck.document,
+      });
+    }
+    return valid.slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+
+export function saveCablingSnapshot(
+  doc: CablingDocument,
+  label: string,
+  now = new Date(),
+): CablingSnapshotRecord[] {
+  const existing = loadCablingSnapshots();
+  const nextRecord: CablingSnapshotRecord = {
+    id: `snap_${now.getTime()}`,
+    label: label.trim().slice(0, 64) || `نسخة ${now.toISOString().slice(0, 16).replace('T', ' ')}`,
+    savedAt: now.toISOString(),
+    linkCount: doc.links.length,
+    verifiedCount: doc.links.filter((l) => l.verified).length,
+    document: doc,
+  };
+  const updated = [nextRecord, ...existing].slice(0, 12);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(
+        CABLING_SNAPSHOTS_STORAGE_KEY,
+        JSON.stringify(updated),
+      );
+    } catch {
+      // Ignore quota errors gracefully
+    }
+  }
+  return updated;
+}
+
+export function deleteCablingSnapshot(snapshotId: string): CablingSnapshotRecord[] {
+  const updated = loadCablingSnapshots().filter((s) => s.id !== snapshotId);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(
+        CABLING_SNAPSHOTS_STORAGE_KEY,
+        JSON.stringify(updated),
+      );
+    } catch {
+      // Ignore quota errors gracefully
+    }
+  }
+  return updated;
 }
 
 function voltageToSignalCategory(
@@ -934,16 +1594,17 @@ export function cablingLinkToCabinetWire(
   const category = voltageToSignalCategory(link.voltageClass, link.signalRole);
   const laneSlot = ((index % 9) - 4) * 0.08;
   const zLayer = 3.2 + (index % 5) * 0.45;
+  const tagPrefix = link.cableTag ? `[${link.cableTag}] ` : '';
 
   return {
     id: `custom_${link.linkId.toLowerCase()}`,
-    code: link.linkId,
-    label: `${link.linkId}: ${fromPin.code} → ${toPin.code}`,
+    code: link.cableTag || link.linkId,
+    label: `${tagPrefix}${link.linkId}: ${fromPin.code} → ${toPin.code}`,
     from: [link.from.component, link.from.pin],
     to: [link.to.component, link.to.pin],
     color: link.wireColor,
     category,
-    voltage: link.voltageClass,
+    voltage: `${link.voltageClass} · ${link.conductorSection} mm²`,
     step: 1,
     activeSteps: [1, 2, 3, 4, 5, 6],
     laneOffset: Number(laneSlot.toFixed(3)),
@@ -951,8 +1612,8 @@ export function cablingLinkToCabinetWire(
     corridor: 'CUSTOM_DYNAMIC_AUTO',
     info:
       link.note ||
-      `رابط ميداني مخصص (${CABLING_DOMAIN_LABELS_AR[link.domain]}) · ${SIGNAL_ROLE_LABELS_AR[link.signalRole]}`,
-    diagnosticCheck: `حالة التحقق الميداني: ${link.verified ? 'موثّق من الخزانة الحقيقية ✓' : 'قيد المراجعة الميدانية'} · فئة الجهد: ${link.voltageClass}.`,
+      `رابط ميداني مخصص (${CABLING_DOMAIN_LABELS_AR[link.domain]}) · ${SIGNAL_ROLE_LABELS_AR[link.signalRole]} · مقطع ${link.conductorSection} mm²`,
+    diagnosticCheck: `حالة التحقق الميداني: ${link.verified ? 'موثّق من الخزانة الحقيقية ✓' : 'قيد المراجعة الميدانية'} · فئة الجهد: ${link.voltageClass} · المقطع: ${link.conductorSection} mm²${link.junctionBox ? ` · العلبة: ${link.junctionBox}` : ''}.`,
     wireScope:
       link.domain === 'MACHINE_FIELD' ? 'MACHINE_FIELD' : 'INTERNAL_CABINET',
     conductorType:
