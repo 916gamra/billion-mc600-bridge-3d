@@ -947,7 +947,7 @@ export function buildMachinePipingAssembly(
   );
 
   // Stauff clamps anchored cleanly to both parallel front buses (z = 1.15/1.19) and power-pack bus (z = 0.96)
-  for (const cx of [-0.95, -0.15, 0.65, 1.45, 3.05]) {
+  for (const cx of [-0.95, -0.15, 0.65, 1.45, 2.48]) {
     addStauffClamp('hydraulic_manifold', cx, 1.24, 1.17, 0.08, 0.28, 0.095);
   }
   addStauffClamp('hydraulic_manifold', 0.45, 1.24, 0.96, 0.08, 0.1, 0.085);

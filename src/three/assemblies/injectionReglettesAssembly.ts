@@ -198,17 +198,7 @@ export function buildInjectionReglettesAssembly(
   );
   screwRailBar.position.set(screwRailCenterX, screwRailY - 0.155, screwRailZ - 0.02);
 
-  // Dark T-slot groove milled along the rail face
-  const screwSlot = addMesh(
-    screwRegletteGroup,
-    partId,
-    trackGeo(new THREE.BoxGeometry(screwRailLen - 0.08, 0.026, 0.066)),
-    darkBracketMat,
-    false,
-  );
-  screwSlot.position.set(screwRailCenterX, screwRailY - 0.155, screwRailZ - 0.018);
-
-  // Crisp millimeter scale strip along front face of rail (100% unobstructed)
+  // Crisp millimeter scale strip proudly mounted 6 mm ahead of rail front face (zero Z-fighting)
   const screwScaleTex = trackTex(
     createGraduatedScaleTexture(
       maxAnisotropy,
@@ -227,12 +217,24 @@ export function buildInjectionReglettesAssembly(
   );
   screwScaleFace.position.set(screwRailCenterX, screwRailY - 0.155, screwRailZ + 0.016);
 
-  // Twin rigid mounting stanchions anchoring the Screw Réglette straight down onto Front Feed Housing & Rear Yoke
-  const yokeMountGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.34, 0.24));
-  for (const mx of [3.76, 5.46]) {
-    const stanchion = addMesh(screwRegletteGroup, partId, yokeMountGeo, darkBracketMat);
-    stanchion.position.set(mx, screwRailY - 0.18, screwRailZ - 0.08);
-  }
+  // Clean non-overlapping stepped standoff brackets anchoring the Screw Réglette:
+  // - Left standoff bridges Front Guide Yoke front face (z = 0.63) to rail left end (x = 3.80..3.88, z = 0.63..0.73)
+  const leftRegletteStand = addMesh(
+    screwRegletteGroup,
+    partId,
+    trackGeo(new THREE.BoxGeometry(0.08, 0.15, 0.1)),
+    darkBracketMat,
+  );
+  leftRegletteStand.position.set(3.84, screwRailY - 0.155, 0.682);
+
+  // - Right L-bracket bolts flush onto Rear Portal inner -X face (x = 5.38) from rail right end (x = 5.36)
+  const rightRegletteStand = addMesh(
+    screwRegletteGroup,
+    partId,
+    trackGeo(new THREE.BoxGeometry(0.024, 0.15, 0.1)),
+    darkBracketMat,
+  );
+  rightRegletteStand.position.set(5.368, screwRailY - 0.155, 0.7);
 
   // Stationary FC_INJ Telemecanique ZCY45 switch mounted on left end of Screw Réglette
   const fcInjSwitch = buildAdjustableRollerLeverSwitch({
@@ -297,7 +299,7 @@ export function buildInjectionReglettesAssembly(
 
   // Overhead horizontal guide rail carrying the Moving Screw Striker Cam (`Doigt de vis`)
   const upperGuideRodGeo = trackGeo(
-    new THREE.CylinderGeometry(0.018, 0.018, screwRailLen + 0.22, 12),
+    new THREE.CylinderGeometry(0.018, 0.018, screwRailLen + 0.08, 12),
   );
   upperGuideRodGeo.rotateZ(Math.PI / 2);
   const upperGuideRod = addMesh(
@@ -313,16 +315,20 @@ export function buildInjectionReglettesAssembly(
     screwRollerWorldZ - 0.01,
   );
 
-  // End pillars supporting the overhead cam guide rail straight onto Front Feed Housing & Rear Yoke
-  for (const px of [3.76, 5.46]) {
+  // Twin upper vertical end pillars rising strictly ABOVE the Réglette rail (zero overlap with beige yokes or rail bar)
+  const pillarBottomY = screwRailY - 0.095;
+  const pillarTopY = screwRollerWorldY + 0.12;
+  const pillarH = pillarTopY - pillarBottomY;
+  const upperPillarGeo = trackGeo(new THREE.BoxGeometry(0.048, pillarH, 0.056));
+  for (const px of [3.855, 5.34]) {
     const pillar = addMesh(
       screwRegletteGroup,
       partId,
-      trackGeo(new THREE.BoxGeometry(0.06, 0.56, 0.09)),
+      upperPillarGeo,
       darkBracketMat,
       false,
     );
-    pillar.position.set(px, screwRailY + 0.14, screwRailZ - 0.01);
+    pillar.position.set(px, (pillarBottomY + pillarTopY) * 0.5, screwRollerWorldZ - 0.01);
   }
 
   // Moving Screw Striker Cam (`Doigt de vis`) translating 1:1 with screw stroke!
@@ -409,7 +415,7 @@ export function buildInjectionReglettesAssembly(
     carrScaleMat,
     false,
   );
-  carrScaleFace.position.set(carrRailCenterX, carrRailY, carrRailZ + 0.032);
+  carrScaleFace.position.set(carrRailCenterX, carrRailY, carrRailZ + 0.036);
 
   // Stationary FC_BUSE_AV (X06) & FC_BUSE_AR (X07) Telemecanique ZCY45 switches (cleanly above rail scale)
   const carrSwitchY = carrRailY + 0.16; // 1.84 -> body bottom = 1.745, cleanly above rail top (1.73)
@@ -476,24 +482,25 @@ export function buildInjectionReglettesAssembly(
   );
   carrCamShoe.position.set(0, 0.015, 0);
 
-  // Horizontal steel mounting arm tying Carriage Striker Cam back to Front Sled (+Z = 0.78 -> 1.02)
+  // Horizontal steel mounting arm tying Carriage Striker Cam strictly to front face of frontSled (world z = 0.78 -> 1.02)
   const carrCamArm = addMesh(
     carriageStrikerCamGroup,
     partId,
-    trackGeo(new THREE.BoxGeometry(0.055, 0.055, 0.28)),
+    trackGeo(new THREE.BoxGeometry(0.055, 0.052, 0.2)),
     darkBracketMat,
     false,
   );
-  carrCamArm.position.set(0, 0.045, -0.15);
+  carrCamArm.position.set(0, 0.045, -0.115);
 
+  // Vertical steel drop leg bolted cleanly flush against frontSled (+Z = 0.78 -> world z = 0.785..0.841, ZERO penetration!)
   const carrDropLeg = addMesh(
     carriageStrikerCamGroup,
     partId,
-    trackGeo(new THREE.BoxGeometry(0.06, 0.26, 0.06)),
+    trackGeo(new THREE.BoxGeometry(0.058, 0.22, 0.054)),
     darkBracketMat,
     false,
   );
-  carrDropLeg.position.set(0, -0.09, -0.26);
+  carrDropLeg.position.set(0, -0.09, -0.214);
 
   // Live kinematic sync: slide FC_DOS saddle, translate both striker cams, and drive real physical contact deflections!
   const update = (

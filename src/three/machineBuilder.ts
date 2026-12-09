@@ -3,6 +3,7 @@ import {
   MACHINE_DIMENSIONS as D,
   MachinePartId,
 } from '../data/machineSchema';
+import { WORLD_BOUNDS_CONFIGS } from './worldBounds';
 
 import { solveHydroMechanicalClamping } from './assemblies/hydroMechanicalKinematics';
 import {
@@ -42,6 +43,10 @@ import {
   MachineSensorHarnessHandle,
   buildMachineSensorHarnessAssembly,
 } from './assemblies/machineSensorHarnessAssembly';
+import {
+  WorkshopLogisticsHandle,
+  buildWorkshopLogisticsAssembly,
+} from './assemblies/workshopLogisticsAssembly';
 
 export interface MachinePartHandle {
   partId: MachinePartId;
@@ -100,6 +105,7 @@ export interface MachineBuildResult {
   radialPistonMotorAssembly: RadialPistonMotorHandle;
   machinePipingAssembly: MachinePipingHandle;
   machineSensorHarnessAssembly: MachineSensorHarnessHandle;
+  workshopLogistics: WorkshopLogisticsHandle;
 
   partHandles: Map<MachinePartId, MachinePartHandle>;
   interactables: THREE.Object3D[];
@@ -881,43 +887,88 @@ function createOilBoilerFaceTexture(
   return trackTex(tracker, tex);
 }
 
-function createFloorGridTexture(
+function createDarkTiledFloorTexture(
   tracker: ResourceTracker,
   maxAniso: number,
+  roomWidth: number,
+  roomDepth: number,
 ): THREE.CanvasTexture {
+  const size = 1024;
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#111822';
-  ctx.fillRect(0, 0, 512, 512);
+  // Deep obsidian-charcoal dark industrial floor base
+  ctx.fillStyle = '#0c1118';
+  ctx.fillRect(0, 0, size, size);
 
-  // Fine grid
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i <= 512; i += 32) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i, 512);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, i);
-    ctx.lineTo(512, i);
-    ctx.stroke();
+  // 4x4 true square tiles per 2m x 2m repeat -> crisp 0.5m x 0.5m dark industrial floor squares
+  const tilesPerAxis = 4;
+  const tilePx = size / tilesPerAxis;
+
+  let seed = 485140;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let ty = 0; ty < tilesPerAxis; ty++) {
+    for (let tx = 0; tx < tilesPerAxis; tx++) {
+      const x0 = tx * tilePx;
+      const y0 = ty * tilePx;
+      const checker = (tx + ty) % 2 === 0;
+      const toneShift = Math.round((rand() - 0.5) * 4);
+      const r = (checker ? 14 : 11) + toneShift;
+      const g = (checker ? 19 : 16) + toneShift;
+      const b = (checker ? 27 : 23) + toneShift;
+      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      ctx.fillRect(x0 + 3, y0 + 3, tilePx - 6, tilePx - 6);
+
+      // Subtle bevel edge along top-left of each dark tile
+      ctx.fillStyle = 'rgba(71, 85, 105, 0.14)';
+      ctx.fillRect(x0 + 3, y0 + 3, tilePx - 6, 2);
+      ctx.fillRect(x0 + 3, y0 + 3, 2, tilePx - 6);
+    }
   }
 
-  // Major industrial floor tiles
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(1, 1, 510, 510);
+  // Subtle low-contrast satin mineral flecks (zero distance moire)
+  for (let i = 0; i < 1200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const s = 2 + rand() * 3;
+    ctx.fillStyle =
+      rand() > 0.5 ? 'rgba(51, 65, 85, 0.06)' : 'rgba(2, 4, 8, 0.08)';
+    ctx.fillRect(x, y, s, s);
+  }
+
+  // Crisp dark recessed square grout joints + major 2m expansion seam
+  for (let i = 0; i < tilesPerAxis; i++) {
+    const p = i * tilePx;
+    const isMajor = i === 0;
+    ctx.fillStyle = isMajor ? 'rgba(3, 5, 9, 0.92)' : 'rgba(4, 7, 12, 0.78)';
+    const w = isMajor ? 6 : 4;
+    ctx.fillRect(p, 0, w, size);
+    ctx.fillRect(0, p, size, w);
+
+    // Subtle crisp architectural grid line inside grout so squares remain legible in dark room
+    ctx.fillStyle = isMajor
+      ? 'rgba(56, 74, 98, 0.34)'
+      : 'rgba(42, 56, 76, 0.22)';
+    ctx.fillRect(p + w, 0, 1.5, size);
+    ctx.fillRect(0, p + w, size, 1.5);
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(16, 12);
-  tex.anisotropy = Math.min(8, maxAniso);
+  // Exact 1:1 aspect ratio: each 1024px repeat = 4m x 4m (1m x 1m crisp floor squares!)
+  const tileRepeatMeters = 4.0;
+  tex.repeat.set(roomWidth / tileRepeatMeters, roomDepth / tileRepeatMeters);
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = Math.min(16, maxAniso);
   return trackTex(tracker, tex);
 }
 
@@ -939,148 +990,6 @@ function createContactShadowTexture(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return trackTex(tracker, tex);
-}
-
-function createDiamondPlateTexture(
-  tracker: ResourceTracker,
-  maxAniso: number,
-): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
-
-  // Glossy black enameled diamond-tread steel platform (`tôle larmée noire`)
-  ctx.fillStyle = '#141922';
-  ctx.fillRect(0, 0, 512, 512);
-
-  const step = 32;
-  for (let y = 0; y < 512; y += step) {
-    for (let x = 0; x < 512; x += step) {
-      const cx = x + step * 0.5;
-      const cy = y + step * 0.5;
-      const angle = ((x / step + y / step) % 2 === 0 ? 1 : -1) * (Math.PI / 4);
-
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(angle);
-
-      // Raised metallic diamond lug highlight
-      ctx.fillStyle = '#2d3748';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 10, 3.6, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#4a5568';
-      ctx.beginPath();
-      ctx.ellipse(-1.2, -0.8, 7.5, 1.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  // Subtle folded perimeter bevel border
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(6, 6, 500, 500);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAniso;
-  return trackTex(tracker, tex);
-}
-
-function createPlatformScaleDisplayTexture(
-  tracker: ResourceTracker,
-  maxAniso: number,
-): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 280;
-  const ctx = canvas.getContext('2d')!;
-
-  // Brushed stainless steel outer casing border
-  const bgGrad = ctx.createLinearGradient(0, 0, 512, 280);
-  bgGrad.addColorStop(0, '#e2e8f0');
-  bgGrad.addColorStop(0.5, '#cbd5e1');
-  bgGrad.addColorStop(1, '#94a3b8');
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, 512, 280);
-
-  // Inner dark charcoal instrument fascia
-  ctx.fillStyle = '#334155';
-  ctx.fillRect(16, 16, 480, 248);
-  ctx.strokeStyle = '#0f172a';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(16, 16, 480, 248);
-
-  // Header strip
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 13px sans-serif';
-  ctx.fillText('BALANCE ÉLECTRONIQUE · MAX 150 kg · d=10 g', 28, 36);
-
-  // Left 3 Red 7-Segment LED Windows (WEIGHT / UNIT / TOTAL) matching photo
-  const rows = [
-    { label: 'WEIGHT (kg)', val: '  1.25', y: 48, dot: true },
-    { label: 'TARE / d(g)', val: '  0.00', y: 118, dot: true },
-    { label: 'TOTAL (kg)', val: '  1.25', y: 188, dot: false },
-  ];
-  for (const r of rows) {
-    ctx.fillStyle = '#090d14';
-    ctx.fillRect(28, r.y, 232, 56);
-    ctx.strokeStyle = '#64748b';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(28, r.y, 232, 56);
-
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = 'bold 10px sans-serif';
-    ctx.fillText(r.label, 35, r.y + 14);
-
-    if (r.dot) {
-      ctx.fillStyle = '#ef4444';
-      ctx.beginPath();
-      ctx.arc(42, r.y + 36, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Glowing Red 7-Segment LED readout
-    ctx.fillStyle = '#ff2a2a';
-    ctx.font = 'bold 34px monospace';
-    ctx.textAlign = 'right';
-    ctx.fillText(r.val, 248, r.y + 46);
-    ctx.textAlign = 'left';
-  }
-
-  // Right Tactile Keypad (4x4 green/teal/grey membrane keys matching photo)
-  const keys = [
-    ['7', '8', '9', 'C'],
-    ['4', '5', '6', 'ADD'],
-    ['1', '2', '3', 'TARE'],
-    ['0', '.', 'ZERO', 'M+'],
-  ];
-  for (let row = 0; row < 4; row++) {
-    for (let col = 0; col < 4; col++) {
-      const kx = 280 + col * 51;
-      const ky = 48 + row * 50;
-      const isFunc = col >= 2 && row >= 2;
-      ctx.fillStyle = isFunc ? '#0d9488' : '#475569';
-      ctx.fillRect(kx, ky, 45, 42);
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(kx, ky, 45, 42);
-
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(keys[row][col], kx + 22.5, ky + 26);
-    }
-  }
-  ctx.textAlign = 'left';
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAniso;
   return trackTex(tracker, tex);
 }
 
@@ -1137,22 +1046,35 @@ export function buildBillionMachine(
   rootGroup.name = 'BILLION_H_485_140_Machine';
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 0. INDUSTRIAL WORKSHOP FLOOR & CONTACT SHADOW (NON-INTERACTIVE)
+  // 0. DARK SQUARED-TILE WORKSHOP FLOOR & STABILIZED CONTACT SHADOW
   // ═══════════════════════════════════════════════════════════════════════════
-  const floorTex = createFloorGridTexture(tracker, maxAniso);
+  const machineRoomCfg = WORLD_BOUNDS_CONFIGS.MACHINE;
+  const floorTex = createDarkTiledFloorTexture(
+    tracker,
+    maxAniso,
+    machineRoomCfg.roomWidth,
+    machineRoomCfg.roomDepth,
+  );
   const floorMesh = new THREE.Mesh(
-    trackGeo(tracker, new THREE.PlaneGeometry(42, 30)),
+    trackGeo(
+      tracker,
+      new THREE.PlaneGeometry(machineRoomCfg.roomWidth, machineRoomCfg.roomDepth),
+    ),
     trackMat(
       tracker,
       new THREE.MeshStandardMaterial({
         map: floorTex,
-        roughness: 0.88,
-        metalness: 0.08,
+        roughness: 0.74,
+        metalness: 0.14,
       }),
     ),
   );
   floorMesh.rotation.x = -Math.PI / 2;
-  floorMesh.position.y = D.floorY;
+  floorMesh.position.set(
+    machineRoomCfg.center[0],
+    D.floorY,
+    machineRoomCfg.center[2],
+  );
   floorMesh.receiveShadow = enableShadows;
   rootGroup.add(floorMesh);
 
@@ -1164,11 +1086,15 @@ export function buildBillionMachine(
         map: createContactShadowTexture(tracker),
         transparent: true,
         depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
       }),
     ),
   );
   shadowMesh.rotation.x = -Math.PI / 2;
-  shadowMesh.position.set(0, D.floorY + 0.004, 0);
+  shadowMesh.position.set(0, D.floorY + 0.012, 0);
+  shadowMesh.renderOrder = 1;
   rootGroup.add(shadowMesh);
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -2201,6 +2127,197 @@ export function buildBillionMachine(
   );
   sgContactLed.position.set(0.91, 0.68, 1.055);
   oilTankGroup.add(sgContactLed);
+
+  // Dedicated PT100 Immersion Thermal Probe (`XV-31 · SONDE_HUILE`):
+  // Bolted Cutaway Tempered-Glass Sight Chamber showing the long vertical stainless rod submerged
+  // in amber hydraulic oil, topped externally by a cast-aluminum spherical DIN Form B terminal head.
+  const tagTankProbe = (m: THREE.Object3D) => {
+    m.userData.junctionBoxId = 'JB-04';
+    m.userData.sensorXvCode = 'XV-31';
+  };
+  const probeBayX = -1.31; // world x = 3.05 (cleanly left of accessCover & right of framePillar 2.72)
+  const probeBayZ = 1.035; // world z = 1.075
+
+  // Dark bolted steel cutaway bezel housing on front-left wall of oil tank (world y = 0.48..0.88)
+  const bayBackMat = trackMat(
+    tracker,
+    new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      roughness: 0.72,
+      metalness: 0.35,
+    }),
+  );
+  const bayGlassMat = trackMat(
+    tracker,
+    new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      roughness: 0.08,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    }),
+  );
+  const castAlumHeadMat = createPartMat('hydraulic_oil_tank', {
+    color: 0xdbe2ea,
+    roughness: 0.34,
+    metalness: 0.78,
+  });
+
+  const bayFrameBack = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.BoxGeometry(0.3, 0.44, 0.08)),
+    bayBackMat,
+    false,
+  );
+  bayFrameBack.position.set(probeBayX, 0.26, 1.02);
+  tagTankProbe(bayFrameBack);
+  oilTankGroup.add(bayFrameBack);
+
+  const bayAmberOil = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.BoxGeometry(0.22, 0.36, 0.024)),
+    oilSightMat,
+    false,
+  );
+  bayAmberOil.position.set(probeBayX, 0.25, 1.052);
+  tagTankProbe(bayAmberOil);
+  oilTankGroup.add(bayAmberOil);
+
+  // Side vertical bezel pillars + bottom sill + 6 perimeter hex bolts
+  const baySideGeo = trackGeo(tracker, new THREE.BoxGeometry(0.036, 0.44, 0.095));
+  for (const sx of [-0.132, 0.132]) {
+    const sideBar = makeMesh('hydraulic_oil_tank', baySideGeo, tankAccentMat, false);
+    sideBar.position.set(probeBayX + sx, 0.26, 1.028);
+    oilTankGroup.add(sideBar);
+  }
+  const bayGlassPane = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.BoxGeometry(0.23, 0.38, 0.012)),
+    bayGlassMat,
+    false,
+    false,
+  );
+  bayGlassPane.position.set(probeBayX, 0.25, 1.074);
+  tagTankProbe(bayGlassPane);
+  oilTankGroup.add(bayGlassPane);
+
+  // Top machined stainless mounting shelf (local y = 0.46 -> world y = 0.88)
+  const probeShelf = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.BoxGeometry(0.3, 0.032, 0.12)),
+    tankAccentMat,
+    false,
+  );
+  probeShelf.position.set(probeBayX, 0.475, probeBayZ);
+  tagTankProbe(probeShelf);
+  oilTankGroup.add(probeShelf);
+
+  // Long waterproof stainless-steel immersion stem (`طارق طويل داخل الخزان`) visible through glass
+  const tankStem = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.013, 0.013, 0.38, 14)),
+    powerChromeMat,
+    false,
+  );
+  tankStem.position.set(probeBayX, 0.27, probeBayZ + 0.025);
+  tagTankProbe(tankStem);
+  oilTankGroup.add(tankStem);
+
+  const tankStemTip = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.SphereGeometry(0.013, 12, 10)),
+    powerChromeMat,
+    false,
+  );
+  tankStemTip.position.set(probeBayX, 0.08, probeBayZ + 0.025);
+  oilTankGroup.add(tankStemTip);
+
+  // NPT 3/4" stainless hex process fitting seated flush on top shelf
+  const tankProbeHex = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.034, 0.034, 0.038, 6)),
+    powerChromeMat,
+    false,
+  );
+  tankProbeHex.position.set(probeBayX, 0.51, probeBayZ);
+  tagTankProbe(tankProbeHex);
+  oilTankGroup.add(tankProbeHex);
+
+  // Cast-aluminum DIN Form B Spherical/Domed Explosion-Proof Head outside the tank (world y = 0.99)
+  const tankHeadGroup = new THREE.Group();
+  tankHeadGroup.name = 'OilTankProbeSphericalHead_XV31';
+  tankHeadGroup.position.set(probeBayX, 0.57, probeBayZ);
+  oilTankGroup.add(tankHeadGroup);
+
+  const headNeck = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.034, 0.03, 0.05, 16)),
+    castAlumHeadMat,
+    false,
+  );
+  headNeck.position.set(0, -0.025, 0);
+  tagTankProbe(headNeck);
+  tankHeadGroup.add(headNeck);
+
+  const headDomeBody = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.SphereGeometry(0.056, 18, 14)),
+    castAlumHeadMat,
+    false,
+  );
+  headDomeBody.scale.set(1, 0.86, 1);
+  headDomeBody.position.set(0, 0.015, 0);
+  tagTankProbe(headDomeBody);
+  tankHeadGroup.add(headDomeBody);
+
+  const headGasketRing = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.TorusGeometry(0.055, 0.0045, 8, 18)).rotateX(Math.PI / 2),
+    sensorBodyDarkMat,
+    false,
+  );
+  headGasketRing.position.set(0, 0.036, 0);
+  tankHeadGroup.add(headGasketRing);
+
+  const headCapRim = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.058, 0.058, 0.024, 16)),
+    castAlumHeadMat,
+    false,
+  );
+  headCapRim.position.set(0, 0.05, 0);
+  tagTankProbe(headCapRim);
+  tankHeadGroup.add(headCapRim);
+
+  // Ribbed perimeter lugs & top cap chain boss matching VINSON reference photo
+  const capLugGeo = trackGeo(tracker, new THREE.BoxGeometry(0.014, 0.026, 0.014));
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const lug = makeMesh('hydraulic_oil_tank', capLugGeo, castAlumHeadMat, false);
+    lug.position.set(Math.cos(a) * 0.056, 0.05, Math.sin(a) * 0.056);
+    lug.rotation.y = -a;
+    tankHeadGroup.add(lug);
+  }
+  const headChainEye = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.TorusGeometry(0.012, 0.003, 6, 12)),
+    powerChromeMat,
+    false,
+  );
+  headChainEye.position.set(0, 0.068, 0);
+  tankHeadGroup.add(headChainEye);
+
+  // Side M20 threaded cable gland pointing -X toward JB-04 (world exit: 2.975, 0.98, 1.075)
+  const sideGlandBoss = makeMesh(
+    'hydraulic_oil_tank',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.02, 0.022, 0.048, 6)).rotateZ(Math.PI / 2),
+    castAlumHeadMat,
+    false,
+  );
+  sideGlandBoss.position.set(-0.064, -0.008, 0);
+  tagTankProbe(sideGlandBoss);
+  tankHeadGroup.add(sideGlandBoss);
 
   // Multi-Tube Water/Oil Radiator (Radiateur / Échangeur thermique eau-huile, Contre-courant)
   // Bolted solidly to tank front wall via U-brackets, with internal brass Chicanes (baffles) & 6 copper tubes
@@ -3779,15 +3896,77 @@ export function buildBillionMachine(
 
   addMoldStarBank(movingMoldGroup, 0.42, 1, movMoldHeaterMat);
 
-  // Mounted K4 thermocouple probe head clamped onto Moving Mold heater block
-  const k4Probe = makeMesh(
-    'field_sensors',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.032, 0.032, 0.14, 10)),
-    sensorMetalMat,
-    false,
+  // Reusable Wzp-291 Threaded Mold Thermal Probe Builder:
+  // Waterproof stainless stem inside mold steel + NPT/BSPT hex nut seated flush on front upper shoulder + 7-turn spring + +/- sleeve collar
+  const moldProbeHexGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.038, 0.038, 0.044, 6));
+  const moldProbeCollarGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.025, 0.025, 0.026, 14));
+  const moldProbeStemGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.012, 0.012, 0.14, 10));
+  const moldProbeCoreGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.0095, 0.0095, 0.105, 10));
+  const moldProbeSpringGeo = trackGeo(
+    tracker,
+    new THREE.TorusGeometry(0.0155, 0.0036, 6, 14).rotateX(Math.PI / 2),
   );
-  k4Probe.position.set(0.42, 0.74, 0.44);
-  movingMoldGroup.add(k4Probe);
+  const moldProbeBootGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.015, 0.015, 0.022, 12));
+  const moldProbeBootMat = createPartMat('field_sensors', {
+    color: 0xe11d48,
+    roughness: 0.42,
+    metalness: 0.12,
+  });
+
+  const buildMoldThermalProbe = (
+    targetGroup: THREE.Group,
+    localX: number,
+    localY: number,
+    localZ: number,
+    xvCode: string,
+  ) => {
+    const pGroup = new THREE.Group();
+    pGroup.name = `MoldThermalProbe_${xvCode}`;
+    pGroup.position.set(localX, localY, localZ);
+    // Point +Y local axis forward (+Z world) out of the mold cavity steel above the front 3-resistor Star panel
+    pGroup.rotation.x = Math.PI / 2;
+    targetGroup.add(pGroup);
+
+    const tagMesh = (m: THREE.Object3D) => {
+      m.userData.junctionBoxId = 'JB-04';
+      m.userData.sensorXvCode = xvCode;
+    };
+
+    const stem = makeMesh('field_sensors', moldProbeStemGeo, powerChromeMat, false);
+    stem.position.set(0, -0.055, 0);
+    tagMesh(stem);
+    pGroup.add(stem);
+
+    const collar = makeMesh('field_sensors', moldProbeCollarGeo, powerChromeMat, false);
+    collar.position.set(0, 0.012, 0);
+    tagMesh(collar);
+    pGroup.add(collar);
+
+    const hexNut = makeMesh('field_sensors', moldProbeHexGeo, powerChromeMat, false);
+    hexNut.position.set(0, 0.044, 0);
+    tagMesh(hexNut);
+    pGroup.add(hexNut);
+
+    const flexCore = makeMesh('field_sensors', moldProbeCoreGeo, powerChromeMat, false);
+    flexCore.position.set(0, 0.114, 0);
+    tagMesh(flexCore);
+    pGroup.add(flexCore);
+
+    for (let i = 0; i < 7; i++) {
+      const coil = makeMesh('field_sensors', moldProbeSpringGeo, powerChromeMat, false);
+      coil.position.set(0, 0.072 + i * 0.014, 0);
+      tagMesh(coil);
+      pGroup.add(coil);
+    }
+
+    const crimpBoot = makeMesh('field_sensors', moldProbeBootGeo, moldProbeBootMat, false);
+    crimpBoot.position.set(0, 0.165, 0);
+    tagMesh(crimpBoot);
+    pGroup.add(crimpBoot);
+  };
+
+  // Mounted K4 (XV-32) Wzp-291 threaded thermal probe seated flush on Moving Mold front-upper steel shoulder
+  buildMoldThermalProbe(movingMoldGroup, 0.42, 0.46, 0.56, 'XV-32');
 
   // Fixed Mold Half (mounted directly against Fixed Platen left face at world x = 0.04)
   const fixedMoldGroup = new THREE.Group();
@@ -3896,15 +4075,8 @@ export function buildBillionMachine(
   heaterGlowMats.push(fixMoldHeaterMat);
   addMoldStarBank(fixedMoldGroup, -0.38, -1, fixMoldHeaterMat);
 
-  // Mounted K5 thermocouple probe head on Fixed Mold
-  const k5Probe = makeMesh(
-    'field_sensors',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.032, 0.032, 0.14, 10)),
-    sensorMetalMat,
-    false,
-  );
-  k5Probe.position.set(-0.38, 0.74, 0.44);
-  fixedMoldGroup.add(k5Probe);
+  // Mounted K5 (XV-33) Wzp-291 threaded thermal probe seated flush on Fixed Mold front-upper steel shoulder
+  buildMoldThermalProbe(fixedMoldGroup, -0.38, 0.46, 0.56, 'XV-33');
 
   // Bakelite Degassing Steam/Gas Vent Plumes at Mold Parting Line (visible ONLY during Degassing Vent)
   const degasVentGroup = new THREE.Group();
@@ -4029,32 +4201,32 @@ export function buildBillionMachine(
   rearSled.position.set(5.54, sledY, 0);
   carriageGroup.add(rearSled);
 
-  // Longitudinal side beams connecting front & rear sleds
+  // Longitudinal side beams connecting frontSled (xMax = 3.87) & rearSled (xMin = 5.26) with ZERO overlap
   const sideBeamGeo = trackGeo(
     tracker,
-    new THREE.BoxGeometry(2.0, 0.2, 0.24),
+    new THREE.BoxGeometry(1.39, 0.2, 0.24),
   );
   for (const sz of [-0.62, 0.62]) {
     const beam = makeMesh('injection_carriage', sideBeamGeo, carrBeigeMat);
-    beam.position.set(4.54, sledY, sz);
+    beam.position.set(4.565, sledY, sz);
     carriageGroup.add(beam);
   }
 
-  // Rear Seal & Purge Housing Bridge (`Boîtier de purge & Racleurs` x = 3.26..3.88, behind Hopper!)
+  // Rear Seal & Purge Housing Bridge (`Boîtier de purge & Racleurs` x = 3.26..3.71, flush ahead of Front Guide Yoke!)
   const frontFeedBase = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.54, 1.48)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.45, 0.52, 1.44)),
     carrBeigeMat,
   );
-  frontFeedBase.position.set(3.54, 2.18, 0);
+  frontFeedBase.position.set(3.485, 2.19, 0);
   carriageGroup.add(frontFeedBase);
 
   const frontFeedRearCheek = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.44, 0.42)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.45, 0.44, 0.42)),
     carrBeigeMat,
   );
-  frontFeedRearCheek.position.set(3.54, 2.75, -0.53);
+  frontFeedRearCheek.position.set(3.485, 2.67, -0.51);
   carriageGroup.add(frontFeedRearCheek);
 
   // Bottom Purge Drop Tray (`Lumière de purge`) under rear barrel before Racleurs seals
@@ -4067,12 +4239,12 @@ export function buildBillionMachine(
   purgeDropTray.position.set(3.48, 2.48, 0.06);
   carriageGroup.add(purgeDropTray);
 
-  // Symmetrical Front Guide Yoke Frame (`Flasque avant de guidage`, x = 3.80) bolted down onto frontFeedBase & frontSled:
-  // Anchors all 4 chrome guide columns (y = D.axisY ± 0.38, z = ±0.46) with zero floating ends!
-  const frontGuideCheekGeo = trackGeo(tracker, new THREE.BoxGeometry(0.16, 0.92, 0.34));
+  // Symmetrical Front Guide Yoke Frame (`Flasque avant de guidage`, x = 3.72..3.88) bolted cleanly atop frontGuideLowerBridge:
+  // Zero coplanar faces with frontFeedBase, frontFeedCheeks, or frontGuideTopBridge!
+  const frontGuideCheekGeo = trackGeo(tracker, new THREE.BoxGeometry(0.16, 0.85, 0.34));
   for (const gz of [-0.46, 0.46]) {
     const fCheek = makeMesh('injection_carriage', frontGuideCheekGeo, carrBeigeMat);
-    fCheek.position.set(3.8, D.axisY, gz);
+    fCheek.position.set(3.8, 2.695, gz);
     carriageGroup.add(fCheek);
   }
   const frontGuideTopBridge = makeMesh(
@@ -4085,10 +4257,10 @@ export function buildBillionMachine(
 
   const frontGuideLowerBridge = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.18, 0.34, 1.48)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.16, 0.34, 1.48)),
     carrSteelMat,
   );
-  frontGuideLowerBridge.position.set(3.78, 2.1, 0);
+  frontGuideLowerBridge.position.set(3.8, 2.1, 0);
   carriageGroup.add(frontGuideLowerBridge);
 
   // Heavy cast clamping collar separating Heated Barrel from Cold Feed Throat & Rear Seal Sleeve (`x = 3.20`)
@@ -4102,24 +4274,24 @@ export function buildBillionMachine(
   barrelMountCollar.position.set(3.2, D.axisY, 0);
   carriageGroup.add(barrelMountCollar);
 
-  // Closed-Portal Rear Carriage Frame (`Cadre portique arrière`, x = 5.54) —
-  // Central opening (|z| < 0.52) clears the 5-Star Radial Motor travel while anchoring BOTH Twin Cylinders & all 4 Guide Columns!
+  // Closed-Portal Rear Carriage Frame (`Cadre portique arrière`, x = 5.38..5.70) —
+  // Strictly non-overlapping vertical stack: rearSled (..1.93) -> rearYokeBase (1.93..2.27) -> rearPillar (2.27..3.25) -> rearTopPortalBeam (3.25..3.41)
   const rearYokeBase = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.32, 0.38, 1.6)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.32, 0.34, 1.6)),
     carrBeigeMat,
   );
-  rearYokeBase.position.set(5.54, 2.09, 0);
+  rearYokeBase.position.set(5.54, 2.1, 0);
   carriageGroup.add(rearYokeBase);
 
-  const rearPillarGeo = trackGeo(tracker, new THREE.BoxGeometry(0.32, 1.12, 0.28));
+  const rearPillarGeo = trackGeo(tracker, new THREE.BoxGeometry(0.32, 0.98, 0.28));
   for (const pz of [-0.66, 0.66]) {
     const pillar = makeMesh('injection_carriage', rearPillarGeo, carrBeigeMat);
-    pillar.position.set(5.54, 2.75, pz);
+    pillar.position.set(5.54, 2.76, pz);
     carriageGroup.add(pillar);
   }
 
-  // Overhead Rear Portal Tie-Beam (`Traverse supérieure portique`) above 5-Star Motor (y = 3.33, clears motor r=0.46)
+  // Overhead Rear Portal Tie-Beam (`Traverse supérieure portique`) above 5-Star Motor (y = 3.25..3.41)
   const rearTopPortalBeam = makeMesh(
     'injection_carriage',
     trackGeo(tracker, new THREE.BoxGeometry(0.32, 0.16, 1.6)),
@@ -4137,8 +4309,8 @@ export function buildBillionMachine(
   guideSteppedCollarGeo.rotateZ(Math.PI / 2);
   const guideEndLockNutGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.06, 0.06, 0.048, 6));
   guideEndLockNutGeo.rotateZ(Math.PI / 2);
-  // Full-thickness machined cantilever ear bracket bridging flush from Rear Portal pillar (z=±0.66) to Guide Column (z=±0.46)
-  const rearCantileverBracketGeo = trackGeo(tracker, new THREE.BoxGeometry(0.32, 0.22, 0.34));
+  // Machined cantilever ear bracket spanning strictly from Rear Portal inner face (z=±0.52) to Guide Column (z=±0.36) with zero face overlap
+  const rearCantileverBracketGeo = trackGeo(tracker, new THREE.BoxGeometry(0.32, 0.22, 0.16));
 
   // 4 Hardened Chrome Guide Columns (`Colonnes de guidage`) spanning full length x = 3.67..5.75 through both bolted yokes
   const guideColGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.044, 0.044, 2.08, 18));
@@ -4169,9 +4341,9 @@ export function buildBillionMachine(
       fLockNut.position.set(3.66, gy, gz);
       carriageGroup.add(fLockNut);
 
-      // Rear Portal (x = 5.38..5.70): flush cantilever bridge + front & rear 4-bolt steel end-flanges + inner collar + rear hex lock-nut
+      // Rear Portal (x = 5.38..5.70): non-overlapping inner cantilever ear (z = ±0.44, ±0.08 -> flush at ±0.52)
       const rArm = makeMesh('injection_carriage', rearCantileverBracketGeo, carrBeigeMat, false);
-      rArm.position.set(5.54, gy, gz > 0 ? 0.53 : -0.53);
+      rArm.position.set(5.54, gy, gz > 0 ? 0.44 : -0.44);
       carriageGroup.add(rArm);
 
       for (const rx of [5.362, 5.718]) {
@@ -4217,32 +4389,32 @@ export function buildBillionMachine(
     metalness: 0.86,
   });
 
-  // Heavy Welded Twin-Cylinder Cradle Sub-Frame (`Berceau support vérins d'injection`) extending x = 5.54..6.78
-  const cradleLongBeamGeo = trackGeo(tracker, new THREE.BoxGeometry(1.26, 0.24, 0.26));
+  // Heavy Welded Twin-Cylinder Cradle Sub-Frame (`Berceau support vérins d'injection`) spanning cleanly rearSled (5.82) -> injRearLowerTie (6.62)
+  const cradleLongBeamGeo = trackGeo(tracker, new THREE.BoxGeometry(0.8, 0.22, 0.26));
   const cradleMidSaddleGeo = trackGeo(tracker, new THREE.BoxGeometry(0.22, 0.64, 0.26));
-  const cradleRearPedestalGeo = trackGeo(tracker, new THREE.BoxGeometry(0.18, 0.72, 0.3));
-  const cradleGussetGeo = trackGeo(tracker, new THREE.BoxGeometry(0.76, 0.16, 0.18));
+  const cradleRearPedestalGeo = trackGeo(tracker, new THREE.BoxGeometry(0.18, 0.53, 0.3));
+  const cradleGussetGeo = trackGeo(tracker, new THREE.BoxGeometry(0.58, 0.14, 0.18));
 
   for (const sz of [-0.66, 0.66]) {
-    // Longitudinal lower cradle rail bolted onto rearSled & rearYokeBase
+    // Longitudinal lower cradle rail spanning strictly between rearSled (5.82) & injRearLowerTie (6.62)
     const cradleRail = makeMesh('injection_carriage', cradleLongBeamGeo, carrSteelMat);
-    cradleRail.position.set(6.16, 1.84, sz);
+    cradleRail.position.set(6.22, 1.84, sz);
     carriageGroup.add(cradleRail);
 
     // Angled knee gusset tying cradle rail cleanly into rearSled / rearYokeBase
     const gusset = makeMesh('injection_carriage', cradleGussetGeo, carrSteelMat, false);
-    gusset.position.set(5.98, 2.02, sz);
+    gusset.position.set(6.02, 2.02, sz);
     gusset.rotation.z = -0.22;
     carriageGroup.add(gusset);
 
     // Mid-barrel steel saddle block cradling cylinder underside directly onto cradle rail
     const midSaddle = makeMesh('injection_carriage', cradleMidSaddleGeo, carrBeigeMat);
-    midSaddle.position.set(6.08, 2.28, sz);
+    midSaddle.position.set(6.16, 2.27, sz);
     carriageGroup.add(midSaddle);
 
-    // Heavy rear cylinder pedestal bolted from cradle rail up to cylinder rear cap
+    // Heavy rear cylinder pedestal seated strictly between injRearLowerTie (yMax=1.99) and injRearCap (yMin=2.52)
     const rearPedestal = makeMesh('injection_carriage', cradleRearPedestalGeo, carrBeigeMat);
-    rearPedestal.position.set(6.71, 2.28, sz);
+    rearPedestal.position.set(6.71, 2.255, sz);
     carriageGroup.add(rearPedestal);
 
     const cyl = makeMesh('injection_carriage', injCylGeo, carrSteelMat);
@@ -4434,13 +4606,13 @@ export function buildBillionMachine(
   barrelCoilFrontGeo.rotateZ(Math.PI / 2);
   barrelCoilFrontGeo.rotateY(Math.PI / 2); // arc spans z >= 0, y in [-R, +R] (front cutaway half)
 
-  // Removable front cheek of Rear Seal & Purge Housing (hides cleanly in Cutaway mode!)
+  // Removable front cheek of Rear Seal & Purge Housing (x = 3.26..3.71, flush ahead of Front Guide Yoke; hides cleanly in Cutaway!)
   const frontFeedFrontCheek = makeMesh(
     'injection_carriage',
-    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.44, 0.42)),
+    trackGeo(tracker, new THREE.BoxGeometry(0.45, 0.44, 0.42)),
     carrBeigeMat,
   );
-  frontFeedFrontCheek.position.set(3.54, 2.75, 0.53);
+  frontFeedFrontCheek.position.set(3.485, 2.67, 0.51);
   barrelFrontCutawayGroup.add(frontFeedFrontCheek);
 
   // Water-Cooled Grooved Feed Zone (`Zone froide · Eau · Rainures longitudinales`) around Hopper at x = 2.86!
@@ -4883,304 +5055,8 @@ export function buildBillionMachine(
     boilerGroup.add(port);
   }
 
-  // (Twin 90° parallel copper thermal-oil pipes + live-flexing braided thermal flexibles are routed inside machinePipingAssembly)
-
-  // --- 3B-bis. Industrial 150kg Electronic Platform Scale (`Balance électronique 150 kg · 30×40 cm · d=10g`)
-  //             with Bakelite Weighing Bowl (`غرفية / Bol de dosage Bakélite`) beside the Workshop Wall ---
-  const scaleGroup = new THREE.Group();
-  scaleGroup.name = 'WorkshopElectronicPlatformScale150kg';
-  scaleGroup.position.set(8.42, D.floorY, -0.18);
-  scaleGroup.rotation.y = -0.36;
-  baseGroup.add(scaleGroup);
-
-  const scaleBlackEnamelMat = createPartMat('barrel_hopper', {
-    color: 0x141922,
-    roughness: 0.28,
-    metalness: 0.68,
-  });
-  const scaleDiamondPlateMat = createPartMat('barrel_hopper', {
-    map: createDiamondPlateTexture(tracker, maxAniso),
-    roughness: 0.3,
-    metalness: 0.72,
-  });
-  const scaleStainlessMat = createPartMat('barrel_hopper', {
-    color: 0xdbe2ec,
-    roughness: 0.22,
-    metalness: 0.88,
-  });
-  const scaleDisplayFaceMat = createPartMat('barrel_hopper', {
-    map: createPlatformScaleDisplayTexture(tracker, maxAniso),
-    roughness: 0.24,
-    metalness: 0.18,
-  });
-  const scaleCordMat = createPartMat('barrel_hopper', {
-    color: 0x0b0f17,
-    roughness: 0.65,
-    metalness: 0.1,
-  });
-  const bakeliteDosePowderMat = createPartMat('barrel_hopper', {
-    color: 0x6b3a1f,
-    emissive: 0x241005,
-    emissiveIntensity: 0.18,
-    roughness: 0.85,
-    metalness: 0.04,
-  });
-
-  // Architectural Workshop Side Wall Partition (`Mur d'atelier latéral`) right behind/beside the weighing station
-  const wallPartitionGroup = new THREE.Group();
-  wallPartitionGroup.name = 'WorkshopWeighingWallPartition';
-  wallPartitionGroup.position.set(9.18, D.floorY, -0.24);
-  baseGroup.add(wallPartitionGroup);
-
-  const wallUpperPanel = new THREE.Mesh(
-    trackGeo(tracker, new THREE.BoxGeometry(0.14, 3.2, 2.55)),
-    trackMat(
-      tracker,
-      new THREE.MeshStandardMaterial({
-        color: 0x1e293b,
-        roughness: 0.78,
-        metalness: 0.18,
-      }),
-    ),
-  );
-  wallUpperPanel.position.set(0, 1.6, 0);
-  wallUpperPanel.receiveShadow = enableShadows;
-  wallPartitionGroup.add(wallUpperPanel);
-
-  const wallDadoPanel = new THREE.Mesh(
-    trackGeo(tracker, new THREE.BoxGeometry(0.16, 1.15, 2.57)),
-    trackMat(
-      tracker,
-      new THREE.MeshStandardMaterial({
-        color: 0x0f172a,
-        roughness: 0.64,
-        metalness: 0.28,
-      }),
-    ),
-  );
-  wallDadoPanel.position.set(-0.01, 0.575, 0);
-  wallPartitionGroup.add(wallDadoPanel);
-
-  const wallAmberStripe = new THREE.Mesh(
-    trackGeo(tracker, new THREE.BoxGeometry(0.165, 0.075, 2.58)),
-    trackMat(
-      tracker,
-      new THREE.MeshStandardMaterial({
-        color: 0xf59e0b,
-        roughness: 0.38,
-        metalness: 0.2,
-      }),
-    ),
-  );
-  wallAmberStripe.position.set(-0.012, 1.16, 0);
-  wallPartitionGroup.add(wallAmberStripe);
-
-  // Wall-mounted 220V Industrial Socket Box (`Prise murale atelier`) powering the 150kg scale
-  const wallSocketBox = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.BoxGeometry(0.08, 0.14, 0.12)),
-    scaleStainlessMat,
-    false,
-  );
-  wallSocketBox.position.set(-0.1, 0.72, -0.32);
-  wallPartitionGroup.add(wallSocketBox);
-
-  // 1. 4 Adjustable Chrome Leveling Feet (`Pieds réglables chromés`) + Load-Cell Sub-Frame
-  const scaleFootPadGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.048, 0.054, 0.026, 18));
-  const scaleFootStemGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.018, 0.018, 0.045, 12));
-  const scaleCornerBlockGeo = trackGeo(tracker, new THREE.BoxGeometry(0.085, 0.036, 0.085));
-  for (const fx of [-0.24, 0.24]) {
-    for (const fz of [-0.31, 0.31]) {
-      const pad = makeMesh('barrel_hopper', scaleFootPadGeo, scaleStainlessMat, false);
-      pad.position.set(fx, 0.013, fz);
-      scaleGroup.add(pad);
-
-      const stem = makeMesh('barrel_hopper', scaleFootStemGeo, scaleStainlessMat, false);
-      stem.position.set(fx, 0.038, fz);
-      scaleGroup.add(stem);
-
-      const cBlock = makeMesh('barrel_hopper', scaleCornerBlockGeo, scaleBlackEnamelMat, false);
-      cBlock.position.set(fx, 0.064, fz);
-      scaleGroup.add(cBlock);
-    }
-  }
-
-  // 2. Under-chassis load-cell frame (`Châssis capteur de charge`) + Folded Black Diamond-Plate Platform (`Plateau 30×40 cm en tôle larmée noire`)
-  const scaleSubChassis = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.BoxGeometry(0.56, 0.045, 0.72)),
-    scaleBlackEnamelMat,
-  );
-  scaleSubChassis.position.set(0, 0.086, 0);
-  scaleGroup.add(scaleSubChassis);
-
-  const scalePlatformTop = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.BoxGeometry(0.62, 0.072, 0.8)),
-    scaleDiamondPlateMat,
-  );
-  scalePlatformTop.position.set(0, 0.132, 0);
-  scaleGroup.add(scalePlatformTop);
-
-  // 3. Rear Folding/Bolted Column Bracket (`Collier de fixation pliant noir`) + Chrome Clamping Bolts
-  const mastBaseCollar = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.BoxGeometry(0.15, 0.11, 0.15)),
-    scaleBlackEnamelMat,
-  );
-  mastBaseCollar.position.set(0, 0.185, -0.45);
-  scaleGroup.add(mastBaseCollar);
-
-  const mastClampBoltGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.014, 0.014, 0.17, 12));
-  mastClampBoltGeo.rotateZ(Math.PI / 2);
-  for (const by of [0.16, 0.21]) {
-    const cBolt = makeMesh('barrel_hopper', mastClampBoltGeo, scaleStainlessMat, false);
-    cBolt.position.set(0, by, -0.41);
-    scaleGroup.add(cBolt);
-  }
-
-  // Curved Black Load-Cell Signal Cable (`Câble capteur noir`) looping out of the platform into the column base (exact detail from photo)
-  const cordCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.06, 0.11, -0.36),
-    new THREE.Vector3(0.16, 0.13, -0.39),
-    new THREE.Vector3(0.14, 0.21, -0.44),
-    new THREE.Vector3(0.03, 0.24, -0.45),
-  ]);
-  const cordMesh = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.TubeGeometry(cordCurve, 16, 0.009, 8, false)),
-    scaleCordMat,
-    false,
-  );
-  scaleGroup.add(cordMesh);
-
-  // 4. Tall Black Vertical Column Mast (`Colonne verticale noire`)
-  const scaleColumnMast = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.BoxGeometry(0.088, 1.12, 0.088)),
-    scaleBlackEnamelMat,
-  );
-  scaleColumnMast.position.set(0, 0.76, -0.45);
-  scaleGroup.add(scaleColumnMast);
-
-  const mastTopBracket = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.BoxGeometry(0.11, 0.09, 0.12)),
-    scaleBlackEnamelMat,
-    false,
-  );
-  mastTopBracket.position.set(0, 1.33, -0.44);
-  scaleGroup.add(mastTopBracket);
-
-  // 5. Angled Brushed-Stainless Indicator Head (`Boîtier afficheur inox incliné`) with 3 Red LED Rows & Tactile Keypad
-  const indicatorHeadGroup = new THREE.Group();
-  indicatorHeadGroup.position.set(0, 1.41, -0.41);
-  indicatorHeadGroup.rotation.x = -0.32;
-  scaleGroup.add(indicatorHeadGroup);
-
-  const indicatorShell = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.BoxGeometry(0.46, 0.26, 0.1)),
-    scaleStainlessMat,
-  );
-  indicatorHeadGroup.add(indicatorShell);
-
-  const indicatorRearBack = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.BoxGeometry(0.42, 0.22, 0.04)),
-    scaleBlackEnamelMat,
-    false,
-  );
-  indicatorRearBack.position.set(0, 0, -0.055);
-  indicatorHeadGroup.add(indicatorRearBack);
-
-  const indicatorFace = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.PlaneGeometry(0.43, 0.235)),
-    scaleDisplayFaceMat,
-    false,
-  );
-  indicatorFace.position.set(0, 0, 0.052);
-  indicatorHeadGroup.add(indicatorFace);
-
-  // 6. Industrial Weighing Bowl (`غرفية / Bol de dosage Bakélite`) seated atop the Diamond-Plate Platform + Phenolic Powder Mound & Hand Scoop
-  const bowlGroup = new THREE.Group();
-  bowlGroup.name = 'BakeliteWeighingBowlGroup';
-  bowlGroup.position.set(0, 0.168, 0.03);
-  scaleGroup.add(bowlGroup);
-
-  const bowlProfile = [
-    new THREE.Vector2(0.001, 0.0),
-    new THREE.Vector2(0.135, 0.0),
-    new THREE.Vector2(0.15, 0.025),
-    new THREE.Vector2(0.215, 0.165),
-    new THREE.Vector2(0.232, 0.175),
-    new THREE.Vector2(0.225, 0.185),
-    new THREE.Vector2(0.202, 0.172),
-    new THREE.Vector2(0.138, 0.022),
-    new THREE.Vector2(0.001, 0.022),
-  ];
-  const weighingBowlMesh = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.LatheGeometry(bowlProfile, 28)),
-    scaleStainlessMat,
-  );
-  bowlGroup.add(weighingBowlMesh);
-
-  // Twin side grab handles on the weighing bowl (`غرفية`)
-  const bowlEarGeo = trackGeo(tracker, new THREE.TorusGeometry(0.036, 0.009, 8, 16, Math.PI));
-  for (const side of [-1, 1]) {
-    const ear = makeMesh('barrel_hopper', bowlEarGeo, scaleStainlessMat, false);
-    ear.position.set(side * 0.215, 0.145, 0);
-    ear.rotation.z = -side * (Math.PI / 2);
-    ear.rotation.y = Math.PI / 2;
-    bowlGroup.add(ear);
-  }
-
-  // Phenolic Bakelite Powder Fill (`Poudre phénolique Bakélite — 1.25 kg`) inside the bowl
-  const powderBaseDisc = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.186, 0.138, 0.11, 24)),
-    bakeliteDosePowderMat,
-    false,
-  );
-  powderBaseDisc.position.set(0, 0.075, 0);
-  bowlGroup.add(powderBaseDisc);
-
-  const powderConeMound = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.ConeGeometry(0.184, 0.075, 24)),
-    bakeliteDosePowderMat,
-    false,
-  );
-  powderConeMound.position.set(0, 0.165, 0);
-  bowlGroup.add(powderConeMound);
-
-  // Small Stainless Dosing Scoop (`مغرفة الدوزاج`) resting diagonally in the Bakelite powder
-  const scoopGroup = new THREE.Group();
-  scoopGroup.position.set(0.06, 0.175, 0.04);
-  scoopGroup.rotation.set(0.25, 0.4, -0.48);
-  bowlGroup.add(scoopGroup);
-
-  const scoopCup = makeMesh(
-    'barrel_hopper',
-    trackGeo(
-      tracker,
-      new THREE.CylinderGeometry(0.036, 0.028, 0.095, 16, 1, false, 0, Math.PI * 1.25),
-    ).rotateZ(Math.PI / 2),
-    scaleStainlessMat,
-    false,
-  );
-  scoopGroup.add(scoopCup);
-
-  const scoopHandle = makeMesh(
-    'barrel_hopper',
-    trackGeo(tracker, new THREE.CylinderGeometry(0.009, 0.011, 0.11, 10)).rotateZ(Math.PI / 2),
-    scaleBlackEnamelMat,
-    false,
-  );
-  scoopHandle.position.set(0.095, 0.012, 0);
-  scoopGroup.add(scoopHandle);
+  // (Twin 90° parallel copper thermal-oil pipes + live-flexing braided thermal flexibles are routed inside machinePipingAssembly;
+  //  Right Wall 150kg Platform Scale, Left Wall 10-Bag Pallet Stack & Workshop Operator are built inside workshopLogisticsAssembly)
 
   // Conical Bakelite Feed Hopper (Trémie, mounted squarely atop Central Feed Housing at x = 3.50)
   const hopperGroup = new THREE.Group();
@@ -5620,6 +5496,14 @@ export function buildBillionMachine(
     machineSensorHarnessAssembly.partMaterials,
   );
 
+  // --- 3G. Workshop Right Room Wall Electronic Platform Scale (150 kg) ---
+  const workshopLogistics = buildWorkshopLogisticsAssembly(maxAniso, enableShadows);
+  baseGroup.add(workshopLogistics.rootGroup);
+  mergeAssemblyParts(
+    workshopLogistics.interactables,
+    workshopLogistics.partMaterials,
+  );
+
   const dispose = () => {
     plungerLockAssembly.dispose();
     vToggleApproachAssembly.dispose();
@@ -5629,6 +5513,7 @@ export function buildBillionMachine(
     injectionReglettesAssembly.dispose();
     machinePipingAssembly.dispose();
     machineSensorHarnessAssembly.dispose();
+    workshopLogistics.dispose();
     for (const g of tracker.geometries) g.dispose();
     for (const m of tracker.materials) m.dispose();
     for (const t of tracker.textures) t.dispose();
@@ -5681,6 +5566,7 @@ export function buildBillionMachine(
     radialPistonMotorAssembly,
     machinePipingAssembly,
     machineSensorHarnessAssembly,
+    workshopLogistics,
     partHandles,
     interactables,
     dispose,

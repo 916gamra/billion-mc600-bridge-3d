@@ -87,7 +87,9 @@ function createJunctionBoxHeaderTexture(
       ? 'FERMETURE / PLONGEUR'
       : box.id === 'JB-02'
         ? 'INJECTION / MOTEUR B5'
-        : 'HYDRAULIQUE / FILTRE';
+        : box.id === 'JB-04'
+          ? 'SONDES THERMIQUES'
+          : 'HYDRAULIQUE / FILTRE';
   ctx.fillText(`${zoneTag} · IN(N) / OUT(J)`, 32, 82);
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -294,6 +296,52 @@ function createCorrugatedConduitColorTexture(
 }
 
 /**
+ * Generates a woven stainless-steel braided compensation wire texture (`Metal braided line`)
+ * for Wzp-291 mold thermal probes (XV-32 & XV-33) with a thin colored identification thread.
+ */
+function createBraidedProbeWireTexture(
+  maxAniso: number,
+  tracerHex: string,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(0, 0, 64, 64);
+
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 3;
+  for (let i = -64; i <= 128; i += 10) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 64, 64);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#475569';
+    ctx.beginPath();
+    ctx.moveTo(i + 64, 0);
+    ctx.lineTo(i, 64);
+    ctx.stroke();
+    ctx.strokeStyle = '#e2e8f0';
+  }
+
+  // Thin woven colored tracer filament for easy K4 vs K5 identification
+  ctx.fillStyle = tracerHex;
+  ctx.globalAlpha = 0.88;
+  ctx.fillRect(0, 29, 64, 5);
+  ctx.globalAlpha = 1;
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = Math.min(8, maxAniso);
+  return tex;
+}
+
+/**
  * Scales TubeGeometry UVs along `u` (length axis) to maintain constant physical corrugation pitch (~2.4 cm/rib)
  * regardless of whether a conduit run is 0.5 m or 4.8 m long.
  */
@@ -471,9 +519,10 @@ export function buildMachineSensorHarnessAssembly(
     }),
   );
 
-  // Shared corrugated black `gorge` bump map + cached per-tracer-color corrugated materials
+  // Shared corrugated black `gorge` bump map + cached per-tracer-color corrugated & braided materials
   const gorgeBumpTex = trackTex(createCorrugatedBumpTexture(maxAnisotropy));
   const gorgeMatByColor = new Map<string, THREE.MeshStandardMaterial>();
+  const braidedMatByColor = new Map<string, THREE.MeshStandardMaterial>();
   const ringMatByColor = new Map<string, THREE.MeshStandardMaterial>();
 
   const getGorgeMat = (tracerHex: string): THREE.MeshStandardMaterial => {
@@ -490,6 +539,23 @@ export function buildMachineSensorHarnessAssembly(
       }),
     );
     gorgeMatByColor.set(tracerHex, mat);
+    return mat;
+  };
+
+  const getBraidedProbeMat = (tracerHex: string): THREE.MeshStandardMaterial => {
+    const existing = braidedMatByColor.get(tracerHex);
+    if (existing) return existing;
+    const braidTex = trackTex(createBraidedProbeWireTexture(maxAnisotropy, tracerHex));
+    const mat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: braidTex,
+        bumpMap: gorgeBumpTex,
+        bumpScale: 0.0035,
+        roughness: 0.34,
+        metalness: 0.78,
+      }),
+    );
+    braidedMatByColor.set(tracerHex, mat);
     return mat;
   };
 
@@ -628,6 +694,27 @@ export function buildMachineSensorHarnessAssembly(
         box.id,
       );
       backPlate.position.set(0, 0, -d * 0.5 - 0.012);
+    } else if (box.id === 'JB-04') {
+      // Dedicated thermal-probe stanchion spanning cleanly from subPlinth (y=0.42) up to topDeck (y=1.38)
+      const backPlate = addMesh(
+        boxGroup,
+        'field_sensors',
+        trackGeo(new THREE.BoxGeometry(w + 0.08, h + 0.06, 0.022)),
+        bracketSteelMat,
+        false,
+        box.id,
+      );
+      backPlate.position.set(0, 0, -d * 0.5 - 0.012);
+
+      const stanchion = addMesh(
+        boxGroup,
+        'field_sensors',
+        trackGeo(new THREE.BoxGeometry(0.085, 0.96, 0.028)),
+        bracketSteelMat,
+        true,
+        box.id,
+      );
+      stanchion.position.set(0, 0.13, -d * 0.5 - 0.028);
     } else {
       const backPlate = addMesh(
         boxGroup,
@@ -983,15 +1070,54 @@ export function buildMachineSensorHarnessAssembly(
     }
   };
 
+  const addRigidBraidedProbeLead = (
+    sensor: MachineFieldSensorSpec,
+    waypoints: readonly PipePoint3[],
+    placeStartRing = true,
+    startRingOffset = 0.036,
+  ) => {
+    const braidMat = getBraidedProbeMat(sensor.conduitMarker.colorHex);
+    addRigidTubePath(
+      sensor.machinePartId,
+      waypoints,
+      0.0072,
+      braidMat,
+      0.036,
+      sensor.boxId,
+      sensor.xvCode,
+      true,
+    );
+
+    if (placeStartRing && waypoints.length >= 2) {
+      const p0 = waypoints[0];
+      const p1 = waypoints[1];
+      const dx = p1.x - p0.x;
+      const dy = p1.y - p0.y;
+      const dz = p1.z - p0.z;
+      const dLen = Math.hypot(dx, dy, dz) || 1;
+      const ux = dx / dLen;
+      const uy = dy / dLen;
+      const uz = dz / dLen;
+      const offset = Math.min(startRingOffset, dLen * 0.65);
+      addColoredRubberCollar(
+        sensor,
+        { x: p0.x + ux * offset, y: p0.y + uy * offset, z: p0.z + uz * offset },
+        { x: ux, y: uy, z: uz },
+      );
+    }
+  };
+
   /**
-   * Zero-allocation live-deforming flexible black corrugated `gorge` using Bishop parallel-transport
-   * frames + live-updated colored rubber collar attached to the moving sensor exit!
+   * Zero-allocation live-deforming flexible black corrugated `gorge` or metallic braided lead
+   * using Bishop parallel-transport frames + live-updated colored identification collar!
    */
   const createDynamicCorrugatedConduit = (
     sensor: MachineFieldSensorSpec,
     sagY: number,
     bulgeZ: number,
     addFixedEndRing = false,
+    tubeRadius = CONDUIT_RADIUS,
+    customMat?: THREE.Material,
   ): DynamicConduitInstance => {
     const samples = 20;
     const radialSegs = 8;
@@ -1028,7 +1154,7 @@ export function buildMachineSensorHarnessAssembly(
       rootGroup,
       sensor.machinePartId,
       dynGeo,
-      getGorgeMat(sensor.conduitMarker.colorHex),
+      customMat ?? getGorgeMat(sensor.conduitMarker.colorHex),
       false,
       sensor.boxId,
       sensor.xvCode,
@@ -1112,9 +1238,9 @@ export function buildMachineSensorHarnessAssembly(
           const ny = cos * normal.y + sin * binormal.y;
           const nz = cos * normal.z + sin * binormal.z;
           const vIdx = (i * (radialSegs + 1) + j) * 3;
-          positions[vIdx] = p.x + CONDUIT_RADIUS * nx;
-          positions[vIdx + 1] = p.y + CONDUIT_RADIUS * ny;
-          positions[vIdx + 2] = p.z + CONDUIT_RADIUS * nz;
+          positions[vIdx] = p.x + tubeRadius * nx;
+          positions[vIdx + 1] = p.y + tubeRadius * ny;
+          positions[vIdx + 2] = p.z + tubeRadius * nz;
           normals[vIdx] = nx;
           normals[vIdx + 1] = ny;
           normals[vIdx + 2] = nz;
@@ -1481,11 +1607,90 @@ export function buildMachineSensorHarnessAssembly(
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 6. ARMORED MAIN MULTI-CORE TRUNK CABLES (JB-01, JB-02, JB-03 -> ARMOIRE)
+  // 5B. ZONE 4 THERMAL PROBES (`SONDES THERMIQUES`): JB-04 (XV-31, XV-32, XV-33)
+  //     - XV-31: Oil Tank DIN Form B Spherical Head -> Black Corrugated Gorge -> JB-04
+  //     - XV-32: Moving Mold Wzp-291 Threaded Probe (K4) -> Dynamic Braided Stainless Wire -> JB-04
+  //     - XV-33: Fixed Mold Wzp-291 Threaded Probe (K5) -> Parallel 90° Braided Stainless Wire -> JB-04
+  // ═══════════════════════════════════════════════════════════════════════════
+  // Fixed Platen upper shoulder comb bracket guiding K4 & K5 braided mold cables outside Fixed Platen
+  const moldProbeComb = addMesh(
+    rootGroup,
+    'field_sensors',
+    trackGeo(new THREE.BoxGeometry(0.16, 0.045, 0.065)),
+    bracketSteelMat,
+    false,
+    'JB-04',
+  );
+  moldProbeComb.position.set(0.02, 3.63, 1.09);
+
+  const moldDropClip = addMesh(
+    rootGroup,
+    'field_sensors',
+    trackGeo(new THREE.BoxGeometry(0.1, 0.04, 0.085)),
+    clipDarkMat,
+    false,
+    'JB-04',
+  );
+  moldDropClip.position.set(0.66, 2.35, 1.215);
+
+  // XV-31 (Oil Tank PT100 Immersion Probe — DIN Form B Spherical Head side M20 exit at (2.975, 0.98, 1.075))
+  addRigidCorrugatedConduit(s('XV-31'), [
+    { x: 2.975, y: 0.98, z: 1.075 },
+    { x: 2.86, y: 0.98, z: 1.075 },
+    { x: 2.86, y: 0.5, z: 1.075 },
+    { x: 2.86, y: 0.5, z: 1.15 },
+    { x: g('XV-31').x, y: 0.5, z: 1.15 },
+    { x: g('XV-31').x, y: 0.5, z: g('XV-31').z },
+    g('XV-31'),
+  ]);
+  addSensorMarkerTag(s('XV-31'), 3.05, 1.095, 1.12);
+
+  // XV-32 (Moving Mold Wzp-291 K4 Probe): live dynamic braided stainless wire -> comb -> 90° parallel lane -> JB-04
+  const xv32CombAnchor: PipePoint3 = { x: 0.02, y: 3.63, z: 1.09 };
+  const xv32Dyn = createDynamicCorrugatedConduit(
+    s('XV-32'),
+    -0.1,
+    0.22,
+    false,
+    0.0085,
+    getBraidedProbeMat(s('XV-32').conduitMarker.colorHex),
+  );
+  addRigidBraidedProbeLead(
+    s('XV-32'),
+    [
+      xv32CombAnchor,
+      { x: 0.64, y: 3.63, z: 1.09 },
+      { x: 0.64, y: 3.63, z: 1.23 },
+      { x: 0.64, y: 0.49, z: 1.23 },
+      { x: 0.64, y: 0.49, z: g('XV-32').z },
+      { x: g('XV-32').x, y: 0.49, z: g('XV-32').z },
+      g('XV-32'),
+    ],
+    false,
+  );
+
+  // XV-33 (Fixed Mold Wzp-291 K5 Probe): exits front-upper spring -> clears tie-bar (z=0.92) -> parallel 90° braided lead -> JB-04
+  addRigidBraidedProbeLead(s('XV-33'), [
+    { x: -0.34, y: 3.2, z: 0.725 },
+    { x: -0.34, y: 3.2, z: 0.92 },
+    { x: -0.34, y: 3.6, z: 0.92 },
+    { x: -0.34, y: 3.6, z: 1.09 },
+    { x: 0.68, y: 3.6, z: 1.09 },
+    { x: 0.68, y: 3.6, z: 1.21 },
+    { x: 0.68, y: 0.51, z: 1.21 },
+    { x: 0.68, y: 0.51, z: g('XV-33').z },
+    { x: g('XV-33').x, y: 0.51, z: g('XV-33').z },
+    g('XV-33'),
+  ]);
+  addSensorMarkerTag(s('XV-33'), -0.34, 3.285, 0.72);
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 6. ARMORED MAIN MULTI-CORE TRUNK CABLES (JB-01..JB-04 -> ARMOIRE)
   // ═══════════════════════════════════════════════════════════════════════════
   const jb01 = MACHINE_JUNCTION_BOXES[0];
   const jb02 = MACHINE_JUNCTION_BOXES[1];
   const jb03 = MACHINE_JUNCTION_BOXES[2];
+  const jb04 = MACHINE_JUNCTION_BOXES[3];
 
   // JB-01 Trunk Cable (20-core shielded)
   addRigidTubePath(
@@ -1532,6 +1737,21 @@ export function buildMachineSensorHarnessAssembly(
     trunkJacketMat,
     0.05,
     'JB-02',
+  );
+
+  // JB-04 Thermal Compensation Trunk Cable (8-core shielded -> lower plinth bus y=0.23 -> Armoire)
+  addRigidTubePath(
+    'field_sensors',
+    [
+      { x: jb04.worldPosition.x + jb04.dimensions.w * 0.36, y: jb04.worldPosition.y - jb04.dimensions.h * 0.5 - 0.04, z: jb04.worldPosition.z - 0.02 },
+      { x: jb04.worldPosition.x + jb04.dimensions.w * 0.36, y: 0.23, z: jb04.worldPosition.z - 0.02 },
+      { x: jb04.worldPosition.x + jb04.dimensions.w * 0.36, y: 0.23, z: 1.19 },
+      { x: -6.12, y: 0.23, z: 1.19 },
+    ],
+    0.014,
+    trunkJacketMat,
+    0.05,
+    'JB-04',
   );
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1602,7 +1822,15 @@ export function buildMachineSensorHarnessAssembly(
       { x: 0.05, y: 0.98, z: -0.1 },
     );
 
-    // Sync Live Terminal Status LEDs inside JB-01, JB-02, JB-03
+    // XV-32 (K4 Moving Mold Wzp-291 Braided Thermal Lead tracking movingPlatenX)
+    xv32Dyn.updateEndpoints(
+      { x: movingPlatenX + 0.6, y: 3.2, z: 0.725 },
+      xv32CombAnchor,
+      { x: 0.15, y: 0.12, z: 1.0 },
+      { x: -0.92, y: -0.1, z: -0.35 },
+    );
+
+    // Sync Live Terminal Status LEDs inside JB-01 .. JB-04
     for (const sensor of MACHINE_FIELD_SENSORS) {
       const ledMat = boxTerminalLedMats.get(sensor.xvCode);
       if (!ledMat) continue;

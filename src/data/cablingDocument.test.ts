@@ -14,7 +14,7 @@ import {
 import { CABINET_SCHEMA } from './cabinetSchema';
 import { computeOrthogonalRoute, isStrictlyOrthogonal } from '../three/routingMath';
 
-test('editable cabling catalog exposes K1-K6 relays (48 pins) and all 22 XV machine field sensors', () => {
+test('editable cabling catalog exposes K1-K6 relays (48 pins) and all 25 XV machine field sensors', () => {
   const catalog = getEditableCablingCatalog();
   const relayComp = catalog.find((c) => c.id === 'relays_k_bank');
   assert.ok(relayComp, 'relays_k_bank must exist in editable catalog');
@@ -22,7 +22,7 @@ test('editable cabling catalog exposes K1-K6 relays (48 pins) and all 22 XV mach
 
   const xvComp = catalog.find((c) => c.id === 'machine_xv_sensors');
   assert.ok(xvComp, 'machine_xv_sensors must exist for MACHINE_FIELD domain');
-  assert.equal(xvComp.pins.length, 44, '22 XV sensors x 2 (IN/OUT) = 44 field sensor endpoints');
+  assert.equal(xvComp.pins.length, 50, '25 XV sensors x 2 (IN/OUT) = 50 field sensor endpoints');
 });
 
 test('validateCablingLink blocks 380V/24V mismatch and Strong-to-Weak direct wiring without isolation', () => {

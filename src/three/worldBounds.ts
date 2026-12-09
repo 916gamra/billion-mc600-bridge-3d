@@ -94,33 +94,33 @@ export const WORLD_BOUNDS_CONFIGS: Record<WorkspaceBoundsId, WorldBoundsConfig> 
   },
   MACHINE: {
     id: 'MACHINE',
-    center: [0.6, 0.0, 0.0],
+    center: [0.4, 0.0, 0.0],
     floorY: 0.0,
-    stageWidth: 18.8,
-    stageDepth: 9.2,
-    roomWidth: 46.0,
-    roomDepth: 44.0,
-    roomHeight: 19.5,
+    stageWidth: 16.8,
+    stageDepth: 6.4,
+    roomWidth: 52.0,
+    roomDepth: 50.0,
+    roomHeight: 24.0,
     targetBounds: {
-      min: [-6.4, 0.45, -2.8],
-      max: [7.8, 4.5, 2.8],
+      min: [-9.5, 0.35, -5.5],
+      max: [10.5, 5.2, 5.5],
     },
     cameraBounds: {
-      min: [-20.5, 0.45, -20.2],
-      max: [21.5, 17.5, 20.5],
+      min: [-24.2, 0.28, -23.6],
+      max: [25.0, 22.5, 23.6],
     },
     orbit: {
-      rotateSpeed: 0.36,
-      panSpeed: 0.46,
-      zoomSpeed: 0.58,
+      rotateSpeed: 0.44,
+      panSpeed: 0.52,
+      zoomSpeed: 0.64,
       dampingFactor: 0.095,
-      minDistance: 3.8,
-      maxDistance: 21.5,
-      minPolarAngle: 0.16,
-      maxPolarAngle: Math.PI * 0.485,
+      minDistance: 2.0,
+      maxDistance: 23.0,
+      minPolarAngle: 0.06,
+      maxPolarAngle: Math.PI * 0.494,
     },
-    fogNear: 22,
-    fogFar: 54,
+    fogNear: 42,
+    fogFar: 105,
   },
   LUBE_PUMP: {
     id: 'LUBE_PUMP',
@@ -425,6 +425,10 @@ export interface BoundedWorkshopBayOptions {
   includeInnerFloor?: boolean;
   /** Render the subtle metric grid inside the stage perimeter */
   includeFloorGrid?: boolean;
+  /** Override stage perimeter center [x, z] when room center differs from hardware center */
+  stageCenter?: readonly [number, number];
+  /** Add factory dado, amber safety band, side wall pilasters, and clerestory daylight strips */
+  workshopFinish?: boolean;
 }
 
 /**
@@ -434,6 +438,92 @@ export interface BoundedWorkshopBayOptions {
  *   corner structural pilasters, and overhead cornice framing
  * Eliminates the disorienting infinite black void while keeping focus 100% on the hardware.
  */
+function createIndustrialWallTextures(
+  trackTex: <T extends THREE.Texture>(t: T) => T,
+): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const ctx = colorCanvas.getContext('2d')!;
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d')!;
+
+  // Deep dark matte industrial concrete wall tone
+  ctx.fillStyle = '#0c111a';
+  ctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, size, size);
+
+  let seed = 140485;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  // Subtle dark precast concrete tone variation
+  for (let i = 0; i < 34; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const r = 60 + rand() * 130;
+    const bright = rand() > 0.52;
+    const g = ctx.createRadialGradient(x, y, 6, x, y, r);
+    g.addColorStop(
+      0,
+      bright ? 'rgba(36, 48, 66, 0.11)' : 'rgba(3, 5, 10, 0.18)',
+    );
+    g.addColorStop(1, 'rgba(12, 17, 26, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  // Fine restrained matte plaster micro-grain
+  for (let i = 0; i < 1600; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const w = 1.5 + rand() * 2.5;
+    const h = 1.5 + rand() * 2.5;
+    const bright = rand() > 0.5;
+    ctx.fillStyle = bright
+      ? 'rgba(71, 85, 105, 0.032)'
+      : 'rgba(2, 4, 8, 0.06)';
+    ctx.fillRect(x, y, w, h);
+
+    const bv = bright ? 138 : 118;
+    bctx.fillStyle = `rgba(${bv}, ${bv}, ${bv}, 0.16)`;
+    bctx.fillRect(x, y, w, h);
+  }
+
+  // Dark precast concrete panel form joints
+  ctx.fillStyle = 'rgba(3, 5, 9, 0.62)';
+  ctx.fillRect(0, 0, size, 3);
+  ctx.fillRect(0, size / 2, size, 3);
+  ctx.fillRect(0, 0, 3, size);
+  ctx.fillRect(size / 2, 0, 3, size);
+
+  bctx.fillStyle = '#505050';
+  bctx.fillRect(0, 0, size, 3);
+  bctx.fillRect(0, size / 2, size, 3);
+  bctx.fillRect(0, 0, 3, size);
+  bctx.fillRect(size / 2, 0, 3, size);
+
+  const setup = (tex: THREE.CanvasTexture, isColor: boolean) => {
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(10, 4.5);
+    return trackTex(tex);
+  };
+
+  return {
+    map: setup(new THREE.CanvasTexture(colorCanvas), true),
+    bumpMap: setup(new THREE.CanvasTexture(bumpCanvas), false),
+  };
+}
+
 export function buildBoundedWorkshopBay(
   config: WorldBoundsConfig,
   options: BoundedWorkshopBayOptions = {},
@@ -442,6 +532,8 @@ export function buildBoundedWorkshopBay(
     enableShadows = false,
     includeInnerFloor = true,
     includeFloorGrid = true,
+    stageCenter,
+    workshopFinish = false,
   } = options;
 
   const group = new THREE.Group();
@@ -449,6 +541,7 @@ export function buildBoundedWorkshopBay(
 
   const geos: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
+  const texs: THREE.Texture[] = [];
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geos.push(g);
@@ -458,8 +551,14 @@ export function buildBoundedWorkshopBay(
     mats.push(m);
     return m;
   };
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    texs.push(t);
+    return t;
+  };
 
   const [cx, , cz] = config.center;
+  const stageCx = stageCenter ? stageCenter[0] : cx;
+  const stageCz = stageCenter ? stageCenter[1] : cz;
   const fy = config.floorY;
   const rw = config.roomWidth;
   const rd = config.roomDepth;
@@ -467,20 +566,22 @@ export function buildBoundedWorkshopBay(
   const sw = config.stageWidth;
   const sd = config.stageDepth;
 
-  // 1. Bounded Outer Workshop Bay Floor
-  const floorMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0x0e141f,
-      roughness: 0.9,
-      metalness: 0.08,
-    }),
-  );
-  const floorGeo = trackGeo(new THREE.PlaneGeometry(rw, rd));
-  const floorMesh = new THREE.Mesh(floorGeo, floorMat);
-  floorMesh.rotation.x = -Math.PI / 2;
-  floorMesh.position.set(cx, includeInnerFloor ? fy - 0.002 : fy - 0.018, cz);
-  floorMesh.receiveShadow = enableShadows;
-  group.add(floorMesh);
+  // 1. Bounded Outer Workshop Bay Floor (skipped when primary scene renders its own full-bay concrete floor slab!)
+  if (includeInnerFloor) {
+    const floorMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0e141f,
+        roughness: 0.9,
+        metalness: 0.08,
+      }),
+    );
+    const floorGeo = trackGeo(new THREE.PlaneGeometry(rw, rd));
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.rotation.x = -Math.PI / 2;
+    floorMesh.position.set(cx, fy - 0.002, cz);
+    floorMesh.receiveShadow = enableShadows;
+    group.add(floorMesh);
+  }
 
   // 2. Bounded Metric Floor Grid (strictly contained inside room bounds, never infinite)
   if (includeFloorGrid) {
@@ -505,14 +606,15 @@ export function buildBoundedWorkshopBay(
   }
 
   // 3. Inspection Zone Perimeter Frame (crisp spatial grounding boundary around the hardware)
-  const borderLineY = fy + 0.006;
-  const lineThickness = Math.max(0.02, Math.min(0.09, Math.min(sw, sd) * 0.012));
+  const borderLineY = fy + 0.008;
+  const lineThickness = Math.max(0.02, Math.min(0.085, Math.min(sw, sd) * 0.012));
 
   const perimeterMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0x334155,
+      color: 0x475569,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.68,
+      depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
@@ -524,22 +626,22 @@ export function buildBoundedWorkshopBay(
 
   const frontEdge = new THREE.Mesh(horizEdgeGeo, perimeterMat);
   frontEdge.rotation.x = -Math.PI / 2;
-  frontEdge.position.set(cx, borderLineY, cz + sd / 2);
+  frontEdge.position.set(stageCx, borderLineY, stageCz + sd / 2);
   group.add(frontEdge);
 
   const backEdge = new THREE.Mesh(horizEdgeGeo, perimeterMat);
   backEdge.rotation.x = -Math.PI / 2;
-  backEdge.position.set(cx, borderLineY, cz - sd / 2);
+  backEdge.position.set(stageCx, borderLineY, stageCz - sd / 2);
   group.add(backEdge);
 
   const leftEdge = new THREE.Mesh(vertEdgeGeo, perimeterMat);
   leftEdge.rotation.x = -Math.PI / 2;
-  leftEdge.position.set(cx - sw / 2, borderLineY, cz);
+  leftEdge.position.set(stageCx - sw / 2, borderLineY, stageCz);
   group.add(leftEdge);
 
   const rightEdge = new THREE.Mesh(vertEdgeGeo, perimeterMat);
   rightEdge.rotation.x = -Math.PI / 2;
-  rightEdge.position.set(cx + sw / 2, borderLineY, cz);
+  rightEdge.position.set(stageCx + sw / 2, borderLineY, stageCz);
   group.add(rightEdge);
 
   // 4 Industrial Amber Safety Corner Brackets at Stage Perimeter
@@ -549,7 +651,8 @@ export function buildBoundedWorkshopBay(
     new THREE.MeshBasicMaterial({
       color: 0xf59e0b,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.82,
+      depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
@@ -568,88 +671,258 @@ export function buildBoundedWorkshopBay(
     const ch = new THREE.Mesh(cornerHGeo, cornerMat);
     ch.rotation.x = -Math.PI / 2;
     ch.position.set(
-      cx + sx * (sw / 2 - cornerLen / 2),
-      borderLineY + 0.002,
-      cz + sz * (sd / 2),
+      stageCx + sx * (sw / 2 - cornerLen / 2),
+      borderLineY + 0.004,
+      stageCz + sz * (sd / 2),
     );
     group.add(ch);
 
     const cv = new THREE.Mesh(cornerVGeo, cornerMat);
     cv.rotation.x = -Math.PI / 2;
     cv.position.set(
-      cx + sx * (sw / 2),
-      borderLineY + 0.002,
-      cz + sz * (sd / 2 - cornerLen / 2),
+      stageCx + sx * (sw / 2),
+      borderLineY + 0.004,
+      stageCz + sz * (sd / 2 - cornerLen / 2),
     );
     group.add(cv);
   }
 
   // 4. Finite Architectural Studio Enclosure Walls (BackSide interior room)
+  // Textured concrete walls when `workshopFinish` is enabled; matte CAD slate otherwise.
+  const canCreateCanvas = typeof document !== 'undefined';
+  const wallTextures =
+    workshopFinish && canCreateCanvas
+      ? createIndustrialWallTextures(trackTex)
+      : null;
+
   const wallMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x101724,
-      roughness: 0.95,
-      metalness: 0.05,
+      color: workshopFinish ? 0xffffff : 0x0d131f,
+      map: wallTextures?.map ?? null,
+      bumpMap: wallTextures?.bumpMap ?? null,
+      bumpScale: wallTextures ? 0.012 : 0,
+      roughness: workshopFinish ? 0.94 : 0.96,
+      metalness: 0.03,
       side: THREE.BackSide,
     }),
   );
+  const ceilingMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: workshopFinish ? 0x070a10 : 0x0c111b,
+      roughness: 0.96,
+      metalness: 0.04,
+      side: THREE.BackSide,
+    }),
+  );
+  // Critical: disable the -Y bottom face of roomBox so it NEVER coplanar Z-fights the primary floor slab at y = floorY!
+  const hiddenBottomMat = trackMat(
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
   const roomBoxGeo = trackGeo(new THREE.BoxGeometry(rw, rh, rd));
-  const roomBox = new THREE.Mesh(roomBoxGeo, wallMat);
+  const roomBoxMats = [
+    wallMat,
+    wallMat,
+    ceilingMat,
+    hiddenBottomMat,
+    wallMat,
+    wallMat,
+  ];
+  const roomBox = new THREE.Mesh(roomBoxGeo, roomBoxMats);
   roomBox.position.set(cx, fy + rh / 2, cz);
   group.add(roomBox);
 
+  // Strict wall inset (0.024 m) guarantees zero coplanar Z-fighting between roomBox BackSide & interior architectural trim!
+  const wallClear = 0.024;
+  const minX = cx - rw / 2;
+  const maxX = cx + rw / 2;
+  const minZ = cz - rd / 2;
+  const maxZ = cz + rd / 2;
+
   // 5. Crisp Architectural Perimeter Baseboard Rail & Overhead Cornice Frame
-  const railHeight = Math.max(0.06, Math.min(0.28, rh * 0.015));
-  const railDepth = Math.max(0.04, Math.min(0.16, Math.min(rw, rd) * 0.006));
+  const railHeight = Math.max(0.06, Math.min(0.24, rh * 0.015));
+  const railDepth = Math.max(0.04, Math.min(0.14, Math.min(rw, rd) * 0.006));
   const railMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x1e2c40,
-      roughness: 0.6,
-      metalness: 0.4,
+      color: workshopFinish ? 0x131b29 : 0x1c283a,
+      roughness: 0.65,
+      metalness: 0.3,
     }),
   );
 
-  const railXGeo = trackGeo(new THREE.BoxGeometry(rw - railDepth, railHeight, railDepth));
-  const railZGeo = trackGeo(new THREE.BoxGeometry(railDepth, railHeight, rd - railDepth));
+  const railSpanX = rw - (railDepth + wallClear) * 2;
+  const railSpanZ = rd - (railDepth + wallClear) * 2;
+  const railXGeo = trackGeo(new THREE.BoxGeometry(railSpanX, railHeight, railDepth));
+  const railZGeo = trackGeo(new THREE.BoxGeometry(railDepth, railHeight, railSpanZ));
 
-  const railHeights = [fy + railHeight / 2, fy + rh * 0.36, fy + rh - railHeight * 1.4];
+  // Skip the lower rail when workshopFinish draws a full dado wall so they never overlap!
+  const railHeights = workshopFinish
+    ? [fy + rh * 0.42, fy + rh - railHeight * 1.4]
+    : [fy + railHeight / 2, fy + rh * 0.36, fy + rh - railHeight * 1.4];
+
   for (const ry of railHeights) {
     const rFront = new THREE.Mesh(railXGeo, railMat);
-    rFront.position.set(cx, ry, cz + rd / 2 - railDepth / 2);
+    rFront.position.set(cx, ry, maxZ - wallClear - railDepth / 2);
     group.add(rFront);
 
     const rBack = new THREE.Mesh(railXGeo, railMat);
-    rBack.position.set(cx, ry, cz - rd / 2 + railDepth / 2);
+    rBack.position.set(cx, ry, minZ + wallClear + railDepth / 2);
     group.add(rBack);
 
     const rLeft = new THREE.Mesh(railZGeo, railMat);
-    rLeft.position.set(cx - rw / 2 + railDepth / 2, ry, cz);
+    rLeft.position.set(minX + wallClear + railDepth / 2, ry, cz);
     group.add(rLeft);
 
     const rRight = new THREE.Mesh(railZGeo, railMat);
-    rRight.position.set(cx + rw / 2 - railDepth / 2, ry, cz);
+    rRight.position.set(maxX - wallClear - railDepth / 2, ry, cz);
     group.add(rRight);
   }
 
-  // 6. Four Architectural Corner Structural Pilasters (gives instant room-depth orientation)
-  const colWidth = Math.max(0.14, Math.min(0.55, Math.min(rw, rd) * 0.018));
-  const colGeo = trackGeo(new THREE.BoxGeometry(colWidth, rh, colWidth));
+  // 6. Four Architectural Corner Structural Pilasters (inset strictly clear of roomBox & ceiling)
+  const colWidth = Math.max(0.14, Math.min(0.46, Math.min(rw, rd) * 0.018));
+  const colGeo = trackGeo(new THREE.BoxGeometry(colWidth, rh - 0.06, colWidth));
   const colMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x192536,
-      roughness: 0.72,
-      metalness: 0.32,
+      color: workshopFinish ? 0x0f1623 : 0x182233,
+      roughness: 0.78,
+      metalness: 0.24,
     }),
   );
 
   for (const [sx, sz] of corners) {
     const col = new THREE.Mesh(colGeo, colMat);
     col.position.set(
-      cx + sx * (rw / 2 - colWidth / 2),
+      cx + sx * (rw / 2 - wallClear - colWidth / 2),
       fy + rh / 2,
-      cz + sz * (rd / 2 - colWidth / 2),
+      cz + sz * (rd / 2 - wallClear - colWidth / 2),
     );
     group.add(col);
+  }
+
+  // 7. Authentic Dark Windowless Industrial Hall Details (Dado, Safety Trim, 4-Wall Pilasters & High Roof Trusses)
+  if (workshopFinish) {
+    const dadoMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x090d15,
+        bumpMap: wallTextures?.bumpMap ?? null,
+        bumpScale: wallTextures ? 0.008 : 0,
+        roughness: 0.88,
+        metalness: 0.12,
+      }),
+    );
+    const safetyBandMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xb45309,
+        roughness: 0.48,
+        metalness: 0.16,
+      }),
+    );
+    const housingMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x070b12,
+        roughness: 0.56,
+        metalness: 0.48,
+      }),
+    );
+    const ledFixtureMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1,
+        emissive: 0x93c5fd,
+        emissiveIntensity: 0.36,
+        roughness: 0.34,
+        metalness: 0.1,
+      }),
+    );
+
+    const dadoHeight = 1.6;
+    const dadoThick = 0.044;
+    const dadoSpanX = rw - (wallClear + dadoThick + colWidth) * 2;
+    const dadoSpanZ = rd - (wallClear + dadoThick + colWidth) * 2;
+    const dadoXGeo = trackGeo(new THREE.BoxGeometry(dadoSpanX, dadoHeight, dadoThick));
+    const dadoZGeo = trackGeo(new THREE.BoxGeometry(dadoThick, dadoHeight, dadoSpanZ));
+    const bandXGeo = trackGeo(new THREE.BoxGeometry(dadoSpanX, 0.055, dadoThick + 0.012));
+    const bandZGeo = trackGeo(new THREE.BoxGeometry(dadoThick + 0.012, 0.055, dadoSpanZ));
+
+    // Dark epoxy lower dado on all 4 walls (strictly clear of corner pilasters & floor)
+    const backDado = new THREE.Mesh(dadoXGeo, dadoMat);
+    backDado.position.set(cx, fy + dadoHeight / 2 + 0.012, minZ + wallClear + dadoThick / 2);
+    group.add(backDado);
+
+    const frontDado = new THREE.Mesh(dadoXGeo, dadoMat);
+    frontDado.position.set(cx, fy + dadoHeight / 2 + 0.012, maxZ - wallClear - dadoThick / 2);
+    group.add(frontDado);
+
+    const leftDado = new THREE.Mesh(dadoZGeo, dadoMat);
+    leftDado.position.set(minX + wallClear + dadoThick / 2, fy + dadoHeight / 2 + 0.012, cz);
+    group.add(leftDado);
+
+    const rightDado = new THREE.Mesh(dadoZGeo, dadoMat);
+    rightDado.position.set(maxX - wallClear - dadoThick / 2, fy + dadoHeight / 2 + 0.012, cz);
+    group.add(rightDado);
+
+    // Restrained amber safety waist line seated cleanly atop dado
+    const bandY = fy + dadoHeight + 0.04;
+    const backBand = new THREE.Mesh(bandXGeo, safetyBandMat);
+    backBand.position.set(cx, bandY, minZ + wallClear + dadoThick / 2 + 0.006);
+    group.add(backBand);
+
+    const frontBand = new THREE.Mesh(bandXGeo, safetyBandMat);
+    frontBand.position.set(cx, bandY, maxZ - wallClear - dadoThick / 2 - 0.006);
+    group.add(frontBand);
+
+    const leftBand = new THREE.Mesh(bandZGeo, safetyBandMat);
+    leftBand.position.set(minX + wallClear + dadoThick / 2 + 0.006, bandY, cz);
+    group.add(leftBand);
+
+    const rightBand = new THREE.Mesh(bandZGeo, safetyBandMat);
+    rightBand.position.set(maxX - wallClear - dadoThick / 2 - 0.006, bandY, cz);
+    group.add(rightBand);
+
+    // Evenly proportioned structural concrete bay pilasters on all 4 solid windowless walls
+    const bayColGeo = trackGeo(new THREE.BoxGeometry(0.32, rh - 0.08, 0.32));
+    const sideBayCount = 5;
+    const trussZPositions: number[] = [];
+    for (let i = 1; i < sideBayCount; i++) {
+      const wz = minZ + (rd * i) / sideBayCount;
+      trussZPositions.push(wz);
+      const colL = new THREE.Mesh(bayColGeo, colMat);
+      colL.position.set(minX + wallClear + 0.165, fy + rh / 2, wz);
+      group.add(colL);
+
+      const colR = new THREE.Mesh(bayColGeo, colMat);
+      colR.position.set(maxX - wallClear - 0.165, fy + rh / 2, wz);
+      group.add(colR);
+    }
+    const endBayCount = 5;
+    for (let i = 1; i < endBayCount; i++) {
+      const wx = minX + (rw * i) / endBayCount;
+      const colB = new THREE.Mesh(bayColGeo, colMat);
+      colB.position.set(wx, fy + rh / 2, minZ + wallClear + 0.165);
+      group.add(colB);
+
+      const colF = new THREE.Mesh(bayColGeo, colMat);
+      colF.position.set(wx, fy + rh / 2, maxZ - wallClear - 0.165);
+      group.add(colF);
+    }
+
+    // High-ceiling structural steel roof trusses & overhead LED workshop luminaires
+    const trussGeo = trackGeo(new THREE.BoxGeometry(rw - 0.72, 0.32, 0.24));
+    const luminaireHousingGeo = trackGeo(new THREE.BoxGeometry(3.2, 0.08, 0.28));
+    const luminaireLensGeo = trackGeo(new THREE.BoxGeometry(3.0, 0.03, 0.2));
+    for (const tz of trussZPositions) {
+      const truss = new THREE.Mesh(trussGeo, colMat);
+      truss.position.set(cx, fy + rh - 0.36, tz);
+      group.add(truss);
+
+      for (const lx of [-rw * 0.26, 0, rw * 0.26]) {
+        const housing = new THREE.Mesh(luminaireHousingGeo, housingMat);
+        housing.position.set(cx + lx, fy + rh - 0.57, tz);
+        group.add(housing);
+
+        const lens = new THREE.Mesh(luminaireLensGeo, ledFixtureMat);
+        lens.position.set(cx + lx, fy + rh - 0.625, tz);
+        group.add(lens);
+      }
+    }
   }
 
   return {
@@ -657,6 +930,7 @@ export function buildBoundedWorkshopBay(
     dispose: () => {
       for (const g of geos) g.dispose();
       for (const m of mats) m.dispose();
+      for (const t of texs) t.dispose();
     },
   };
 }

@@ -185,7 +185,7 @@ const SHORT_COMPONENT_NAMES: Record<string, string> = {
   repartiteur_4p: 'Répartiteur 4P',
   mold_star_heaters: 'مقاومات القالب ★',
   billion_machine: 'حزمة آلة BILLION',
-  machine_xv_sensors: 'حساسات الآلة (XV-01..XV-27)',
+  machine_xv_sensors: 'حساسات وصوندات الآلة (XV-01..XV-33)',
 };
 
 function inferPinVoltages(
@@ -316,11 +316,26 @@ function inferPinVoltages(
 }
 
 function sensorToEditablePins(sensor: MachineFieldSensorSpec): EditablePinDescriptor[] {
+  const isThermal =
+    sensor.kind === 'THERMAL_PROBE' || sensor.contactType === 'PT100_TC';
   const isAnalog =
-    sensor.contactType === 'ANALOG_0_10V' || sensor.kind === 'LINEAR_RULER';
-  const vClass: CablingVoltageClass = isAnalog ? 'ANALOG' : '24V_DC';
-  const group: PinGroupCategory = isAnalog ? 'ANALOG_RULER' : 'INPUT_X';
-  const voltageLabel = isAnalog ? '0–10V Analog' : '24V DC';
+    !isThermal &&
+    (sensor.contactType === 'ANALOG_0_10V' || sensor.kind === 'LINEAR_RULER');
+  const vClass: CablingVoltageClass = isThermal
+    ? 'TC'
+    : isAnalog
+      ? 'ANALOG'
+      : '24V_DC';
+  const group: PinGroupCategory = isThermal
+    ? 'THERMOCOUPLE'
+    : isAnalog
+      ? 'ANALOG_RULER'
+      : 'INPUT_X';
+  const voltageLabel = isThermal
+    ? 'PT100 / Thermocouple'
+    : isAnalog
+      ? '0–10V Analog'
+      : '24V DC';
 
   return [
     {
@@ -330,7 +345,7 @@ function sensorToEditablePins(sensor: MachineFieldSensorSpec): EditablePinDescri
       code: `${sensor.xvCode} (${sensor.deviceCode}) OUT`,
       label: `${sensor.xvCode} · ${sensor.deviceCode} → ${sensor.plcChannel} (${sensor.boxId} ${sensor.wireOut.terminalCode})`,
       arabicFunction: `${sensor.arabicName} — مخرج إشارة ${sensor.plcChannel}`,
-      direction: isAnalog ? 'ANALOG' : 'OUTPUT',
+      direction: isAnalog || isThermal ? 'ANALOG' : 'OUTPUT',
       group,
       voltageLabel,
       allowedVoltages: [vClass],
@@ -347,7 +362,7 @@ function sensorToEditablePins(sensor: MachineFieldSensorSpec): EditablePinDescri
       label: `${sensor.xvCode} · ${sensor.deviceCode} IN (${sensor.boxId} ${sensor.wireIn.terminalCode})`,
       arabicFunction: `${sensor.arabicName} — مدخل تغذية (${sensor.wireIn.label})`,
       direction: 'INPUT',
-      group: isAnalog ? 'ANALOG_RULER' : 'POWER_24V',
+      group: isThermal ? 'THERMOCOUPLE' : isAnalog ? 'ANALOG_RULER' : 'POWER_24V',
       voltageLabel,
       allowedVoltages: [vClass],
       circuitDomain: 'CONTROL_WEAK',
@@ -410,11 +425,11 @@ export function getEditableCablingCatalog(): EditableComponentDescriptor[] {
     };
   });
 
-  // Add formal Machine XV-01..XV-27 Field Sensors catalog for MACHINE_FIELD domain
+  // Add formal Machine XV-01..XV-33 Field Sensors & Thermal Probes catalog for MACHINE_FIELD domain
   components.push({
     id: 'machine_xv_sensors',
-    name: 'BILLION H 485/140 Field Sensors (XV-01..XV-27 · JB-01/JB-02/JB-03)',
-    arabicTitle: 'حساسات جسم الآلة المرقمة (XV-01..XV-27 عبر JB-01 / JB-02 / JB-03)',
+    name: 'BILLION H 485/140 Field Sensors & Thermal Probes (XV-01..XV-33 · JB-01..JB-04)',
+    arabicTitle: 'حساسات وصوندات جسم الآلة المرقمة (XV-01..XV-33 عبر JB-01 .. JB-04)',
     shortLabel: SHORT_COMPONENT_NAMES.machine_xv_sensors,
     circuitDomain: 'CONTROL_WEAK',
     domains: ['MACHINE_FIELD'],

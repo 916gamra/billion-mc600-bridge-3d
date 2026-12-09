@@ -297,22 +297,21 @@ export function buildInjectionValvesAssembly(
     }
   };
 
-  // Support bracket bolting manifold to carriage side beam
+  // Non-overlapping valve console shelf & twin mounting legs bolted strictly to front (+Z = 0.74) face of carriage sideBeam
+  // (world y = 1.91..2.03, z = 0.745..0.935 -> ZERO coplanar contact with sideBeam z=0.50..0.74 or main manifold y=2.03..2.37!)
   const subBracket = addMesh(
     rootGroup,
     partId,
-    trackGeo(new THREE.BoxGeometry(1.06, 0.26, 0.26)),
+    trackGeo(new THREE.BoxGeometry(1.06, 0.115, 0.19)),
     bracketMat,
   );
-  subBracket.position.set(0, -0.26, -0.1);
+  subBracket.position.set(0, -0.23, 0.0);
 
-  const rearStrut = addMesh(
-    rootGroup,
-    partId,
-    trackGeo(new THREE.BoxGeometry(1.04, 0.14, 0.28)),
-    bracketMat,
-  );
-  rearStrut.position.set(0, -0.34, -0.2);
+  const mountLegGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.19, 0.1));
+  for (const lx of [-0.41, 0.41]) {
+    const leg = addMesh(rootGroup, partId, mountLegGeo, bracketMat);
+    leg.position.set(lx, -0.382, -0.042);
+  }
 
   // Main CNC-machined 3-station hydraulic valve manifold plate
   addMesh(
@@ -348,26 +347,24 @@ export function buildInjectionValvesAssembly(
   }
 
   // Upper Rear-Portal Fixed Metal Raccord Block (`Bloc porte-raccords fixe côté portique arrière`)
-  // Bolted solidly to the front-outer cheek of the Rear Portal Pillar (local x=0.82, y=0.86, z=0.01 -> world 5.44 + carriageShiftX, 3.06, 0.85)
-  // Twin strictly-90° rigid steel risers climb from Valve Block Station 3 (YV11 / Clapet roue libre) into this block;
-  // its 2 downward-facing (-Y) parallel brass raccords hang natural-gravity U-catenary flexibles cleanly above the valve block!
+  // Mounted strictly proud of Rear Portal Pillar front face (world z = 0.80 -> block spans z = 0.802..0.938, ZERO clipping!)
   const fixedMotorBracket = addMesh(
     rootGroup,
     partId,
-    trackGeo(new THREE.BoxGeometry(0.2, 0.14, 0.26)),
+    trackGeo(new THREE.BoxGeometry(0.24, 0.18, 0.018)),
     bracketMat,
     false,
   );
-  fixedMotorBracket.position.set(0.82, 0.86, -0.11);
+  fixedMotorBracket.position.set(0.82, 0.86, -0.03);
 
   const fixedMotorRaccordBlock = addMesh(
     rootGroup,
     partId,
-    trackGeo(new THREE.BoxGeometry(0.22, 0.15, 0.17)),
+    trackGeo(new THREE.BoxGeometry(0.22, 0.15, 0.125)),
     manifoldSteelMat,
     true,
   );
-  fixedMotorRaccordBlock.position.set(0.82, 0.86, 0.01);
+  fixedMotorRaccordBlock.position.set(0.82, 0.86, 0.042);
 
   // Rigid 90° Line A (P): Valve Block right upper port (0.57, 0.05, -0.03) -> Fixed Portal Raccord Block (0.78, 0.86, -0.03)
   addStrict90ValvePipe(
@@ -421,7 +418,7 @@ export function buildInjectionValvesAssembly(
     }
   }
 
-  const stationBodyGeo = trackGeo(new THREE.BoxGeometry(0.31, 0.28, 0.07));
+  const stationBodyGeo = trackGeo(new THREE.BoxGeometry(0.31, 0.28, 0.062));
   const plaqueGeo = trackGeo(new THREE.PlaneGeometry(0.28, 0.095));
 
   const addStationFace = (
@@ -431,14 +428,14 @@ export function buildInjectionValvesAssembly(
     accentHex: string,
   ) => {
     const body = addMesh(rootGroup, partId, stationBodyGeo, darkValveBodyMat, false);
-    body.position.set(sx, 0, 0.125);
+    body.position.set(sx, 0, 0.143);
 
     const tex = trackTex(
       createValvePlaqueTexture(maxAnisotropy, title, subtitle, accentHex),
     );
     const pMat = trackMat(new THREE.MeshBasicMaterial({ map: tex }));
     const plaque = addMesh(rootGroup, partId, plaqueGeo, pMat, false);
-    plaque.position.set(sx, -0.09, 0.163);
+    plaque.position.set(sx, -0.09, 0.179);
   };
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -653,7 +650,7 @@ export function buildInjectionValvesAssembly(
   const rpmX = 0.36;
   addStationFace(rpmX, 'VITESSE VIS 0–10', 'YV11 · ROUE LIBRE', '#10b981');
 
-  // Graduated 0–10 Dial Plate behind Vitesse Vis knob
+  // Graduated 0–10 Dial Plate cleanly proud of stationBody front face (zMax = 0.174)
   const dialRing = addMesh(
     rootGroup,
     partId,
@@ -662,7 +659,7 @@ export function buildInjectionValvesAssembly(
     false,
   );
   dialRing.rotation.x = Math.PI / 2;
-  dialRing.position.set(rpmX, 0.045, 0.165);
+  dialRing.position.set(rpmX, 0.045, 0.183);
 
   const tickGeo = trackGeo(new THREE.BoxGeometry(0.008, 0.018, 0.008));
   for (let t = 0; t <= 10; t++) {
@@ -671,7 +668,7 @@ export function buildInjectionValvesAssembly(
     tk.position.set(
       rpmX + Math.sin(-a) * 0.072,
       0.045 + Math.cos(a) * 0.072,
-      0.175,
+      0.193,
     );
     tk.rotation.z = a;
   }
@@ -684,11 +681,11 @@ export function buildInjectionValvesAssembly(
     false,
   );
   rpmCollar.rotation.x = Math.PI / 2;
-  rpmCollar.position.set(rpmX, 0.045, 0.185);
+  rpmCollar.position.set(rpmX, 0.045, 0.2);
 
   const screwRpmKnobGroup = new THREE.Group();
   screwRpmKnobGroup.name = 'ScrewRpmValveKnob';
-  screwRpmKnobGroup.position.set(rpmX, 0.045, 0.24);
+  screwRpmKnobGroup.position.set(rpmX, 0.045, 0.25);
   rootGroup.add(screwRpmKnobGroup);
 
   const rpmDrum = addMesh(

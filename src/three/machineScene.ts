@@ -53,6 +53,7 @@ export interface MachineHoverInfo {
   isPreventivePlaque?: boolean;
   junctionBoxId?: JunctionBoxId;
   sensorXvCode?: string;
+  workshopPropLabel?: string;
 }
 
 export interface MachineSceneCallbacks {
@@ -76,7 +77,7 @@ const MACHINE_CAMERA_PRESETS: Record<
   MachineCameraPresetId,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  ISOMETRIC: { pos: [-1.8, 5.1, 15.6], target: [0.65, 2.05, -0.1] },
+  ISOMETRIC: { pos: [0.6, 5.45, 18.6], target: [0.6, 1.85, 0.15] },
   SIDE_MANUAL: { pos: [0.6, 2.25, 17.8], target: [0.6, 2.1, 0.0] },
   CLAMPING: { pos: [-4.35, 3.05, 7.65], target: [-4.45, 2.48, 0.25] },
   INJECTION: { pos: [4.15, 3.38, 8.2], target: [3.68, 2.65, 0.12] },
@@ -85,6 +86,7 @@ const MACHINE_CAMERA_PRESETS: Record<
   JB_CLAMPING: { pos: [-3.95, 1.48, 3.25], target: [-4.08, 0.94, 1.04] },
   JB_INJECTION: { pos: [5.55, 2.42, 3.35], target: [5.75, 1.98, 1.02] },
   JB_HYDRAULIC: { pos: [0.35, 1.18, 3.15], target: [0.25, 0.78, 1.04] },
+  JB_THERMAL: { pos: [1.55, 1.42, 4.95], target: [1.55, 0.82, 1.05] },
 };
 
 
@@ -120,6 +122,8 @@ export class MachineSceneController {
   private pointerDownPos = { x: 0, y: 0 };
   private lastHoverRaycastMs = 0;
   private lastTelemetryEmitMs = 0;
+  private lastTelemetryFingerprint = '';
+  private internalControlsUpdate = false;
 
   private rafId = 0;
   private timeoutId = 0;
@@ -159,20 +163,20 @@ export class MachineSceneController {
       exposure: 1.08,
     });
 
-    // Industrial Studio Scene + RoomEnvironment IBL
+    // Dark Industrial Studio Scene + RoomEnvironment IBL
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0d1219);
+    this.scene.background = new THREE.Color(0x070a10);
     this.scene.fog = new THREE.Fog(
-      0x0d1219,
+      0x070a10,
       WORLD_BOUNDS_CONFIGS.MACHINE.fogNear,
       WORLD_BOUNDS_CONFIGS.MACHINE.fogFar,
     );
 
     this.envTexture = attachStudioEnvironment(this.renderer, this.scene);
 
-    // Camera & Calibrated Bounded OrbitControls
+    // Camera & Calibrated Bounded OrbitControls (drone-freedom inside 52x50x24 hall with crisp depth precision)
     const iso = MACHINE_CAMERA_PRESETS.ISOMETRIC;
-    this.camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 120);
+    this.camera = new THREE.PerspectiveCamera(38, width / height, 0.25, 130);
     this.camera.position.set(iso.pos[0], iso.pos[1], iso.pos[2]);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -182,34 +186,38 @@ export class MachineSceneController {
       this.camera,
       WORLD_BOUNDS_CONFIGS.MACHINE,
       this.isSoftwareGl,
-      () => this.requestRender(),
+      () => {
+        if (!this.internalControlsUpdate) {
+          this.requestRender();
+        }
+      },
     );
     this.controls.addEventListener('start', () => {
       this.cameraGoal = null;
     });
     this.controls.update();
 
-    // Three-Point Industrial Studio Lighting Rig (1 shadow caster max)
-    const hemiLight = new THREE.HemisphereLight(0xd4e6ff, 0x1a2330, 0.92);
+    // Three-Point Dark Industrial Studio Lighting Rig (1 crisp 2048px shadow caster max, acne-free biases)
+    const hemiLight = new THREE.HemisphereLight(0xb8d0ee, 0x0b0f17, 0.68);
     this.scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff3de, 1.55);
+    const keyLight = new THREE.DirectionalLight(0xfff2dc, 1.56);
     keyLight.position.set(7.5, 11.5, 9.5);
     if (!this.isSoftwareGl) {
       keyLight.castShadow = true;
-      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.mapSize.set(2048, 2048);
       keyLight.shadow.camera.left = -9.5;
-      keyLight.shadow.camera.right = 9.5;
+      keyLight.shadow.camera.right = 10.5;
       keyLight.shadow.camera.top = 7.5;
       keyLight.shadow.camera.bottom = -4.5;
-      keyLight.shadow.camera.near = 2;
+      keyLight.shadow.camera.near = 4;
       keyLight.shadow.camera.far = 32;
       keyLight.shadow.bias = -0.0005;
-      keyLight.shadow.normalBias = 0.025;
+      keyLight.shadow.normalBias = 0.035;
     }
     this.scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.62);
+    const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.58);
     rimLight.position.set(-9.5, 5.0, -8.5);
     this.scene.add(rimLight);
 
@@ -218,6 +226,8 @@ export class MachineSceneController {
       enableShadows: !this.isSoftwareGl,
       includeInnerFloor: false,
       includeFloorGrid: false,
+      stageCenter: [0.6, 0.0],
+      workshopFinish: true,
     });
     this.scene.add(this.studioBay.group);
 
@@ -284,6 +294,7 @@ export class MachineSceneController {
     isPreventivePlaque: boolean;
     junctionBoxId?: JunctionBoxId;
     sensorXvCode?: string;
+    workshopPropLabel?: string;
   } | null {
     this.updatePointerNdc(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
@@ -304,6 +315,9 @@ export class MachineSceneController {
           isPreventivePlaque: Boolean(hit.object.userData.openPreventiveDoc),
           junctionBoxId,
           sensorXvCode,
+          workshopPropLabel: hit.object.userData.workshopPropLabel as
+            | string
+            | undefined,
         };
       }
     }
@@ -358,6 +372,7 @@ export class MachineSceneController {
         isPreventivePlaque: hit.isPreventivePlaque,
         junctionBoxId: hit.junctionBoxId,
         sensorXvCode: hit.sensorXvCode,
+        workshopPropLabel: hit.workshopPropLabel,
       });
     } else if (changed) {
       this.callbacks.onHoverPart(null);
@@ -416,6 +431,49 @@ export class MachineSceneController {
       target: new THREE.Vector3(p.target[0], p.target[1], p.target[2]),
     };
     this.requestRender();
+  }
+
+  private buildTelemetryFingerprint(
+    control: MachineControlState,
+    snapshot: MachineKinematicSnapshot,
+  ): string {
+    return [
+      control.plcMode,
+      control.motorOn ? 1 : 0,
+      control.heaterOn ? 1 : 0,
+      control.autoCycleActive ? 1 : 0,
+      control.autoCyclePhase,
+      control.degassingPhase,
+      control.doorsMode,
+      control.clampTarget,
+      control.nozzleTarget,
+      control.screwTarget,
+      control.ejectorTarget,
+      control.overtravelTestActive ? 1 : 0,
+      control.lBarOffsetMm,
+      control.injectionTuning.backPressureBar,
+      control.injectionTuning.injectionFlowPct,
+      control.injectionTuning.screwRpmPct,
+      control.injectionTuning.dosageStopPct,
+      Math.round(snapshot.toggleProgress * 100),
+      Math.round(snapshot.plungerProgress * 100),
+      Math.round(snapshot.doorProgress * 100),
+      Math.round(snapshot.nozzleProgress * 100),
+      Math.round(snapshot.injectProgress * 100),
+      Math.round(snapshot.ejectorProgress * 100),
+      Math.round(snapshot.ejectedPartDropNorm * 50),
+      Math.round(snapshot.hopperPowderNorm * 100),
+      Math.round(snapshot.systemPressureBar),
+      Math.round(snapshot.plungerPressureBar),
+      Math.round(snapshot.clampingTonnageT),
+      Math.round(snapshot.liveBackPressureBar),
+      Math.round(snapshot.barrelTempC),
+      snapshot.moldSealStatus,
+      snapshot.alarmCode ?? '',
+      snapshot.bakeliteWarningCode,
+      snapshot.activeSolenoids.join(','),
+      snapshot.activeInputs.join(','),
+    ].join('|');
   }
 
   private syncKinematicsToScene(dt: number): boolean {
@@ -596,11 +654,17 @@ export class MachineSceneController {
       }
     }
 
-    // Emit throttled React telemetry update (<= 6Hz + instant on phase change or completion)
+    // Emit React telemetry update ONLY when visible state actually changes (eliminates 60 Hz idle React re-renders during camera orbit!)
     const now = performance.now();
+    const fingerprint = this.buildTelemetryFingerprint(control, snapshot);
     const phaseChanged =
-      control.degassingPhase !== prevPhase || control.autoCyclePhase !== prevAuto;
-    if (phaseChanged || !moving || now - this.lastTelemetryEmitMs >= 165) {
+      control.degassingPhase !== prevPhase ||
+      control.autoCyclePhase !== prevAuto;
+    if (
+      fingerprint !== this.lastTelemetryFingerprint &&
+      (phaseChanged || !moving || now - this.lastTelemetryEmitMs >= 165)
+    ) {
+      this.lastTelemetryFingerprint = fingerprint;
       this.lastTelemetryEmitMs = now;
       this.callbacks.onTelemetryUpdate?.(control, snapshot);
     }
@@ -756,11 +820,14 @@ export class MachineSceneController {
       }
     }
 
-    this.controls.update();
+    this.internalControlsUpdate = true;
+    const controlsMoved = this.controls.update();
+    this.internalControlsUpdate = false;
     this.renderer.render(this.scene, this.camera);
 
     const needsNextFrame =
       this.renderDirty ||
+      controlsMoved ||
       cameraMoving ||
       kinematicsMoving ||
       (!this.isSoftwareGl && this.controlState.motorOn);

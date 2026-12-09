@@ -62,6 +62,7 @@ import {
   JunctionBoxId,
   MACHINE_FIELD_SENSORS,
   MACHINE_JUNCTION_BOXES,
+  THERMAL_PROBE_REFERENCE_PHOTOS,
   findFieldSensorByXvCode,
   findJunctionBoxById,
   getSensorsByJunctionBox,
@@ -618,24 +619,28 @@ export const MachineView: React.FC<MachineViewProps> = ({
             <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
               {hoverInfo.isPreventivePlaque
                 ? 'بطاقة الصيانة الوقائية BILLION (5–18)'
-                : hoveredSensor
-                  ? `${hoveredSensor.xvCode} (${hoveredSensor.deviceCode}) · ${hoveredSensor.arabicName}`
-                  : hoveredBox
-                    ? hoveredBox.arabicTitle
-                    : hoveredPart.arabicTitle}
+                : hoverInfo.workshopPropLabel
+                  ? hoverInfo.workshopPropLabel
+                  : hoveredSensor
+                    ? `${hoveredSensor.xvCode} (${hoveredSensor.deviceCode}) · ${hoveredSensor.arabicName}`
+                    : hoveredBox
+                      ? hoveredBox.arabicTitle
+                      : hoveredPart.arabicTitle}
             </span>
           </div>
           <div
             className="text-[11px] text-slate-600 dark:text-slate-400 truncate mt-0.5 font-mono"
-            dir={hoverInfo.isPreventivePlaque ? 'rtl' : 'ltr'}
+            dir={hoverInfo.isPreventivePlaque || hoverInfo.workshopPropLabel ? 'rtl' : 'ltr'}
           >
             {hoverInfo.isPreventivePlaque
               ? 'اضغط لفتح وثيقة الصيانة الوقائية وجدول الزيوت الكامل (1–36)'
-              : hoveredSensor
-                ? `${hoveredSensor.boxId} · IN:${hoveredSensor.wireIn.terminalCode} | OUT:${hoveredSensor.wireOut.terminalCode} → ${hoveredSensor.plcChannel}`
-                : hoveredBox
-                  ? `${hoveredBox.id} IP65 · ${hoveredBox.glandCount} M20 · ${hoveredBox.terminalCount} Bornes (IN/OUT)`
-                  : hoveredPart.frenchName}
+              : hoverInfo.workshopPropLabel
+                ? 'ميزان أرضي إلكتروني · MAX 150 kg · جدار الورشة الأيمن'
+                : hoveredSensor
+                  ? `${hoveredSensor.boxId} · IN:${hoveredSensor.wireIn.terminalCode} | OUT:${hoveredSensor.wireOut.terminalCode} → ${hoveredSensor.plcChannel}`
+                  : hoveredBox
+                    ? `${hoveredBox.id} IP65 · ${hoveredBox.glandCount} M20 · ${hoveredBox.terminalCount} Bornes (IN/OUT)`
+                    : hoveredPart.frenchName}
           </div>
         </div>
       )}
@@ -1131,7 +1136,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
         {drawerTab === 'SENSORS' && (
           <div data-testid="machine-sensors-panel" className="space-y-3">
-            {/* 3 External IP65 Junction Boxes Selector & 3D Camera Zoom */}
+            {/* 4 External IP65 Junction Boxes Selector & 3D Camera Zoom */}
             <InspectorSection
               title="صناديق التجميع الخارجية IP65 (Boîtes à borniers)"
               meta={`${MACHINE_FIELD_SENSORS.length} XV · ${MACHINE_FIELD_SENSORS.length * 2} سلك`}
@@ -1145,20 +1150,20 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     setSelectedBoxFilter('ALL');
                     setSelectedSensorXvCode(null);
                   }}
-                  className={`px-2.5 py-2 rounded-xl border text-right transition-colors cursor-pointer ${
+                  className={`col-span-2 px-2.5 py-2 rounded-xl border text-right transition-colors cursor-pointer ${
                     selectedBoxFilter === 'ALL'
                       ? 'bg-amber-500/15 border-amber-500/60 text-amber-950 dark:bg-amber-500/20 dark:border-amber-400/70 dark:text-amber-100 font-bold'
                       : 'bg-white/80 border-slate-900/[0.08] text-slate-700 hover:bg-white dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-300 dark:hover:bg-[#172233]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span>كل الحساسات</span>
+                    <span>كل الحساسات والصوندات</span>
                     <span className="font-mono text-[10px]" dir="ltr">
-                      22 XV
+                      {MACHINE_FIELD_SENSORS.length} XV
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    3 صناديق · 22 غورجي أسود (44 سلك IN/OUT)
+                    {MACHINE_JUNCTION_BOXES.length} صناديق · {MACHINE_FIELD_SENSORS.length} غورجي وصوندة ({MACHINE_FIELD_SENSORS.length * 2} سلك IN/OUT)
                   </div>
                 </button>
 
@@ -1200,7 +1205,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                             ? 'مؤخرة الآلة والركبة'
                             : box.id === 'JB-02'
                               ? 'مقدمة الطاولة والحقن'
-                              : 'الهيدروليك والتشحيم'}
+                              : box.id === 'JB-03'
+                                ? 'الهيدروليك والتشحيم'
+                                : 'صوندات الحرارة K4/K5 وخزان الزيت'}
                         </div>
                       </button>
                       <button
@@ -1249,7 +1256,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 </div>
               )}
 
-              {/* Workshop Reference Photos of Real IP65 DIN Terminal Boxes */}
+              {/* Workshop Reference Photos of Real IP65 DIN Terminal Boxes & Thermal Probes */}
               <div className="space-y-1.5 pt-1">
                 <div className="text-[10px] font-bold text-slate-600 dark:text-slate-400">
                   مرجع صناديق التجميع والـ Borniers الفعلية بالورشة (اضغط للتكبير)
@@ -1267,6 +1274,38 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         })
                       }
                       className="rounded-lg overflow-hidden border border-slate-900/[0.1] dark:border-slate-700 bg-white hover:ring-2 hover:ring-sky-500 transition-all cursor-pointer"
+                      title={photo.titleArabic}
+                    >
+                      <img
+                        src={photo.path}
+                        alt={photo.titleArabic}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-14 object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5 pt-1" data-testid="thermal-probe-reference-photos">
+                <div className="text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                  مرجع صوندات الحرارة بالورشة (PT100 خزان الزيت + Wzp-291 القوالب K4/K5)
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {THERMAL_PROBE_REFERENCE_PHOTOS.map((photo) => (
+                    <button
+                      key={photo.id}
+                      type="button"
+                      data-testid={`thermal-ref-${photo.id}`}
+                      onClick={() =>
+                        setLightboxPhoto({
+                          title: photo.titleArabic,
+                          caption: photo.caption,
+                          path: photo.path,
+                        })
+                      }
+                      className="rounded-lg overflow-hidden border border-rose-500/25 dark:border-rose-400/35 bg-white hover:ring-2 hover:ring-rose-500 transition-all cursor-pointer"
                       title={photo.titleArabic}
                     >
                       <img
@@ -1309,13 +1348,13 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   data-testid="sensor-xv-search-input"
                   value={sensorSearchQuery}
                   onChange={(e) => setSensorSearchQuery(e.target.value)}
-                  placeholder="بحث برمز XV-01 أو FC1 أو B01-IN أو X00..."
+                  placeholder="بحث برمز XV-31 أو SONDE_HUILE أو B32-IN..."
                   className="w-full pr-8 pl-3 py-1.5 rounded-xl text-xs bg-white/90 border border-slate-900/[0.12] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 dark:bg-[#0d1420] dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
             </div>
 
-            {/* Sorted XV-01..XV-27 Field Sensors with Explicit IN & OUT Terminals */}
+            {/* Sorted XV-01..XV-33 Field Sensors & Thermal Probes with Explicit IN & OUT Terminals */}
             <div className="space-y-2" data-testid="sensor-xv-list">
               {filteredFieldSensors.map((sensor) => {
                 const liveOn = isFieldSensorLiveActive(sensor, telemetry);

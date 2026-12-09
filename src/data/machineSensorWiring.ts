@@ -1,9 +1,13 @@
 import type { MachineCameraPresetId, MachinePartId } from './machineSchema';
 import type { MachineKinematicSnapshot } from '../three/machineKinematics';
 
-export type JunctionBoxId = 'JB-01' | 'JB-02' | 'JB-03';
+export type JunctionBoxId = 'JB-01' | 'JB-02' | 'JB-03' | 'JB-04';
 
-export type SensorZoneId = 'CLAMPING_REAR' | 'INJECTION_FRONT' | 'HYDRAULIC_LUBE';
+export type SensorZoneId =
+  | 'CLAMPING_REAR'
+  | 'INJECTION_FRONT'
+  | 'HYDRAULIC_LUBE'
+  | 'THERMAL_SONDES';
 
 export type FieldSensorKind =
   | 'LIMIT_SWITCH'
@@ -11,7 +15,8 @@ export type FieldSensorKind =
   | 'INDUCTIVE'
   | 'LINEAR_RULER'
   | 'LEVEL_TEMP'
-  | 'COLMATAGE';
+  | 'COLMATAGE'
+  | 'THERMAL_PROBE';
 
 export type SensorKinematicMount =
   | 'STATIONARY'
@@ -21,7 +26,12 @@ export type SensorKinematicMount =
   | 'FC_DOS_SADDLE'
   | 'MOTOR_SLED';
 
-export type SensorContactType = 'NO' | 'NC' | 'ANALOG_0_10V' | 'NPN_PULSE';
+export type SensorContactType =
+  | 'NO'
+  | 'NC'
+  | 'ANALOG_0_10V'
+  | 'NPN_PULSE'
+  | 'PT100_TC';
 
 export interface SensorConductorSpec {
   /** Exact terminal block designation inside the zone Junction Box (e.g. "B01-IN", "B01-OUT") */
@@ -135,6 +145,32 @@ export const JUNCTION_BOX_REFERENCE_PHOTOS = [
   },
 ] as const;
 
+/**
+ * Local workshop reference photos of the 2 industrial thermal probe families (`Sondes thermiques`):
+ *  - Oil Tank Immersion PT100/TC Probe with DIN Form B spherical terminal head (VINSON)
+ *  - Mold Heater Threaded Wzp-291 Probe with NPT hex screw, spring strain relief & braided metal cable
+ */
+export const THERMAL_PROBE_REFERENCE_PHOTOS = [
+  {
+    id: 'probe_ref_tank_head',
+    titleArabic: 'صوندة خزان الزيت PT100 بطارق طويل غاطس ورأس كروي مغطى (DIN Form B)',
+    caption: 'VINSON PT100 Immersion Probe · Long Stainless Stem + Cast Spherical Head',
+    path: '/assets/aistudio/Screenshot_20261208-215351_Chrome_Dev_a86180ca.jpg',
+  },
+  {
+    id: 'probe_ref_mold_dims',
+    titleArabic: 'صوندة القالب Wzp-291 برأس برغي NPT ونابض وخيط معدني مضفّر مقاوم لـ 500°C',
+    caption: 'Wzp-291 Mold Probe · NPT Hex Thread + Spring Relief + Braided Shield Lead',
+    path: '/assets/aistudio/Screenshot_20261208-215433_Chrome_Dev_12e1f684.jpg',
+  },
+  {
+    id: 'probe_ref_mold_leads',
+    titleArabic: 'تفاصيل طرفي +/- والجديلة المعدنية المرنة لصوندة مقاومات القالب K4/K5',
+    caption: 'Wzp-291 Metal Braided Compensation Cable with +/- Fork Terminations',
+    path: '/assets/aistudio/Screenshot_20261208-215418_Chrome_Dev_017811bb.jpg',
+  },
+] as const;
+
 /** Standard industrial conductor colors inside JB-01..03 & black corrugated conduits: Black (IN) + Yellow (OUT) */
 export const SENSOR_WIRE_COLORS = {
   /** Sensor feed / supply inside black gorge & bornier (IN): Black */
@@ -212,6 +248,23 @@ export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
     trunkCableSpec: 'Câble blindé 16×0.75 mm² → Armoire MC600AM (X10–X13 · X17 · PRS · BP01/BP02)',
     enclosureSpec: 'IP65 ABS/PC RAL 7035 · مثبت على العمود الوسطي الخارجي · سكة DIN · 7 Presse-étoupes M20 + 1 M25',
   },
+  {
+    id: 'JB-04',
+    zoneId: 'THERMAL_SONDES',
+    partId: 'field_sensors',
+    arabicTitle: 'صندوق JB-04 · صوندات الحرارة (خزان الزيت + القالب المتحرك والثابت)',
+    frenchTitle: 'Boîte de Jonction JB-04 — Sondes Thermiques (Réservoir Huile & Moules K4/K5)',
+    subtitleArabic:
+      'صندوق مخصص لصوندات الحرارة XV-31..XV-33 فقط: يستقبل أنبوب خزان الزيت وكابلي القوالب المضفّرين، ويفرز لكل صوندة سلكين: أسود (IN / +) وأصفر (OUT / -).',
+    accentHex: '#f43f5e',
+    worldPosition: { x: 1.48, y: 0.77, z: 1.11 },
+    dimensions: { w: 0.44, h: 0.36, d: 0.16 },
+    glandCount: 3,
+    terminalCount: 8, // 3x2 (IN/OUT) + 2 PE
+    cameraPreset: 'JB_THERMAL',
+    trunkCableSpec: 'Câble blindé compensation + PT100 8×0.75 mm² → Armoire MC600AM (T_HUILE · K4 · K5)',
+    enclosureSpec: 'IP65 ABS/PC RAL 7035 · حامل فولاذي مخصص لصوندات الحرارة · سكة DIN · 3 Presse-étoupes M20 + 1 M25',
+  },
 ] as const;
 
 function makeSensor(
@@ -231,11 +284,13 @@ function makeSensor(
   pinOut: string,
   routingNoteArabic: string,
 ): MachineFieldSensorSpec {
-  const num = xvCode.slice(3); // "01" .. "27"
+  const num = xvCode.slice(3); // "01" .. "33"
   const inDesc =
-    contactType === 'ANALOG_0_10V'
-      ? '+5V/+24V Ref (IN)'
-      : '+24V / XCOM (IN)';
+    contactType === 'PT100_TC'
+      ? 'Sonde + / PT100 (IN)'
+      : contactType === 'ANALOG_0_10V'
+        ? '+5V/+24V Ref (IN)'
+        : '+24V / XCOM (IN)';
   const ringSpec = CONDUIT_RING_PALETTE[glandSlot % CONDUIT_RING_PALETTE.length];
 
   return {
@@ -275,9 +330,9 @@ function makeSensor(
 }
 
 /**
- * Complete industrial field-sensor registry (22 sensors: XV-01..XV-09, XV-11..XV-16, XV-21..XV-27).
+ * Complete industrial field-sensor registry (25 sensors: XV-01..XV-09, XV-11..XV-16, XV-21..XV-27, XV-31..XV-33).
  * Every sensor has an explicit IN conductor and OUT conductor terminating on its own numbered
- * DIN-rail terminal pair inside one of the 3 external Junction Boxes (JB-01, JB-02, JB-03).
+ * DIN-rail terminal pair inside one of the 4 external Junction Boxes (JB-01 .. JB-04).
  */
 export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
   // ═══ ZONE 1: JB-01 (CLAMPING / REAR / TOGGLE / PLUNGER / DOORS — XV-01 .. XV-09) ═══
@@ -659,6 +714,59 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
     '14 (NO)',
     'أنبوب غورجي أسود بحلقة وردية في الطرفين موازٍ لـ XV-26 من قاطع انسداد الفلتر الخارجي نحو JB-03.',
   ),
+
+  // ═══ ZONE 4: JB-04 (DEDICATED THERMAL PROBES / SONDES THERMIQUES — XV-31 .. XV-33) ═══
+  makeSensor(
+    'XV-31',
+    'JB-04',
+    'THERMAL_SONDES',
+    'SONDE_HUILE',
+    'AI-THUILE',
+    'hydraulic_oil_tank',
+    'صوندة حرارة خزان الزيت الهيدروليكي (طارق طويل داخل الخزان + رأس كروي DIN خارجي)',
+    'Sonde PT100 Immersion Réservoir Huile — Tête Sphérique DIN Forme B (XV-31)',
+    'THERMAL_PROBE',
+    'STATIONARY',
+    'PT100_TC',
+    2,
+    '+ (PT100)',
+    '- (PT100)',
+    'صوندة فولاذية طويلة غاطسة عمودياً داخل زيت الخزان (تظهر عبر نافذة الفحص) تنتهي خارج الخزان برأس كروي مغطى (DIN Form B) يخرج منه غورجي أسود بحلقة خضراء نحو JB-04.',
+  ),
+  makeSensor(
+    'XV-32',
+    'JB-04',
+    'THERMAL_SONDES',
+    'K4 (Moule Mob.)',
+    'TC-K4 / KM2',
+    'bakelite_mold',
+    'صوندة حرارة مقاومات القالب المتحرك (رأس برغي NPT + نابض + خيط معدني مضفّر)',
+    'Sonde Thermique Moule Mobile Wzp-291 — Filetage NPT + Câble Tressé (K4 / XV-32)',
+    'THERMAL_PROBE',
+    'MOVING_PLATEN',
+    'PT100_TC',
+    0,
+    '+ (K4)',
+    '- (K4)',
+    'صوندة Wzp-291 مثبتة برأس برغي فولاذي على بلوك مقاومات القالب المتحرك (KM2) مع نابض مرن وخيط معدني مضفّر طويل يتحرك مع القالب بزاوية 90° نحو JB-04 بحلقة حمراء.',
+  ),
+  makeSensor(
+    'XV-33',
+    'JB-04',
+    'THERMAL_SONDES',
+    'K5 (Moule Fix.)',
+    'TC-K5 / KM1',
+    'bakelite_mold',
+    'صوندة حرارة مقاومات القالب الثابت (رأس برغي NPT + نابض + خيط معدني مضفّر)',
+    'Sonde Thermique Moule Fixe Wzp-291 — Filetage NPT + Câble Tressé (K5 / XV-33)',
+    'THERMAL_PROBE',
+    'STATIONARY',
+    'PT100_TC',
+    1,
+    '+ (K5)',
+    '- (K5)',
+    'صوندة Wzp-291 مثبتة برأس برغي فولاذي على بلوك مقاومات القالب الثابت (KM1) مع نابض مرن وخيط معدني مضفّر متوازٍ مع XV-32 بزاوية 90° نحو JB-04 بحلقة زرقاء.',
+  ),
 ] as const;
 
 export function getSensorsByJunctionBox(
@@ -729,6 +837,11 @@ export function isFieldSensorLiveActive(
       return snapshot.systemPressureBar > 5;
     case 'XV-27':
       return false; // Colmatage NO alarm contact stays open when filter is clean
+    case 'XV-31':
+      return true; // Tank oil PT100 immersion probe continuously monitors HM 46 temperature
+    case 'XV-32':
+    case 'XV-33':
+      return snapshot.barrelTempC >= 80; // Mold thermal probes active when Bakelite heaters heat the mold
     default:
       return false;
   }
