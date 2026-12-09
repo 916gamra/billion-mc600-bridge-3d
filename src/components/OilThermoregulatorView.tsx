@@ -14,6 +14,7 @@ import {
   DockSection,
   UnifiedControlDock,
 } from './UnifiedControlDock';
+import { OneUiRangeSlider } from './OneUiRangeSlider';
 import {
   InspectorDrawerShell,
   InspectorMetricCell,
@@ -244,11 +245,15 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         dockTestId="oil-thermoregulator-dock"
+        toggleTestId="oil-thermo-dock-toggle"
+        positionClass={
+          inspectorOpen ? 'right-3 left-3 lg:right-5 lg:left-[444px]' : 'inset-x-3 lg:inset-x-5'
+        }
         title="مسخن الزيت 380V (Thermorégulateur)"
-        icon={<Thermometer className="w-4 h-4" />}
+        icon={<Thermometer className="w-3.5 h-3.5" />}
         accentClass="text-orange-700 dark:text-orange-400"
         telemetry={
-          <span className="flex items-center gap-2 font-mono text-slate-700 dark:text-slate-200" dir="ltr">
+          <span className="flex items-center gap-2 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap" dir="ltr">
             <span className={modeBadge.color}>{modeBadge.text}</span>
             <span>·</span>
             <span>PV:{telemetry.oilTempC.toFixed(1)}°C</span>
@@ -258,9 +263,9 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
           </span>
         }
       >
-        <div className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-2.5">
+        <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-2">
           <DockSection
-            label="التحكم والتجارب الهندسية (380V & Sécurité)"
+            label="التشغيل والأعطال (380V & Sécurité)"
             icon={<Wrench className="w-3.5 h-3.5" />}
             accentClass="text-orange-700 dark:text-orange-300"
           >
@@ -279,7 +284,7 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
               variant={cutawayOpen ? 'cutaway' : 'default'}
             >
               <Scissors className="w-3.5 h-3.5" />
-              <span>{cutawayOpen ? 'مقطع داخلي مفتوح' : 'إغلاق الغطاء'}</span>
+              <span>{cutawayOpen ? 'مقطع مفتوح' : 'غطاء مغلق'}</span>
             </DockButton>
 
             <DockButton
@@ -288,7 +293,7 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
               variant={bakeliteShearOverheat ? 'active' : 'default'}
             >
               <Droplets className="w-3.5 h-3.5" />
-              <span>احتكاك الفيس (+حرارة ← تبريد الماء)</span>
+              <span>احتكاك الفيس (+تبريد)</span>
             </DockButton>
 
             <DockButton
@@ -297,33 +302,60 @@ export const OilThermoregulatorView: React.FC<OilThermoregulatorViewProps> = ({
               variant={lowOilFault ? 'danger' : 'default'}
             >
               <AlertTriangle className="w-3.5 h-3.5" />
-              <span>{lowOilFault ? 'إنهاء هبوط الزيت' : 'تجربة هبوط الزيت (FC)'}</span>
+              <span>{lowOilFault ? 'إنهاء هبوط الزيت' : 'هبوط الزيت (FC)'}</span>
             </DockButton>
-
-            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/[0.05] border border-slate-900/[0.09] dark:bg-white/[0.06] dark:border-white/[0.08]">
-              <Flame className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400 shrink-0" />
-              <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                حرارة SV: {setpointC}°C
-              </span>
-              <input
-                type="range"
-                aria-label="درجة حرارة الزيت المستهدفة SV"
-                min={OIL_THERMO_CONSTANTS.minSetpointC}
-                max={OIL_THERMO_CONSTANTS.maxSetpointC}
-                step={5}
-                value={setpointC}
-                onChange={(e) => setSetpointC(Number(e.target.value))}
-                className="w-24 accent-orange-500 cursor-pointer"
-              />
-            </div>
           </DockSection>
 
-          <DockCameraRail
-            options={PRESET_BUTTONS}
-            activeId={activePreset}
-            onSelect={handleFocusPreset}
-          />
+          <DockSection
+            label="ضبط الحرارة المستهدفة (SV)"
+            icon={<Flame className="w-3.5 h-3.5" />}
+            accentClass="text-orange-700 dark:text-orange-300"
+          >
+            <OneUiRangeSlider
+              compact
+              id="oil-thermo-setpoint-slider"
+              testId="oil-thermo-setpoint-slider"
+              label="درجة حرارة الزيت SV"
+              ariaLabel="درجة حرارة الزيت المستهدفة SV"
+              icon={<Flame className="w-3.5 h-3.5" />}
+              readout={`${setpointC}°C`}
+              readoutTone={
+                setpointC >= 115
+                  ? 'danger'
+                  : setpointC >= 80 && setpointC <= 100
+                    ? 'ok'
+                    : 'warn'
+              }
+              min={OIL_THERMO_CONSTANTS.minSetpointC}
+              max={OIL_THERMO_CONSTANTS.maxSetpointC}
+              step={5}
+              value={setpointC}
+              onChange={setSetpointC}
+              ticks={[
+                {
+                  value: OIL_THERMO_CONSTANTS.minSetpointC,
+                  label: `${OIL_THERMO_CONSTANTS.minSetpointC}°`,
+                },
+                {
+                  value: OIL_THERMO_CONSTANTS.nominalSetpointC,
+                  label: `${OIL_THERMO_CONSTANTS.nominalSetpointC}°`,
+                },
+                {
+                  value: OIL_THERMO_CONSTANTS.maxSetpointC,
+                  label: `${OIL_THERMO_CONSTANTS.maxSetpointC}°`,
+                },
+              ]}
+            />
+          </DockSection>
         </div>
+
+        <DockCameraRail
+          label="زوايا الكاميرا والوحدات"
+          options={PRESET_BUTTONS}
+          activeId={activePreset}
+          onSelect={handleFocusPreset}
+          accentClass="text-orange-700 dark:text-orange-300"
+        />
       </UnifiedControlDock>
     </div>
   );

@@ -1292,6 +1292,8 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                             { value: 'JB-02' as JunctionBoxTag, label: 'JB-02' },
                             { value: 'JB-03' as JunctionBoxTag, label: 'JB-03' },
                             { value: 'JB-04' as JunctionBoxTag, label: 'JB-04' },
+                            { value: 'JB-05' as JunctionBoxTag, label: 'JB-05' },
+                            { value: 'JB-06' as JunctionBoxTag, label: 'JB-06' },
                           ]}
                           menuMinWidth={135}
                         />

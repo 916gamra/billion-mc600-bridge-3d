@@ -1243,6 +1243,23 @@ export function buildLubricationPumpAssembly(
     bag,
     new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.46, metalness: 0.08 }),
   );
+  const yellowWireMat = trackMat(
+    bag,
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.36, metalness: 0.1 }),
+  );
+  const yvBobbinMat = trackMat(
+    bag,
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.42, metalness: 0.25 }),
+  );
+  const yvCoilLedMat = trackMat(
+    bag,
+    new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+      roughness: 0.22,
+    }),
+  );
   const earthWireMat = trackMat(
     bag,
     new THREE.MeshStandardMaterial({
@@ -1345,23 +1362,50 @@ export function buildLubricationPumpAssembly(
     }
   }
 
-  // 9b. Transparent Copper-Coil Relay (top-left inside cavity) + blue capacitor
+  // 9b. Internal YV-LUBE Activation Solenoid Coil (بوبينة YV للتشغيل · 24V DC: +V Red / -V Blue) + Transparent Relay + Blue Cap
   const relayX = -0.068;
   const relayY = 0.038;
   const relayZ = -jbD / 2 + wallT + 0.02;
 
+  const yvBobbinBase = attachMesh(
+    'junction_box_internal',
+    trackGeo(bag, new THREE.BoxGeometry(0.044, 0.06, 0.012)),
+    yvBobbinMat,
+    false,
+  );
+  yvBobbinBase.position.set(relayX, relayY, relayZ - 0.012);
+  jboxGroup.add(yvBobbinBase);
+
   const copperCoil = attachMesh(
     'junction_box_internal',
-    trackGeo(bag, new THREE.CylinderGeometry(0.012, 0.012, 0.038, 16)),
+    trackGeo(bag, new THREE.CylinderGeometry(0.014, 0.014, 0.042, 16)),
     copperCoilMat,
     false,
   );
   copperCoil.position.set(relayX, relayY, relayZ);
   jboxGroup.add(copperCoil);
 
+  const yvCoilCorePin = attachMesh(
+    'junction_box_internal',
+    trackGeo(bag, new THREE.CylinderGeometry(0.0055, 0.0055, 0.052, 12)),
+    screwBrassMat,
+    false,
+  );
+  yvCoilCorePin.position.set(relayX, relayY, relayZ);
+  jboxGroup.add(yvCoilCorePin);
+
+  const yvCoilLed = attachMesh(
+    'junction_box_internal',
+    trackGeo(bag, new THREE.BoxGeometry(0.01, 0.01, 0.008)),
+    yvCoilLedMat,
+    false,
+  );
+  yvCoilLed.position.set(relayX + 0.012, relayY - 0.02, relayZ + 0.016);
+  jboxGroup.add(yvCoilLed);
+
   const relayCase = attachMesh(
     'junction_box_internal',
-    trackGeo(bag, new THREE.BoxGeometry(0.036, 0.054, 0.032)),
+    trackGeo(bag, new THREE.BoxGeometry(0.038, 0.056, 0.034)),
     relayClearCaseMat,
     false,
   );
@@ -1376,10 +1420,10 @@ export function buildLubricationPumpAssembly(
     false,
   );
   blueCap.rotation.x = Math.PI / 2;
-  blueCap.position.set(relayX + 0.03, relayY + 0.006, relayZ - 0.002);
+  blueCap.position.set(relayX + 0.032, relayY + 0.006, relayZ - 0.002);
   jboxGroup.add(blueCap);
 
-  // 9c. Black Crouzet 83106 Micro-Switch (middle-left below relay)
+  // 9c. Black Crouzet 83106 Micro-Switch (XV-22 / X11 Pressure Switch, middle-left below YV coil)
   const swX = -0.054;
   const swY = -0.018;
   const swZ = -jbD / 2 + wallT + 0.014;
@@ -1429,17 +1473,22 @@ export function buildLubricationPumpAssembly(
   peCrimp.position.set(-0.036, -0.064, -jbD / 2 + wallT + 0.009);
   jboxGroup.add(peCrimp);
 
-  // 9e. Side Black Threaded Cable Gland (Presse-étoupe) on right wall
-  const gland = attachMesh(
-    'junction_box_internal',
-    trackGeo(bag, new THREE.CylinderGeometry(0.018, 0.02, 0.036, 14)),
-    dominoPlasticMat,
-  );
-  gland.rotation.z = Math.PI / 2;
-  gland.position.set(jbW / 2 + 0.014, -0.005, 0);
-  jboxGroup.add(gland);
+  // 9e. Three Dedicated Threaded Cable Glands (Presse-étoupes) on Right Wall matching the 3 Pump Circuits:
+  //   1) Top gland (y = +0.042): YV-LUBE Solenoid 24V DC (+V Red / -V Blue -> JB-05)
+  //   2) Mid gland (y =  0.000): 220V AC Motor Supply (P1 Phase + N Neutral + PE -> JB-06)
+  //   3) Bot gland (y = -0.042): XV-21 / XV-22 Sensors (IN Black / OUT Yellow -> JB-03)
+  const glandGeo = trackGeo(bag, new THREE.CylinderGeometry(0.015, 0.017, 0.034, 14));
+  glandGeo.rotateZ(Math.PI / 2);
+  for (const gy of [0.042, 0.0, -0.042]) {
+    const gland = attachMesh('junction_box_internal', glandGeo, dominoPlasticMat);
+    gland.position.set(jbW / 2 + 0.014, gy, 0);
+    jboxGroup.add(gland);
+  }
 
-  // 9f. Realistic Curved Internal Wires (Red 220V L, Light-Blue N/Ctrl, Black X10/X11, PE Green/Yellow)
+  // 9f. Complete 3-Circuit Internal Wiring:
+  //   - YV-LUBE Coil (24V DC): Red (+V) + Blue (-V) -> Top Gland (JB-05)
+  //   - 220V Motor Supply: Red (P1) + Blue (N) + Green/Yellow (PE) -> Mid Gland (JB-06)
+  //   - XV Sensors (X10 Level + X11 Crouzet): Black (IN) + Yellow (OUT) -> Bottom Gland (JB-03)
   const addInternalWire = (pts: [number, number, number][], mat: THREE.Material, radius = 0.0034) => {
     const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
     const wire = attachMesh(
@@ -1451,45 +1500,74 @@ export function buildLubricationPumpAssembly(
     jboxGroup.add(wire);
   };
 
-  // Red live wire arching from relay top -> Domino -> bottom-right gland
+  // Circuit 1 — Internal YV-LUBE Solenoid Coil (+24V Red & -0V Blue) -> Domino Row 1-2 -> Top Gland (to JB-05)
   addInternalWire(
     [
-      [relayX, relayY + 0.026, relayZ + 0.008],
-      [0.01, 0.056, 0.014],
-      [0.088, 0.015, 0.016],
-      [dominoX + 0.018, dominoY + 0.022, dominoZ + 0.006],
+      [relayX - 0.008, relayY + 0.026, relayZ + 0.006],
+      [-0.015, 0.07, 0.014],
+      [dominoX - 0.014, dominoY + 0.044, dominoZ + 0.006],
     ],
     redWireMat,
+    0.0036,
   );
   addInternalWire(
     [
-      [dominoX + 0.018, dominoY - 0.044, dominoZ + 0.004],
-      [0.082, -0.048, 0.012],
-      [jbW / 2 - 0.012, -0.005, 0.004],
+      [dominoX + 0.016, dominoY + 0.044, dominoZ + 0.006],
+      [0.085, 0.056, 0.01],
+      [jbW / 2 - 0.012, 0.046, 0.004],
     ],
     redWireMat,
-  );
-
-  // Light-blue neutral / control wires arching from gland -> relay -> Domino
-  addInternalWire(
-    [
-      [relayX + 0.012, relayY + 0.024, relayZ + 0.004],
-      [0.02, 0.068, 0.008],
-      [0.095, 0.036, 0.01],
-      [jbW / 2 - 0.012, -0.002, 0.002],
-    ],
-    blueWireMat,
+    0.0036,
   );
   addInternalWire(
     [
-      [swX + 0.038, swY + 0.006, swZ + 0.004],
-      [-0.004, -0.018, 0.006],
-      [dominoX - 0.016, dominoY - 0.022, dominoZ + 0.004],
+      [relayX + 0.01, relayY + 0.024, relayZ + 0.004],
+      [-0.005, 0.058, 0.008],
+      [dominoX - 0.014, dominoY + 0.022, dominoZ + 0.004],
     ],
     blueWireMat,
+    0.0036,
+  );
+  addInternalWire(
+    [
+      [dominoX + 0.016, dominoY + 0.022, dominoZ + 0.004],
+      [0.088, 0.036, 0.008],
+      [jbW / 2 - 0.012, 0.038, 0.002],
+    ],
+    blueWireMat,
+    0.0036,
   );
 
-  // Black sensor loop wires (routed cleanly under Crouzet 83106 so lettering stays 100% legible)
+  // Circuit 2 — 220V AC Motor Supply (P1 Red Phase + N Blue Neutral + PE) -> Domino Row 3 -> Mid Gland (to JB-06)
+  addInternalWire(
+    [
+      [relayX + 0.032, relayY + 0.002, relayZ + 0.002],
+      [0.0, 0.008, 0.012],
+      [dominoX - 0.014, dominoY, dominoZ + 0.006],
+    ],
+    redWireMat,
+    0.0038,
+  );
+  addInternalWire(
+    [
+      [dominoX + 0.016, dominoY, dominoZ + 0.006],
+      [0.082, 0.006, 0.012],
+      [jbW / 2 - 0.012, 0.004, 0.004],
+    ],
+    redWireMat,
+    0.0038,
+  );
+  addInternalWire(
+    [
+      [dominoX + 0.016, dominoY - 0.022, dominoZ + 0.004],
+      [0.082, -0.014, 0.008],
+      [jbW / 2 - 0.012, -0.004, 0.002],
+    ],
+    blueWireMat,
+    0.0038,
+  );
+
+  // Circuit 3 — XV-21 / XV-22 Sensors (IN Black + OUT Yellow from Float & Crouzet 83106) -> Bottom Gland (to JB-03)
   addInternalWire(
     [
       [-jbW / 2 + 0.02, -0.022, 0.004],
@@ -1500,14 +1578,41 @@ export function buildLubricationPumpAssembly(
     blackWireMat,
     0.0036,
   );
+  addInternalWire(
+    [
+      [dominoX + 0.016, dominoY - 0.044, dominoZ + 0.004],
+      [0.082, -0.048, 0.01],
+      [jbW / 2 - 0.012, -0.045, 0.003],
+    ],
+    blackWireMat,
+    0.0036,
+  );
+  addInternalWire(
+    [
+      [swX + 0.038, swY + 0.006, swZ + 0.004],
+      [-0.004, -0.024, 0.01],
+      [dominoX - 0.016, dominoY - 0.022, dominoZ + 0.006],
+    ],
+    yellowWireMat,
+    0.0035,
+  );
+  addInternalWire(
+    [
+      [dominoX + 0.016, dominoY - 0.032, dominoZ + 0.006],
+      [0.084, -0.034, 0.012],
+      [jbW / 2 - 0.012, -0.038, 0.004],
+    ],
+    yellowWireMat,
+    0.0035,
+  );
 
-  // Green/yellow striped PE protective earth wire from earth stud -> gland
+  // Green/yellow striped PE protective earth wire from earth stud -> mid 220V gland
   addInternalWire(
     [
       [-0.022, -0.064, -jbD / 2 + wallT + 0.012],
       [0.032, -0.062, 0.016],
-      [0.09, -0.044, 0.012],
-      [jbW / 2 - 0.012, -0.01, 0.004],
+      [0.09, -0.026, 0.012],
+      [jbW / 2 - 0.012, -0.008, 0.004],
     ],
     earthWireMat,
     0.0038,
@@ -1563,9 +1668,13 @@ export function buildLubricationPumpAssembly(
     // 4. Analog manometer needle deflection
     needlePivot.rotation.z = pressureToNeedleAngleRad(state.pressureKgCm2);
 
-    // 5. POWER (green) & ALARM (red) front LEDs
+    // 5. POWER (green), ALARM (red) front LEDs + internal YV-LUBE solenoid activation LED
     powerLedMat.emissive.setHex(state.pumpRunning ? 0x22c55e : 0x15803d);
     powerLedMat.emissiveIntensity = state.pumpRunning ? 1.55 : 0.25;
+
+    yvCoilLedMat.color.setHex(state.pumpRunning ? 0xf97316 : 0x334155);
+    yvCoilLedMat.emissive.setHex(state.pumpRunning ? 0xf97316 : 0x000000);
+    yvCoilLedMat.emissiveIntensity = state.pumpRunning ? 1.5 : 0;
 
     if (state.x10LowOilActive) {
       alarmLedMat.emissive.setHex(0xef4444);

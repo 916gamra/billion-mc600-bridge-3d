@@ -449,28 +449,27 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         positionClass={
-          inspectorOpen ? 'right-4 left-4 lg:left-[444px]' : 'inset-x-3 lg:inset-x-5'
+          inspectorOpen ? 'right-3 left-3 lg:right-5 lg:left-[444px]' : 'inset-x-3 lg:inset-x-5'
         }
         dockTestId="distributor-bottom-dock"
         toggleTestId="distributor-toggle-dock-btn"
         telemetry={
           <>
-            <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300 shrink-0" dir="ltr">
+            <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300 shrink-0 whitespace-nowrap" dir="ltr">
               {telemetry.linePressureBar} Bar
             </span>
             <span className="text-slate-300 dark:text-slate-600">·</span>
-            <span className="text-[11px] text-slate-700 dark:text-slate-200 truncate max-w-[380px]">
+            <span className="text-[11px] text-slate-700 dark:text-slate-200 truncate max-w-[360px]">
               {telemetry.statusArabic}
             </span>
           </>
         }
       >
-        <div className="flex flex-wrap items-stretch gap-2">
+        <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-2">
           <DockSection
             label="وضع الموزع والمحاكاة"
             icon={<Zap className="w-3.5 h-3.5" />}
             accentClass="text-cyan-700 dark:text-cyan-300"
-            className="flex-1 min-w-[360px]"
           >
             <StudioSegmentedCapsules
               ariaLabel="نوع الموزع الهيدروليكي"
@@ -512,7 +511,7 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
                 <div
                   role="group"
                   aria-label="أوامر بوبينات 4/3"
-                  className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5"
+                  className="oneui-capsule-track rounded-[18px] p-1 inline-flex items-center gap-0.5 flex-wrap max-w-full"
                 >
                   {(
                     [
@@ -708,7 +707,7 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
           </DockSection>
         </div>
 
-        <div className="flex flex-wrap items-stretch gap-2">
+        <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-2">
           <DockSection
             label="المقاطع والأعطال"
             icon={<Scissors className="w-3.5 h-3.5" />}
@@ -740,6 +739,7 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
           </DockSection>
 
           <DockCameraRail
+            label="زوايا الكاميرا والوحدات"
             options={CAMERA_PRESETS.map((p) => ({
               id: p.id,
               label: p.label,
@@ -748,7 +748,6 @@ export const DistributorView: React.FC<DistributorViewProps> = ({
             activeId={activePreset}
             onSelect={handleFocusPreset}
             accentClass="text-cyan-700 dark:text-cyan-300"
-            className="flex-1 min-w-[340px]"
           />
         </div>
       </UnifiedControlDock>

@@ -16,6 +16,7 @@ import {
   DockSection,
   UnifiedControlDock,
 } from './UnifiedControlDock';
+import { OneUiRangeSlider } from './OneUiRangeSlider';
 import {
   InspectorDrawerShell,
   InspectorMetricCell,
@@ -342,18 +343,21 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         positionClass={
-          inspectorOpen ? 'right-4 left-4 lg:left-[436px]' : 'inset-x-3 lg:inset-x-5'
+          inspectorOpen ? 'right-3 left-3 lg:right-5 lg:left-[444px]' : 'inset-x-3 lg:inset-x-5'
         }
         dockTestId="radial-control-dock"
         toggleTestId="radial-dock-toggle"
         telemetry={
           <>
-            <span className="font-mono text-amber-700 dark:text-amber-300" dir="ltr">
+            <span className="font-mono text-amber-700 dark:text-amber-300 whitespace-nowrap" dir="ltr">
               {telemetry.torqueNm.toFixed(0)} N·m · {telemetry.rpm.toFixed(1)} RPM ·{' '}
               {telemetry.supplyPressureBar.toFixed(0)} Bar
             </span>
+            <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">
+              ·
+            </span>
             <span
-              className={`font-mono ${
+              className={`font-mono whitespace-nowrap ${
                 drainDanger ? 'text-rose-600 dark:text-rose-300 font-bold' : 'text-emerald-700 dark:text-emerald-300'
               }`}
               dir="ltr"
@@ -363,12 +367,11 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
           </>
         }
       >
-        <div className="flex flex-wrap items-stretch gap-2">
+        <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-2">
           <DockSection
             label="التشغيل والمحاكاة"
             icon={<Power className="w-3.5 h-3.5" />}
             accentClass="text-emerald-700 dark:text-emerald-300"
-            className="flex-1 min-w-[340px]"
           >
             <DockButton
               data-testid="radial-run-btn"
@@ -377,9 +380,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
               onClick={() => setMotorRunning((v) => !v)}
             >
               <Power className="w-3.5 h-3.5" />
-              <span>
-                {motorRunning ? 'إيقاف YV11 (تدوير ON)' : 'تشغيل صمام YV11 (تدوير)'}
-              </span>
+              <span>{motorRunning ? 'إيقاف YV11 (ON)' : 'تشغيل صمام YV11'}</span>
             </DockButton>
 
             <DockButton
@@ -394,8 +395,8 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
               <RefreshCw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
               <span>
                 {direction === 'REVERSE_CHARGE'
-                  ? 'تعمير باكيليت (Dosage · 1 بوبينة ↺)'
-                  : 'اختبار عكسي (Purge يدوي ↻)'}
+                  ? 'تعمير باكيليت ↺'
+                  : 'تفريغ عكسي ↻'}
               </span>
             </DockButton>
 
@@ -405,7 +406,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
               variant={slowMotion ? 'active' : 'default'}
               onClick={() => setSlowMotion((v) => !v)}
             >
-              <span>حركة بطيئة 0.25×</span>
+              <span>بطيء 0.25×</span>
             </DockButton>
           </DockSection>
 
@@ -421,9 +422,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
               onClick={handleToggleCutaway}
             >
               <Scissors className="w-3.5 h-3.5" />
-              <span>
-                {cutawayOpen ? 'إغلاق المقطع الخارجي' : 'فتح المقطع النجمي 3D'}
-              </span>
+              <span>{cutawayOpen ? 'إغلاق المقطع' : 'مقطع نجمي 3D'}</span>
             </DockButton>
 
             <DockButton
@@ -433,42 +432,40 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
               onClick={() => setDrainBlockedFault((v) => !v)}
             >
               <AlertTriangle className="w-3.5 h-3.5" />
-              <span>
-                {drainBlockedFault ? 'إصلاح خط التصريف' : 'اختبار انسداد Drain'}
-              </span>
+              <span>{drainBlockedFault ? 'إصلاح Drain' : 'انسداد Drain'}</span>
             </DockButton>
           </DockSection>
         </div>
 
-        <div className="flex flex-wrap items-stretch gap-2">
+        <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-2">
           <DockSection
-            label="منظّم التدفق 0–10 (Vitesse Vis) · Clapet roue libre · 3 خطوط (P / T / Drain)"
+            label="منظّم التدفق (Vitesse Vis · 0–10)"
             icon={<Sliders className="w-3.5 h-3.5" />}
             accentClass="text-sky-700 dark:text-sky-300"
-            className="flex-1 min-w-[280px]"
           >
-            <div className="flex items-center gap-3 w-full px-1 py-0.5 text-[11px]">
-              <label htmlFor="radial-flow-slider" className="text-slate-700 dark:text-slate-300 shrink-0">
-                تدريج 0–10:
-              </label>
-              <input
-                id="radial-flow-slider"
-                data-testid="radial-flow-slider"
-                type="range"
-                min={20}
-                max={100}
-                step={5}
-                value={flowValvePct}
-                onChange={(e) => setFlowValvePct(Number(e.target.value))}
-                className="flex-1 accent-sky-600 dark:accent-sky-400 cursor-pointer"
-              />
-              <span className="font-mono font-bold text-sky-700 dark:text-sky-300 w-20 text-left" dir="ltr">
-                {(flowValvePct / 10).toFixed(1)} ({flowValvePct}%)
-              </span>
-            </div>
+            <OneUiRangeSlider
+              compact
+              id="radial-flow-slider"
+              testId="radial-flow-slider"
+              label="تدريج صمام التدفق (P / T / Drain)"
+              ariaLabel="منظم التدفق 0 إلى 10 لسرعة اللولب"
+              icon={<Sliders className="w-3.5 h-3.5" />}
+              readout={`${(flowValvePct / 10).toFixed(1)} · ${flowValvePct}%`}
+              min={20}
+              max={100}
+              step={5}
+              value={flowValvePct}
+              onChange={setFlowValvePct}
+              ticks={[
+                { value: 20, label: '2.0' },
+                { value: 60, label: '6.0' },
+                { value: 100, label: '10.0' },
+              ]}
+            />
           </DockSection>
 
           <DockCameraRail
+            label="زوايا الكاميرا والوحدات"
             options={PRESET_BUTTONS.map((btn) => ({
               id: btn.id,
               label: btn.label,

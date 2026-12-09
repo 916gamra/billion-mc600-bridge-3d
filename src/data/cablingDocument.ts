@@ -55,7 +55,15 @@ export type ConductorSection =
   | '6.0'
   | '10.0';
 
-export type JunctionBoxTag = '' | 'JB-01' | 'JB-02' | 'JB-03' | 'JB-04' | 'DIRECT';
+export type JunctionBoxTag =
+  | ''
+  | 'JB-01'
+  | 'JB-02'
+  | 'JB-03'
+  | 'JB-04'
+  | 'JB-05'
+  | 'JB-06'
+  | 'DIRECT';
 
 export type CablingSourceOfTruth = 'MANUAL' | 'FIELD_PHOTO' | 'IMPORTED';
 
@@ -247,6 +255,8 @@ export const JUNCTION_BOX_OPTIONS: readonly { value: JunctionBoxTag; labelAr: st
   { value: 'JB-02', labelAr: 'JB-02 (وحدة الحقن / الفيس)' },
   { value: 'JB-03', labelAr: 'JB-03 (الهيدروليك / التشحيم)' },
   { value: 'JB-04', labelAr: 'JB-04 (صوندات الحرارة TC/PT100)' },
+  { value: 'JB-05', labelAr: 'JB-05 (بوبينات YV · +24V أحمر / -0V أزرق)' },
+  { value: 'JB-06', labelAr: 'JB-06 (قدرة 380V محرك ومقاومات + 220V تشحيم)' },
 ];
 
 export const SOURCE_OF_TRUTH_LABELS_AR: Record<CablingSourceOfTruth, string> = {
@@ -1255,6 +1265,8 @@ const VALID_JBS = new Set<JunctionBoxTag>([
   'JB-02',
   'JB-03',
   'JB-04',
+  'JB-05',
+  'JB-06',
 ]);
 const VALID_SOURCES = new Set<CablingSourceOfTruth>([
   'MANUAL',

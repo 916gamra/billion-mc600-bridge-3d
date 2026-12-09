@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { Wrench, X } from 'lucide-react';
 import {
   CABINET_SCHEMA,
   CabinetWire,
@@ -52,6 +53,10 @@ import {
   setCameraSensitivity,
   subscribeCameraSensitivity,
 } from './utils/cameraSensitivity';
+import {
+  SUB_ASSEMBLY_WIP_NOTICE_AR,
+  isSubAssemblyWipWorkspace,
+} from './utils/workspaceNotice';
 
 const loadMachineView = () => import('./components/MachineView');
 const loadLubricationPumpView = () => import('./components/LubricationPumpView');
@@ -141,6 +146,7 @@ export default function App() {
   }, []);
 
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceMode>('ARMOIRE');
+  const [wipNoticeDismissed, setWipNoticeDismissed] = useState(false);
   const [machineInspectorOpen, setMachineInspectorOpen] = useState(false);
   const [lubeInspectorOpen, setLubeInspectorOpen] = useState(false);
   const [radialMotorInspectorOpen, setRadialMotorInspectorOpen] = useState(false);
@@ -786,6 +792,42 @@ export default function App() {
         onChangeCameraSensitivity={handleChangeCameraSensitivity}
         onResetCameraSensitivity={handleResetCameraSensitivity}
       />
+
+      {/* Work-in-Progress Notice Capsule — strictly for the 6 Sub-Assembly Tabs only */}
+      {isSubAssemblyWipWorkspace(activeWorkspace) && !wipNoticeDismissed && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="sub-assembly-wip-banner"
+          data-workspace={activeWorkspace}
+          className="fixed top-[74px] inset-x-3 lg:inset-x-5 z-20 pointer-events-none flex justify-center"
+        >
+          <div className="pointer-events-auto w-full max-w-[760px] rounded-[24px] md:rounded-full px-3.5 py-2 flex items-center justify-between gap-3 bg-white/95 dark:bg-[#17202c]/95 border border-amber-500/40 dark:border-amber-400/35 shadow-[0_12px_30px_-10px_rgba(15,23,42,0.32)]">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <span className="w-8 h-8 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-700 dark:bg-amber-400/15 dark:border-amber-400/35 dark:text-amber-300 inline-flex items-center justify-center shrink-0">
+                <Wrench className="w-4 h-4" />
+              </span>
+              <div className="min-w-0 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+                <span className="inline-flex w-fit items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-800 dark:bg-amber-400/18 dark:text-amber-200 shrink-0">
+                  {SUB_ASSEMBLY_WIP_NOTICE_AR.badge}
+                </span>
+                <p className="text-[11px] sm:text-xs font-medium text-slate-800 dark:text-slate-200 leading-snug">
+                  {SUB_ASSEMBLY_WIP_NOTICE_AR.message}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="sub-assembly-wip-dismiss"
+              aria-label={SUB_ASSEMBLY_WIP_NOTICE_AR.dismissAriaLabel}
+              onClick={() => setWipNoticeDismissed(true)}
+              className="w-8 h-8 rounded-full inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-900/[0.08] dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Non-intrusive Offline Mode Indicator */}
       <OfflineIndicator />

@@ -791,7 +791,7 @@ export const CablingPickAuditTab: React.FC<CablingPickAuditTabProps> = ({
           </li>
           <li>
             <strong className="text-slate-900 dark:text-slate-100">افصل الميدان عن الخزانة:</strong>{' '}
-            سجّل حساسات <span className="font-mono">XV-01..XV-33</span> تحت نطاق «ميدان الآلة» مع رقم علبة التجميع (<span className="font-mono">JB-01..JB-04</span>) ووسم الكابل.
+            سجّل حساسات <span className="font-mono">XV-01..XV-33</span> وبوبينات <span className="font-mono">YV</span> والقدرة تحت نطاق «ميدان الآلة» مع رقم علبة التجميع (<span className="font-mono">JB-01..JB-06</span>) ووسم الكابل.
           </li>
           <li>
             <strong className="text-slate-900 dark:text-slate-100">احفظ وصدّر دورياً:</strong>{' '}

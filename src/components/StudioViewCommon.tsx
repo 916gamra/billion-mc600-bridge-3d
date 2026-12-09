@@ -413,7 +413,7 @@ export function StudioSegmentedCapsules<T extends string>({
   activeId,
   onSelect,
   dir,
-  className = 'oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5 flex-wrap max-w-full',
+  className = 'oneui-capsule-track rounded-[18px] p-1 inline-flex items-center gap-0.5 flex-wrap max-w-full',
   itemClassName = 'h-7 px-2.5 rounded-full text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap shrink-0',
   getActiveClass,
 }: StudioSegmentedCapsulesProps<T>) {

@@ -36,7 +36,9 @@ export type MachineCameraPresetId =
   | 'JB_CLAMPING'
   | 'JB_INJECTION'
   | 'JB_HYDRAULIC'
-  | 'JB_THERMAL';
+  | 'JB_THERMAL'
+  | 'JB_SOLENOIDS'
+  | 'JB_POWER';
 
 export type SafetyDoorsMode = 'CLOSED' | 'OPEN' | 'HIDDEN';
 

@@ -93,8 +93,10 @@ const MACHINE_CAMERA_PRESETS: Record<
   HYDRAULIC: { pos: [2.35, 2.55, 8.9], target: [1.55, 1.02, 0.05] },
   JB_CLAMPING: { pos: [-3.95, 1.48, 3.25], target: [-4.08, 0.94, 1.04] },
   JB_INJECTION: { pos: [5.55, 2.42, 3.35], target: [5.75, 1.98, 1.02] },
-  JB_HYDRAULIC: { pos: [0.35, 1.18, 3.15], target: [0.25, 0.78, 1.04] },
+  JB_HYDRAULIC: { pos: [0.35, 1.05, 3.25], target: [0.25, 0.64, 1.08] },
   JB_THERMAL: { pos: [1.55, 1.42, 4.95], target: [1.55, 0.82, 1.05] },
+  JB_SOLENOIDS: { pos: [-0.62, 1.08, 3.35], target: [-0.68, 0.62, 1.24] },
+  JB_POWER: { pos: [2.22, 1.08, 3.45], target: [2.14, 0.62, 1.24] },
 };
 
 
@@ -318,6 +320,8 @@ export class MachineSceneController {
       'JunctionBox_JB-02',
       'JunctionBox_JB-03',
       'JunctionBox_JB-04',
+      'JunctionBox_JB-05',
+      'JunctionBox_JB-06',
       'MassivePlungerCylinderHousing',
     ]);
     this.machine.rootGroup.traverse((obj) => {

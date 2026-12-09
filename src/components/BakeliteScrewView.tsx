@@ -15,6 +15,7 @@ import {
   DockSection,
   UnifiedControlDock,
 } from './UnifiedControlDock';
+import { OneUiRangeSlider } from './OneUiRangeSlider';
 import {
   InspectorDrawerShell,
   InspectorMetricCell,
@@ -442,31 +443,32 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         positionClass={
-          inspectorOpen ? 'right-4 left-4 lg:left-[440px]' : 'inset-x-3 lg:inset-x-5'
+          inspectorOpen ? 'right-3 left-3 lg:right-5 lg:left-[444px]' : 'inset-x-3 lg:inset-x-5'
         }
         dockTestId="screw-control-dock"
         toggleTestId="screw-dock-toggle"
         telemetry={
           <>
-            <span className="font-mono text-slate-800 dark:text-slate-200" dir="ltr">
+            <span className="font-mono text-slate-800 dark:text-slate-200 whitespace-nowrap" dir="ltr">
               OIL {oilTempSetpointC}°C ({telemetry.oilFlowLpm.toFixed(1)} L/m) → MELT{' '}
               {telemetry.meltTempC.toFixed(1)}°C
             </span>
-            <span className="font-mono text-sky-700 dark:text-sky-300" dir="ltr">
-              VIS: {telemetry.screwMotorRpm === 0 ? '0 RPM' : `${telemetry.screwMotorRpm} RPM (عكسي)`} · MATELAS:{' '}
+            <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">
+              ·
+            </span>
+            <span className="font-mono text-sky-700 dark:text-sky-300 whitespace-nowrap" dir="ltr">
+              VIS: {telemetry.screwMotorRpm === 0 ? '0 RPM' : `${telemetry.screwMotorRpm} RPM`} · MATELAS:{' '}
               {Math.round(telemetry.meltCushionNorm * 120)}mm · MOULE:{' '}
-              {Math.round(telemetry.moldFillNorm * 100)}% · TRÉMIE:{' '}
-              {Math.round(telemetry.hopperPowderNorm * 100)}%
+              {Math.round(telemetry.moldFillNorm * 100)}%
             </span>
           </>
         }
       >
-        <div className="flex flex-wrap items-stretch gap-2">
+        <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-2">
           <DockSection
             label="مراحل الحقن والمحاكاة"
             icon={<Play className="w-3.5 h-3.5" />}
             accentClass="text-amber-700 dark:text-amber-300"
-            className="flex-1 min-w-[440px]"
           >
             <DockButton
               data-testid="screw-auto-cycle-btn"
@@ -577,78 +579,67 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
           </DockSection>
         </div>
 
-        <div className="flex flex-wrap items-stretch gap-2">
+        <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-2">
           <DockSection
             label="ضبط الحرارة والضغط المعاكس"
             icon={<Sliders className="w-3.5 h-3.5" />}
             accentClass="text-orange-700 dark:text-orange-300"
-            className="flex-1 min-w-[360px]"
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full px-1 py-0.5 text-[11px]">
-              <div className="flex items-center gap-2">
-                <label
-                  htmlFor="screw-oil-temp-slider"
-                  className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-300 shrink-0"
-                >
-                  <Thermometer className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" />
-                  <span>الزيت (80–100°C):</span>
-                </label>
-                <input
-                  id="screw-oil-temp-slider"
-                  data-testid="screw-oil-temp-slider"
-                  type="range"
-                  min={50}
-                  max={125}
-                  step={1}
-                  value={oilTempSetpointC}
-                  onChange={(e) => {
-                    const val = Number(e.target.value);
-                    setCooldown50Mode(val <= 55);
-                    setOilTempSetpointC(val);
-                  }}
-                  className="flex-1 accent-orange-500 dark:accent-orange-400 cursor-pointer"
-                />
-                <span
-                  className={`font-mono w-10 text-left font-bold ${
-                    oilTempSetpointC >= 112
-                      ? 'text-rose-600 dark:text-rose-300'
-                      : oilTempSetpointC >= 80 && oilTempSetpointC <= 100
-                        ? 'text-emerald-700 dark:text-emerald-300'
-                        : 'text-amber-700 dark:text-amber-300'
-                  }`}
-                  dir="ltr"
-                >
-                  {oilTempSetpointC}°C
-                </span>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full min-w-0">
+              <OneUiRangeSlider
+                compact
+                id="screw-oil-temp-slider"
+                testId="screw-oil-temp-slider"
+                label="حرارة الزيت (80–100°C)"
+                ariaLabel="درجة حرارة زيت تسخين الأسطوانة"
+                icon={<Thermometer className="w-3.5 h-3.5" />}
+                readout={`${oilTempSetpointC}°C`}
+                readoutTone={
+                  oilTempSetpointC >= 112
+                    ? 'danger'
+                    : oilTempSetpointC >= 80 && oilTempSetpointC <= 100
+                      ? 'ok'
+                      : 'warn'
+                }
+                min={50}
+                max={125}
+                step={1}
+                value={oilTempSetpointC}
+                onChange={(val) => {
+                  setCooldown50Mode(val <= 55);
+                  setOilTempSetpointC(val);
+                }}
+                ticks={[
+                  { value: 50, label: '50°' },
+                  { value: 90, label: '90°' },
+                  { value: 125, label: '125°' },
+                ]}
+              />
 
-              <div className="flex items-center gap-2">
-                <label
-                  htmlFor="screw-backpressure-slider"
-                  className="inline-flex items-center gap-1 text-slate-700 dark:text-slate-300 shrink-0"
-                >
-                  <Sliders className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                  <span>الضغط المعاكس:</span>
-                </label>
-                <input
-                  id="screw-backpressure-slider"
-                  data-testid="screw-backpressure-slider"
-                  type="range"
-                  min={5}
-                  max={35}
-                  step={1}
-                  value={backPressureBar}
-                  onChange={(e) => setBackPressureBar(Number(e.target.value))}
-                  className="flex-1 accent-sky-600 dark:accent-sky-400 cursor-pointer"
-                />
-                <span className="font-mono font-bold text-sky-700 dark:text-sky-300 w-12 text-left" dir="ltr">
-                  {backPressureBar} Bar
-                </span>
-              </div>
+              <OneUiRangeSlider
+                compact
+                id="screw-backpressure-slider"
+                testId="screw-backpressure-slider"
+                label="الضغط المعاكس"
+                ariaLabel="الضغط المعاكس أثناء التعمار"
+                icon={<Sliders className="w-3.5 h-3.5" />}
+                readout={`${backPressureBar} Bar`}
+                min={5}
+                max={35}
+                step={1}
+                value={backPressureBar}
+                onChange={setBackPressureBar}
+                ticks={[
+                  { value: 5, label: '5' },
+                  { value: 20, label: '20' },
+                  { value: 35, label: '35 Bar' },
+                ]}
+              />
             </div>
           </DockSection>
 
           <DockCameraRail
+            label="زوايا الكاميرا والوحدات"
             options={PRESET_BUTTONS.map((btn) => ({
               id: btn.id,
               label: btn.label,

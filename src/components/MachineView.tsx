@@ -68,11 +68,17 @@ import {
   JunctionBoxId,
   MACHINE_FIELD_SENSORS,
   MACHINE_JUNCTION_BOXES,
+  MACHINE_POWER_CIRCUITS,
+  MACHINE_SOLENOID_CIRCUITS,
   THERMAL_PROBE_REFERENCE_PHOTOS,
   findFieldSensorByXvCode,
   findJunctionBoxById,
+  getPowerCircuitsByJunctionBox,
   getSensorsByJunctionBox,
+  getSolenoidsByJunctionBox,
   isFieldSensorLiveActive,
+  isPowerCircuitLiveActive,
+  isSolenoidCircuitLiveActive,
 } from '../data/machineSensorWiring';
 import {
   MachineHoverInfo,
@@ -616,6 +622,48 @@ export const MachineView: React.FC<MachineViewProps> = ({
     );
   }, [selectedBoxFilter, sensorSearchQuery]);
 
+  const filteredSolenoids = useMemo(() => {
+    const base =
+      selectedBoxFilter === 'ALL'
+        ? MACHINE_SOLENOID_CIRCUITS
+        : getSolenoidsByJunctionBox(selectedBoxFilter);
+    const q = sensorSearchQuery.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (c) =>
+        c.yvCode.toLowerCase().includes(q) ||
+        c.plcOutput.toLowerCase().includes(q) ||
+        c.arabicName.toLowerCase().includes(q) ||
+        c.frenchName.toLowerCase().includes(q) ||
+        c.wirePlus.terminalCode.toLowerCase().includes(q) ||
+        c.wireMinus.terminalCode.toLowerCase().includes(q) ||
+        c.boxId.toLowerCase().includes(q),
+    );
+  }, [selectedBoxFilter, sensorSearchQuery]);
+
+  const filteredPowerCircuits = useMemo(() => {
+    const base =
+      selectedBoxFilter === 'ALL'
+        ? MACHINE_POWER_CIRCUITS
+        : getPowerCircuitsByJunctionBox(selectedBoxFilter);
+    const q = sensorSearchQuery.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (c) =>
+        c.circuitId.toLowerCase().includes(q) ||
+        c.armoireSource.toLowerCase().includes(q) ||
+        c.arabicName.toLowerCase().includes(q) ||
+        c.frenchName.toLowerCase().includes(q) ||
+        c.cableSectionSpec.toLowerCase().includes(q) ||
+        c.boxId.toLowerCase().includes(q) ||
+        c.conductors.some(
+          (w) =>
+            w.terminalCode.toLowerCase().includes(q) ||
+            w.phaseLabel.toLowerCase().includes(q),
+        ),
+    );
+  }, [selectedBoxFilter, sensorSearchQuery]);
+
   const activeBoxSpec = useMemo(
     () =>
       selectedBoxFilter === 'ALL'
@@ -691,6 +739,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
       data-hopper-powder-pct={String(Math.round(telemetry.hopperPowderNorm * 100))}
       data-part-drop={telemetry.ejectedPartDropNorm.toFixed(2)}
       data-xv-sensor-count={String(MACHINE_FIELD_SENSORS.length)}
+      data-yv-solenoid-count={String(MACHINE_SOLENOID_CIRCUITS.length)}
+      data-power-circuit-count={String(MACHINE_POWER_CIRCUITS.length)}
       data-junction-box-count={String(MACHINE_JUNCTION_BOXES.length)}
       className="relative w-full h-full overflow-hidden bg-[#0d1219]"
     >
@@ -870,7 +920,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
         ariaLabel="مفتش أجزاء آلة BILLION H 485/140"
         widthClass="w-[444px]"
         title="آلة BILLION H 485/140"
-        subtitle={`Hydro-Mechanical · Plongeur 140T · ${MACHINE_PARTS.length} Assemblies · ${MACHINE_FIELD_SENSORS.length} XV`}
+        subtitle={`Hydro-Mechanical · 6 JB · ${MACHINE_FIELD_SENSORS.length} XV · ${MACHINE_SOLENOID_CIRCUITS.length} YV · ${MACHINE_POWER_CIRCUITS.length} PWR`}
         icon={<Cpu className="w-4 h-4" />}
         iconToneClass="bg-rose-500/12 text-rose-700 border-rose-500/25 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25"
         activeTab={drawerTab}
@@ -881,8 +931,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
           { id: 'TELEMETRY', label: 'PLC والضبط', testId: 'machine-tab-telemetry' },
           {
             id: 'SENSORS',
-            label: 'حساسات XV',
-            count: MACHINE_FIELD_SENSORS.length,
+            label: 'الصناديق والأسلاك',
+            count: MACHINE_JUNCTION_BOXES.length,
             testId: 'machine-tab-sensors',
           },
           { id: 'PART', label: 'فحص الجزء', testId: 'machine-tab-part' },
@@ -1353,10 +1403,10 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
         {drawerTab === 'SENSORS' && (
           <div data-testid="machine-sensors-panel" className="space-y-3">
-            {/* 4 External IP65 Junction Boxes Selector & 3D Camera Zoom */}
+            {/* 6 External IP65 Junction Boxes Selector & 3D Camera Zoom */}
             <InspectorSection
               title="صناديق التجميع الخارجية IP65 (Boîtes à borniers)"
-              meta={`${MACHINE_FIELD_SENSORS.length} XV · ${MACHINE_FIELD_SENSORS.length * 2} سلك`}
+              meta={`${MACHINE_JUNCTION_BOXES.length} صناديق · ${MACHINE_FIELD_SENSORS.length} XV · ${MACHINE_SOLENOID_CIRCUITS.length} YV · ${MACHINE_POWER_CIRCUITS.length} قدرة`}
               icon={<Cable className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />}
             >
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
@@ -1374,19 +1424,39 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span>كل الحساسات والصوندات</span>
+                    <span>كل الدوائر: الحساسات والبوبينات والقدرة</span>
                     <span className="font-mono text-[10px]" dir="ltr">
-                      {MACHINE_FIELD_SENSORS.length} XV
+                      {MACHINE_FIELD_SENSORS.length} XV · {MACHINE_SOLENOID_CIRCUITS.length} YV · {MACHINE_POWER_CIRCUITS.length} PWR
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    {MACHINE_JUNCTION_BOXES.length} صناديق · {MACHINE_FIELD_SENSORS.length} غورجي وصوندة ({MACHINE_FIELD_SENSORS.length * 2} سلك IN/OUT)
+                    {MACHINE_JUNCTION_BOXES.length} صناديق · حساسات IN/OUT · بوبينات YV (+V/-V) · قدرة 380V و 220V
                   </div>
                 </button>
 
                 {MACHINE_JUNCTION_BOXES.map((box) => {
                   const active = selectedBoxFilter === box.id;
                   const boxSensors = getSensorsByJunctionBox(box.id);
+                  const boxSolenoids = getSolenoidsByJunctionBox(box.id);
+                  const boxPowers = getPowerCircuitsByJunctionBox(box.id);
+                  const countBadge =
+                    box.boxKind === 'SOLENOIDS_YV'
+                      ? `${boxSolenoids.length} YV`
+                      : box.boxKind === 'POWER_380_220'
+                        ? `${boxPowers.length} PWR`
+                        : `${boxSensors.length} XV`;
+                  const shortCaption =
+                    box.id === 'JB-01'
+                      ? 'مؤخرة الآلة والركبة'
+                      : box.id === 'JB-02'
+                        ? 'مقدمة الطاولة والحقن'
+                        : box.id === 'JB-03'
+                          ? 'الهيدروليك وتشحيم XV'
+                          : box.id === 'JB-04'
+                            ? 'صوندات الحرارة K4/K5 وخزان الزيت'
+                            : box.id === 'JB-05'
+                              ? 'بوبينات YV + بوبينة التشحيم'
+                              : 'قدرة 380V محرك ومقاومات + 220V تشحيم';
                   return (
                     <div
                       key={box.id}
@@ -1414,17 +1484,11 @@ export const MachineView: React.FC<MachineViewProps> = ({
                             {box.id}
                           </span>
                           <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400" dir="ltr">
-                            {boxSensors.length} XV
+                            {countBadge}
                           </span>
                         </div>
                         <div className="text-[10px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
-                          {box.id === 'JB-01'
-                            ? 'مؤخرة الآلة والركبة'
-                            : box.id === 'JB-02'
-                              ? 'مقدمة الطاولة والحقن'
-                              : box.id === 'JB-03'
-                                ? 'الهيدروليك والتشحيم'
-                                : 'صوندات الحرارة K4/K5 وخزان الزيت'}
+                          {shortCaption}
                         </div>
                       </button>
                       <button
@@ -1540,21 +1604,26 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
             {/* Color Key & Search Filter */}
             <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 text-[10px]">
-                <span className="inline-flex items-center gap-1.5 text-slate-900 dark:text-slate-100 font-semibold">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-2.5 py-2 rounded-xl bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 text-[10px]">
+                <span className="inline-flex items-center gap-1 text-slate-900 dark:text-slate-100 font-semibold">
                   <span className="w-2.5 h-2.5 rounded-full bg-slate-950 ring-1 ring-slate-400/70 inline-block" />
-                  <span>سلك IN (أسود)</span>
+                  <span>XV IN أسود</span>
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-amber-900 dark:text-yellow-300 font-semibold">
+                <span className="inline-flex items-center gap-1 text-amber-900 dark:text-yellow-300 font-semibold">
                   <span className="w-2.5 h-2.5 rounded-full bg-yellow-400 ring-1 ring-yellow-600/40 inline-block" />
-                  <span>سلك OUT (أصفر)</span>
+                  <span>XV OUT أصفر</span>
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-semibold">
-                  <span className="w-3.5 h-2 rounded-sm bg-neutral-900 border border-slate-500 inline-block" />
-                  <span>غورجي أسود + حلقة تتبع</span>
+                <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-400 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 ring-1 ring-red-700/40 inline-block" />
+                  <span>YV +V أحمر</span>
                 </span>
-                <span className="inline-flex items-center gap-1 text-lime-700 dark:text-lime-300 font-mono font-bold" dir="ltr">
-                  PE
+                <span className="inline-flex items-center gap-1 text-blue-700 dark:text-blue-400 font-semibold">
+                  <span className="w-2.5 h-2.5 rounded-full bg-blue-500 ring-1 ring-blue-700/40 inline-block" />
+                  <span>YV -V أزرق</span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-orange-800 dark:text-orange-300 font-semibold" dir="ltr">
+                  <span className="w-2.5 h-2.5 rounded-full bg-orange-500 inline-block" />
+                  <span>380V (L1·L2·L3) · 220V (P1·N)</span>
                 </span>
               </div>
 
@@ -1565,7 +1634,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   data-testid="sensor-xv-search-input"
                   value={sensorSearchQuery}
                   onChange={(e) => setSensorSearchQuery(e.target.value)}
-                  placeholder="بحث برمز XV-31 أو SONDE_HUILE أو B32-IN..."
+                  placeholder="بحث برمز XV أو YV3 أو YV-LUBE أو PWR-M1 أو 380V..."
                   className="w-full pr-8 pl-3 py-1.5 rounded-xl text-xs bg-white/90 border border-slate-900/[0.12] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 dark:bg-[#0d1420] dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
@@ -1723,9 +1792,249 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 );
               })}
 
-              {filteredFieldSensors.length === 0 && (
+              {/* JB-05 Solenoid Valve Coils (+V Red / -V Blue) */}
+              {filteredSolenoids.length > 0 && (
+                <div className="space-y-2 pt-1" data-testid="solenoid-yv-list">
+                  <div className="flex items-center justify-between px-1 text-[11px] font-bold text-red-700 dark:text-red-300">
+                    <span>بوبينات الصمامات الكهربائية YV + بوبينة التشحيم (JB-05)</span>
+                    <span className="font-mono text-[10px]" dir="ltr">
+                      {filteredSolenoids.length} YV · +V / -V
+                    </span>
+                  </div>
+                  {filteredSolenoids.map((circuit) => {
+                    const liveOn = isSolenoidCircuitLiveActive(circuit, telemetry);
+                    const isLube = circuit.mountLocation === 'LUBE_PUMP_INTERNAL';
+                    return (
+                      <div
+                        key={circuit.yvCode}
+                        data-testid={`solenoid-card-${circuit.yvCode}`}
+                        onClick={() => {
+                          setSelectedPartId(circuit.machinePartId);
+                          handleFocusPreset('JB_SOLENOIDS');
+                        }}
+                        className="rounded-2xl border p-2.5 space-y-2 transition-colors cursor-pointer bg-white/85 border-slate-900/[0.08] hover:border-red-500/45 dark:bg-[#131b27] dark:border-slate-800/90 dark:hover:border-red-400/50"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center flex-wrap gap-1.5">
+                              <span
+                                className="px-1.5 py-0.5 rounded-md bg-red-500 text-white font-mono text-[11px] font-extrabold tracking-tight"
+                                dir="ltr"
+                              >
+                                {circuit.yvCode}
+                              </span>
+                              <span
+                                className="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold border border-red-500/45 text-red-600 dark:text-red-300"
+                                dir="ltr"
+                              >
+                                {circuit.boxId}
+                              </span>
+                              <span
+                                className="px-1.5 py-0.5 rounded-md bg-slate-900/[0.07] dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-mono text-[10px] font-bold"
+                                dir="ltr"
+                              >
+                                PLC {circuit.plcOutput}
+                              </span>
+                              {isLube && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
+                                  بوبينة داخلية — مضخة التشحيم
+                                </span>
+                              )}
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-neutral-900/90 text-slate-100 border border-slate-700 text-[10px] font-medium">
+                                <span
+                                  className="w-2 h-2 rounded-full shrink-0 ring-1 ring-white/40"
+                                  style={{ backgroundColor: circuit.conduitMarker.colorHex }}
+                                />
+                                <span>{circuit.conduitMarker.colorNameAr}</span>
+                              </span>
+                            </div>
+                            <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-1 leading-snug">
+                              {circuit.arabicName}
+                            </div>
+                            <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">
+                              {circuit.frenchName}
+                            </div>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold shrink-0 border ${
+                              liveOn
+                                ? 'bg-red-500/15 border-red-500/50 text-red-700 dark:bg-red-500/20 dark:border-red-400/60 dark:text-red-200'
+                                : 'bg-slate-900/[0.05] border-slate-900/[0.1] text-slate-500 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-400'
+                            }`}
+                            dir="ltr"
+                          >
+                            {liveOn ? '● ON' : '○ OFF'}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                          <div className="rounded-lg bg-red-500/[0.10] border border-red-500/35 dark:bg-red-500/12 dark:border-red-500/35 px-2 py-1.5 space-y-0.5">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-bold text-red-900 dark:text-red-200">
+                                سلك +V (أحمر)
+                              </span>
+                              <span className="font-mono font-extrabold text-red-700 dark:text-red-300" dir="ltr">
+                                {circuit.wirePlus.terminalCode}
+                              </span>
+                            </div>
+                            <div className="font-mono text-slate-700 dark:text-slate-300 truncate" dir="ltr">
+                              {circuit.wirePlus.coilPin}
+                            </div>
+                            <div className="flex items-center gap-1 text-slate-700 dark:text-slate-300 truncate">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: circuit.wirePlus.colorHex }}
+                              />
+                              <span className="truncate">{circuit.wirePlus.colorName}</span>
+                            </div>
+                          </div>
+
+                          <div className="rounded-lg bg-blue-500/[0.10] border border-blue-500/35 dark:bg-blue-500/12 dark:border-blue-500/35 px-2 py-1.5 space-y-0.5">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-bold text-blue-900 dark:text-blue-200">
+                                سلك -V (أزرق)
+                              </span>
+                              <span className="font-mono font-extrabold text-blue-700 dark:text-blue-300" dir="ltr">
+                                {circuit.wireMinus.terminalCode}
+                              </span>
+                            </div>
+                            <div className="font-mono text-slate-700 dark:text-slate-300 truncate" dir="ltr">
+                              {circuit.wireMinus.coilPin}
+                            </div>
+                            <div className="flex items-center gap-1 text-slate-700 dark:text-slate-300 truncate">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: circuit.wireMinus.colorHex }}
+                              />
+                              <span className="truncate">{circuit.wireMinus.colorName}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="text-[10px] text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-900/[0.06] dark:border-slate-800 pt-1.5">
+                          {circuit.routingNoteArabic}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* JB-06 Machine Power Circuits (380V 3Ph 3-Wire + 220V P1/N) */}
+              {filteredPowerCircuits.length > 0 && (
+                <div className="space-y-2 pt-1" data-testid="power-circuits-list">
+                  <div className="flex items-center justify-between px-1 text-[11px] font-bold text-orange-700 dark:text-orange-300">
+                    <span>دوائر القدرة الكهربائية 380V ثلاثي الطور و 220V (JB-06)</span>
+                    <span className="font-mono text-[10px]" dir="ltr">
+                      {filteredPowerCircuits.length} PWR
+                    </span>
+                  </div>
+                  {filteredPowerCircuits.map((circuit) => {
+                    const liveOn = isPowerCircuitLiveActive(circuit, telemetry);
+                    const is380 = circuit.voltage === '380V_3PH';
+                    return (
+                      <div
+                        key={circuit.circuitId}
+                        data-testid={`power-card-${circuit.circuitId}`}
+                        onClick={() => {
+                          setSelectedPartId(circuit.machinePartId);
+                          handleFocusPreset('JB_POWER');
+                        }}
+                        className="rounded-2xl border p-2.5 space-y-2 transition-colors cursor-pointer bg-white/85 border-orange-500/25 hover:border-orange-500/60 dark:bg-[#131b27] dark:border-orange-500/30 dark:hover:border-orange-400/60"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center flex-wrap gap-1.5">
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md font-mono text-[11px] font-extrabold tracking-tight ${
+                                  is380
+                                    ? 'bg-orange-500 text-white'
+                                    : 'bg-sky-500 text-white'
+                                }`}
+                                dir="ltr"
+                              >
+                                {circuit.circuitId}
+                              </span>
+                              <span
+                                className="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold border border-orange-500/45 text-orange-700 dark:text-orange-300"
+                                dir="ltr"
+                              >
+                                {is380 ? '380V 3Ph (3 أسلاك)' : '220V 1Ph (P1 + N)'}
+                              </span>
+                              <span
+                                className="px-1.5 py-0.5 rounded-md bg-slate-900/[0.07] dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-mono text-[10px] font-bold"
+                                dir="ltr"
+                              >
+                                {circuit.boxId}
+                              </span>
+                              {circuit.kinematicMount === 'MOVING_PLATEN' && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
+                                  غورجي مرن متحرك
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-1 leading-snug">
+                              {circuit.arabicName}
+                            </div>
+                            <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">
+                              {circuit.armoireSource} · {circuit.cableSectionSpec}
+                            </div>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold shrink-0 border ${
+                              liveOn
+                                ? 'bg-orange-500/15 border-orange-500/50 text-orange-800 dark:bg-orange-500/20 dark:border-orange-400/60 dark:text-orange-200'
+                                : 'bg-slate-900/[0.05] border-slate-900/[0.1] text-slate-500 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-400'
+                            }`}
+                            dir="ltr"
+                          >
+                            {liveOn ? '● LIVE' : '○ OFF'}
+                          </span>
+                        </div>
+
+                        <div
+                          className={`grid gap-1.5 text-[10px] ${
+                            circuit.conductors.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+                          }`}
+                        >
+                          {circuit.conductors.map((wire) => (
+                            <div
+                              key={wire.terminalCode}
+                              className="rounded-lg bg-slate-900/[0.05] border border-slate-900/[0.14] dark:bg-slate-950/85 dark:border-slate-700 px-2 py-1.5 space-y-0.5"
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-mono font-extrabold text-slate-900 dark:text-slate-100" dir="ltr">
+                                  {wire.phaseLabel}
+                                </span>
+                                <span className="font-mono text-[9px] text-slate-500 dark:text-slate-400" dir="ltr">
+                                  {wire.terminalCode}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1 text-slate-700 dark:text-slate-300 truncate">
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-slate-400/60"
+                                  style={{ backgroundColor: wire.colorHex }}
+                                />
+                                <span className="truncate">{wire.colorName}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="text-[10px] text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-900/[0.06] dark:border-slate-800 pt-1.5">
+                          {circuit.routingNoteArabic}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {filteredFieldSensors.length === 0 &&
+                filteredSolenoids.length === 0 &&
+                filteredPowerCircuits.length === 0 && (
                 <div className="rounded-xl bg-slate-900/[0.04] dark:bg-[#0d1420] p-4 text-center text-xs text-slate-500 dark:text-slate-400">
-                  لا يوجد حساس يطابق البحث الحالي.
+                  لا توجد دائرة أو حساس يطابق البحث الحالي.
                 </div>
               )}
             </div>

@@ -1,13 +1,23 @@
 import type { MachineCameraPresetId, MachinePartId } from './machineSchema';
 import type { MachineKinematicSnapshot } from '../three/machineKinematics';
 
-export type JunctionBoxId = 'JB-01' | 'JB-02' | 'JB-03' | 'JB-04';
+export type JunctionBoxId =
+  | 'JB-01'
+  | 'JB-02'
+  | 'JB-03'
+  | 'JB-04'
+  | 'JB-05'
+  | 'JB-06';
+
+export type JunctionBoxKind = 'SENSORS' | 'SOLENOIDS_YV' | 'POWER_380_220';
 
 export type SensorZoneId =
   | 'CLAMPING_REAR'
   | 'INJECTION_FRONT'
   | 'HYDRAULIC_LUBE'
-  | 'THERMAL_SONDES';
+  | 'THERMAL_SONDES'
+  | 'SOLENOID_VALVES'
+  | 'MACHINE_POWER';
 
 export type FieldSensorKind =
   | 'LIMIT_SWITCH'
@@ -92,6 +102,7 @@ export interface MachineFieldSensorSpec {
 
 export interface JunctionBoxSpec {
   id: JunctionBoxId;
+  boxKind: JunctionBoxKind;
   zoneId: SensorZoneId;
   partId: MachinePartId;
   arabicTitle: string;
@@ -102,9 +113,9 @@ export interface JunctionBoxSpec {
   worldPosition: { x: number; y: number; z: number };
   /** Enclosure dimensions (width, height, depth) */
   dimensions: { w: number; h: number; d: number };
-  /** Number of M20 sensor cable glands along bottom/top edges */
+  /** Number of cable glands along bottom/top edges */
   glandCount: number;
-  /** Total DIN-rail modular screw terminals (2 per sensor + 2 PE earth clamps) */
+  /** Total DIN-rail modular screw terminals */
   terminalCount: number;
   /** Dedicated camera preset focusing cleanly on this junction box */
   cameraPreset: MachineCameraPresetId;
@@ -112,6 +123,88 @@ export interface JunctionBoxSpec {
   trunkCableSpec: string;
   /** Enclosure ingress protection & hardware spec */
   enclosureSpec: string;
+}
+
+export interface SolenoidConductorSpec {
+  /** Exact DIN terminal code inside JB-05 (e.g. "Y01-+", "Y01--") */
+  terminalCode: string;
+  /** DIN 43650 / coil pin number ("Pin 1 (+V)" / "Pin 2 (-V)") */
+  coilPin: string;
+  /** Polarity label */
+  polarity: '+V' | '-V';
+  /** Arabic/French insulation color label */
+  colorName: string;
+  /** Strict hex color: Red (#ef4444) for +V, Blue (#3b82f6) for -V */
+  colorHex: string;
+}
+
+export interface MachineSolenoidCircuitSpec {
+  /** Official solenoid valve coil tag (YV3..YV27, YP1, YV17, YV-LUBE) */
+  yvCode: string;
+  /** Always JB-05 */
+  boxId: 'JB-05';
+  /** Target MC600AM / EK112T output channel */
+  plcOutput: string;
+  /** Associated 3D MachinePartId for cross-highlighting */
+  machinePartId: MachinePartId;
+  /** Arabic technical name */
+  arabicName: string;
+  /** French industrial designation */
+  frenchName: string;
+  /** Physical mounting location */
+  mountLocation: 'MANIFOLD_UPPER' | 'MANIFOLD_LOWER' | 'MANIFOLD_TOP_RELIEF' | 'LUBE_PUMP_INTERNAL';
+  /** Positive supply conductor (+24V DC · Red) */
+  wirePlus: SolenoidConductorSpec;
+  /** Negative return conductor (-0V DC · Blue) */
+  wireMinus: SolenoidConductorSpec;
+  /** Colored rubber end-ring & tracer stripe on the black corrugated gorge */
+  conduitMarker: ConduitMarkerSpec;
+  /** 0-based M20 gland slot on JB-05 */
+  glandSlot: number;
+  /** Concise physical routing description in Arabic */
+  routingNoteArabic: string;
+}
+
+export type PowerSupplyVoltage = '380V_3PH' | '220V_1PH';
+
+export interface PowerConductorSpec {
+  /** Exact power DIN terminal code inside JB-06 (e.g. "M1-L1", "LP-P1", "LP-N") */
+  terminalCode: string;
+  /** Electrical phase/neutral label ("L1", "L2", "L3", "P1", "N") */
+  phaseLabel: 'L1' | 'L2' | 'L3' | 'P1' | 'N';
+  /** Arabic/French insulation color name */
+  colorName: string;
+  /** Standard industrial conductor hex color */
+  colorHex: string;
+}
+
+export interface MachinePowerCircuitSpec {
+  /** Power circuit identifier (PWR-M1, PWR-KM1, PWR-KM2, PWR-LUBE) */
+  circuitId: string;
+  /** Always JB-06 */
+  boxId: 'JB-06';
+  /** Armoire switchgear source (VFD-VJ / KM1 / KM2 / R3-220V) */
+  armoireSource: string;
+  /** Associated 3D MachinePartId */
+  machinePartId: MachinePartId;
+  /** Arabic technical name */
+  arabicName: string;
+  /** French industrial designation */
+  frenchName: string;
+  /** Voltage & phase topology: 380V 3-phase (3 wires) or 220V single-phase (P1 + N) */
+  voltage: PowerSupplyVoltage;
+  /** Conductor cross-section spec (e.g. "4G6 mm²" / "3G1.5 mm²") */
+  cableSectionSpec: string;
+  /** Whether the power conduit is rigid or flexes with the moving platen */
+  kinematicMount: 'STATIONARY' | 'MOVING_PLATEN';
+  /** Active phase/neutral conductors (3 for 380V, 2 for 220V P1+N) */
+  conductors: readonly PowerConductorSpec[];
+  /** Colored end-ferrule identifying this heavy power corrugated gorge */
+  conduitMarker: ConduitMarkerSpec;
+  /** 0-based M25/M32 gland slot on JB-06 */
+  glandSlot: number;
+  /** Concise physical routing note in Arabic */
+  routingNoteArabic: string;
 }
 
 /**
@@ -196,9 +289,52 @@ export const CONDUIT_RING_PALETTE = [
   { colorHex: '#84cc16', colorNameAr: 'حلقة ليمونية (Lime)' },
 ] as const;
 
+export const SOLENOID_WIRE_COLORS = {
+  /** Solenoid coil +V (+24V DC) feed conductor: Red */
+  plusHex: '#ef4444',
+  plusNameAr: 'أحمر (+V / +24V)',
+  /** Solenoid coil -V (-0V DC) return conductor: Blue */
+  minusHex: '#3b82f6',
+  minusNameAr: 'أزرق (-V / -0V)',
+} as const;
+
+export const POWER_WIRE_COLORS = {
+  l1Hex: '#92400e',
+  l1NameAr: 'بني (L1 · 380V)',
+  l2Hex: '#111827',
+  l2NameAr: 'أسود (L2 · 380V)',
+  l3Hex: '#64748b',
+  l3NameAr: 'رمادي (L3 · 380V)',
+  p1Hex: '#dc2626',
+  p1NameAr: 'أحمر طور (P1 · 220V)',
+  nHex: '#2563eb',
+  nNameAr: 'أزرق حيادي (N · 220V)',
+  peHex: '#84cc16',
+} as const;
+
+/** 15 distinct high-contrast rubber ferrule colors for JB-05 solenoid conduits */
+const SOLENOID_CONDUIT_RING_PALETTE = [
+  { colorHex: '#ef4444', colorNameAr: 'حلقة حمراء (Rouge)' },
+  { colorHex: '#f97316', colorNameAr: 'حلقة برتقالية (Orange)' },
+  { colorHex: '#f59e0b', colorNameAr: 'حلقة عنبرية (Ambre)' },
+  { colorHex: '#eab308', colorNameAr: 'حلقة صفراء (Jaune)' },
+  { colorHex: '#84cc16', colorNameAr: 'حلقة ليمونية (Lime)' },
+  { colorHex: '#22c55e', colorNameAr: 'حلقة خضراء (Vert)' },
+  { colorHex: '#10b981', colorNameAr: 'حلقة زمردية (Émeraude)' },
+  { colorHex: '#14b8a6', colorNameAr: 'حلقة فيروزية (Turquoise)' },
+  { colorHex: '#06b6d4', colorNameAr: 'حلقة سماوية (Cyan)' },
+  { colorHex: '#0ea5e9', colorNameAr: 'حلقة أزرق فاتح (Bleu Ciel)' },
+  { colorHex: '#3b82f6', colorNameAr: 'حلقة زرقاء (Bleu)' },
+  { colorHex: '#6366f1', colorNameAr: 'حلقة نيلية (Indigo)' },
+  { colorHex: '#a855f7', colorNameAr: 'حلقة بنفسجية (Violet)' },
+  { colorHex: '#ec4899', colorNameAr: 'حلقة وردية (Rose)' },
+  { colorHex: '#f8fafc', colorNameAr: 'حلقة بيضاء (Blanc · تشحيم)' },
+] as const;
+
 export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
   {
     id: 'JB-01',
+    boxKind: 'SENSORS',
     zoneId: 'CLAMPING_REAR',
     partId: 'field_sensors',
     arabicTitle: 'صندوق JB-01 · مؤخرة الآلة (الغلق والركبة والفيران 140T)',
@@ -216,6 +352,7 @@ export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
   },
   {
     id: 'JB-02',
+    boxKind: 'SENSORS',
     zoneId: 'INJECTION_FRONT',
     partId: 'field_sensors',
     arabicTitle: 'صندوق JB-02 · مقدمة الآلة (طاولة الحقن والمحرك الهيدروليكي)',
@@ -233,6 +370,7 @@ export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
   },
   {
     id: 'JB-03',
+    boxKind: 'SENSORS',
     zoneId: 'HYDRAULIC_LUBE',
     partId: 'field_sensors',
     arabicTitle: 'صندوق JB-03 · الدائرة الهيدروليكية والتشحيم والخزان والفلاتر',
@@ -250,6 +388,7 @@ export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
   },
   {
     id: 'JB-04',
+    boxKind: 'SENSORS',
     zoneId: 'THERMAL_SONDES',
     partId: 'field_sensors',
     arabicTitle: 'صندوق JB-04 · صوندات الحرارة (خزان الزيت + القالب المتحرك والثابت)',
@@ -264,6 +403,42 @@ export const MACHINE_JUNCTION_BOXES: readonly JunctionBoxSpec[] = [
     cameraPreset: 'JB_THERMAL',
     trunkCableSpec: 'Câble blindé compensation + PT100 8×0.75 mm² → Armoire MC600AM (T_HUILE · K4 · K5)',
     enclosureSpec: 'IP65 ABS/PC RAL 7035 · حامل فولاذي مخصص لصوندات الحرارة · سكة DIN · 3 Presse-étoupes M20 + 1 M25',
+  },
+  {
+    id: 'JB-05',
+    boxKind: 'SOLENOIDS_YV',
+    zoneId: 'SOLENOID_VALVES',
+    partId: 'manifold_solenoids',
+    arabicTitle: 'صندوق JB-05 · بوبينات الصمامات الهيدروليكية YV وبوبينة التشحيم (24V DC)',
+    frenchTitle: 'Boîte de Jonction JB-05 — Bobines Électrovannes YV & Bobine Graissage (24V DC)',
+    subtitleArabic:
+      'يجمع 15 أنبوب غورجي أسود من جميع بوبينات الموزع (YV3..YV27 · YP1 · YV17) وبوبينة مضخة التشحيم الداخلية (YV-LUBE) بسلكين لكل بوبينة: أحمر (+V) وأزرق (-V).',
+    accentHex: '#ef4444',
+    worldPosition: { x: -0.54, y: 0.72, z: 1.25 },
+    dimensions: { w: 0.78, h: 0.44, d: 0.16 },
+    glandCount: 15,
+    terminalCount: 32, // 15x2 (+V/-V) + 2 PE
+    cameraPreset: 'JB_SOLENOIDS',
+    trunkCableSpec: 'Câble multiconducteur 32×1.0 mm² (+24V Rouge / -0V Bleu) → Armoire EK112T / Relais K1–K6',
+    enclosureSpec: 'IP65 ABS/PC RAL 7035 · غطاء شفاف · سكة DIN مزدوجة (+V أحمر / -V أزرق) · 15 Presse-étoupes M16/M20 + 1 M32',
+  },
+  {
+    id: 'JB-06',
+    boxKind: 'POWER_380_220',
+    zoneId: 'MACHINE_POWER',
+    partId: 'hydraulic_power_pack',
+    arabicTitle: 'صندوق JB-06 · علبة القدرة الكهربائية (380V ثلاثي الطور + 220V مضخة التشحيم)',
+    frenchTitle: 'Boîte de Puissance JB-06 — Moteur 18.5kW 380V, Résistances Moules 380V & Graissage 220V',
+    subtitleArabic:
+      'تجمع كابلات القدرة المعزولة بغورجي سميك: 3 أسلاك 380V (L1/L2/L3) للمحرك الرئيسي ومقاومات القالبين KM1/KM2، وسلكي 220V (P1 طور + N حيادي) لمضخة التشحيم.',
+    accentHex: '#f97316',
+    worldPosition: { x: 2.22, y: 0.72, z: 1.25 },
+    dimensions: { w: 0.6, h: 0.44, d: 0.17 },
+    glandCount: 4,
+    terminalCount: 14, // (3+3+3) 380V + 2 (220V P1/N) + 3 PE
+    cameraPreset: 'JB_POWER',
+    trunkCableSpec: 'Câbles armés Puissance 4G6 + 2×4G4 (380V) + 3G1.5 (220V) → Armoire DPX³ / VFD-VJ / KM1–KM2 / R3',
+    enclosureSpec: 'IP65 Haute Puissance ⚡ 400V AC · Borniers céramique/DIN 16 mm² · 4 Presse-étoupes M25/M32 + 1 M40',
   },
 ] as const;
 
@@ -769,10 +944,327 @@ export const MACHINE_FIELD_SENSORS: readonly MachineFieldSensorSpec[] = [
   ),
 ] as const;
 
+function makeSolenoidCircuit(
+  yvCode: string,
+  plcOutput: string,
+  machinePartId: MachinePartId,
+  arabicName: string,
+  frenchName: string,
+  mountLocation: MachineSolenoidCircuitSpec['mountLocation'],
+  glandSlot: number,
+  routingNoteArabic: string,
+): MachineSolenoidCircuitSpec {
+  const num = String(glandSlot + 1).padStart(2, '0');
+  const ring =
+    SOLENOID_CONDUIT_RING_PALETTE[glandSlot % SOLENOID_CONDUIT_RING_PALETTE.length];
+  return {
+    yvCode,
+    boxId: 'JB-05',
+    plcOutput,
+    machinePartId,
+    arabicName,
+    frenchName,
+    mountLocation,
+    wirePlus: {
+      terminalCode: `Y${num}-+V`,
+      coilPin: 'Pin 1 (+V)',
+      polarity: '+V',
+      colorName: SOLENOID_WIRE_COLORS.plusNameAr,
+      colorHex: SOLENOID_WIRE_COLORS.plusHex,
+    },
+    wireMinus: {
+      terminalCode: `Y${num}--V`,
+      coilPin: 'Pin 2 (-V)',
+      polarity: '-V',
+      colorName: SOLENOID_WIRE_COLORS.minusNameAr,
+      colorHex: SOLENOID_WIRE_COLORS.minusHex,
+    },
+    conduitMarker: {
+      colorHex: ring.colorHex,
+      colorNameAr: ring.colorNameAr,
+      ringCode: `Y${num}`,
+    },
+    glandSlot,
+    routingNoteArabic,
+  };
+}
+
+/**
+ * All 15 24V DC Solenoid Valve Coils (12 CETOP 4/3 Manifold Coils + YP1 + YV17 + Internal Lubrication Pump YV-LUBE)
+ * routed via black corrugated `gorge` conduits into Junction Box JB-05 with Red (+V) and Blue (-V) conductors.
+ */
+export const MACHINE_SOLENOID_CIRCUITS: readonly MachineSolenoidCircuitSpec[] = [
+  makeSolenoidCircuit(
+    'YV3',
+    'Y00',
+    'manifold_solenoids',
+    'بوبينة إغلاق القالب (Fermeture Moule)',
+    'Bobine YV3 — Fermeture Moule (CETOP St.1 Haut)',
+    'MANIFOLD_UPPER',
+    0,
+    'تخرج من قابس DIN العلوي للمحطة 1 عبر غورجي أسود بحلقة حمراء إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YV10',
+    'Y06',
+    'manifold_solenoids',
+    'بوبينة فتح القالب (Ouverture Moule)',
+    'Bobine YV10 — Ouverture Moule (CETOP St.1 Bas)',
+    'MANIFOLD_LOWER',
+    1,
+    'تخرج من قابس DIN السفلي للمحطة 1 عبر غورجي أسود بحلقة برتقالية إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YV4',
+    'Y17',
+    'manifold_solenoids',
+    'بوبينة قفل الفيران 140 طن (Verrouillage 140T)',
+    'Bobine YV4 — Verrouillage Plongeur 140T (CETOP St.2 Haut)',
+    'MANIFOLD_UPPER',
+    2,
+    'تخرج من قابس DIN العلوي للمحطة 2 عبر غورجي أسود بحلقة عنبرية إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YV18',
+    'Y14',
+    'manifold_solenoids',
+    'بوبينة فك قفل الفيران 140 طن (Déverrouillage)',
+    'Bobine YV18 — Déverrouillage 140T (CETOP St.2 Bas)',
+    'MANIFOLD_LOWER',
+    3,
+    'تخرج من قابس DIN السفلي للمحطة 2 عبر غورجي أسود بحلقة صفراء إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YV8',
+    'Y01',
+    'manifold_solenoids',
+    'بوبينة تقدم عربة الحقن والفوهة (Avance Buse)',
+    'Bobine YV8 — Avance Groupe Injection (CETOP St.3 Haut)',
+    'MANIFOLD_UPPER',
+    4,
+    'تخرج من قابس DIN العلوي للمحطة 3 عبر غورجي أسود بحلقة ليمونية إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YV9',
+    'Y05',
+    'manifold_solenoids',
+    'بوبينة رجوع عربة الحقن (Recul Buse)',
+    'Bobine YV9 — Recul Groupe Injection (CETOP St.3 Bas)',
+    'MANIFOLD_LOWER',
+    5,
+    'تخرج من قابس DIN السفلي للمحطة 3 عبر غورجي أسود بحلقة خضراء إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YV5',
+    'Y02',
+    'manifold_solenoids',
+    'بوبينة حقن الباكليت (Injection)',
+    'Bobine YV5 — Injection Bakélite (CETOP St.4 Haut)',
+    'MANIFOLD_UPPER',
+    6,
+    'تخرج من قابس DIN العلوي للمحطة 4 عبر غورجي أسود بحلقة زمردية إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YV27',
+    'Y04',
+    'manifold_solenoids',
+    'بوبينة سحب الفيس / إزالة الضغط (Décompression)',
+    'Bobine YV27 — Retour Vis / Décompression (CETOP St.4 Bas)',
+    'MANIFOLD_LOWER',
+    7,
+    'تخرج من قابس DIN السفلي للمحطة 4 عبر غورجي أسود بحلقة فيروزية إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YV11',
+    'Y03',
+    'manifold_solenoids',
+    'بوبينة دوران المحرك الهيدروليكي للفيس (Dosage Vis)',
+    'Bobine YV11 — Rotation Vis / Dosage (CETOP St.5 Haut)',
+    'MANIFOLD_UPPER',
+    8,
+    'تخرج من قابس DIN العلوي للمحطة 5 عبر غورجي أسود بحلقة سماوية إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YV16',
+    'Y12',
+    'manifold_solenoids',
+    'بوبينة الضغط العام والتحويل (Pression Générale)',
+    'Bobine YV16 — Pression Générale / Commutation (CETOP St.5 Bas)',
+    'MANIFOLD_LOWER',
+    9,
+    'تخرج من قابس DIN السفلي للمحطة 5 عبر غورجي أسود بحلقة أزرق فاتح إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YV14',
+    'Y07',
+    'manifold_solenoids',
+    'بوبينة خروج الدافعات (Sortie Éjecteur)',
+    'Bobine YV14 — Sortie Éjection Hydraulique (CETOP St.6 Haut)',
+    'MANIFOLD_UPPER',
+    10,
+    'تخرج من قابس DIN العلوي للمحطة 6 عبر غورجي أسود بحلقة زرقاء إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YV15',
+    'Y10',
+    'manifold_solenoids',
+    'بوبينة رجوع الدافعات (Rentrée Éjecteur)',
+    'Bobine YV15 — Rentrée Éjection Hydraulique (CETOP St.6 Bas)',
+    'MANIFOLD_LOWER',
+    11,
+    'تخرج من قابس DIN السفلي للمحطة 6 عبر غورجي أسود بحلقة نيلية إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YP1',
+    'DA1',
+    'manifold_solenoids',
+    'بوبينة الصمام التناسبي للضغط (Valve Proportionnelle Pression)',
+    'Bobine YP1 — Valve Proportionnelle Pression / Sécurité',
+    'MANIFOLD_TOP_RELIEF',
+    12,
+    'تخرج من رأس الخرطوشة العلوية على الموزع عبر غورجي أسود بحلقة بنفسجية إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YV17',
+    'Y15',
+    'manifold_solenoids',
+    'بوبينة تحديد ضغط الحقن والفيس (Limiteur Injection/Vis)',
+    'Bobine YV17 — Valve Limiteur Injection / Vis / Éjection',
+    'MANIFOLD_TOP_RELIEF',
+    13,
+    'تخرج من رأس الخرطوشة العلوية YV17 عبر غورجي أسود بحلقة وردية إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+  makeSolenoidCircuit(
+    'YV-LUBE',
+    'Y13',
+    'lubrication_unit',
+    'بوبينة التشغيل الداخلية لمضخة التشحيم المركزية',
+    'Bobine Interne YV-LUBE — Commande Électrovanne / Relais Pompe de Graissage',
+    'LUBE_PUMP_INTERNAL',
+    14,
+    'تخرج من البوبينة الداخلية لمضخة التشحيم عبر غورجي أسود بحلقة بيضاء بمحاذاة الحامل السفلي إلى JB-05 (+V أحمر / -V أزرق).',
+  ),
+] as const;
+
+/**
+ * Machine Power Circuits collected in Junction Box JB-06:
+ *  - 380V 3-Phase (3 wires L1/L2/L3 + PE): Main Hydraulic Motor 18.5 kW + Fixed Mold Heaters KM1 + Moving Mold Heaters KM2
+ *  - 220V 1-Phase (2 wires P1 + N + PE): Centralized Lubrication Pump Motor
+ */
+export const MACHINE_POWER_CIRCUITS: readonly MachinePowerCircuitSpec[] = [
+  {
+    circuitId: 'PWR-M1',
+    boxId: 'JB-06',
+    armoireSource: 'VFD-VJ / DPX³ 160 (U-V-W)',
+    machinePartId: 'hydraulic_power_pack',
+    arabicName: 'المحرك الرئيسي للمضخة الهيدروليكية (18.5 kW · 380V)',
+    frenchName: 'Moteur Principal Pompe Hydraulique 18.5 kW — 380V Triphasé (3 Fils)',
+    voltage: '380V_3PH',
+    cableSectionSpec: '4G6 mm² (L1 + L2 + L3 + PE)',
+    kinematicMount: 'STATIONARY',
+    conductors: [
+      { terminalCode: 'M1-L1', phaseLabel: 'L1', colorName: POWER_WIRE_COLORS.l1NameAr, colorHex: POWER_WIRE_COLORS.l1Hex },
+      { terminalCode: 'M1-L2', phaseLabel: 'L2', colorName: POWER_WIRE_COLORS.l2NameAr, colorHex: POWER_WIRE_COLORS.l2Hex },
+      { terminalCode: 'M1-L3', phaseLabel: 'L3', colorName: POWER_WIRE_COLORS.l3NameAr, colorHex: POWER_WIRE_COLORS.l3Hex },
+    ],
+    conduitMarker: {
+      colorHex: '#f97316',
+      colorNameAr: 'حلقة برتقالية قدرة (380V محرك)',
+      ringCode: 'P01',
+    },
+    glandSlot: 0,
+    routingNoteArabic:
+      'غورجي قدرة سميك يخرج من علبة التوصيل العلوية للمحرك الهيدروليكي 18.5kW بثلاثة أسلاك 380V (L1/L2/L3) مباشرة إلى JB-06.',
+  },
+  {
+    circuitId: 'PWR-KM1',
+    boxId: 'JB-06',
+    armoireSource: 'KM1 (380V Étoile ★ Moule Fixe)',
+    machinePartId: 'bakelite_mold',
+    arabicName: 'مقاومات تسخين القالب الثابت (KM1 · 380V نجمي ★)',
+    frenchName: 'Résistances Chauffantes Moule Fixe KM1 — 380V Triphasé ★ (3 Fils)',
+    voltage: '380V_3PH',
+    cableSectionSpec: '4G4 mm² Haute Température (L1 + L2 + L3 + PE)',
+    kinematicMount: 'STATIONARY',
+    conductors: [
+      { terminalCode: 'KM1-L1', phaseLabel: 'L1', colorName: POWER_WIRE_COLORS.l1NameAr, colorHex: POWER_WIRE_COLORS.l1Hex },
+      { terminalCode: 'KM1-L2', phaseLabel: 'L2', colorName: POWER_WIRE_COLORS.l2NameAr, colorHex: POWER_WIRE_COLORS.l2Hex },
+      { terminalCode: 'KM1-L3', phaseLabel: 'L3', colorName: POWER_WIRE_COLORS.l3NameAr, colorHex: POWER_WIRE_COLORS.l3Hex },
+    ],
+    conduitMarker: {
+      colorHex: '#ef4444',
+      colorNameAr: 'حلقة حمراء حرارية (380V قالب ثابت)',
+      ringCode: 'P02',
+    },
+    glandSlot: 1,
+    routingNoteArabic:
+      'غورجي مقاوم للحرارة يحمل 3 أسلاك 380V (L1/L2/L3) من مقاومات القالب الثابت (KM1) بزاوية 90° عبر العمود الأمامي إلى JB-06.',
+  },
+  {
+    circuitId: 'PWR-KM2',
+    boxId: 'JB-06',
+    armoireSource: 'KM2 (380V Étoile ★ Moule Mobile)',
+    machinePartId: 'bakelite_mold',
+    arabicName: 'مقاومات تسخين القالب المتحرك (KM2 · 380V نجمي ★)',
+    frenchName: 'Résistances Chauffantes Moule Mobile KM2 — 380V Triphasé ★ (3 Fils)',
+    voltage: '380V_3PH',
+    cableSectionSpec: '4G4 mm² Flexible Silicone (L1 + L2 + L3 + PE)',
+    kinematicMount: 'MOVING_PLATEN',
+    conductors: [
+      { terminalCode: 'KM2-L1', phaseLabel: 'L1', colorName: POWER_WIRE_COLORS.l1NameAr, colorHex: POWER_WIRE_COLORS.l1Hex },
+      { terminalCode: 'KM2-L2', phaseLabel: 'L2', colorName: POWER_WIRE_COLORS.l2NameAr, colorHex: POWER_WIRE_COLORS.l2Hex },
+      { terminalCode: 'KM2-L3', phaseLabel: 'L3', colorName: POWER_WIRE_COLORS.l3NameAr, colorHex: POWER_WIRE_COLORS.l3Hex },
+    ],
+    conduitMarker: {
+      colorHex: '#eab308',
+      colorNameAr: 'حلقة صفراء حرارية (380V قالب متحرك)',
+      ringCode: 'P03',
+    },
+    glandSlot: 2,
+    routingNoteArabic:
+      'غورجي مرن متحرك يتحرك مع البلاتو المتحرك ويحمل 3 أسلاك 380V (L1/L2/L3) من مقاومات القالب المتحرك (KM2) إلى JB-06.',
+  },
+  {
+    circuitId: 'PWR-LUBE',
+    boxId: 'JB-06',
+    armoireSource: 'R3 / Disjoncteur 220V (P1 + N)',
+    machinePartId: 'lubrication_unit',
+    arabicName: 'محرك مضخة التشحيم المركزية (220V · سلك P1 + N)',
+    frenchName: 'Moteur Pompe de Graissage 3L — 220V AC Monophasé (Phase P1 + Neutre N)',
+    voltage: '220V_1PH',
+    cableSectionSpec: '3G1.5 mm² (P1 Phase + N Neutre + PE)',
+    kinematicMount: 'STATIONARY',
+    conductors: [
+      { terminalCode: 'LP-P1', phaseLabel: 'P1', colorName: POWER_WIRE_COLORS.p1NameAr, colorHex: POWER_WIRE_COLORS.p1Hex },
+      { terminalCode: 'LP-N', phaseLabel: 'N', colorName: POWER_WIRE_COLORS.nNameAr, colorHex: POWER_WIRE_COLORS.nHex },
+    ],
+    conduitMarker: {
+      colorHex: '#38bdf8',
+      colorNameAr: 'حلقة زرقاء (220V P1+N تشحيم)',
+      ringCode: 'P04',
+    },
+    glandSlot: 3,
+    routingNoteArabic:
+      'غورجي أسود بحلقة زرقاء يحمل سلكي تغذية محرك مضخة التشحيم 220V (طور P1 + حيادي N) على الحامل السفلي وصولاً إلى JB-06.',
+  },
+] as const;
+
 export function getSensorsByJunctionBox(
   boxId: JunctionBoxId,
 ): readonly MachineFieldSensorSpec[] {
   return MACHINE_FIELD_SENSORS.filter((s) => s.boxId === boxId);
+}
+
+export function getSolenoidsByJunctionBox(
+  boxId: JunctionBoxId,
+): readonly MachineSolenoidCircuitSpec[] {
+  return MACHINE_SOLENOID_CIRCUITS.filter((c) => c.boxId === boxId);
+}
+
+export function getPowerCircuitsByJunctionBox(
+  boxId: JunctionBoxId,
+): readonly MachinePowerCircuitSpec[] {
+  return MACHINE_POWER_CIRCUITS.filter((c) => c.boxId === boxId);
 }
 
 export function findJunctionBoxById(
@@ -785,6 +1277,33 @@ export function findFieldSensorByXvCode(
   xvCode: string,
 ): MachineFieldSensorSpec | undefined {
   return MACHINE_FIELD_SENSORS.find((s) => s.xvCode === xvCode);
+}
+
+export function isSolenoidCircuitLiveActive(
+  circuit: MachineSolenoidCircuitSpec,
+  snapshot: MachineKinematicSnapshot,
+): boolean {
+  if (circuit.yvCode === 'YV-LUBE') {
+    return snapshot.systemPressureBar > 5 || snapshot.activeSolenoids.length > 0;
+  }
+  return snapshot.activeSolenoids.includes(circuit.yvCode);
+}
+
+export function isPowerCircuitLiveActive(
+  circuit: MachinePowerCircuitSpec,
+  snapshot: MachineKinematicSnapshot,
+): boolean {
+  switch (circuit.circuitId) {
+    case 'PWR-M1':
+      return snapshot.systemPressureBar > 2 || snapshot.activeSolenoids.length > 0;
+    case 'PWR-KM1':
+    case 'PWR-KM2':
+      return snapshot.barrelTempC >= 80;
+    case 'PWR-LUBE':
+      return snapshot.systemPressureBar > 5 || snapshot.activeSolenoids.length > 0;
+    default:
+      return false;
+  }
 }
 
 /**
@@ -850,6 +1369,8 @@ export function isFieldSensorLiveActive(
 export interface MachineSensorWiringAuditReport {
   totalBoxes: number;
   totalSensors: number;
+  totalSolenoids: number;
+  totalPowerCircuits: number;
   totalConductors: number;
   movingSensorCount: number;
   stationarySensorCount: number;
@@ -859,6 +1380,8 @@ export interface MachineSensorWiringAuditReport {
   duplicateConduitRings: string[];
   missingBoxRefs: string[];
   invalidConductorPairs: string[];
+  invalidSolenoidPairs: string[];
+  invalidPowerCircuits: string[];
   isValid: boolean;
 }
 
@@ -871,6 +1394,8 @@ export function auditMachineSensorWiring(): MachineSensorWiringAuditReport {
   const invalidXvCodes: string[] = [];
   const missingBoxRefs: string[] = [];
   const invalidConductorPairs: string[] = [];
+  const invalidSolenoidPairs: string[] = [];
+  const invalidPowerCircuits: string[] = [];
   const duplicateTerminals: string[] = [];
   const duplicateConduitRings: string[] = [];
   const seenBoxTerminals = new Set<string>();
@@ -920,18 +1445,83 @@ export function auditMachineSensorWiring(): MachineSensorWiringAuditReport {
     }
   }
 
+  // Audit JB-05 Solenoid Coils (strict Red +V / Blue -V)
+  const seenYv = new Set<string>();
+  for (const sol of MACHINE_SOLENOID_CIRCUITS) {
+    if (!boxIds.has(sol.boxId)) {
+      missingBoxRefs.push(`${sol.yvCode}->${sol.boxId}`);
+    }
+    if (seenYv.has(sol.yvCode)) {
+      invalidSolenoidPairs.push(`DUP:${sol.yvCode}`);
+    }
+    seenYv.add(sol.yvCode);
+
+    const plusKey = `${sol.boxId}:${sol.wirePlus.terminalCode}`;
+    const minusKey = `${sol.boxId}:${sol.wireMinus.terminalCode}`;
+    if (seenBoxTerminals.has(plusKey)) duplicateTerminals.push(plusKey);
+    if (seenBoxTerminals.has(minusKey)) duplicateTerminals.push(minusKey);
+    seenBoxTerminals.add(plusKey);
+    seenBoxTerminals.add(minusKey);
+
+    const ringKey = `${sol.boxId}:${sol.conduitMarker.colorHex}`;
+    if (seenBoxRingColors.has(ringKey)) duplicateConduitRings.push(ringKey);
+    seenBoxRingColors.add(ringKey);
+
+    if (
+      sol.wirePlus.polarity !== '+V' ||
+      sol.wireMinus.polarity !== '-V' ||
+      sol.wirePlus.colorHex !== SOLENOID_WIRE_COLORS.plusHex ||
+      sol.wireMinus.colorHex !== SOLENOID_WIRE_COLORS.minusHex
+    ) {
+      invalidSolenoidPairs.push(sol.yvCode);
+    }
+  }
+
+  // Audit JB-06 Power Circuits (380V = 3 wires L1/L2/L3, 220V = 2 wires P1/N)
+  let powerConductorCount = 0;
+  for (const pwr of MACHINE_POWER_CIRCUITS) {
+    if (!boxIds.has(pwr.boxId)) {
+      missingBoxRefs.push(`${pwr.circuitId}->${pwr.boxId}`);
+    }
+    const ringKey = `${pwr.boxId}:${pwr.conduitMarker.colorHex}`;
+    if (seenBoxRingColors.has(ringKey)) duplicateConduitRings.push(ringKey);
+    seenBoxRingColors.add(ringKey);
+
+    powerConductorCount += pwr.conductors.length;
+    for (const c of pwr.conductors) {
+      const tKey = `${pwr.boxId}:${c.terminalCode}`;
+      if (seenBoxTerminals.has(tKey)) duplicateTerminals.push(tKey);
+      seenBoxTerminals.add(tKey);
+    }
+
+    const labels = pwr.conductors.map((c) => c.phaseLabel).join(',');
+    if (pwr.voltage === '380V_3PH' && labels !== 'L1,L2,L3') {
+      invalidPowerCircuits.push(pwr.circuitId);
+    }
+    if (pwr.voltage === '220V_1PH' && labels !== 'P1,N') {
+      invalidPowerCircuits.push(pwr.circuitId);
+    }
+  }
+
   const isValid =
     invalidXvCodes.length === 0 &&
     duplicateXvCodes.length === 0 &&
     duplicateTerminals.length === 0 &&
     duplicateConduitRings.length === 0 &&
     missingBoxRefs.length === 0 &&
-    invalidConductorPairs.length === 0;
+    invalidConductorPairs.length === 0 &&
+    invalidSolenoidPairs.length === 0 &&
+    invalidPowerCircuits.length === 0;
 
   return {
     totalBoxes: MACHINE_JUNCTION_BOXES.length,
     totalSensors: MACHINE_FIELD_SENSORS.length,
-    totalConductors: MACHINE_FIELD_SENSORS.length * 2,
+    totalSolenoids: MACHINE_SOLENOID_CIRCUITS.length,
+    totalPowerCircuits: MACHINE_POWER_CIRCUITS.length,
+    totalConductors:
+      MACHINE_FIELD_SENSORS.length * 2 +
+      MACHINE_SOLENOID_CIRCUITS.length * 2 +
+      powerConductorCount,
     movingSensorCount,
     stationarySensorCount,
     invalidXvCodes,
@@ -940,6 +1530,8 @@ export function auditMachineSensorWiring(): MachineSensorWiringAuditReport {
     duplicateConduitRings,
     missingBoxRefs,
     invalidConductorPairs,
+    invalidSolenoidPairs,
+    invalidPowerCircuits,
     isValid,
   };
 }

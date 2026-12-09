@@ -4,58 +4,147 @@ import {
   JUNCTION_BOX_REFERENCE_PHOTOS,
   MACHINE_FIELD_SENSORS,
   MACHINE_JUNCTION_BOXES,
+  MACHINE_POWER_CIRCUITS,
+  MACHINE_SOLENOID_CIRCUITS,
+  POWER_WIRE_COLORS,
   SENSOR_WIRE_COLORS,
+  SOLENOID_WIRE_COLORS,
   THERMAL_PROBE_REFERENCE_PHOTOS,
   auditMachineSensorWiring,
   findFieldSensorByXvCode,
   findJunctionBoxById,
+  getPowerCircuitsByJunctionBox,
   getSensorsByJunctionBox,
+  getSolenoidsByJunctionBox,
   isFieldSensorLiveActive,
+  isPowerCircuitLiveActive,
+  isSolenoidCircuitLiveActive,
 } from './machineSensorWiring';
 import { INITIAL_MACHINE_SNAPSHOT } from '../three/machineKinematics';
 
-describe('machineSensorWiring — XV-01..XV-33 & 4 IP65 Junction Boxes', () => {
-  it('passes full structural & electrical audit with zero defects', () => {
+describe('machineSensorWiring — 6 IP65 Junction Boxes (XV Sensors, YV Solenoids & 380V/220V Power)', () => {
+  it('passes full structural & electrical audit with zero defects across all 6 junction boxes', () => {
     const report = auditMachineSensorWiring();
     assert.equal(report.isValid, true);
-    assert.equal(report.totalBoxes, 4);
+    assert.equal(report.totalBoxes, 6);
     assert.equal(report.totalSensors, 25);
-    assert.equal(report.totalConductors, 50);
+    assert.equal(report.totalSolenoids, 15);
+    assert.equal(report.totalPowerCircuits, 4);
+    // 25*2 sensor + 15*2 YV solenoid + (3+3+3+2) power = 50 + 30 + 11 = 91 conductors
+    assert.equal(report.totalConductors, 91);
     assert.deepEqual(report.invalidXvCodes, []);
     assert.deepEqual(report.duplicateXvCodes, []);
     assert.deepEqual(report.duplicateTerminals, []);
     assert.deepEqual(report.duplicateConduitRings, []);
     assert.deepEqual(report.missingBoxRefs, []);
     assert.deepEqual(report.invalidConductorPairs, []);
+    assert.deepEqual(report.invalidSolenoidPairs, []);
+    assert.deepEqual(report.invalidPowerCircuits, []);
     assert.equal(report.movingSensorCount, 8);
     assert.equal(report.stationarySensorCount, 17);
   });
 
-  it('partitions all 25 sensors cleanly across JB-01 (9), JB-02 (6), JB-03 (7), and JB-04 (3)', () => {
+  it('partitions sensors across JB-01..JB-04, YV solenoids in JB-05, and power circuits in JB-06', () => {
     const jb01 = getSensorsByJunctionBox('JB-01');
     const jb02 = getSensorsByJunctionBox('JB-02');
     const jb03 = getSensorsByJunctionBox('JB-03');
     const jb04 = getSensorsByJunctionBox('JB-04');
+    const jb05 = getSolenoidsByJunctionBox('JB-05');
+    const jb06 = getPowerCircuitsByJunctionBox('JB-06');
 
     assert.equal(jb01.length, 9);
     assert.equal(jb02.length, 6);
     assert.equal(jb03.length, 7);
     assert.equal(jb04.length, 3);
+    assert.equal(jb05.length, 15);
+    assert.equal(jb06.length, 4);
 
-    // Every box's glandCount & terminalCount matches its actual sensor count (2 terminals/sensor + 2 PE)
     for (const box of MACHINE_JUNCTION_BOXES) {
-      const members = getSensorsByJunctionBox(box.id);
-      assert.equal(box.glandCount, members.length, `${box.id} glandCount mismatch`);
-      assert.equal(
-        box.terminalCount,
-        members.length * 2 + 2,
-        `${box.id} terminalCount must be 2*sensors + 2 PE`,
-      );
-      const slots = members.map((s) => s.glandSlot);
-      assert.equal(new Set(slots).size, members.length, `${box.id} duplicate glandSlot`);
-      const ringColors = members.map((s) => s.conduitMarker.colorHex);
-      assert.equal(new Set(ringColors).size, members.length, `${box.id} duplicate conduit ring color`);
+      if (box.boxKind === 'SENSORS') {
+        const members = getSensorsByJunctionBox(box.id);
+        assert.equal(box.glandCount, members.length, `${box.id} glandCount mismatch`);
+        assert.equal(
+          box.terminalCount,
+          members.length * 2 + 2,
+          `${box.id} terminalCount must be 2*sensors + 2 PE`,
+        );
+        const slots = members.map((s) => s.glandSlot);
+        assert.equal(new Set(slots).size, members.length, `${box.id} duplicate glandSlot`);
+        const ringColors = members.map((s) => s.conduitMarker.colorHex);
+        assert.equal(new Set(ringColors).size, members.length, `${box.id} duplicate conduit ring color`);
+      } else if (box.boxKind === 'SOLENOIDS_YV') {
+        const members = getSolenoidsByJunctionBox(box.id);
+        assert.equal(box.glandCount, members.length, `${box.id} glandCount mismatch`);
+        assert.equal(box.terminalCount, members.length * 2 + 2);
+        assert.equal(new Set(members.map((m) => m.glandSlot)).size, members.length);
+        assert.equal(new Set(members.map((m) => m.conduitMarker.colorHex)).size, members.length);
+      } else {
+        const members = getPowerCircuitsByJunctionBox(box.id);
+        assert.equal(box.glandCount, members.length, `${box.id} power glandCount mismatch`);
+        assert.equal(new Set(members.map((m) => m.glandSlot)).size, members.length);
+        assert.equal(new Set(members.map((m) => m.conduitMarker.colorHex)).size, members.length);
+      }
     }
+  });
+
+  it('enforces Red (+V) and Blue (-V) polarity on all 15 YV coils including lubrication pump internal YV-LUBE', () => {
+    const lubeCoil = MACHINE_SOLENOID_CIRCUITS.find((c) => c.yvCode === 'YV-LUBE');
+    assert.ok(lubeCoil, 'Lubrication pump internal YV-LUBE coil must be registered in JB-05');
+    assert.equal(lubeCoil.boxId, 'JB-05');
+    assert.equal(lubeCoil.machinePartId, 'lubrication_unit');
+    assert.equal(lubeCoil.mountLocation, 'LUBE_PUMP_INTERNAL');
+
+    for (const sol of MACHINE_SOLENOID_CIRCUITS) {
+      assert.equal(sol.boxId, 'JB-05');
+      assert.equal(sol.wirePlus.polarity, '+V');
+      assert.equal(sol.wireMinus.polarity, '-V');
+      assert.equal(sol.wirePlus.colorHex, SOLENOID_WIRE_COLORS.plusHex);
+      assert.equal(sol.wireMinus.colorHex, SOLENOID_WIRE_COLORS.minusHex);
+    }
+
+    const activeSnap = {
+      ...INITIAL_MACHINE_SNAPSHOT,
+      activeSolenoids: ['YV3', 'YV4', 'YP1'],
+      systemPressureBar: 120,
+    };
+    const yv3 = MACHINE_SOLENOID_CIRCUITS.find((c) => c.yvCode === 'YV3')!;
+    const yv10 = MACHINE_SOLENOID_CIRCUITS.find((c) => c.yvCode === 'YV10')!;
+    assert.equal(isSolenoidCircuitLiveActive(yv3, activeSnap), true);
+    assert.equal(isSolenoidCircuitLiveActive(yv10, activeSnap), false);
+    assert.equal(isSolenoidCircuitLiveActive(lubeCoil, activeSnap), true);
+  });
+
+  it('enforces 380V 3-phase (3 wires L1/L2/L3) for main motor & mold heaters, and 220V (P1+N) for lubrication pump', () => {
+    const m1 = MACHINE_POWER_CIRCUITS.find((p) => p.circuitId === 'PWR-M1')!;
+    const km1 = MACHINE_POWER_CIRCUITS.find((p) => p.circuitId === 'PWR-KM1')!;
+    const km2 = MACHINE_POWER_CIRCUITS.find((p) => p.circuitId === 'PWR-KM2')!;
+    const lube = MACHINE_POWER_CIRCUITS.find((p) => p.circuitId === 'PWR-LUBE')!;
+
+    assert.equal(m1.voltage, '380V_3PH');
+    assert.equal(m1.conductors.length, 3);
+    assert.equal(km1.voltage, '380V_3PH');
+    assert.equal(km1.conductors.length, 3);
+    assert.equal(km2.voltage, '380V_3PH');
+    assert.equal(km2.conductors.length, 3);
+    assert.equal(km2.kinematicMount, 'MOVING_PLATEN');
+
+    assert.equal(lube.voltage, '220V_1PH');
+    assert.equal(lube.conductors.length, 2);
+    assert.deepEqual(
+      lube.conductors.map((c) => c.phaseLabel),
+      ['P1', 'N'],
+    );
+    assert.equal(lube.conductors[0].colorHex, POWER_WIRE_COLORS.p1Hex);
+    assert.equal(lube.conductors[1].colorHex, POWER_WIRE_COLORS.nHex);
+
+    // Verify Lubrication Pump has all 3 electrical circuits across JB-03, JB-05, and JB-06!
+    assert.equal(findFieldSensorByXvCode('XV-21')?.boxId, 'JB-03');
+    assert.equal(findFieldSensorByXvCode('XV-22')?.boxId, 'JB-03');
+    assert.equal(MACHINE_SOLENOID_CIRCUITS.find((c) => c.yvCode === 'YV-LUBE')?.boxId, 'JB-05');
+    assert.equal(lube.boxId, 'JB-06');
+
+    assert.equal(isPowerCircuitLiveActive(km1, { ...INITIAL_MACHINE_SNAPSHOT, barrelTempC: 175 }), true);
+    assert.equal(isPowerCircuitLiveActive(km1, { ...INITIAL_MACHINE_SNAPSHOT, barrelTempC: 30 }), false);
   });
 
   it('gives every sensor a valid XV-01..XV-99 tag, Black IN / Yellow OUT wires, and colored conduit marker', () => {
@@ -91,7 +180,7 @@ describe('machineSensorWiring — XV-01..XV-33 & 4 IP65 Junction Boxes', () => {
     const moldFixProbe = findFieldSensorByXvCode('XV-33')!;
 
     assert.equal(isFieldSensorLiveActive(fc1, INITIAL_MACHINE_SNAPSHOT), false);
-    assert.equal(isFieldSensorLiveActive(fc2, INITIAL_MACHINE_SNAPSHOT), true); // NC safety loop closed = SAFE
+    assert.equal(isFieldSensorLiveActive(fc2, INITIAL_MACHINE_SNAPSHOT), true);
     assert.equal(isFieldSensorLiveActive(colmatage, INITIAL_MACHINE_SNAPSHOT), false);
     assert.equal(isFieldSensorLiveActive(tankProbe, INITIAL_MACHINE_SNAPSHOT), true);
     assert.equal(isFieldSensorLiveActive(moldMobProbe, INITIAL_MACHINE_SNAPSHOT), true);
@@ -118,7 +207,7 @@ describe('machineSensorWiring — XV-01..XV-33 & 4 IP65 Junction Boxes', () => {
     assert.equal(isFieldSensorLiveActive(fc1, lockedSnapshot), true);
     assert.equal(isFieldSensorLiveActive(fcVer, lockedSnapshot), true);
     assert.equal(isFieldSensorLiveActive(bp03, lockedSnapshot), true);
-    assert.equal(isFieldSensorLiveActive(fc2, lockedSnapshot), false); // NC safety loop opens on overtravel
+    assert.equal(isFieldSensorLiveActive(fc2, lockedSnapshot), false);
     assert.equal(isFieldSensorLiveActive(fcInj, lockedSnapshot), true);
     assert.equal(isFieldSensorLiveActive(b5, lockedSnapshot), true);
   });

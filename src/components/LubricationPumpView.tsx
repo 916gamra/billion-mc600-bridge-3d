@@ -6,7 +6,6 @@ import {
   Gauge,
   Image as ImageIcon,
   Power,
-  Scissors,
   Wrench,
   Zap,
 } from 'lucide-react';
@@ -175,15 +174,21 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
               icon={<Zap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300 shrink-0" />}
             >
               <div
-                className="text-[11px] font-mono text-amber-800 bg-slate-900/[0.04] border-slate-900/[0.08] dark:text-amber-200 dark:bg-black/30 border dark:border-white/[0.07] rounded-2xl px-3 py-2"
+                className="text-[11px] font-mono text-amber-800 bg-slate-900/[0.04] border-slate-900/[0.08] dark:text-amber-200 dark:bg-black/30 border dark:border-white/[0.07] rounded-2xl px-3 py-2 space-y-1"
                 dir="ltr"
               >
-                MC600AM OIL → EK112T X07 → EK112T R3 (220V AC) → Domino 5P
+                <div>1) 220V Motor (P1 + N + PE) → JB-06 (R3 220V AC)</div>
+                <div className="text-red-700 dark:text-red-300">
+                  2) Bobine Interne YV-LUBE (+V Rouge / -V Bleu) → JB-05
+                </div>
+                <div className="text-slate-700 dark:text-slate-300">
+                  3) Capteurs XV-21/XV-22 (X10/X11 IN Noir / OUT Jaune) → JB-03
+                </div>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <InspectorMetricCell
-                  label="خرج R3"
-                  value={pumpRunning ? '220V ON' : 'OFF'}
+                  label="محرك 220V + YV"
+                  value={pumpRunning ? 'ON (P1/N)' : 'OFF'}
                   valueClass={pumpRunning ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}
                 />
                 <InspectorMetricCell
@@ -274,18 +279,21 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         positionClass={
-          inspectorOpen ? 'right-4 left-4 lg:left-[432px]' : 'inset-x-3 lg:inset-x-5'
+          inspectorOpen ? 'right-3 left-3 lg:right-5 lg:left-[444px]' : 'inset-x-3 lg:inset-x-5'
         }
         dockTestId="lube-control-dock"
         toggleTestId="lube-dock-toggle"
         telemetry={
           <>
-            <span className="font-mono text-slate-700 dark:text-slate-300" dir="ltr">
+            <span className="font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap" dir="ltr">
               <Gauge className="w-3 h-3 inline mr-1 text-sky-600 dark:text-sky-400" />
               {telemetry.pressureKgCm2.toFixed(1)} kg/cm² ({(telemetry.pressureKgCm2 * 0.1).toFixed(2)} MPa)
             </span>
+            <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">
+              ·
+            </span>
             <span
-              className={`font-mono ${
+              className={`font-mono whitespace-nowrap ${
                 telemetry.x10LowOilActive ? 'text-rose-600 dark:text-rose-300 font-bold' : 'text-emerald-700 dark:text-emerald-300'
               }`}
               dir="ltr"
@@ -295,12 +303,11 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
           </>
         }
       >
-        <div className="flex flex-wrap items-stretch gap-2">
+        <div className="grid grid-cols-1 xl:grid-cols-[1.25fr_1fr] gap-2">
           <DockSection
-            label="التشغيل والمحاكاة"
+            label="التشغيل والأعطال والعلبة"
             icon={<Power className="w-3.5 h-3.5" />}
             accentClass="text-emerald-700 dark:text-emerald-300"
-            className="flex-1 min-w-[280px]"
           >
             <DockButton
               data-testid="lube-pulse-btn"
@@ -310,9 +317,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
             >
               <Power className="w-3.5 h-3.5" />
               <span>
-                {pumpRunning
-                  ? 'إيقاف نبضة 220V (R3 ON)'
-                  : 'تشغيل نبضة 220V AC (OIL → R3)'}
+                {pumpRunning ? 'إيقاف نبضة 220V (R3)' : 'تشغيل نبضة 220V (R3)'}
               </span>
             </DockButton>
 
@@ -323,15 +328,9 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
               onClick={() => setLowOilFault((v) => !v)}
             >
               <AlertTriangle className="w-3.5 h-3.5" />
-              <span>{lowOilFault ? 'إعادة تعبئة الزيت' : 'اختبار نقص الزيت X10'}</span>
+              <span>{lowOilFault ? 'إعادة تعبئة الزيت' : 'نقص الزيت X10'}</span>
             </DockButton>
-          </DockSection>
 
-          <DockSection
-            label="المقاطع والعلبة الداخلية"
-            icon={<Scissors className="w-3.5 h-3.5" />}
-            accentClass="text-amber-700 dark:text-amber-300"
-          >
             <DockButton
               data-testid="lube-junction-btn"
               aria-pressed={junctionBoxOpen}
@@ -340,14 +339,13 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
             >
               <Wrench className="w-3.5 h-3.5" />
               <span>
-                {junctionBoxOpen
-                  ? 'إغلاق علبة التوصيل الداخلية'
-                  : 'فتح علبة التوصيل (Domino / 83106)'}
+                {junctionBoxOpen ? 'إغلاق علبة Domino' : 'علبة التوصيل (Domino)'}
               </span>
             </DockButton>
           </DockSection>
 
           <DockCameraRail
+            label="زوايا الكاميرا والوحدات"
             options={PRESET_BUTTONS.map((btn) => ({
               id: btn.id,
               label: btn.label,

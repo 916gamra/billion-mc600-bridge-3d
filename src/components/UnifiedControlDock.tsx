@@ -65,20 +65,20 @@ export const UnifiedControlDock: React.FC<UnifiedControlDockProps> = ({
         >
           {/* Unified Dock Header + Quiet Tabular Telemetry + Capsule Collapse Button */}
           <div
-            className={`px-4 py-2 flex items-center justify-between gap-3 ${
+            className={`px-3.5 sm:px-4 py-2 flex items-center justify-between gap-2.5 sm:gap-3 ${
               !collapsed
                 ? 'border-b border-slate-900/[0.08] bg-slate-900/[0.02] dark:border-white/[0.08] dark:bg-white/[0.025]'
                 : ''
             }`}
           >
-            <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
-              <div className="inline-flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1 overflow-hidden">
+              <div className="inline-flex items-center gap-2 min-w-0 sm:shrink-0">
                 <span
                   className={`w-7 h-7 rounded-full bg-slate-900/[0.06] border border-slate-900/[0.09] dark:bg-white/[0.08] dark:border-white/[0.1] inline-flex items-center justify-center shrink-0 ${accentClass}`}
                 >
                   {icon}
                 </span>
-                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
                   {title}
                 </span>
               </div>
@@ -87,9 +87,9 @@ export const UnifiedControlDock: React.FC<UnifiedControlDockProps> = ({
                 <>
                   <span
                     aria-hidden="true"
-                    className="hidden sm:inline-block w-px h-4 bg-slate-900/[0.14] dark:bg-white/[0.14] shrink-0"
+                    className="hidden md:inline-block w-px h-4 bg-slate-900/[0.14] dark:bg-white/[0.14] shrink-0"
                   />
-                  <div className="flex items-center gap-2.5 text-[11px] text-slate-700 dark:text-slate-300 min-w-0 overflow-x-auto no-scrollbar">
+                  <div className="hidden md:flex items-center gap-2.5 text-[11px] text-slate-700 dark:text-slate-300 min-w-0 overflow-x-auto no-scrollbar">
                     {telemetry}
                   </div>
                 </>
@@ -125,7 +125,12 @@ export const UnifiedControlDock: React.FC<UnifiedControlDockProps> = ({
 
           {/* Expanded Modular Section Trays */}
           {!collapsed && (
-            <div className="p-2.5 sm:p-3 space-y-2.5">
+            <div className="p-2.5 sm:p-3 space-y-2 max-h-[46vh] sm:max-h-[54vh] xl:max-h-none overflow-y-auto tech-scroll">
+              {telemetry && (
+                <div className="md:hidden flex items-center gap-2 px-2.5 py-1.5 rounded-[14px] bg-slate-900/[0.035] border border-slate-900/[0.07] dark:bg-white/[0.04] dark:border-white/[0.07] text-[11px] text-slate-700 dark:text-slate-300 overflow-x-auto no-scrollbar">
+                  {telemetry}
+                </div>
+              )}
               {alertBanner}
               {children}
             </div>
@@ -160,11 +165,13 @@ export const DockSection: React.FC<DockSectionProps> = ({
     aria-label={label}
     className={`oneui-section-tray rounded-[20px] px-2.5 py-2 flex flex-col gap-1.5 min-w-0 ${className}`}
   >
-    <div className="flex items-center gap-1.5 px-1 text-[10.5px] font-bold text-slate-600 dark:text-slate-400 tracking-wide whitespace-nowrap">
+    <div className="flex items-center gap-1.5 px-1 text-[10.5px] font-bold text-slate-600 dark:text-slate-400 tracking-wide min-w-0">
       {icon && <span className={`shrink-0 ${accentClass}`}>{icon}</span>}
-      <span>{label}</span>
+      <span className="truncate">{label}</span>
     </div>
-    <div className="flex flex-wrap items-center gap-1.5">{children}</div>
+    <div className="flex flex-wrap items-center gap-1.5 min-w-0 w-full">
+      {children}
+    </div>
   </section>
 );
 
@@ -257,7 +264,7 @@ export function DockCameraRail<T extends string>({
       <div
         role="group"
         aria-label={label}
-        className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5 flex-wrap max-w-full"
+        className="oneui-capsule-track rounded-[18px] p-1 inline-flex items-center gap-0.5 flex-wrap max-w-full"
       >
         {options.map((opt) => {
           const isActive = activeId === opt.id;

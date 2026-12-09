@@ -20,6 +20,10 @@ import {
   UnifiedControlDock,
 } from './UnifiedControlDock';
 import {
+  OneUiRangeSlider,
+  OneUiSliderReadoutTone,
+} from './OneUiRangeSlider';
+import {
   InspectorDrawerShell,
   InspectorSection,
 } from './InspectorShell';
@@ -86,47 +90,38 @@ const HydMetricCard: React.FC<{
 const HydFaultSlider: React.FC<{
   label: string;
   readout: string;
-  readoutClass: string;
+  readoutTone?: OneUiSliderReadoutTone;
   testId: string;
   ariaLabel: string;
   min: number;
   max: number;
   step: number;
   value: number;
-  accentClass: string;
   onChange: (val: number) => void;
 }> = ({
   label,
   readout,
-  readoutClass,
+  readoutTone = 'neutral',
   testId,
   ariaLabel,
   min,
   max,
   step,
   value,
-  accentClass,
   onChange,
 }) => (
-  <label className="block space-y-1">
-    <div className="flex justify-between text-[11px]">
-      <span className="text-slate-700 dark:text-slate-300">{label}</span>
-      <span className={`font-mono font-bold ${readoutClass}`} dir="ltr">
-        {readout}
-      </span>
-    </div>
-    <input
-      type="range"
-      min={min}
-      max={max}
-      step={step}
-      data-testid={testId}
-      aria-label={ariaLabel}
-      value={value}
-      onChange={(e) => onChange(Number(e.target.value))}
-      className={`w-full ${accentClass} cursor-pointer`}
-    />
-  </label>
+  <OneUiRangeSlider
+    label={label}
+    readout={readout}
+    readoutTone={readoutTone}
+    testId={testId}
+    ariaLabel={ariaLabel}
+    min={min}
+    max={max}
+    step={step}
+    value={value}
+    onChange={onChange}
+  />
 );
 
 export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
@@ -517,66 +512,61 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               <HydFaultSlider
                 label="فتحة فانة السحب (SFERALOCK + SOLDO FC)"
                 readout={`${suctionValveOpenPct}% ${suctionValveOpenPct < 95 ? '(LOCKOUT!)' : '(OPEN)'}`}
-                readoutClass={suctionValveOpenPct < 95 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'}
+                readoutTone={suctionValveOpenPct < 95 ? 'danger' : 'ok'}
                 testId="slider-suction-valve"
                 ariaLabel="فتحة فانة السحب مع قاطع Fin de course"
                 min={0}
                 max={100}
                 step={5}
                 value={suctionValveOpenPct}
-                accentClass="accent-emerald-600 dark:accent-emerald-500"
                 onChange={setSuctionValveOpenPct}
               />
               <HydFaultSlider
                 label="ضغط غاز الآزوت P0 (Azote N2 فقط)"
                 readout={`${n2PrechargeBar} Bar`}
-                readoutClass={n2PrechargeBar < 55 ? 'text-rose-600 dark:text-rose-400' : 'text-blue-700 dark:text-blue-300'}
+                readoutTone={n2PrechargeBar < 55 ? 'danger' : 'neutral'}
                 testId="slider-n2-precharge"
                 ariaLabel="ضغط شحن الآزوت P0"
                 min={20}
                 max={120}
                 step={5}
                 value={n2PrechargeBar}
-                accentClass="accent-blue-600 dark:accent-blue-500"
                 onChange={setN2PrechargeBar}
               />
               <HydFaultSlider
                 label="حرارة زيت SG-127 + سوندة PT100"
                 readout={`${Math.round(oilTempC)}°C (${telemetry.tempProbeResistanceOhm}Ω)`}
-                readoutClass={oilTempC >= 60 ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-300'}
+                readoutTone={oilTempC >= 60 ? 'danger' : 'warn'}
                 testId="slider-oil-temp"
                 ariaLabel="حرارة زيت الهيدروليك"
                 min={30}
                 max={78}
                 step={1}
                 value={Math.round(oilTempC)}
-                accentClass="accent-orange-600 dark:accent-orange-500"
                 onChange={setOilTempC}
               />
               <HydFaultSlider
                 label="مستوى الزيت بالخزان (NO→NC تحت 35%)"
                 readout={`${oilLevelPct}% (${telemetry.floatContactState})`}
-                readoutClass={oilLevelPct < 35 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-300'}
+                readoutTone={oilLevelPct < 35 ? 'danger' : 'ok'}
                 testId="slider-oil-level"
                 ariaLabel="مستوى الزيت في الخزان"
                 min={15}
                 max={100}
                 step={5}
                 value={oilLevelPct}
-                accentClass="accent-amber-600 dark:accent-amber-500"
                 onChange={setOilLevelPct}
               />
               <HydFaultSlider
                 label="ضبط صمام الأمان (Limiteur de pression)"
                 readout={`${reliefSetpointBar} Bar · Lift ${Math.round((telemetry.reliefValveLift01 ?? 0) * 100)}%`}
-                readoutClass={telemetry.reliefValveDumping ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-300'}
+                readoutTone={telemetry.reliefValveDumping ? 'danger' : 'warn'}
                 testId="slider-relief-setpoint"
                 ariaLabel="ضبط حد صمام الأمان Limiteur de pression"
                 min={120}
                 max={190}
                 step={5}
                 value={reliefSetpointBar}
-                accentClass="accent-amber-600 dark:accent-amber-500"
                 onChange={setReliefSetpointBar}
               />
 
@@ -659,7 +649,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         positionClass={
-          inspectorOpen ? 'right-4 left-4 lg:left-[444px]' : 'inset-x-3 lg:inset-x-5'
+          inspectorOpen ? 'right-3 left-3 lg:right-5 lg:left-[444px]' : 'inset-x-3 lg:inset-x-5'
         }
         dockTestId="hydraulic-control-dock"
         toggleTestId="hydraulic-dock-toggle"
@@ -724,12 +714,11 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
           </>
         }
       >
-        <div className="flex flex-wrap items-stretch gap-2">
+        <div className="grid grid-cols-1 xl:grid-cols-[1.2fr_1fr] gap-2">
           <DockSection
             label="التشغيل والأمان والطلب"
             icon={<Power className="w-3.5 h-3.5" />}
             accentClass="text-emerald-700 dark:text-emerald-300"
-            className="flex-1 min-w-[440px]"
           >
             <DockButton
               data-testid="hyd-motor-toggle"
@@ -740,7 +729,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               <Power className="w-3.5 h-3.5" />
               <span>
                 {telemetry.motorRunning
-                  ? 'المحرك 18.5 kW يعمل'
+                  ? 'المحرك 18.5 kW ON'
                   : telemetry.motorLockedOutReasonAr
                     ? 'مقفل إنترلوك!'
                     : 'المحرك متوقف'}
@@ -755,9 +744,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
             >
               <ShieldAlert className="w-3.5 h-3.5" />
               <span>
-                {suctionValveOpenPct >= 95
-                  ? 'السحب OPEN (FC OK)'
-                  : 'السحب CLOSED (فصل)'}
+                {suctionValveOpenPct >= 95 ? 'السحب OPEN' : 'السحب CLOSED'}
               </span>
             </DockButton>
 
@@ -768,7 +755,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               onClick={() => setAccumIsolated((v) => !v)}
             >
               <ShieldAlert className="w-3.5 h-3.5" />
-              <span>{accumIsolated ? 'عزل N2 مغلق' : 'فانة عزل N2'}</span>
+              <span>{accumIsolated ? 'عزل N2 مغلق' : 'عزل N2'}</span>
             </DockButton>
 
             <DockButton
@@ -778,7 +765,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               onClick={() => setAccumSafetyPurged((v) => !v)}
             >
               <Wind className="w-3.5 h-3.5" />
-              <span>{accumSafetyPurged ? 'Purge مفتوح (0B)' : 'تفريغ Purge'}</span>
+              <span>{accumSafetyPurged ? 'Purge (0B)' : 'تفريغ Purge'}</span>
             </DockButton>
 
             <StudioSegmentedCapsules
@@ -838,9 +825,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               }}
             >
               <Wrench className="w-3.5 h-3.5" />
-              <span>
-                {pumpCartridgeExploded ? 'تركيب الكارطوش' : 'فك الكارطوش (4 براغي)'}
-              </span>
+              <span>{pumpCartridgeExploded ? 'تركيب الكارطوش' : 'فك الكارطوش'}</span>
             </DockButton>
 
             <DockButton
@@ -879,6 +864,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
         </div>
 
         <DockCameraRail
+          label="زوايا الكاميرا والوحدات"
           options={PRESET_BUTTONS.map((p) => ({
             id: p.id,
             label: p.label,
