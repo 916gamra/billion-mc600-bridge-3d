@@ -40,6 +40,16 @@ import {
   validateCablingLink,
 } from '../data/cablingDocument';
 import { CablingPickSlot } from './CablingEditorView';
+import { OneUiSelect, type SelectOptionItem } from './OneUiSelect';
+
+const VOLTAGE_DOT_COLORS: Record<CablingVoltageClass, string> = {
+  '24V_DC': '#f59e0b',
+  '220V_AC': '#f97316',
+  '380V_AC': '#ef4444',
+  ANALOG: '#06b6d4',
+  TC: '#10b981',
+  CAN: '#8b5cf6',
+};
 
 export interface SpreadsheetFilters {
   domain: 'ALL' | CablingDomain;
@@ -571,27 +581,29 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                     <span>{pickSlotMode === 'from' ? 'انقر 3D...' : '3D'}</span>
                   </button>
                 </div>
-                <select
+                <OneUiSelect
                   id="ws-from-comp"
                   data-testid="ws-from-comp"
+                  ariaLabel="المكوّن المصدر"
+                  variant="field"
+                  accent="amber"
                   value={fromComp?.id ?? ''}
-                  onChange={(e) => {
-                    const nextComp = catalog.find((c) => c.id === e.target.value);
-                    setFromCompId(e.target.value);
+                  onChange={(nextCompId) => {
+                    const nextComp = catalog.find((c) => c.id === nextCompId);
+                    setFromCompId(nextCompId);
                     const firstPin = nextComp?.pins[0];
                     if (firstPin) {
                       setFromPinId(firstPin.pinId);
                       applySmartDefaults(firstPin, toPinMeta);
                     }
                   }}
-                  className="h-8 px-2 rounded-lg bg-white dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
-                >
-                  {domainComponents.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.shortLabel}
-                    </option>
-                  ))}
-                </select>
+                  options={domainComponents.map((c) => ({
+                    value: c.id,
+                    label: c.shortLabel,
+                    keywords: `${c.name} ${c.id}`,
+                  }))}
+                  className="w-full"
+                />
               </div>
 
               {/* From Pin */}
@@ -602,27 +614,33 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                 >
                   الطرف المصدر (Pin)
                 </label>
-                <select
+                <OneUiSelect
                   id="ws-from-pin"
                   data-testid="ws-from-pin"
+                  ariaLabel="الطرف المصدر"
+                  variant="field"
+                  accent="amber"
+                  mono
                   value={fromPinMeta?.pinId ?? ''}
-                  onChange={(e) => {
-                    setFromPinId(e.target.value);
-                    const nextPin = fromComp?.pins.find((p) => p.pinId === e.target.value);
+                  onChange={(nextPinId) => {
+                    setFromPinId(nextPinId);
+                    const nextPin = fromComp?.pins.find((p) => p.pinId === nextPinId);
                     applySmartDefaults(nextPin, toPinMeta);
                   }}
-                  className="h-8 px-2 rounded-lg bg-white dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
-                >
-                  {groupedFromPins.map((grp) => (
-                    <optgroup key={grp.group} label={grp.label}>
-                      {grp.pins.map((p) => (
-                        <option key={p.pinId} value={p.pinId}>
-                          {p.code} — {p.arabicFunction}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+                  options={groupedFromPins.flatMap<SelectOptionItem>((grp) =>
+                    grp.pins.map((p) => ({
+                      value: p.pinId,
+                      label: `${p.code} — ${p.arabicFunction}`,
+                      code: p.code,
+                      description: p.arabicFunction,
+                      group: grp.label,
+                      keywords: `${p.code} ${p.arabicFunction} ${p.pinId}`,
+                    })),
+                  )}
+                  searchPlaceholder="ابحث برمز الطرف أو وظيفته..."
+                  menuMinWidth={290}
+                  className="w-full"
+                />
               </div>
 
               {/* To Component */}
@@ -650,27 +668,29 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                     <span>{pickSlotMode === 'to' ? 'انقر 3D...' : '3D'}</span>
                   </button>
                 </div>
-                <select
+                <OneUiSelect
                   id="ws-to-comp"
                   data-testid="ws-to-comp"
+                  ariaLabel="المكوّن الوجهة"
+                  variant="field"
+                  accent="sky"
                   value={toComp?.id ?? ''}
-                  onChange={(e) => {
-                    const nextComp = catalog.find((c) => c.id === e.target.value);
-                    setToCompId(e.target.value);
+                  onChange={(nextCompId) => {
+                    const nextComp = catalog.find((c) => c.id === nextCompId);
+                    setToCompId(nextCompId);
                     const firstPin = nextComp?.pins[0];
                     if (firstPin) {
                       setToPinId(firstPin.pinId);
                       applySmartDefaults(fromPinMeta, firstPin);
                     }
                   }}
-                  className="h-8 px-2 rounded-lg bg-white dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
-                >
-                  {domainComponents.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.shortLabel}
-                    </option>
-                  ))}
-                </select>
+                  options={domainComponents.map((c) => ({
+                    value: c.id,
+                    label: c.shortLabel,
+                    keywords: `${c.name} ${c.id}`,
+                  }))}
+                  className="w-full"
+                />
               </div>
 
               {/* To Pin */}
@@ -681,27 +701,33 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                 >
                   الطرف الوجهة (Pin)
                 </label>
-                <select
+                <OneUiSelect
                   id="ws-to-pin"
                   data-testid="ws-to-pin"
+                  ariaLabel="الطرف الوجهة"
+                  variant="field"
+                  accent="sky"
+                  mono
                   value={toPinMeta?.pinId ?? ''}
-                  onChange={(e) => {
-                    setToPinId(e.target.value);
-                    const nextPin = toComp?.pins.find((p) => p.pinId === e.target.value);
+                  onChange={(nextPinId) => {
+                    setToPinId(nextPinId);
+                    const nextPin = toComp?.pins.find((p) => p.pinId === nextPinId);
                     applySmartDefaults(fromPinMeta, nextPin);
                   }}
-                  className="h-8 px-2 rounded-lg bg-white dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
-                >
-                  {groupedToPins.map((grp) => (
-                    <optgroup key={grp.group} label={grp.label}>
-                      {grp.pins.map((p) => (
-                        <option key={p.pinId} value={p.pinId}>
-                          {p.code} — {p.arabicFunction}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+                  options={groupedToPins.flatMap<SelectOptionItem>((grp) =>
+                    grp.pins.map((p) => ({
+                      value: p.pinId,
+                      label: `${p.code} — ${p.arabicFunction}`,
+                      code: p.code,
+                      description: p.arabicFunction,
+                      group: grp.label,
+                      keywords: `${p.code} ${p.arabicFunction} ${p.pinId}`,
+                    })),
+                  )}
+                  searchPlaceholder="ابحث برمز الطرف أو وظيفته..."
+                  menuMinWidth={290}
+                  className="w-full"
+                />
               </div>
             </div>
 
@@ -714,24 +740,28 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                 >
                   فئة الجهد
                 </label>
-                <select
+                <OneUiSelect
                   id="ws-voltage"
                   data-testid="ws-voltage"
+                  ariaLabel="فئة الجهد"
+                  variant="field"
                   value={voltageClass}
-                  onChange={(e) => {
-                    const v = e.target.value as CablingVoltageClass;
+                  onChange={(v) => {
                     setVoltageClass(v);
                     setConductorSection(suggestConductorSection(v, signalRole));
                     setWireColor(suggestWireColor(v, signalRole));
                   }}
-                  className="h-8 px-2 rounded-lg bg-white dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs text-slate-900 dark:text-slate-100"
-                >
-                  {(Object.keys(VOLTAGE_CLASS_LABELS_AR) as CablingVoltageClass[]).map((v) => (
-                    <option key={v} value={v}>
-                      {VOLTAGE_CLASS_LABELS_AR[v]}
-                    </option>
-                  ))}
-                </select>
+                  options={(
+                    Object.keys(VOLTAGE_CLASS_LABELS_AR) as CablingVoltageClass[]
+                  ).map((v) => ({
+                    value: v,
+                    label: VOLTAGE_CLASS_LABELS_AR[v],
+                    dotColor: VOLTAGE_DOT_COLORS[v],
+                    keywords: v,
+                  }))}
+                  menuMinWidth={230}
+                  className="w-full"
+                />
               </div>
 
               <div className="flex flex-col gap-1 min-w-0">
@@ -741,18 +771,22 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                 >
                   دور الإشارة
                 </label>
-                <select
+                <OneUiSelect
                   id="ws-role"
+                  ariaLabel="دور الإشارة"
+                  variant="field"
                   value={signalRole}
-                  onChange={(e) => setSignalRole(e.target.value as CablingSignalRole)}
-                  className="h-8 px-2 rounded-lg bg-white dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs text-slate-900 dark:text-slate-100"
-                >
-                  {(Object.keys(SIGNAL_ROLE_LABELS_AR) as CablingSignalRole[]).map((r) => (
-                    <option key={r} value={r}>
-                      {SIGNAL_ROLE_LABELS_AR[r]}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(r) => setSignalRole(r)}
+                  options={(
+                    Object.keys(SIGNAL_ROLE_LABELS_AR) as CablingSignalRole[]
+                  ).map((r) => ({
+                    value: r,
+                    label: SIGNAL_ROLE_LABELS_AR[r],
+                    keywords: r,
+                  }))}
+                  menuMinWidth={230}
+                  className="w-full"
+                />
               </div>
 
               <div className="flex flex-col gap-1 min-w-0">
@@ -762,20 +796,23 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                 >
                   المقطع (mm²)
                 </label>
-                <select
+                <OneUiSelect
                   id="ws-section"
                   data-testid="ws-section"
-                  value={conductorSection}
-                  onChange={(e) => setConductorSection(e.target.value as ConductorSection)}
-                  className="h-8 px-2 rounded-lg bg-white dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs font-mono text-slate-900 dark:text-slate-100"
+                  ariaLabel="مقطع السلك"
+                  variant="field"
+                  mono
                   dir="ltr"
-                >
-                  {CONDUCTOR_SECTIONS.map((sec) => (
-                    <option key={sec} value={sec}>
-                      {sec} mm²
-                    </option>
-                  ))}
-                </select>
+                  searchable={false}
+                  value={conductorSection}
+                  onChange={(sec) => setConductorSection(sec)}
+                  options={CONDUCTOR_SECTIONS.map((sec) => ({
+                    value: sec,
+                    label: `${sec} mm²`,
+                  }))}
+                  menuMinWidth={140}
+                  className="w-full"
+                />
               </div>
 
               <div className="flex flex-col gap-1 min-w-0">
@@ -793,7 +830,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   onChange={(e) => setCableTag(e.target.value)}
                   placeholder="W-24"
                   dir="ltr"
-                  className="h-8 px-2 rounded-lg bg-white dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
+                  className="h-8 px-2.5 rounded-xl bg-white/95 dark:bg-[#0d1522] border border-slate-900/[0.13] dark:border-white/[0.13] text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-sky-500"
                 />
               </div>
 
@@ -804,18 +841,20 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                 >
                   علبة التجميع
                 </label>
-                <select
+                <OneUiSelect
                   id="ws-jb"
+                  ariaLabel="علبة التجميع"
+                  variant="field"
+                  searchable={false}
                   value={junctionBox}
-                  onChange={(e) => setJunctionBox(e.target.value as JunctionBoxTag)}
-                  className="h-8 px-2 rounded-lg bg-white dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs text-slate-900 dark:text-slate-100"
-                >
-                  {JUNCTION_BOX_OPTIONS.map((opt) => (
-                    <option key={opt.value || 'none'} value={opt.value}>
-                      {opt.labelAr}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(jb) => setJunctionBox(jb)}
+                  options={JUNCTION_BOX_OPTIONS.map((opt) => ({
+                    value: opt.value,
+                    label: opt.labelAr,
+                  }))}
+                  menuMinWidth={210}
+                  className="w-full"
+                />
               </div>
 
               <div className="flex flex-col gap-1 min-w-0">
@@ -832,7 +871,7 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="رقم الكابل أو موقع السلك..."
-                  className="h-8 px-2.5 rounded-lg bg-white dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
+                  className="h-8 px-2.5 rounded-xl bg-white/95 dark:bg-[#0d1522] border border-slate-900/[0.13] dark:border-white/[0.13] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-sky-500"
                 />
               </div>
             </div>
@@ -950,61 +989,77 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
             )}
           </div>
 
-          <select
-            aria-label="تصفية حسب النطاق"
+          <OneUiSelect
+            data-testid="ws-filter-domain"
+            ariaLabel="تصفية حسب النطاق"
+            variant="pill"
+            searchable={false}
+            activeHighlight={filters.domain !== 'ALL'}
             value={filters.domain}
-            onChange={(e) =>
-              onFiltersChange({ domain: e.target.value as SpreadsheetFilters['domain'] })
-            }
-            className="h-8 px-2.5 rounded-full bg-white/90 dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs text-slate-800 dark:text-slate-200"
-          >
-            <option value="ALL">كل النطاقات</option>
-            <option value="CABINET_INTERNAL">داخل الخزانة (Armoire)</option>
-            <option value="MACHINE_FIELD">ميدان الآلة (XV)</option>
-          </select>
+            onChange={(val) => onFiltersChange({ domain: val })}
+            options={[
+              { value: 'ALL' as const, label: 'كل النطاقات' },
+              { value: 'CABINET_INTERNAL' as const, label: 'داخل الخزانة (Armoire)' },
+              { value: 'MACHINE_FIELD' as const, label: 'ميدان الآلة (XV)' },
+            ]}
+            menuMinWidth={200}
+          />
 
-          <select
-            aria-label="تصفية حسب فئة الجهد"
+          <OneUiSelect
+            data-testid="ws-filter-voltage"
+            ariaLabel="تصفية حسب فئة الجهد"
+            variant="pill"
+            searchable={false}
+            activeHighlight={filters.voltage !== 'ALL'}
             value={filters.voltage}
-            onChange={(e) =>
-              onFiltersChange({ voltage: e.target.value as SpreadsheetFilters['voltage'] })
-            }
-            className="h-8 px-2.5 rounded-full bg-white/90 dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs text-slate-800 dark:text-slate-200"
-          >
-            <option value="ALL">كل الجهود</option>
-            {(Object.keys(VOLTAGE_CLASS_LABELS_AR) as CablingVoltageClass[]).map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => onFiltersChange({ voltage: val })}
+            options={[
+              { value: 'ALL' as const, label: 'كل الجهود' },
+              ...(Object.keys(VOLTAGE_CLASS_LABELS_AR) as CablingVoltageClass[]).map(
+                (v) => ({
+                  value: v,
+                  label: v,
+                  dotColor: VOLTAGE_DOT_COLORS[v],
+                }),
+              ),
+            ]}
+            menuMinWidth={165}
+          />
 
-          <select
-            aria-label="تصفية حسب المكوّن"
+          <OneUiSelect
+            data-testid="ws-filter-component"
+            ariaLabel="تصفية حسب المكوّن"
+            variant="pill"
+            activeHighlight={filters.componentId !== ''}
             value={filters.componentId}
-            onChange={(e) => onFiltersChange({ componentId: e.target.value })}
-            className="h-8 px-2.5 rounded-full bg-white/90 dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs text-slate-800 dark:text-slate-200 max-w-[180px]"
-          >
-            <option value="">كل المكوّنات</option>
-            {catalog.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.shortLabel}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => onFiltersChange({ componentId: val })}
+            options={[
+              { value: '', label: 'كل المكوّنات' },
+              ...catalog.map((c) => ({
+                value: c.id,
+                label: c.shortLabel,
+                keywords: `${c.name} ${c.id}`,
+              })),
+            ]}
+            menuMinWidth={220}
+            className="max-w-[180px]"
+          />
 
-          <select
-            aria-label="تصفية حسب حالة التوثيق"
+          <OneUiSelect
+            data-testid="ws-filter-verified"
+            ariaLabel="تصفية حسب حالة التوثيق"
+            variant="pill"
+            searchable={false}
+            activeHighlight={filters.verified !== 'ALL'}
             value={filters.verified}
-            onChange={(e) =>
-              onFiltersChange({ verified: e.target.value as SpreadsheetFilters['verified'] })
-            }
-            className="h-8 px-2.5 rounded-full bg-white/90 dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs text-slate-800 dark:text-slate-200"
-          >
-            <option value="ALL">موثّق وغير موثّق</option>
-            <option value="VERIFIED">الموثّق ميدانياً فقط</option>
-            <option value="UNVERIFIED">قيد المراجعة فقط</option>
-          </select>
+            onChange={(val) => onFiltersChange({ verified: val })}
+            options={[
+              { value: 'ALL' as const, label: 'موثّق وغير موثّق' },
+              { value: 'VERIFIED' as const, label: 'الموثّق ميدانياً فقط' },
+              { value: 'UNVERIFIED' as const, label: 'قيد المراجعة فقط' },
+            ]}
+            menuMinWidth={190}
+          />
 
           {hasActiveFilter && (
             <button
@@ -1143,25 +1198,26 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
 
                     {/* Inline Voltage Select */}
                     <td className="py-2 px-2 align-middle whitespace-nowrap">
-                      <select
-                        aria-label={`فئة الجهد للرابط ${link.linkId}`}
-                        value={link.voltageClass}
-                        onChange={(e) =>
-                          handleInlineLinkPatch(link, {
-                            voltageClass: e.target.value as CablingVoltageClass,
-                          })
-                        }
+                      <OneUiSelect
+                        data-testid={`row-voltage-${link.linkId}`}
+                        ariaLabel={`فئة الجهد للرابط ${link.linkId}`}
+                        variant="compact"
+                        mono
                         dir="ltr"
-                        className="h-7 px-1.5 rounded-md bg-transparent hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.07] border border-slate-900/[0.09] dark:border-white/[0.1] font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200"
-                      >
-                        {(Object.keys(VOLTAGE_CLASS_LABELS_AR) as CablingVoltageClass[]).map(
-                          (v) => (
-                            <option key={v} value={v}>
-                              {v}
-                            </option>
-                          ),
-                        )}
-                      </select>
+                        searchable={false}
+                        value={link.voltageClass}
+                        onChange={(v) =>
+                          handleInlineLinkPatch(link, { voltageClass: v })
+                        }
+                        options={(
+                          Object.keys(VOLTAGE_CLASS_LABELS_AR) as CablingVoltageClass[]
+                        ).map((v) => ({
+                          value: v,
+                          label: v,
+                          dotColor: VOLTAGE_DOT_COLORS[v],
+                        }))}
+                        menuMinWidth={155}
+                      />
                     </td>
 
                     {/* From Endpoint */}
@@ -1192,23 +1248,23 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
 
                     {/* Inline Conductor Section */}
                     <td className="py-2 px-2 align-middle whitespace-nowrap">
-                      <select
-                        aria-label={`مقطع السلك للرابط ${link.linkId}`}
-                        value={link.conductorSection}
-                        onChange={(e) =>
-                          handleInlineLinkPatch(link, {
-                            conductorSection: e.target.value as ConductorSection,
-                          })
-                        }
+                      <OneUiSelect
+                        data-testid={`row-section-${link.linkId}`}
+                        ariaLabel={`مقطع السلك للرابط ${link.linkId}`}
+                        variant="compact"
+                        mono
                         dir="ltr"
-                        className="h-7 px-1.5 rounded-md bg-transparent hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.07] border border-slate-900/[0.09] dark:border-white/[0.1] font-mono text-[11px] text-slate-800 dark:text-slate-200"
-                      >
-                        {CONDUCTOR_SECTIONS.map((sec) => (
-                          <option key={sec} value={sec}>
-                            {sec} mm²
-                          </option>
-                        ))}
-                      </select>
+                        searchable={false}
+                        value={link.conductorSection}
+                        onChange={(sec) =>
+                          handleInlineLinkPatch(link, { conductorSection: sec })
+                        }
+                        options={CONDUCTOR_SECTIONS.map((sec) => ({
+                          value: sec,
+                          label: `${sec} mm²`,
+                        }))}
+                        menuMinWidth={128}
+                      />
                     </td>
 
                     {/* Inline Cable Tag + JB */}
@@ -1225,25 +1281,28 @@ export const CablingSpreadsheetTab: React.FC<CablingSpreadsheetTabProps> = ({
                           }
                           placeholder="Tag"
                           dir="ltr"
-                          className="w-20 h-7 px-1.5 rounded-md bg-transparent hover:bg-slate-900/[0.04] focus:bg-white dark:focus:bg-[#0d1420] border border-slate-900/[0.09] dark:border-white/[0.1] font-mono text-[11px] text-slate-900 dark:text-slate-100"
+                          className="w-20 h-7 px-1.5 rounded-lg bg-transparent hover:bg-slate-900/[0.04] focus:bg-white dark:focus:bg-[#0d1420] border border-slate-900/[0.09] dark:border-white/[0.1] font-mono text-[11px] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-sky-500"
                         />
-                        <select
-                          aria-label={`علبة التجميع للرابط ${link.linkId}`}
+                        <OneUiSelect
+                          data-testid={`row-jb-${link.linkId}`}
+                          ariaLabel={`علبة التجميع للرابط ${link.linkId}`}
+                          variant="compact"
+                          mono
+                          searchable={false}
                           value={link.junctionBox}
-                          onChange={(e) =>
-                            handleInlineLinkPatch(link, {
-                              junctionBox: e.target.value as JunctionBoxTag,
-                            })
+                          onChange={(jb) =>
+                            handleInlineLinkPatch(link, { junctionBox: jb })
                           }
-                          className="h-7 px-1 rounded-md bg-transparent hover:bg-slate-900/[0.04] border border-slate-900/[0.09] dark:border-white/[0.1] font-mono text-[10.5px] text-slate-700 dark:text-slate-300"
-                        >
-                          <option value="">—</option>
-                          <option value="DIRECT">DIR</option>
-                          <option value="JB-01">JB-01</option>
-                          <option value="JB-02">JB-02</option>
-                          <option value="JB-03">JB-03</option>
-                          <option value="JB-04">JB-04</option>
-                        </select>
+                          options={[
+                            { value: '' as JunctionBoxTag, label: '—' },
+                            { value: 'DIRECT' as JunctionBoxTag, label: 'DIR' },
+                            { value: 'JB-01' as JunctionBoxTag, label: 'JB-01' },
+                            { value: 'JB-02' as JunctionBoxTag, label: 'JB-02' },
+                            { value: 'JB-03' as JunctionBoxTag, label: 'JB-03' },
+                            { value: 'JB-04' as JunctionBoxTag, label: 'JB-04' },
+                          ]}
+                          menuMinWidth={135}
+                        />
                       </div>
                     </td>
 

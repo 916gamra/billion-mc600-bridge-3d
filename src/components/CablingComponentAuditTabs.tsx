@@ -31,6 +31,16 @@ import {
 import { CameraPresetId } from '../three/cabinetScene';
 import { CablingPickSlot } from './CablingEditorView';
 import { groupEditablePins } from './CablingSpreadsheetTab';
+import { OneUiSelect } from './OneUiSelect';
+
+const VOLTAGE_DOT_COLORS: Record<CablingVoltageClass, string> = {
+  '24V_DC': '#f59e0b',
+  '220V_AC': '#f97316',
+  '380V_AC': '#ef4444',
+  ANALOG: '#06b6d4',
+  TC: '#10b981',
+  CAN: '#8b5cf6',
+};
 
 /* ──────────────────────────────────────────────────────────────────────────
  * MODE 2: COMPONENT-CENTRIC FIELD ENTRY ("حسب المكوّن")
@@ -434,13 +444,14 @@ export const CablingComponentCentricTab: React.FC<CablingComponentCentricTabProp
                           {isAssigning && (
                             <div className="rounded-xl bg-sky-500/[0.06] dark:bg-sky-400/[0.08] border border-sky-500/30 p-2.5 space-y-2">
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <select
-                                  aria-label="المكوّن الوجهة"
+                                <OneUiSelect
+                                  ariaLabel="المكوّن الوجهة"
                                   data-testid="comp-assign-target-comp"
+                                  variant="field"
                                   value={targetCompId}
-                                  onChange={(e) => {
-                                    const nextC = catalog.find((c) => c.id === e.target.value);
-                                    setTargetCompId(e.target.value);
+                                  onChange={(nextCompId) => {
+                                    const nextC = catalog.find((c) => c.id === nextCompId);
+                                    setTargetCompId(nextCompId);
                                     const firstMatch =
                                       nextC?.pins.find((tp) =>
                                         tp.allowedVoltages.some((v) =>
@@ -451,52 +462,56 @@ export const CablingComponentCentricTab: React.FC<CablingComponentCentricTabProp
                                     setTargetVoltage(suggestVoltageClass(pin, firstMatch));
                                     setAssignError(null);
                                   }}
-                                  className="h-8 px-2 rounded-lg bg-white dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs text-slate-900 dark:text-slate-100"
-                                >
-                                  {catalog.map((c) => (
-                                    <option key={c.id} value={c.id}>
-                                      {c.shortLabel}
-                                    </option>
-                                  ))}
-                                </select>
+                                  options={catalog.map((c) => ({
+                                    value: c.id,
+                                    label: c.shortLabel,
+                                    keywords: `${c.name} ${c.id}`,
+                                  }))}
+                                  className="w-full"
+                                />
 
-                                <select
-                                  aria-label="الطرف الوجهة"
+                                <OneUiSelect
+                                  ariaLabel="الطرف الوجهة"
                                   data-testid="comp-assign-target-pin"
+                                  variant="field"
+                                  mono
                                   value={targetPinId}
-                                  onChange={(e) => {
-                                    setTargetPinId(e.target.value);
+                                  onChange={(nextPinId) => {
+                                    setTargetPinId(nextPinId);
                                     const nextP = targetComp?.pins.find(
-                                      (p) => p.pinId === e.target.value,
+                                      (p) => p.pinId === nextPinId,
                                     );
                                     setTargetVoltage(suggestVoltageClass(pin, nextP));
                                     setAssignError(null);
                                   }}
-                                  className="h-8 px-2 rounded-lg bg-white dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs font-mono text-slate-900 dark:text-slate-100"
-                                >
-                                  {(targetComp?.pins ?? []).map((tp) => (
-                                    <option key={tp.pinId} value={tp.pinId}>
-                                      {tp.code} — {tp.arabicFunction}
-                                    </option>
-                                  ))}
-                                </select>
+                                  options={(targetComp?.pins ?? []).map((tp) => ({
+                                    value: tp.pinId,
+                                    label: `${tp.code} — ${tp.arabicFunction}`,
+                                    code: tp.code,
+                                    description: tp.arabicFunction,
+                                    keywords: `${tp.code} ${tp.arabicFunction} ${tp.pinId}`,
+                                  }))}
+                                  searchPlaceholder="ابحث برمز الطرف..."
+                                  menuMinWidth={260}
+                                  className="w-full"
+                                />
 
-                                <select
-                                  aria-label="فئة الجهد"
+                                <OneUiSelect
+                                  ariaLabel="فئة الجهد"
                                   data-testid="comp-assign-voltage"
-                                  value={targetVoltage}
-                                  onChange={(e) =>
-                                    setTargetVoltage(e.target.value as CablingVoltageClass)
-                                  }
+                                  variant="field"
+                                  mono
                                   dir="ltr"
-                                  className="h-8 px-2 rounded-lg bg-white dark:bg-[#0d1420] border border-slate-900/[0.12] dark:border-white/[0.12] text-xs font-mono text-slate-900 dark:text-slate-100"
-                                >
-                                  {pin.allowedVoltages.map((v) => (
-                                    <option key={v} value={v}>
-                                      {v}
-                                    </option>
-                                  ))}
-                                </select>
+                                  value={targetVoltage}
+                                  onChange={(v) => setTargetVoltage(v)}
+                                  options={pin.allowedVoltages.map((v) => ({
+                                    value: v,
+                                    label: v,
+                                    dotColor: VOLTAGE_DOT_COLORS[v],
+                                  }))}
+                                  menuMinWidth={160}
+                                  className="w-full"
+                                />
                               </div>
 
                               <div className="flex items-center gap-2">

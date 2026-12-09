@@ -41,6 +41,16 @@ import {
   suggestVoltageClass,
   validateCablingLink,
 } from '../data/cablingDocument';
+import { OneUiSelect, type SelectOptionItem } from './OneUiSelect';
+
+const VOLTAGE_DOT_COLORS: Record<CablingVoltageClass, string> = {
+  '24V_DC': '#f59e0b',
+  '220V_AC': '#f97316',
+  '380V_AC': '#ef4444',
+  ANALOG: '#06b6d4',
+  TC: '#10b981',
+  CAN: '#8b5cf6',
+};
 
 export type CablingPickSlot = 'from' | 'to' | null;
 
@@ -690,37 +700,42 @@ export const CablingEditorView: React.FC<CablingEditorViewProps> = ({
             )}
           </div>
           <div className="grid grid-cols-1 gap-1.5">
-            <select
+            <OneUiSelect
               id="cabling-from-comp"
               data-testid="cabling-from-comp"
-              aria-label="مكوّن المصدر"
+              ariaLabel="مكوّن المصدر"
+              variant="field"
+              accent="amber"
               value={fromComp?.id ?? ''}
-              onChange={(e) => handleFromCompChange(e.target.value)}
-              className="w-full h-8 px-2.5 rounded-lg bg-white border border-slate-900/14 text-xs text-slate-900 focus:outline-none focus:border-amber-500 dark:bg-[#0c121b] dark:border-slate-700 dark:text-slate-100"
-            >
-              {domainComponents.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.shortLabel} ({c.pins.length})
-                </option>
-              ))}
-            </select>
-            <select
+              onChange={(val) => handleFromCompChange(val)}
+              options={domainComponents.map((c) => ({
+                value: c.id,
+                label: `${c.shortLabel} (${c.pins.length})`,
+                keywords: `${c.name} ${c.id}`,
+              }))}
+              className="w-full"
+            />
+            <OneUiSelect
               data-testid="cabling-from-pin"
-              aria-label="طرف المصدر"
+              ariaLabel="طرف المصدر"
+              variant="field"
+              accent="amber"
               value={fromPinMeta?.pinId ?? ''}
-              onChange={(e) => handleFromPinChange(e.target.value)}
-              className="w-full h-8 px-2.5 rounded-lg bg-white border border-slate-900/14 text-xs text-slate-900 focus:outline-none focus:border-amber-500 dark:bg-[#0c121b] dark:border-slate-700 dark:text-slate-100"
-            >
-              {fromPinGroups.map((grp) => (
-                <optgroup key={grp.group} label={grp.label}>
-                  {grp.pins.map((p) => (
-                    <option key={p.pinId} value={p.pinId}>
-                      {p.code} — {p.arabicFunction}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+              onChange={(val) => handleFromPinChange(val)}
+              options={fromPinGroups.flatMap<SelectOptionItem>((grp) =>
+                grp.pins.map((p) => ({
+                  value: p.pinId,
+                  label: `${p.code} — ${p.arabicFunction}`,
+                  code: p.code,
+                  description: p.arabicFunction,
+                  group: grp.label,
+                  keywords: `${p.code} ${p.arabicFunction} ${p.pinId}`,
+                })),
+              )}
+              searchPlaceholder="ابحث برمز الطرف أو وظيفته..."
+              menuMinWidth={270}
+              className="w-full"
+            />
           </div>
         </div>
 
@@ -740,91 +755,99 @@ export const CablingEditorView: React.FC<CablingEditorViewProps> = ({
             )}
           </div>
           <div className="grid grid-cols-1 gap-1.5">
-            <select
+            <OneUiSelect
               id="cabling-to-comp"
               data-testid="cabling-to-comp"
-              aria-label="مكوّن الوجهة"
+              ariaLabel="مكوّن الوجهة"
+              variant="field"
+              accent="sky"
               value={toComp?.id ?? ''}
-              onChange={(e) => handleToCompChange(e.target.value)}
-              className="w-full h-8 px-2.5 rounded-lg bg-white border border-slate-900/14 text-xs text-slate-900 focus:outline-none focus:border-sky-500 dark:bg-[#0c121b] dark:border-slate-700 dark:text-slate-100"
-            >
-              {domainComponents.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.shortLabel} ({c.pins.length})
-                </option>
-              ))}
-            </select>
-            <select
+              onChange={(val) => handleToCompChange(val)}
+              options={domainComponents.map((c) => ({
+                value: c.id,
+                label: `${c.shortLabel} (${c.pins.length})`,
+                keywords: `${c.name} ${c.id}`,
+              }))}
+              className="w-full"
+            />
+            <OneUiSelect
               data-testid="cabling-to-pin"
-              aria-label="طرف الوجهة"
+              ariaLabel="طرف الوجهة"
+              variant="field"
+              accent="sky"
               value={toPinMeta?.pinId ?? ''}
-              onChange={(e) => handleToPinChange(e.target.value)}
-              className="w-full h-8 px-2.5 rounded-lg bg-white border border-slate-900/14 text-xs text-slate-900 focus:outline-none focus:border-sky-500 dark:bg-[#0c121b] dark:border-slate-700 dark:text-slate-100"
-            >
-              {toPinGroups.map((grp) => (
-                <optgroup key={grp.group} label={grp.label}>
-                  {grp.pins.map((p) => (
-                    <option key={p.pinId} value={p.pinId}>
-                      {p.code} — {p.arabicFunction}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+              onChange={(val) => handleToPinChange(val)}
+              options={toPinGroups.flatMap<SelectOptionItem>((grp) =>
+                grp.pins.map((p) => ({
+                  value: p.pinId,
+                  label: `${p.code} — ${p.arabicFunction}`,
+                  code: p.code,
+                  description: p.arabicFunction,
+                  group: grp.label,
+                  keywords: `${p.code} ${p.arabicFunction} ${p.pinId}`,
+                })),
+              )}
+              searchPlaceholder="ابحث برمز الطرف أو وظيفته..."
+              menuMinWidth={270}
+              className="w-full"
+            />
           </div>
         </div>
 
         {/* Voltage Class & Signal Role */}
         <div className="grid grid-cols-2 gap-1.5">
-          <div className="space-y-0.5">
+          <div className="space-y-0.5 min-w-0">
             <label
               htmlFor="cabling-voltage-select"
               className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-400"
             >
               فئة الجهد
             </label>
-            <select
+            <OneUiSelect
               id="cabling-voltage-select"
               data-testid="cabling-voltage-select"
+              ariaLabel="فئة الجهد"
+              variant="field"
+              accent="amber"
               value={voltageClass}
-              onChange={(e) =>
-                setVoltageClass(e.target.value as CablingVoltageClass)
-              }
-              className="w-full h-8 px-2 rounded-lg bg-white border border-slate-900/14 text-[11px] text-slate-900 focus:outline-none focus:border-amber-500 dark:bg-[#0c121b] dark:border-slate-700 dark:text-slate-100"
-            >
-              {(Object.keys(VOLTAGE_CLASS_LABELS_AR) as CablingVoltageClass[]).map(
-                (v) => (
-                  <option key={v} value={v}>
-                    {VOLTAGE_CLASS_LABELS_AR[v]}
-                  </option>
-                ),
-              )}
-            </select>
+              onChange={(v) => setVoltageClass(v)}
+              options={(
+                Object.keys(VOLTAGE_CLASS_LABELS_AR) as CablingVoltageClass[]
+              ).map((v) => ({
+                value: v,
+                label: VOLTAGE_CLASS_LABELS_AR[v],
+                dotColor: VOLTAGE_DOT_COLORS[v],
+                keywords: v,
+              }))}
+              menuMinWidth={220}
+              className="w-full"
+            />
           </div>
-          <div className="space-y-0.5">
+          <div className="space-y-0.5 min-w-0">
             <label
               htmlFor="cabling-role-select"
               className="text-[10.5px] font-semibold text-slate-600 dark:text-slate-400"
             >
               دور الإشارة
             </label>
-            <select
+            <OneUiSelect
               id="cabling-role-select"
               data-testid="cabling-role-select"
+              ariaLabel="دور الإشارة"
+              variant="field"
+              accent="amber"
               value={signalRole}
-              onChange={(e) =>
-                setSignalRole(e.target.value as CablingSignalRole)
-              }
-              className="w-full h-8 px-2 rounded-lg bg-white border border-slate-900/14 text-[11px] text-slate-900 focus:outline-none focus:border-amber-500 dark:bg-[#0c121b] dark:border-slate-700 dark:text-slate-100"
-            >
-              {(Object.keys(SIGNAL_ROLE_LABELS_AR) as CablingSignalRole[]).map(
-                (r) => (
-                  <option key={r} value={r}>
-                    {SIGNAL_ROLE_LABELS_AR[r]}
-                  </option>
-                ),
-              )}
-            </select>
+              onChange={(r) => setSignalRole(r)}
+              options={(
+                Object.keys(SIGNAL_ROLE_LABELS_AR) as CablingSignalRole[]
+              ).map((r) => ({
+                value: r,
+                label: SIGNAL_ROLE_LABELS_AR[r],
+                keywords: r,
+              }))}
+              menuMinWidth={220}
+              className="w-full"
+            />
           </div>
         </div>
 

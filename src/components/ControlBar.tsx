@@ -30,6 +30,7 @@ import {
   SimulationStatus,
 } from '../state/cycleMachine';
 import { CameraMode, CameraPresetId } from '../three/cabinetScene';
+import { OneUiSelect } from './OneUiSelect';
 
 interface ControlBarProps {
   collapsed: boolean;
@@ -264,23 +265,21 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             ))}
           </div>
 
-          <select
+          <OneUiSelect
             data-testid="component-filter-select"
-            aria-label="تصفية حسب المكوّن"
+            ariaLabel="تصفية حسب المكوّن"
+            variant="pill"
+            accent="amber"
+            activeHighlight={componentFilter !== null}
             value={componentFilter ?? 'ALL'}
-            onChange={(e) =>
-              onComponentFilterChange(
-                e.target.value === 'ALL' ? null : e.target.value,
-              )
-            }
-            className="h-8 px-2.5 rounded-full text-[11px] font-semibold bg-white/85 border border-slate-900/12 text-slate-800 focus:outline-none focus:border-amber-500 dark:bg-[#121a26] dark:border-slate-700 dark:text-slate-100 cursor-pointer"
-          >
-            {COMPONENT_FILTER_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => onComponentFilterChange(val === 'ALL' ? null : val)}
+            options={COMPONENT_FILTER_OPTIONS.map((opt) => ({
+              value: opt.id,
+              label: opt.label,
+            }))}
+            menuMinWidth={230}
+            className="max-w-[220px]"
+          />
         </DockSection>
       </div>
 
