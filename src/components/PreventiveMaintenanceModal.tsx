@@ -22,20 +22,36 @@ import {
   type PreventiveIntervalId,
 } from '../data/preventiveMaintenanceCatalog';
 import { ImageLightboxModal } from './ImageLightboxModal';
+import type { AppLocale } from '../utils/workspaceLocales';
 
 export interface PreventiveMaintenanceModalProps {
   onClose: () => void;
   onFocusPart?: (partId: MachinePartId) => void;
+  locale?: AppLocale;
 }
 
 type ModalTabId = 'schedule' | 'manual_sheet' | 'real_plaque';
 
 const PRESET_HOUR_COUNTERS = [8, 50, 300, 1000, 3000, 15000] as const;
 
+const LUBRICANT_ROLE_FR: Record<
+  'mobilux_ep1' | 'mobil_vactra_3' | 'mobil_dte_25',
+  string
+> = {
+  mobilux_ep1:
+    'Graisse extrême-pression (EP1) pour graisseurs genouillère, plateau mobile, éjecteur et paliers groupe injection.',
+  mobil_vactra_3:
+    'Huile glissières spéciale (ISO 150) pour réservoir graissage centralisé 3L.',
+  mobil_dte_25:
+    'Huile hydraulique haute performance (ISO HM 46) pour centrale hydraulique : analyse labo à 3000h, vidange à 15000h.',
+};
+
 export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProps> = ({
   onClose,
   onFocusPart,
+  locale = 'ar',
 }) => {
+  const isAr = locale === 'ar';
   const [activeTab, setActiveTab] = useState<ModalTabId>('schedule');
   const [intervalFilter, setIntervalFilter] = useState<PreventiveIntervalId | 'all'>('all');
   const [operatingHours, setOperatingHours] = useState<number>(300);
@@ -77,6 +93,11 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
     [dueStatusList],
   );
 
+  const formatIntervalShort = (id: PreventiveIntervalId, shortLabel: string) => {
+    if (!isAr && id === 'specific') return '★ Spécifique';
+    return shortLabel;
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5"
@@ -87,13 +108,17 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
     >
       <button
         type="button"
-        aria-label="إغلاق نافذة الصيانة الوقائية"
+        aria-label={
+          isAr
+            ? 'إغلاق نافذة الصيانة الوقائية'
+            : 'Fermer la fenêtre de maintenance préventive'
+        }
         onClick={onClose}
         className="absolute inset-0 bg-slate-950/85 backdrop-blur-md cursor-default"
       />
 
       <div
-        dir="rtl"
+        dir={isAr ? 'rtl' : 'ltr'}
         className="relative z-10 w-full max-w-5xl max-h-[90vh] flex flex-col rounded-[28px] border border-slate-200 bg-white/95 dark:border-slate-700/80 dark:bg-slate-900 shadow-2xl overflow-hidden"
       >
         {/* Header */}
@@ -107,9 +132,14 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
                 id="preventive-doc-modal-title"
                 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate"
               >
-                بطاقة ووثيقة الصيانة الوقائية الأصلية — BILLION H 485/140
+                {isAr
+                  ? 'بطاقة ووثيقة الصيانة الوقائية الأصلية — BILLION H 485/140'
+                  : 'Fiche & Notice Maintenance Préventive d’Origine — BILLION H 485/140'}
               </h2>
-              <p className="text-[11px] font-mono text-amber-700 dark:text-amber-300/90 truncate">
+              <p
+                className="text-[11px] font-mono text-amber-700 dark:text-amber-300/90 truncate"
+                dir="ltr"
+              >
                 5 – 2 – Entretien – Périodicités · feuillet 5–18 · édition 23/06/88 · H 280/90 à H 1925/300
               </p>
             </div>
@@ -118,7 +148,7 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
           <button
             type="button"
             onClick={onClose}
-            aria-label="إغلاق الوثيقة"
+            aria-label={isAr ? 'إغلاق الوثيقة' : 'Fermer la notice'}
             data-testid="preventive-modal-close"
             className="w-10 h-10 rounded-full border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
           >
@@ -139,7 +169,11 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            <span>الجدول الوقائي حسب العداد (1–36)</span>
+            <span>
+              {isAr
+                ? 'الجدول الوقائي حسب العداد (1–36)'
+                : 'Plan Préventif par Compteur (1–36)'}
+            </span>
           </button>
 
           <button
@@ -153,7 +187,11 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
-            <span>وثيقة الدليل الكاملة (Feuillet 5–18)</span>
+            <span>
+              {isAr
+                ? 'وثيقة الدليل الكاملة (Feuillet 5–18)'
+                : 'Notice Manuel Complète (Feuillet 5–18)'}
+            </span>
           </button>
 
           <button
@@ -167,7 +205,11 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
             }`}
           >
             <ImageIcon className="w-3.5 h-3.5" />
-            <span>البطاقة الملصقة على الآلة الحقيقية</span>
+            <span>
+              {isAr
+                ? 'البطاقة الملصقة على الآلة الحقيقية'
+                : 'Plaque Réelle sur Presse'}
+            </span>
           </button>
         </div>
 
@@ -181,14 +223,21 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
                   <div className="flex items-center gap-2">
                     <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                     <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                      عداد ساعات التشغيل (Compteur horaire)
+                      {isAr
+                        ? 'عداد ساعات التشغيل (Compteur horaire)'
+                        : 'Compteur horaire machine'}
                     </span>
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-500/14 text-amber-800 border border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300">
+                    <span
+                      dir="ltr"
+                      className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-amber-500/14 text-amber-800 border border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300"
+                    >
                       {operatingHours.toLocaleString('en-US')} h
                     </span>
                     {dueCount > 0 && (
                       <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/14 text-emerald-800 border border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300">
-                        {dueCount} دورية مستحقة الآن
+                        {isAr
+                          ? `${dueCount} دورية مستحقة الآن`
+                          : `${dueCount} échéance(s) due(s)`}
                       </span>
                     )}
                   </div>
@@ -213,12 +262,17 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
 
                 <input
                   type="range"
+                  dir="ltr"
                   min={0}
                   max={15000}
                   step={10}
                   value={operatingHours}
                   onChange={(e) => setOperatingHours(Number(e.target.value))}
-                  aria-label="عداد ساعات التشغيل للصيانة الوقائية"
+                  aria-label={
+                    isAr
+                      ? 'عداد ساعات التشغيل للصيانة الوقائية'
+                      : 'Curseur compteur horaire maintenance préventive'
+                  }
                   className="w-full accent-amber-500 cursor-pointer"
                 />
 
@@ -243,7 +297,7 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-600 dark:text-slate-300/90 leading-snug mt-0.5">
-                          {lub.roleArabic}
+                          {isAr ? lub.roleArabic : LUBRICANT_ROLE_FR[lub.id]}
                         </p>
                       </div>
                     </div>
@@ -262,7 +316,7 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
                       : 'bg-slate-200/80 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                   }`}
                 >
-                  الكل (36 نقطة)
+                  {isAr ? 'الكل (36 نقطة)' : 'Tout (36 points)'}
                 </button>
                 {PREVENTIVE_INTERVALS.map((iv) => {
                   const status = dueMap.get(iv.id);
@@ -282,7 +336,7 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
                       }`}
                     >
                       {iv.id === 'specific' && <Star className="w-3 h-3" />}
-                      <span>{iv.shortLabel}</span>
+                      <span>{formatIntervalShort(iv.id, iv.shortLabel)}</span>
                       {status?.isDueNow && !active && (
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" />
                       )}
@@ -319,19 +373,32 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
                             ))}
                           </div>
                           <span className="text-[11px] font-mono font-bold text-slate-700 bg-white px-2.5 py-0.5 rounded-full border border-slate-200 dark:text-slate-300 dark:bg-slate-800/90 dark:border-slate-700">
-                            {meta?.shortLabel}
+                            {meta ? formatIntervalShort(meta.id, meta.shortLabel) : ''}
                           </span>
                         </div>
 
-                        <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-relaxed">
-                          {task.arabicText}
-                        </p>
-                        <p
-                          dir="ltr"
-                          className="text-[11px] font-mono text-slate-500 dark:text-slate-400 leading-snug text-left"
-                        >
-                          {task.points.join(' - ')} — {task.frenchText}
-                        </p>
+                        {isAr ? (
+                          <>
+                            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-relaxed">
+                              {task.arabicText}
+                            </p>
+                            <p
+                              dir="ltr"
+                              className="text-[11px] font-mono text-slate-500 dark:text-slate-400 leading-snug text-left"
+                            >
+                              {task.points.join(' - ')} — {task.frenchText}
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-relaxed">
+                              {task.frenchText}
+                            </p>
+                            <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 leading-snug">
+                              Points : {task.points.join(' - ')} · {meta?.frenchHeading}
+                            </p>
+                          </>
+                        )}
                       </div>
 
                       <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800/80">
@@ -342,7 +409,7 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
                           </span>
                         ) : (
                           <span className="text-[10px] text-slate-500">
-                            {meta?.arabicHeading}
+                            {isAr ? meta?.arabicHeading : meta?.frenchHeading}
                           </span>
                         )}
 
@@ -356,7 +423,7 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-sky-500/12 text-sky-700 hover:bg-sky-500/20 border border-sky-500/30 dark:bg-slate-800 dark:text-sky-300 dark:hover:bg-sky-500/20 dark:border-slate-700 transition-colors cursor-pointer"
                           >
                             <Crosshair className="w-3 h-3" />
-                            <span>إظهار على 3D</span>
+                            <span>{isAr ? 'إظهار على 3D' : 'Voir sur 3D'}</span>
                           </button>
                         )}
                       </div>
@@ -372,10 +439,14 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    صفحة الدليل الأصلي — BILLION 5–2 Entretien – Périodicités (feuillet 5–18)
+                    {isAr
+                      ? 'صفحة الدليل الأصلي — BILLION 5–2 Entretien – Périodicités (feuillet 5–18)'
+                      : 'Feuillet original — BILLION 5–2 Entretien – Périodicités (feuillet 5–18)'}
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400">
-                    تشمل جميع النقاط من 1 إلى 36 وجدول زيوت Mobil الموصى بها (édition 23/06/88).
+                    {isAr
+                      ? 'تشمل جميع النقاط من 1 إلى 36 وجدول زيوت Mobil الموصى بها (édition 23/06/88).'
+                      : 'Couvre l’ensemble des points 1 à 36 et le tableau des lubrifiants Mobil préconisés (édition 23/06/88).'}
                   </p>
                 </div>
                 <button
@@ -383,21 +454,27 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
                   onClick={() =>
                     setZoomPhoto({
                       src: PREVENTIVE_MANUAL_SHEET_PHOTO_PATH,
-                      title: 'وثيقة الصيانة الوقائية BILLION — feuillet 5–18',
+                      title: isAr
+                        ? 'وثيقة الصيانة الوقائية BILLION — feuillet 5–18'
+                        : 'Notice Maintenance Préventive BILLION — feuillet 5–18',
                       subtitle: '5 – 2 – Entretien – Périodicités · H 280/90 à H 1925/300',
                     })
                   }
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-sky-500/14 text-sky-800 border border-sky-500/35 hover:bg-sky-500/22 dark:bg-sky-500/20 dark:text-sky-200 dark:border-sky-500/40 dark:hover:bg-sky-500/30 cursor-pointer"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
-                  <span>تكبير الوثيقة</span>
+                  <span>{isAr ? 'تكبير الوثيقة' : 'Agrandir le document'}</span>
                 </button>
               </div>
 
               <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white p-2 overflow-hidden">
                 <img
                   src={PREVENTIVE_MANUAL_SHEET_PHOTO_PATH}
-                  alt="وثيقة الصيانة الوقائية الأصلية لآلة BILLION Feuillet 5-18"
+                  alt={
+                    isAr
+                      ? 'وثيقة الصيانة الوقائية الأصلية لآلة BILLION Feuillet 5-18'
+                      : 'Notice originale d’entretien préventif BILLION Feuillet 5-18'
+                  }
                   className="w-full max-h-[64vh] object-contain mx-auto rounded-2xl"
                 />
               </div>
@@ -409,10 +486,14 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    البطاقة الملونة الملتصقة فعلياً على بدن آلة BILLION H 485/140
+                    {isAr
+                      ? 'البطاقة الملونة الملتصقة فعلياً على بدن آلة BILLION H 485/140'
+                      : 'Plaque couleur réelle apposée sur le bâti BILLION H 485/140'}
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400">
-                    مخطط النقاط الملونة (8h / 50h / 300h / 1000h / 3000h / ★) المطابق للبطاقة المضافة على المجسم ثلاثي الأبعاد.
+                    {isAr
+                      ? 'مخطط النقاط الملونة (8h / 50h / 300h / 1000h / 3000h / ★) المطابق للبطاقة المضافة على المجسم ثلاثي الأبعاد.'
+                      : 'Schéma des pastilles couleur (8h / 50h / 300h / 1000h / 3000h / ★) fidèle à la plaque sur le jumeau 3D.'}
                   </p>
                 </div>
                 <button
@@ -420,21 +501,27 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
                   onClick={() =>
                     setZoomPhoto({
                       src: PREVENTIVE_PLAQUE_REAL_PHOTO_PATH,
-                      title: 'البطاقة الوقائية الحقيقية الملتصقة ببدن آلة BILLION',
+                      title: isAr
+                        ? 'البطاقة الوقائية الحقيقية الملتصقة ببدن آلة BILLION'
+                        : 'Plaque préventive réelle sur bâti BILLION',
                       subtitle: 'Mobilux EP1 · Mobil Vactra 3 · Mobil DTE 25 HM 46',
                     })
                   }
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-emerald-500/14 text-emerald-800 border border-emerald-500/35 hover:bg-emerald-500/22 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-500/40 dark:hover:bg-emerald-500/30 cursor-pointer"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
-                  <span>تكبير الصورة</span>
+                  <span>{isAr ? 'تكبير الصورة' : 'Agrandir la photo'}</span>
                 </button>
               </div>
 
               <div className="rounded-3xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-950 p-2 overflow-hidden">
                 <img
                   src={PREVENTIVE_PLAQUE_REAL_PHOTO_PATH}
-                  alt="البطاقة الوقائية الحقيقية الملصقة على آلة BILLION"
+                  alt={
+                    isAr
+                      ? 'البطاقة الوقائية الحقيقية الملصقة على آلة BILLION'
+                      : 'Plaque préventive réelle BILLION H 485/140'
+                  }
                   className="w-full max-h-[64vh] object-contain mx-auto rounded-2xl"
                 />
               </div>
@@ -447,7 +534,11 @@ export const PreventiveMaintenanceModal: React.FC<PreventiveMaintenanceModalProp
           <div className="flex items-center gap-2">
             <BookOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             <span>
-              BILLION préconise les lubrifiants <strong className="text-slate-900 dark:text-slate-200">Mobil</strong> — اضغط على البطاقة البيضاء على هيكل الآلة 3D في أي وقت لفتح هذا الدليل.
+              BILLION préconise les lubrifiants{' '}
+              <strong className="text-slate-900 dark:text-slate-200">Mobil</strong> —{' '}
+              {isAr
+                ? 'اضغط على البطاقة البيضاء على هيكل الآلة 3D في أي وقت لفتح هذا الدليل.'
+                : 'cliquez sur la plaque blanche du bâti 3D à tout moment pour ouvrir cette notice.'}
             </span>
           </div>
           <span className="font-mono text-slate-500">H90/300F · feuillet 5–18</span>

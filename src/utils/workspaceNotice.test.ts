@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   COMPLETED_CORE_WORKSPACES,
   SUB_ASSEMBLY_WIP_NOTICE_AR,
+  SUB_ASSEMBLY_WIP_NOTICE_FR,
   SUB_ASSEMBLY_WIP_WORKSPACES,
+  getSubAssemblyWipNotice,
   isSubAssemblyWipWorkspace,
 } from './workspaceNotice';
 
@@ -33,8 +35,14 @@ test('all 6 sub-assembly tabs display the WIP development notice', () => {
   }
 });
 
-test('WIP notice Arabic copy is non-empty and clear', () => {
+test('WIP notice Arabic and French copy are non-empty and localized cleanly', () => {
   assert.ok(SUB_ASSEMBLY_WIP_NOTICE_AR.badge.length > 0);
   assert.ok(SUB_ASSEMBLY_WIP_NOTICE_AR.message.includes('نطوّر'));
   assert.ok(SUB_ASSEMBLY_WIP_NOTICE_AR.dismissAriaLabel.length > 0);
+  assert.equal(getSubAssemblyWipNotice('ar'), SUB_ASSEMBLY_WIP_NOTICE_AR);
+
+  assert.ok(SUB_ASSEMBLY_WIP_NOTICE_FR.badge.length > 0);
+  assert.ok(SUB_ASSEMBLY_WIP_NOTICE_FR.message.includes('Armoire 3D'));
+  assert.equal(/[\u0600-\u06FF]/.test(SUB_ASSEMBLY_WIP_NOTICE_FR.message), false);
+  assert.equal(getSubAssemblyWipNotice('fr'), SUB_ASSEMBLY_WIP_NOTICE_FR);
 });

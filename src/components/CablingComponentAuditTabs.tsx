@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Check,
   CheckCircle2,
+  Cog,
   Crosshair,
   Eye,
   EyeOff,
@@ -59,6 +60,10 @@ import {
   validateCablingLink,
 } from '../data/cablingDocument';
 import { CameraPresetId } from '../three/cabinetScene';
+import {
+  MachineTargetRef,
+  findMachineTargetForCabinetPin,
+} from '../data/crossWorkspaceLink';
 import { CablingLocale } from '../utils/cablingLocale';
 import { CablingPickSlot } from './CablingEditorView';
 import {
@@ -111,6 +116,7 @@ interface CablingComponentCentricTabProps {
   onFocusWireIn3D: (link: CablingLink) => void;
   onFocusComponent: (componentId: string) => void;
   onFocusNodeIn3D?: (nodeId: string) => void;
+  onJumpToMachine?: (target: MachineTargetRef) => void;
   onStatusMessage: (tone: 'ok' | 'error', text: string) => void;
 }
 
@@ -131,6 +137,7 @@ export const CablingComponentCentricTab: React.FC<
   onFocusWireIn3D,
   onFocusComponent,
   onFocusNodeIn3D,
+  onJumpToMachine,
   onStatusMessage,
 }) => {
   const isAr = locale === 'ar';
@@ -925,6 +932,10 @@ export const CablingComponentCentricTab: React.FC<
                                   ? 'CAN'
                                   : v;
 
+                    const machineTarget = onJumpToMachine
+                      ? findMachineTargetForCabinetPin(selectedComp.id, pin.pinId)
+                      : null;
+
                     const renderPinIdentityCell = () => (
                       <div className="flex items-center gap-1 min-w-0 overflow-hidden">
                         <span
@@ -976,6 +987,22 @@ export const CablingComponentCentricTab: React.FC<
                           >
                             <Network className="w-2.5 h-2.5 shrink-0" />
                             <span>{primaryNode.nodeId}×{conns.length}</span>
+                          </button>
+                        )}
+                        {machineTarget && onJumpToMachine && (
+                          <button
+                            type="button"
+                            data-testid={`cabling-pin-jump-machine-${pin.pinId}`}
+                            onClick={() => onJumpToMachine(machineTarget)}
+                            title={
+                              isAr
+                                ? `عرض في الآلة 3D: ${machineTarget.labelAr}`
+                                : `Voir sur Machine 3D : ${machineTarget.labelFr}`
+                            }
+                            className="px-1.5 py-0.5 rounded-full bg-rose-500/12 hover:bg-rose-500/22 border border-rose-500/35 text-rose-800 dark:text-rose-200 text-[9.5px] font-bold inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                          >
+                            <Cog className="w-2.5 h-2.5 shrink-0" />
+                            <span>{isAr ? 'آلة' : '3D'}</span>
                           </button>
                         )}
                       </div>

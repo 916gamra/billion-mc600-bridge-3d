@@ -35,3 +35,15 @@ export const SUB_ASSEMBLY_WIP_NOTICE_AR = {
     'ما زلنا نطوّر ونحسّن تصاميم الأجزاء التفصيلية في هذا التبويب. التبويبات المكتملة بالكامل حالياً هي: الخزانة 3D، الآلة 3D، ومحرر الكابلاج.',
   dismissAriaLabel: 'إغلاق إشعار التطوير',
 } as const;
+
+export const SUB_ASSEMBLY_WIP_NOTICE_FR = {
+  badge: 'En cours de développement',
+  message:
+    'Nous continuons à développer et affiner les sous-ensembles 3D de cet onglet. Les espaces complets actuellement sont : Armoire 3D, Machine 3D et Éditeur Câblage.',
+  dismissAriaLabel: 'Fermer l’avis de développement',
+} as const;
+
+export function getSubAssemblyWipNotice(locale: 'ar' | 'fr') {
+  return locale === 'fr' ? SUB_ASSEMBLY_WIP_NOTICE_FR : SUB_ASSEMBLY_WIP_NOTICE_AR;
+}
+

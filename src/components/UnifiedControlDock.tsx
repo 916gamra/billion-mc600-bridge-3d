@@ -1,8 +1,9 @@
 import React from 'react';
 import { Camera, ChevronDown, ChevronUp } from 'lucide-react';
+import type { AppLocale } from '../utils/workspaceLocales';
 
 export interface UnifiedControlDockProps {
-  /** Primary Arabic workspace title shown in the unified header strip */
+  /** Primary workspace title shown in the unified header strip */
   title: string;
   /** Leading icon matching the workspace domain */
   icon: React.ReactNode;
@@ -24,6 +25,8 @@ export interface UnifiedControlDockProps {
   dockTestId?: string;
   /** Optional data-testid on the collapse/expand toggle button */
   toggleTestId?: string;
+  /** Active display locale ('ar' | 'fr') */
+  locale?: AppLocale;
   /** Dock controls body rendered when expanded */
   children: React.ReactNode;
 }
@@ -44,8 +47,10 @@ export const UnifiedControlDock: React.FC<UnifiedControlDockProps> = ({
   positionClass = 'inset-x-3 lg:inset-x-5',
   dockTestId,
   toggleTestId,
+  locale = 'ar',
   children,
 }) => {
+  const isAr = locale === 'ar';
   return (
     <>
       {/* Subtle bottom vignette separating floating dock from WebGL scene floor */}
@@ -56,6 +61,7 @@ export const UnifiedControlDock: React.FC<UnifiedControlDockProps> = ({
 
       <div
         data-testid={dockTestId}
+        dir={isAr ? 'rtl' : 'ltr'}
         className={`fixed bottom-3.5 ${positionClass} z-20 pointer-events-none flex justify-center transition-all duration-200`}
       >
         <div
@@ -101,23 +107,41 @@ export const UnifiedControlDock: React.FC<UnifiedControlDockProps> = ({
               data-testid={toggleTestId}
               onClick={onToggleCollapsed}
               aria-expanded={!collapsed}
-              aria-label={collapsed ? 'توسيع شريط التحكم' : 'طي شريط التحكم'}
+              aria-label={
+                isAr
+                  ? collapsed
+                    ? 'توسيع شريط التحكم'
+                    : 'طي شريط التحكم'
+                  : collapsed
+                    ? 'Déplier le panneau'
+                    : 'Réduire le panneau'
+              }
               title={
-                shortcutHint
-                  ? `طي / توسيع الشريط (${shortcutHint})`
-                  : 'طي / توسيع الشريط'
+                isAr
+                  ? shortcutHint
+                    ? `طي / توسيع الشريط (${shortcutHint})`
+                    : 'طي / توسيع الشريط'
+                  : shortcutHint
+                    ? `Réduire / Déplier (${shortcutHint})`
+                    : 'Réduire / Déplier'
               }
               className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-slate-900/[0.06] hover:bg-slate-900/[0.12] active:scale-[0.97] border border-slate-900/[0.1] text-[11px] font-semibold text-slate-700 hover:text-slate-950 dark:bg-white/[0.08] dark:hover:bg-white/[0.16] dark:border-white/[0.1] dark:text-slate-200 dark:hover:text-white shrink-0 cursor-pointer transition-all duration-150 whitespace-nowrap"
             >
               {collapsed ? (
                 <>
                   <ChevronUp className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
-                  <span>توسيع{shortcutHint ? ` (${shortcutHint})` : ''}</span>
+                  <span>
+                    {isAr ? 'توسيع' : 'Déplier'}
+                    {shortcutHint ? ` (${shortcutHint})` : ''}
+                  </span>
                 </>
               ) : (
                 <>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
-                  <span>طي{shortcutHint ? ` (${shortcutHint})` : ''}</span>
+                  <span>
+                    {isAr ? 'طي' : 'Réduire'}
+                    {shortcutHint ? ` (${shortcutHint})` : ''}
+                  </span>
                 </>
               )}
             </button>
@@ -239,6 +263,7 @@ export interface DockCameraRailProps<T extends string> {
   activeId?: T | null;
   onSelect: (id: T) => void;
   label?: string;
+  locale?: AppLocale;
   accentClass?: string;
   className?: string;
 }
@@ -250,20 +275,23 @@ export function DockCameraRail<T extends string>({
   options,
   activeId,
   onSelect,
-  label = 'زوايا الكاميرا',
+  label,
+  locale = 'ar',
   accentClass = 'text-sky-600 dark:text-sky-300',
   className = '',
 }: DockCameraRailProps<T>) {
+  const resolvedLabel =
+    label ?? (locale === 'fr' ? 'Vues Caméra' : 'زوايا الكاميرا');
   return (
     <DockSection
-      label={label}
+      label={resolvedLabel}
       icon={<Camera className="w-3.5 h-3.5" />}
       accentClass={accentClass}
       className={className}
     >
       <div
         role="group"
-        aria-label={label}
+        aria-label={resolvedLabel}
         className="oneui-capsule-track rounded-[18px] p-1 inline-flex items-center gap-0.5 flex-wrap max-w-full"
       >
         {options.map((opt) => {

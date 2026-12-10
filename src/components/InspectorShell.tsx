@@ -1,5 +1,6 @@
 import React from 'react';
 import { X } from 'lucide-react';
+import type { AppLocale } from '../utils/workspaceLocales';
 
 export interface InspectorTabDef {
   id: string;
@@ -21,6 +22,7 @@ export interface InspectorDrawerShellProps {
   widthClass?: string;
   testId?: string;
   ariaLabel: string;
+  locale?: AppLocale;
   footer?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -42,13 +44,16 @@ export const InspectorDrawerShell: React.FC<InspectorDrawerShellProps> = ({
   widthClass = 'w-[412px]',
   testId,
   ariaLabel,
+  locale = 'ar',
   footer,
   children,
 }) => {
   if (!open) return null;
+  const isAr = locale === 'ar';
 
   return (
     <aside
+      dir={isAr ? 'rtl' : 'ltr'}
       aria-label={ariaLabel}
       data-testid={testId}
       className={`fixed top-[78px] left-4 bottom-4 z-20 ${widthClass} max-w-[calc(100vw-2rem)] flex flex-col oneui-floating-drawer rounded-[28px] overflow-hidden text-slate-900 dark:text-slate-100`}
@@ -80,7 +85,7 @@ export const InspectorDrawerShell: React.FC<InspectorDrawerShellProps> = ({
         <button
           type="button"
           onClick={onClose}
-          aria-label={`إغلاق ${title}`}
+          aria-label={isAr ? `إغلاق ${title}` : `Fermer ${title}`}
           className="w-8 h-8 rounded-full bg-slate-900/[0.06] hover:bg-slate-900/[0.12] border border-slate-900/[0.1] text-slate-600 hover:text-slate-950 dark:bg-white/[0.07] dark:hover:bg-white/[0.15] dark:border-white/[0.1] dark:text-slate-300 dark:hover:text-white inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
         >
           <X className="w-4 h-4" />
@@ -92,7 +97,7 @@ export const InspectorDrawerShell: React.FC<InspectorDrawerShellProps> = ({
         <div className="px-3.5 pt-2.5 pb-2 border-b border-slate-900/[0.07] bg-slate-900/[0.025] dark:border-white/[0.06] dark:bg-black/[0.14] shrink-0">
           <div
             role="tablist"
-            aria-label={`أقسام ${title}`}
+            aria-label={isAr ? `أقسام ${title}` : `Sections ${title}`}
             className="oneui-capsule-track rounded-full p-1 flex items-center gap-1"
           >
             {tabs.map((tab) => {

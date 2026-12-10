@@ -33,11 +33,15 @@ import {
 import { ControlBar } from './components/ControlBar';
 import { InspectorPanel, InspectorTab } from './components/InspectorPanel';
 import { CablingPickSlot } from './components/CablingEditorView';
-import { CablingWorkspaceView } from './components/CablingWorkspaceView';
+import {
+  CablingWorkspaceView,
+} from './components/CablingWorkspaceView';
+import type { ComponentPinJumpTarget } from './components/CablingComponentAuditTabs';
 import { OfflineIndicator } from './components/PWAControls';
 import { TopWorkspaceBar, WorkspaceMode } from './components/TopWorkspaceBar';
 import { SplashScreen } from './components/SplashScreen';
 import { BillionBrandIcon } from './components/BillionBrandIcon';
+import { Mc600amLiveIoCheckModal } from './components/Mc600amLiveIoCheckModal';
 import { scheduleIdleWorkspacePrefetch, shouldSkipSplash } from './utils/offlinePreload';
 import {
   UiTheme,
@@ -54,15 +58,36 @@ import {
   subscribeCameraSensitivity,
 } from './utils/cameraSensitivity';
 import {
-  SUB_ASSEMBLY_WIP_NOTICE_AR,
+  getSubAssemblyWipNotice,
   isSubAssemblyWipWorkspace,
 } from './utils/workspaceNotice';
 import {
-  CablingLocale,
-  persistCablingLocale,
-  resolveInitialCablingLocale,
-  toggleCablingLocale,
-} from './utils/cablingLocale';
+  AppLocale,
+  LocalePageKey,
+  WorkspaceLocalesState,
+  getLocaleForWorkspace,
+  persistWorkspaceLocales,
+  resolveInitialWorkspaceLocales,
+  setAllWorkspaceLocales,
+  toggleWorkspacePageLocale,
+} from './utils/workspaceLocales';
+import {
+  CabinetTargetRef,
+  MachineTargetRef,
+} from './data/crossWorkspaceLink';
+import {
+  CYCLE_PHASE_FR,
+  localizeCabinetComponent,
+  localizeCabinetPin,
+} from './data/cabinetI18n';
+import { formatMachineStatusText } from './data/machineI18n';
+import { buildMc600amLiveIoSnapshot } from './state/mc600amLiveIo';
+import {
+  INITIAL_MACHINE_CONTROL_STATE,
+  INITIAL_MACHINE_SNAPSHOT,
+  MachineControlState,
+  MachineKinematicSnapshot,
+} from './three/machineKinematics';
 
 const loadMachineView = () => import('./components/MachineView');
 const loadLubricationPumpView = () => import('./components/LubricationPumpView');
@@ -94,12 +119,16 @@ const OilThermoregulatorView = lazy(() =>
   loadOilThermoregulatorView().then((m) => ({ default: m.OilThermoregulatorView })),
 );
 
-const WorkspaceSuspenseFallback: React.FC = () => (
+const WorkspaceSuspenseFallback: React.FC<{ locale?: AppLocale }> = ({
+  locale = 'ar',
+}) => (
   <div className="w-full h-full flex items-center justify-center bg-[#0d1219]">
     <div className="oneui-floating-bar rounded-full px-5 py-3 inline-flex items-center gap-3">
       <BillionBrandIcon size={28} className="w-7 h-7 shrink-0" />
       <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-        جارٍ تحضير المشهد ثلاثي الأبعاد...
+        {locale === 'fr'
+          ? 'Chargement de la scène 3D...'
+          : 'جارٍ تحضير المشهد ثلاثي الأبعاد...'}
       </span>
     </div>
   </div>
@@ -178,17 +207,42 @@ export default function App() {
   );
   const [cablingPickSlot, setCablingPickSlot] = useState<CablingPickSlot>(null);
   const [cablingFullscreenTable, setCablingFullscreenTable] = useState(false);
-  const [cablingLocale, setCablingLocale] = useState<CablingLocale>(() =>
-    resolveInitialCablingLocale(),
+  const [workspaceLocales, setWorkspaceLocales] = useState<WorkspaceLocalesState>(
+    () => resolveInitialWorkspaceLocales(),
   );
 
   useEffect(() => {
-    persistCablingLocale(cablingLocale);
-  }, [cablingLocale]);
+    persistWorkspaceLocales(workspaceLocales);
+  }, [workspaceLocales]);
 
-  const handleToggleCablingLocale = useCallback(() => {
-    setCablingLocale((prev) => toggleCablingLocale(prev));
+  const activeLocale = getLocaleForWorkspace(workspaceLocales, activeWorkspace);
+  const armoireLocale = workspaceLocales.armoire;
+  const machineLocale = workspaceLocales.machine;
+  const cablingLocale = workspaceLocales.cabling;
+  const subAssemblyLocale = workspaceLocales.subAssembly;
+
+  const handleTogglePageLocale = useCallback((page: LocalePageKey) => {
+    setWorkspaceLocales((prev) => toggleWorkspacePageLocale(prev, page));
   }, []);
+
+  const handleSetAllLocales = useCallback((nextLocale: AppLocale) => {
+    setWorkspaceLocales(setAllWorkspaceLocales(nextLocale));
+  }, []);
+
+  const [liveIoOpen, setLiveIoOpen] = useState(false);
+  const [liveIoSourceMode, setLiveIoSourceMode] = useState<'MACHINE' | 'ARMOIRE'>(
+    'ARMOIRE',
+  );
+  const [machineLiveControl, setMachineLiveControl] =
+    useState<MachineControlState>(INITIAL_MACHINE_CONTROL_STATE);
+  const [machineLiveSnapshot, setMachineLiveSnapshot] =
+    useState<MachineKinematicSnapshot>(INITIAL_MACHINE_SNAPSHOT);
+  const [cablingExternalJump, setCablingExternalJump] =
+    useState<ComponentPinJumpTarget | null>(null);
+  const [machineExternalJump, setMachineExternalJump] = useState<
+    (MachineTargetRef & { nonce: number }) | null
+  >(null);
+  const pendingArmoirePresetRef = useRef<CameraPresetId | null>(null);
   const [pickedPinRequest, setPickedPinRequest] = useState<{
     slot: 'from' | 'to';
     componentId: string;
@@ -422,13 +476,22 @@ export default function App() {
       controllerRef.current = controller;
       setWebglReady(true);
 
+      if (pendingArmoirePresetRef.current) {
+        controller.focusPreset(pendingArmoirePresetRef.current);
+        pendingArmoirePresetRef.current = null;
+      }
+
       return () => {
         controller.dispose();
         controllerRef.current = null;
       };
     } catch {
       setWebglReady(true);
-      setWebglError('تعذّر تهيئة بيئة العرض ثلاثي الأبعاد WebGL على هذا الجهاز.');
+      setWebglError(
+        activeLocale === 'fr'
+          ? 'Impossible d’initialiser la scène 3D WebGL sur cet appareil.'
+          : 'تعذّر تهيئة بيئة العرض ثلاثي الأبعاد WebGL على هذا الجهاز.',
+      );
       return undefined;
     }
   }, [isArmoireWebglActive]);
@@ -496,37 +559,52 @@ export default function App() {
         results.push({
           key: `wire:${w.id}`,
           label: w.label,
-          sublabel: `سلك · ${w.voltage}`,
+          sublabel:
+            armoireLocale === 'fr'
+              ? `Fil · ${w.voltage}`
+              : `سلك · ${w.voltage}`,
           target: { kind: 'wire', wireId: w.id },
         });
       }
     }
 
     for (const c of CABINET_SCHEMA.components) {
+      const cLoc = localizeCabinetComponent(c, armoireLocale);
       if (
         c.name.toLowerCase().includes(q) ||
         c.arabicTitle.toLowerCase().includes(q) ||
+        cLoc.title.toLowerCase().includes(q) ||
         c.id.toLowerCase().includes(q)
       ) {
         results.push({
           key: `comp:${c.id}`,
-          label: c.arabicTitle,
+          label: cLoc.title,
           sublabel: c.name,
           target: { kind: 'component', componentId: c.id },
         });
       }
       for (const p of c.pins) {
+        const pLoc = localizeCabinetPin(p, armoireLocale);
         if (
           p.label.toLowerCase().includes(q) ||
           p.code.toLowerCase().includes(q) ||
           p.id.toLowerCase().includes(q) ||
           p.arabicFunction.toLowerCase().includes(q) ||
+          pLoc.func.toLowerCase().includes(q) ||
           (p.hazardNote && p.hazardNote.toLowerCase().includes(q))
         ) {
           results.push({
             key: `pin:${c.id}:${p.id}`,
-            label: `${p.code} — ${p.arabicFunction}`,
-            sublabel: `${c.id.toUpperCase()} · ${p.wiringScope === 'CABINET_PACK' ? 'خزانة' : 'آلة'}`,
+            label: `${p.code} — ${pLoc.func}`,
+            sublabel: `${c.id.toUpperCase()} · ${
+              p.wiringScope === 'CABINET_PACK'
+                ? armoireLocale === 'fr'
+                  ? 'Armoire'
+                  : 'خزانة'
+                : armoireLocale === 'fr'
+                  ? 'Machine'
+                  : 'آلة'
+            }`,
             target: { kind: 'pin', componentId: c.id, pinId: p.id },
           });
         }
@@ -534,7 +612,7 @@ export default function App() {
     }
 
     return results.slice(0, 8);
-  }, [searchQuery]);
+  }, [searchQuery, armoireLocale]);
 
   const handleTraceCurrent = useCallback(() => {
     if (!selection) return;
@@ -639,6 +717,128 @@ export default function App() {
     controllerRef.current?.focusComponent(componentId);
   }, []);
 
+  const handleMachineTelemetryChange = useCallback(
+    (ctrl: MachineControlState, snap: MachineKinematicSnapshot) => {
+      setMachineLiveControl(ctrl);
+      setMachineLiveSnapshot(snap);
+    },
+    [],
+  );
+
+  const handleOpenLiveIo = useCallback(() => {
+    setLiveIoSourceMode(
+      activeWorkspaceRef.current === 'MACHINE' ? 'MACHINE' : 'ARMOIRE',
+    );
+    setLiveIoOpen(true);
+  }, []);
+
+  const handleJumpToArmoire = useCallback((target: CabinetTargetRef) => {
+    setLiveIoOpen(false);
+    setActiveFaultId(null);
+    const nextSelection: SelectionTarget = target.pinId
+      ? { kind: 'pin', componentId: target.componentId, pinId: target.pinId }
+      : target.wireId
+        ? { kind: 'wire', wireId: target.wireId }
+        : { kind: 'component', componentId: target.componentId };
+    setSelection(nextSelection);
+
+    const traced = new Set<string>();
+    traceSignalPath(nextSelection).forEach((wid) => traced.add(wid));
+    if (target.wireId) traced.add(target.wireId);
+    setTracedWireIds(traced);
+
+    setInspectorTab('INSPECT');
+    setInspectorOpen(true);
+    setActiveWorkspace('ARMOIRE');
+
+    if (controllerRef.current) {
+      pendingArmoirePresetRef.current = null;
+      controllerRef.current.focusPreset(target.armoirePreset);
+    } else {
+      pendingArmoirePresetRef.current = target.armoirePreset;
+    }
+  }, []);
+
+  const handleJumpToArmoireByPinId = useCallback(
+    (pinId: string) => {
+      const connectedWire = CABINET_SCHEMA.wires.find(
+        (w) =>
+          (w.from[0] === 'mc600am' && w.from[1] === pinId) ||
+          (w.to[0] === 'mc600am' && w.to[1] === pinId),
+      );
+      handleJumpToArmoire({
+        componentId: 'mc600am',
+        pinId,
+        wireId: connectedWire?.id,
+        armoirePreset: 'CONTROL',
+      });
+    },
+    [handleJumpToArmoire],
+  );
+
+  const handleJumpToCabling = useCallback((target: CabinetTargetRef) => {
+    setLiveIoOpen(false);
+    setCablingFullscreenTable(false);
+    setActiveWorkspace('CABLING_WORKSPACE');
+    setCablingExternalJump({
+      componentId: target.componentId,
+      pinId: target.pinId,
+      nonce: Date.now(),
+    });
+  }, []);
+
+  const handleJumpToCablingByPinId = useCallback(
+    (pinId: string) => {
+      handleJumpToCabling({
+        componentId: 'mc600am',
+        pinId,
+        armoirePreset: 'CONTROL',
+      });
+    },
+    [handleJumpToCabling],
+  );
+
+  const handleJumpToMachine = useCallback((target: MachineTargetRef) => {
+    setLiveIoOpen(false);
+    setMachineInspectorOpen(true);
+    setMachineExternalJump({ ...target, nonce: Date.now() });
+    setActiveWorkspace('MACHINE');
+  }, []);
+
+  const liveIoSnapshot = useMemo(
+    () =>
+      liveIoSourceMode === 'MACHINE'
+        ? buildMc600amLiveIoSnapshot({
+            mode: 'MACHINE',
+            control: machineLiveControl,
+            snapshot: machineLiveSnapshot,
+          })
+        : buildMc600amLiveIoSnapshot({
+            mode: 'ARMOIRE',
+            step: cycleState.step,
+            faultId: activeFaultId,
+          }),
+    [
+      liveIoSourceMode,
+      machineLiveControl,
+      machineLiveSnapshot,
+      cycleState.step,
+      activeFaultId,
+    ],
+  );
+
+  const liveIoModalLocale: AppLocale =
+    activeWorkspace === 'MACHINE' ? machineLocale : armoireLocale;
+  const machineCycleHint = formatMachineStatusText(
+    machineLiveSnapshot,
+    machineLiveControl,
+    liveIoModalLocale,
+  );
+  const armoireCycleHint =
+    liveIoModalLocale === 'fr'
+      ? CYCLE_PHASE_FR[cycleState.step].titleFr
+      : CYCLE_PHASES[cycleState.step].titleAr;
+
   const hoverLabel = useMemo(() => {
     if (!hoverInfo?.target) return null;
     const t = hoverInfo.target;
@@ -647,8 +847,14 @@ export default function App() {
       if (!node) return null;
       const memberCnt = customWires.filter((w) => w.nodeId === node.nodeId).length;
       return {
-        title: `عقدة ${node.nodeId} · ${node.label}`,
-        subtitle: `${node.voltageClass} · ${memberCnt} فروع متزامنة`,
+        title:
+          armoireLocale === 'fr'
+            ? `Nœud ${node.nodeId} · ${node.label}`
+            : `عقدة ${node.nodeId} · ${node.label}`,
+        subtitle:
+          armoireLocale === 'fr'
+            ? `${node.voltageClass} · ${memberCnt} branches actives`
+            : `${node.voltageClass} · ${memberCnt} فروع متزامنة`,
         color: '#8b5cf6',
       };
     }
@@ -659,19 +865,20 @@ export default function App() {
     }
     if (t.kind === 'pin') {
       const found = findPin(t.componentId, t.pinId);
-      return found
-        ? {
-            title: `${found.pin.code} · ${found.pin.arabicFunction}`,
-            subtitle: `${found.component.arabicTitle} · ${found.pin.voltage}`,
-            color: found.component.accent,
-          }
-        : null;
+      if (!found) return null;
+      const pLoc = localizeCabinetPin(found.pin, armoireLocale);
+      const cLoc = localizeCabinetComponent(found.component, armoireLocale);
+      return {
+        title: `${found.pin.code} · ${pLoc.func}`,
+        subtitle: `${cLoc.title} · ${found.pin.voltage}`,
+        color: found.component.accent,
+      };
     }
     const comp = findComponentById(t.componentId);
-    return comp
-      ? { title: comp.arabicTitle, subtitle: comp.spec, color: comp.accent }
-      : null;
-  }, [hoverInfo, customWires, customNodes]);
+    if (!comp) return null;
+    const cLoc = localizeCabinetComponent(comp, armoireLocale);
+    return { title: cLoc.title, subtitle: comp.spec, color: comp.accent };
+  }, [hoverInfo, customWires, customNodes, armoireLocale]);
 
   return (
     <div
@@ -749,7 +956,9 @@ export default function App() {
               <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0d1219] p-6">
                 <div className="max-w-md p-6 rounded-xl bg-[#131b26] border border-slate-700 text-center space-y-2">
                   <h2 className="text-base font-bold text-amber-300">
-                    تعذّر تشغيل المشهد ثلاثي الأبعاد
+                    {activeLocale === 'fr'
+                      ? 'Impossible d’initialiser la scène 3D'
+                      : 'تعذّر تشغيل المشهد ثلاثي الأبعاد'}
                   </h2>
                   <p className="text-sm text-slate-300">{webglError}</p>
                 </div>
@@ -775,6 +984,8 @@ export default function App() {
               pickSlotMode={cablingPickSlot}
               onPickSlotModeChange={setCablingPickSlot}
               pickedPinRequest={pickedPinRequest}
+              externalJumpTarget={cablingExternalJump}
+              onJumpToMachine={handleJumpToMachine}
               onFocusWireIn3D={(link) => {
                 setCablingFullscreenTable(false);
                 setSelection({
@@ -808,12 +1019,21 @@ export default function App() {
           )}
         </div>
       ) : (
-        <Suspense fallback={<WorkspaceSuspenseFallback />}>
+        <Suspense fallback={<WorkspaceSuspenseFallback locale={activeLocale} />}>
           {activeWorkspace === 'MACHINE' ? (
             <div className="absolute inset-0 w-full h-full">
               <MachineView
+                locale={machineLocale}
                 inspectorOpen={machineInspectorOpen}
                 onInspectorOpenChange={setMachineInspectorOpen}
+                externalJumpTarget={machineExternalJump}
+                onTelemetryChange={handleMachineTelemetryChange}
+                onJumpToArmoire={handleJumpToArmoire}
+                onJumpToCabling={handleJumpToCabling}
+                onOpenLiveIo={() => {
+                  setLiveIoSourceMode('MACHINE');
+                  setLiveIoOpen(true);
+                }}
                 onOpenLubePumpView={() => setActiveWorkspace('LUBE_PUMP')}
                 onOpenRadialMotorView={() => setActiveWorkspace('RADIAL_MOTOR')}
                 onOpenBakeliteScrewView={() => setActiveWorkspace('BAKELITE_SCREW')}
@@ -894,48 +1114,55 @@ export default function App() {
         cameraSensitivity={cameraSensitivity}
         onChangeCameraSensitivity={handleChangeCameraSensitivity}
         onResetCameraSensitivity={handleResetCameraSensitivity}
-        cablingLocale={cablingLocale}
-        onToggleCablingLocale={handleToggleCablingLocale}
+        activeLocale={activeLocale}
+        workspaceLocales={workspaceLocales}
+        onTogglePageLocale={handleTogglePageLocale}
+        onSetAllLocales={handleSetAllLocales}
+        onOpenLiveIo={handleOpenLiveIo}
       />
 
       {/* Work-in-Progress Notice Capsule — strictly for the 6 Sub-Assembly Tabs only */}
-      {isSubAssemblyWipWorkspace(activeWorkspace) && !wipNoticeDismissed && (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="sub-assembly-wip-banner"
-          data-workspace={activeWorkspace}
-          className="fixed top-[74px] inset-x-3 lg:inset-x-5 z-20 pointer-events-none flex justify-center"
-        >
-          <div className="pointer-events-auto w-full max-w-[760px] rounded-[24px] md:rounded-full px-3.5 py-2 flex items-center justify-between gap-3 bg-white/95 dark:bg-[#17202c]/95 border border-amber-500/40 dark:border-amber-400/35 shadow-[0_12px_30px_-10px_rgba(15,23,42,0.32)]">
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <span className="w-8 h-8 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-700 dark:bg-amber-400/15 dark:border-amber-400/35 dark:text-amber-300 inline-flex items-center justify-center shrink-0">
-                <Wrench className="w-4 h-4" />
-              </span>
-              <div className="min-w-0 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
-                <span className="inline-flex w-fit items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-800 dark:bg-amber-400/18 dark:text-amber-200 shrink-0">
-                  {SUB_ASSEMBLY_WIP_NOTICE_AR.badge}
+      {isSubAssemblyWipWorkspace(activeWorkspace) && !wipNoticeDismissed && (() => {
+        const subWipNotice = getSubAssemblyWipNotice(subAssemblyLocale);
+        return (
+          <div
+            role="status"
+            aria-live="polite"
+            dir={subAssemblyLocale === 'ar' ? 'rtl' : 'ltr'}
+            data-testid="sub-assembly-wip-banner"
+            data-workspace={activeWorkspace}
+            className="fixed top-[74px] inset-x-3 lg:inset-x-5 z-20 pointer-events-none flex justify-center"
+          >
+            <div className="pointer-events-auto w-full max-w-[760px] rounded-[24px] md:rounded-full px-3.5 py-2 flex items-center justify-between gap-3 bg-white/95 dark:bg-[#17202c]/95 border border-amber-500/40 dark:border-amber-400/35 shadow-[0_12px_30px_-10px_rgba(15,23,42,0.32)]">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <span className="w-8 h-8 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-700 dark:bg-amber-400/15 dark:border-amber-400/35 dark:text-amber-300 inline-flex items-center justify-center shrink-0">
+                  <Wrench className="w-4 h-4" />
                 </span>
-                <p className="text-[11px] sm:text-xs font-medium text-slate-800 dark:text-slate-200 leading-snug">
-                  {SUB_ASSEMBLY_WIP_NOTICE_AR.message}
-                </p>
+                <div className="min-w-0 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+                  <span className="inline-flex w-fit items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-800 dark:bg-amber-400/18 dark:text-amber-200 shrink-0">
+                    {subWipNotice.badge}
+                  </span>
+                  <p className="text-[11px] sm:text-xs font-medium text-slate-800 dark:text-slate-200 leading-snug">
+                    {subWipNotice.message}
+                  </p>
+                </div>
               </div>
+              <button
+                type="button"
+                data-testid="sub-assembly-wip-dismiss"
+                aria-label={subWipNotice.dismissAriaLabel}
+                onClick={() => setWipNoticeDismissed(true)}
+                className="w-8 h-8 rounded-full inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-900/[0.08] dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              data-testid="sub-assembly-wip-dismiss"
-              aria-label={SUB_ASSEMBLY_WIP_NOTICE_AR.dismissAriaLabel}
-              onClick={() => setWipNoticeDismissed(true)}
-              className="w-8 h-8 rounded-full inline-flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-900/[0.08] dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Non-intrusive Offline Mode Indicator */}
-      <OfflineIndicator />
+      <OfflineIndicator locale={activeLocale} />
 
       {/* Hover Readout shared across Armoire & Cabling Workspace 3D */}
       {isArmoireWebglActive &&
@@ -973,6 +1200,7 @@ export default function App() {
 
           <InspectorPanel
             open={inspectorOpen}
+            locale={armoireLocale}
             activeTab={inspectorTab}
             selection={selection}
             tracedWireIds={tracedWireIds}
@@ -1003,11 +1231,17 @@ export default function App() {
               setInspectorOpen(false);
               setActiveWorkspace('CABLING_WORKSPACE');
             }}
+            onOpenLiveIo={() => {
+              setLiveIoSourceMode('ARMOIRE');
+              setLiveIoOpen(true);
+            }}
+            onJumpToMachine={handleJumpToMachine}
           />
 
           <ControlBar
             collapsed={dockCollapsed}
             inspectorOpen={inspectorOpen}
+            locale={armoireLocale}
             onToggleCollapsed={() => setDockCollapsed((v) => !v)}
             simulationStatus={cycleState.status}
             currentStep={cycleState.step}
@@ -1044,6 +1278,21 @@ export default function App() {
           />
         </>
       )}
+
+      {/* Live PORCHESON MC600AM Input/Output Check Diagnostic Matrix */}
+      <Mc600amLiveIoCheckModal
+        open={liveIoOpen}
+        onClose={() => setLiveIoOpen(false)}
+        locale={liveIoModalLocale}
+        snapshot={liveIoSnapshot}
+        sourceMode={liveIoSourceMode}
+        onChangeSourceMode={setLiveIoSourceMode}
+        machineCycleHint={machineCycleHint}
+        armoireCycleHint={armoireCycleHint}
+        onJumpToArmoire={handleJumpToArmoireByPinId}
+        onJumpToCabling={handleJumpToCablingByPinId}
+        onJumpToMachine={handleJumpToMachine}
+      />
 
       {/* Executive Launch Splash Screen (skippable via ?autostart=1) */}
       {showSplash && (

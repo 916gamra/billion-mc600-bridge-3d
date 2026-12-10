@@ -24,6 +24,7 @@ import {
   UnifiedControlDock,
 } from './UnifiedControlDock';
 import { SignalCategory } from '../data/cabinetSchema';
+import { CYCLE_PHASE_FR } from '../data/cabinetI18n';
 import {
   CYCLE_PHASES,
   CycleStepId,
@@ -31,10 +32,12 @@ import {
 } from '../state/cycleMachine';
 import { CameraMode, CameraPresetId } from '../three/cabinetScene';
 import { OneUiSelect } from './OneUiSelect';
+import type { AppLocale } from '../utils/workspaceLocales';
 
 interface ControlBarProps {
   collapsed: boolean;
   inspectorOpen?: boolean;
+  locale?: AppLocale;
   onToggleCollapsed: () => void;
   simulationStatus: SimulationStatus;
   currentStep: CycleStepId;
@@ -62,41 +65,86 @@ interface ControlBarProps {
   onFocusPreset: (preset: CameraPresetId) => void;
 }
 
-const FILTER_OPTIONS: { id: SignalCategory | 'ALL'; label: string }[] = [
-  { id: 'ALL', label: 'الكل' },
-  { id: 'POWER', label: 'تغذية DC' },
-  { id: 'INPUT_X', label: 'مداخل X' },
-  { id: 'OUTPUT_Y', label: 'مخارج Y' },
-  { id: 'ANALOG_TEMP', label: 'مساطر وحرارة' },
-  { id: 'PROP_POWER', label: 'تناسبي وقدرة' },
-];
+const FILTER_OPTIONS_BI: Record<
+  AppLocale,
+  { id: SignalCategory | 'ALL'; label: string }[]
+> = {
+  ar: [
+    { id: 'ALL', label: 'الكل' },
+    { id: 'POWER', label: 'تغذية DC' },
+    { id: 'INPUT_X', label: 'مداخل X' },
+    { id: 'OUTPUT_Y', label: 'مخارج Y' },
+    { id: 'ANALOG_TEMP', label: 'مساطر وحرارة' },
+    { id: 'PROP_POWER', label: 'تناسبي وقدرة' },
+  ],
+  fr: [
+    { id: 'ALL', label: 'Tout' },
+    { id: 'POWER', label: 'Alim DC' },
+    { id: 'INPUT_X', label: 'Entrées X' },
+    { id: 'OUTPUT_Y', label: 'Sorties Y' },
+    { id: 'ANALOG_TEMP', label: 'Règles & TC' },
+    { id: 'PROP_POWER', label: 'Prop. & Puiss.' },
+  ],
+};
 
-const COMPONENT_FILTER_OPTIONS: readonly { id: string; label: string }[] = [
-  { id: 'ALL', label: 'كل الوحدات' },
-  { id: 'relays_k_bank', label: 'Relais K1–K6' },
-  { id: 'lrs350_24', label: 'LRS-350-24' },
-  { id: 'mc600am', label: 'MC600AM (PLC)' },
-  { id: 'ek112t', label: 'EK112T' },
-  { id: 'heater_contactors', label: 'KM1 / KM2' },
-  { id: 'power_valves', label: 'VFD-VJ' },
-  { id: 'dpx3_160', label: 'DPX³ 160' },
-  { id: 'repartiteur_4p', label: 'Répartiteur' },
-  { id: 'mold_star_heaters', label: 'القالب ★ 380V' },
-  { id: 'billion_machine', label: 'آلة BILLION' },
-];
+const COMPONENT_FILTER_OPTIONS_BI: Record<
+  AppLocale,
+  readonly { id: string; label: string }[]
+> = {
+  ar: [
+    { id: 'ALL', label: 'كل الوحدات' },
+    { id: 'relays_k_bank', label: 'Relais K1–K6' },
+    { id: 'lrs350_24', label: 'LRS-350-24' },
+    { id: 'mc600am', label: 'MC600AM (PLC)' },
+    { id: 'ek112t', label: 'EK112T' },
+    { id: 'heater_contactors', label: 'KM1 / KM2' },
+    { id: 'power_valves', label: 'VFD-VJ' },
+    { id: 'dpx3_160', label: 'DPX³ 160' },
+    { id: 'repartiteur_4p', label: 'Répartiteur' },
+    { id: 'mold_star_heaters', label: 'القالب ★ 380V' },
+    { id: 'billion_machine', label: 'آلة BILLION' },
+  ],
+  fr: [
+    { id: 'ALL', label: 'Tous les organes' },
+    { id: 'relays_k_bank', label: 'Relais K1–K6' },
+    { id: 'lrs350_24', label: 'LRS-350-24' },
+    { id: 'mc600am', label: 'MC600AM (Automate)' },
+    { id: 'ek112t', label: 'EK112T' },
+    { id: 'heater_contactors', label: 'KM1 / KM2' },
+    { id: 'power_valves', label: 'VFD-VJ' },
+    { id: 'dpx3_160', label: 'DPX³ 160' },
+    { id: 'repartiteur_4p', label: 'Répartiteur' },
+    { id: 'mold_star_heaters', label: 'Moule ★ 380V' },
+    { id: 'billion_machine', label: 'Presse BILLION' },
+  ],
+};
 
-const CABINET_CAMERA_OPTIONS: readonly DockCameraOption<CameraPresetId>[] = [
-  { id: 'OVERVIEW', label: 'الكل', testId: 'focus-overview-btn' },
-  { id: 'K_RELAYS', label: 'K1–K6', testId: 'focus-k-relays-btn' },
-  { id: 'FIELD', label: 'LRS / KM', testId: 'focus-lrs-btn' },
-  { id: 'CONTROL', label: 'MC600AM', testId: 'focus-cpu-btn' },
-  { id: 'RELAY', label: 'EK112T', testId: 'focus-ek-btn' },
-  { id: 'STRONG', label: 'VFD-VJ', testId: 'focus-vfd-btn' },
-];
+const CABINET_CAMERA_OPTIONS_BI: Record<
+  AppLocale,
+  readonly DockCameraOption<CameraPresetId>[]
+> = {
+  ar: [
+    { id: 'OVERVIEW', label: 'الكل', testId: 'focus-overview-btn' },
+    { id: 'K_RELAYS', label: 'K1–K6', testId: 'focus-k-relays-btn' },
+    { id: 'FIELD', label: 'LRS / KM', testId: 'focus-lrs-btn' },
+    { id: 'CONTROL', label: 'MC600AM', testId: 'focus-cpu-btn' },
+    { id: 'RELAY', label: 'EK112T', testId: 'focus-ek-btn' },
+    { id: 'STRONG', label: 'VFD-VJ', testId: 'focus-vfd-btn' },
+  ],
+  fr: [
+    { id: 'OVERVIEW', label: 'Vue Globale', testId: 'focus-overview-btn' },
+    { id: 'K_RELAYS', label: 'K1–K6', testId: 'focus-k-relays-btn' },
+    { id: 'FIELD', label: 'LRS / KM', testId: 'focus-lrs-btn' },
+    { id: 'CONTROL', label: 'MC600AM', testId: 'focus-cpu-btn' },
+    { id: 'RELAY', label: 'EK112T', testId: 'focus-ek-btn' },
+    { id: 'STRONG', label: 'VFD-VJ', testId: 'focus-vfd-btn' },
+  ],
+};
 
 export const ControlBar: React.FC<ControlBarProps> = ({
   collapsed,
   inspectorOpen = false,
+  locale = 'ar',
   onToggleCollapsed,
   simulationStatus,
   currentStep,
@@ -123,13 +171,22 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   onComponentFilterChange,
   onFocusPreset,
 }) => {
+  const isAr = locale === 'ar';
   const [activePreset, setActivePreset] = useState<CameraPresetId>('OVERVIEW');
   const phase = CYCLE_PHASES[currentStep];
+  const phaseFr = CYCLE_PHASE_FR[currentStep];
   const isRunning = simulationStatus === 'RUNNING';
+  const phaseTitle = isAr ? phase.titleAr : phaseFr.titleFr;
+  const phaseSubtitle = isAr ? phase.subtitleAr : phaseFr.subtitleFr;
 
   return (
     <UnifiedControlDock
-      title="خزانة التحكم الكهربائية 3D (MC600AM · EK112T · VFD-VJ)"
+      locale={locale}
+      title={
+        isAr
+          ? 'خزانة التحكم الكهربائية 3D (MC600AM · EK112T · VFD-VJ)'
+          : 'Armoire Électrique 3D (MC600AM · EK112T · VFD-VJ)'
+      }
       icon={<Cpu className="w-3.5 h-3.5" />}
       accentClass="text-amber-600 dark:text-amber-300"
       collapsed={collapsed}
@@ -143,7 +200,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       telemetry={
         <>
           <span className="text-slate-900 dark:text-slate-100 font-semibold whitespace-nowrap">
-            {phase.titleAr}
+            {phaseTitle}
           </span>
           <span aria-hidden="true" className="text-slate-400 dark:text-slate-600">
             ·
@@ -160,24 +217,32 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       {/* Unified Modular Row 1: Simulation Deck + Signal Filters */}
       <div className="grid grid-cols-1 xl:grid-cols-[1.25fr_1fr] gap-2">
         <DockSection
-          label="المحاكاة ومراحل الدورة"
+          label={isAr ? 'المحاكاة ومراحل الدورة' : 'Simulation & Phases Cycle'}
           icon={<Play className="w-3.5 h-3.5" />}
           accentClass="text-amber-600 dark:text-amber-300"
         >
           <DockButton
             variant={isRunning ? 'cutaway' : 'primary'}
             onClick={onPlayPause}
-            aria-label={isRunning ? 'إيقاف مؤقت للمحاكاة' : 'تشغيل محاكاة الدورة'}
+            aria-label={
+              isAr
+                ? isRunning
+                  ? 'إيقاف مؤقت للمحاكاة'
+                  : 'تشغيل محاكاة الدورة'
+                : isRunning
+                  ? 'Mettre la simulation en pause'
+                  : 'Lancer la simulation du cycle'
+            }
           >
             {isRunning ? (
               <>
                 <Pause className="w-3.5 h-3.5" />
-                <span>إيقاف مؤقت</span>
+                <span>{isAr ? 'إيقاف مؤقت' : 'Pause'}</span>
               </>
             ) : (
               <>
                 <Play className="w-3.5 h-3.5" />
-                <span>تشغيل الدورة</span>
+                <span>{isAr ? 'تشغيل الدورة' : 'Démarrer'}</span>
               </>
             )}
           </DockButton>
@@ -185,8 +250,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           <DockButton
             iconOnly
             onClick={onStepPrev}
-            aria-label="الخطوة السابقة"
-            title="الخطوة السابقة"
+            aria-label={isAr ? 'الخطوة السابقة' : 'Étape précédente'}
+            title={isAr ? 'الخطوة السابقة' : 'Étape précédente'}
           >
             <SkipForward className="w-3.5 h-3.5" />
           </DockButton>
@@ -194,8 +259,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           <DockButton
             iconOnly
             onClick={onStepNext}
-            aria-label="الخطوة التالية"
-            title="الخطوة التالية"
+            aria-label={isAr ? 'الخطوة التالية' : 'Étape suivante'}
+            title={isAr ? 'الخطوة التالية' : 'Étape suivante'}
           >
             <SkipBack className="w-3.5 h-3.5" />
           </DockButton>
@@ -203,8 +268,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           <DockButton
             iconOnly
             onClick={onResetCycle}
-            aria-label="إعادة تعيين المحاكاة"
-            title="إعادة تعيين"
+            aria-label={isAr ? 'إعادة تعيين المحاكاة' : 'Réinitialiser la simulation'}
+            title={isAr ? 'إعادة تعيين' : 'Réinitialiser'}
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </DockButton>
@@ -212,14 +277,14 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           <div
             className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5"
             role="group"
-            aria-label="مراحل دورة الحقن"
+            aria-label={isAr ? 'مراحل دورة الحقن' : 'Phases du cycle injection'}
           >
             {([1, 2, 3, 4, 5, 6] as CycleStepId[]).map((s) => (
               <button
                 key={s}
                 type="button"
                 onClick={() => onJumpStep(s)}
-                aria-label={`المرحلة ${s}`}
+                aria-label={isAr ? `المرحلة ${s}` : `Étape ${s}`}
                 aria-pressed={currentStep === s}
                 className={`w-7 h-7 rounded-full font-mono text-xs font-bold tabular-nums transition-all duration-150 cursor-pointer ${
                   currentStep === s
@@ -233,21 +298,21 @@ export const ControlBar: React.FC<ControlBarProps> = ({
           </div>
 
           <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate max-w-[230px] hidden sm:inline">
-            {phase.subtitleAr}
+            {phaseSubtitle}
           </span>
         </DockSection>
 
         <DockSection
-          label="تصفية الإشارات"
+          label={isAr ? 'تصفية الإشارات' : 'Filtrage des Signaux'}
           icon={<SlidersHorizontal className="w-3.5 h-3.5" />}
           accentClass="text-sky-600 dark:text-sky-300"
         >
           <div
             className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5 flex-wrap"
             role="group"
-            aria-label="تصفية الإشارات"
+            aria-label={isAr ? 'تصفية الإشارات' : 'Filtrage des signaux'}
           >
-            {FILTER_OPTIONS.map((opt) => (
+            {FILTER_OPTIONS_BI[locale].map((opt) => (
               <button
                 key={opt.id}
                 type="button"
@@ -267,13 +332,14 @@ export const ControlBar: React.FC<ControlBarProps> = ({
 
           <OneUiSelect
             data-testid="component-filter-select"
-            ariaLabel="تصفية حسب المكوّن"
+            ariaLabel={isAr ? 'تصفية حسب المكوّن' : 'Filtrer par composant'}
             variant="pill"
             accent="amber"
+            menuDir={isAr ? 'rtl' : 'ltr'}
             activeHighlight={componentFilter !== null}
             value={componentFilter ?? 'ALL'}
             onChange={(val) => onComponentFilterChange(val === 'ALL' ? null : val)}
-            options={COMPONENT_FILTER_OPTIONS.map((opt) => ({
+            options={COMPONENT_FILTER_OPTIONS_BI[locale].map((opt) => ({
               value: opt.id,
               label: opt.label,
             }))}
@@ -286,14 +352,14 @@ export const ControlBar: React.FC<ControlBarProps> = ({
       {/* Unified Modular Row 2: Cutaway & Layers | Standardized Camera Rail */}
       <div className="grid grid-cols-1 xl:grid-cols-[1.25fr_1fr] gap-2">
         <DockSection
-          label="المقاطع والطبقات والعرض"
+          label={isAr ? 'المقاطع والطبقات والعرض' : 'Coupes, Calques & Affichage'}
           icon={<Layers className="w-3.5 h-3.5" />}
           accentClass="text-emerald-600 dark:text-emerald-300"
         >
           <div
             className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5"
             role="group"
-            aria-label="نمط العرض الهندسي"
+            aria-label={isAr ? 'نمط العرض الهندسي' : 'Mode de projection'}
           >
             <button
               type="button"
@@ -319,7 +385,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               }`}
             >
               <SquareDashed className="w-3.5 h-3.5" />
-              <span>Drafting</span>
+              <span>{isAr ? 'Drafting' : 'Plan 2D'}</span>
             </button>
           </div>
 
@@ -333,7 +399,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             ) : (
               <EyeOff className="w-3.5 h-3.5" />
             )}
-            <span>المجاري</span>
+            <span>{isAr ? 'المجاري' : 'Goulottes'}</span>
           </DockButton>
 
           <DockButton
@@ -351,7 +417,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             aria-pressed={showPinLabels}
           >
             <Tag className="w-3.5 h-3.5" />
-            <span>الأطراف</span>
+            <span>{isAr ? 'الأطراف' : 'Bornes'}</span>
           </DockButton>
 
           <DockButton
@@ -359,10 +425,22 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             variant={vfdCoverOpen ? 'cutaway' : 'default'}
             onClick={onToggleVfdCover}
             aria-pressed={vfdCoverOpen}
-            title="فتح أو إغلاق الغطاء الأمامي لـ DELTA VFD-VJ لمعاينة اللوحة الخضراء 2945487804"
+            title={
+              isAr
+                ? 'فتح أو إغلاق الغطاء الأمامي لـ DELTA VFD-VJ لمعاينة اللوحة الخضراء 2945487804'
+                : 'Ouvrir ou fermer le capot avant du DELTA VFD-VJ pour inspecter la carte PCB 2945487804'
+            }
           >
             <Wrench className="w-3.5 h-3.5" />
-            <span>{vfdCoverOpen ? 'لوحة VFD' : 'غطاء VFD'}</span>
+            <span>
+              {isAr
+                ? vfdCoverOpen
+                  ? 'لوحة VFD'
+                  : 'غطاء VFD'
+                : vfdCoverOpen
+                  ? 'Carte VFD'
+                  : 'Capot VFD'}
+            </span>
           </DockButton>
 
           <DockButton
@@ -370,21 +448,26 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             variant={showReferenceCabling ? 'active' : 'default'}
             onClick={onToggleReferenceCabling}
             aria-pressed={showReferenceCabling}
-            title="إظهار أو إخفاء طبقة الكابلاج المرجعي الأولي (89 سلك) لعزل الكابلاج المخصص"
+            title={
+              isAr
+                ? 'إظهار أو إخفاء طبقة الكابلاج المرجعي الأولي (89 سلك) لعزل الكابلاج المخصص'
+                : 'Afficher ou masquer la couche de câblage de référence (89 fils)'
+            }
           >
             {showReferenceCabling ? (
               <Eye className="w-3.5 h-3.5" />
             ) : (
               <EyeOff className="w-3.5 h-3.5" />
             )}
-            <span>المرجع</span>
+            <span>{isAr ? 'المرجع' : 'Référence'}</span>
           </DockButton>
         </DockSection>
 
         <DockCameraRail
-          label="زوايا الكاميرا والوحدات"
+          locale={locale}
+          label={isAr ? 'زوايا الكاميرا والوحدات' : 'Vues Caméra & Modules'}
           accentClass="text-amber-600 dark:text-amber-300"
-          options={CABINET_CAMERA_OPTIONS}
+          options={CABINET_CAMERA_OPTIONS_BI[locale]}
           activeId={activePreset}
           onSelect={(preset) => {
             setActivePreset(preset);

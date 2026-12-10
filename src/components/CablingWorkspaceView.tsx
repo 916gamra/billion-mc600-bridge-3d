@@ -44,6 +44,7 @@ import {
   serializeCablingDocumentToCsv,
 } from '../data/cablingDocument';
 import { CameraPresetId } from '../three/cabinetScene';
+import { MachineTargetRef } from '../data/crossWorkspaceLink';
 import { CablingLocale } from '../utils/cablingLocale';
 import { downloadTextFile } from '../utils/fileDownload';
 import {
@@ -79,6 +80,8 @@ export interface CablingWorkspaceViewProps {
   onFocusNodeIn3D?: (nodeId: string) => void;
   onFocusComponent: (componentId: string) => void;
   onFocusPreset: (preset: CameraPresetId) => void;
+  externalJumpTarget?: ComponentPinJumpTarget | null;
+  onJumpToMachine?: (target: MachineTargetRef) => void;
 }
 
 export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
@@ -96,6 +99,8 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
   onFocusNodeIn3D,
   onFocusComponent,
   onFocusPreset,
+  externalJumpTarget,
+  onJumpToMachine,
 }) => {
   const isAr = locale === 'ar';
   const catalog = useMemo(() => getEditableCablingCatalog(), []);
@@ -128,6 +133,12 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
   useEffect(() => {
     setStatusMessage(null);
   }, [locale]);
+
+  useEffect(() => {
+    if (!externalJumpTarget) return;
+    setActiveTab('COMPONENT');
+    setComponentJumpTarget(externalJumpTarget);
+  }, [externalJumpTarget]);
 
   const showToast = (tone: 'ok' | 'error', text: string) => {
     setStatusMessage({ tone, text });
@@ -860,6 +871,7 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
             onFocusWireIn3D={onFocusWireIn3D}
             onFocusComponent={onFocusComponent}
             onFocusNodeIn3D={onFocusNodeIn3D}
+            onJumpToMachine={onJumpToMachine}
             onStatusMessage={showToast}
           />
         ) : (

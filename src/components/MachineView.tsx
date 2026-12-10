@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   BookOpen,
   Cable,
@@ -9,6 +10,7 @@ import {
   Eye,
   EyeOff,
   Flame,
+  GitBranch,
   Layers,
   Play,
   Power,
@@ -85,10 +87,39 @@ import {
   MachineSceneController,
   MachineSceneVisualState,
 } from '../three/machineScene';
+import {
+  CabinetTargetRef,
+  JUNCTION_BOX_TO_CABINET,
+  MACHINE_PART_TO_CABINET,
+  MachineTargetRef,
+  POWER_CIRCUIT_TO_CABINET,
+  SENSOR_XV_TO_CABINET,
+  SOLENOID_YV_TO_CABINET,
+} from '../data/crossWorkspaceLink';
+import {
+  formatMachineStatusText,
+  localizeFieldSensor,
+  localizeJunctionBox,
+  localizeMachineAlert,
+  localizeMachineGroup,
+  localizeMachinePart,
+  localizePowerCircuit,
+  localizeSolenoidCircuit,
+} from '../data/machineI18n';
+import type { AppLocale } from '../utils/workspaceLocales';
 
 interface MachineViewProps {
+  locale?: AppLocale;
   inspectorOpen: boolean;
   onInspectorOpenChange: (open: boolean) => void;
+  externalJumpTarget?: (MachineTargetRef & { nonce: number }) | null;
+  onTelemetryChange?: (
+    ctrl: MachineControlState,
+    snap: MachineKinematicSnapshot,
+  ) => void;
+  onJumpToArmoire?: (target: CabinetTargetRef) => void;
+  onJumpToCabling?: (target: CabinetTargetRef) => void;
+  onOpenLiveIo?: () => void;
   onOpenLubePumpView?: () => void;
   onOpenRadialMotorView?: () => void;
   onOpenBakeliteScrewView?: () => void;
@@ -97,18 +128,37 @@ interface MachineViewProps {
   onOpenOilThermoregulatorView?: () => void;
 }
 
-const CAMERA_PRESET_BUTTONS: { id: MachineCameraPresetId; label: string }[] = [
-  { id: 'ISOMETRIC', label: 'منظور 3D' },
-  { id: 'SIDE_MANUAL', label: 'مقطع الدليل' },
-  { id: 'CLAMPING', label: 'نظام الغلق الهيدرو-ميكانيكي' },
-  { id: 'INJECTION', label: 'وحدة الحقن' },
-  { id: 'RADIAL_MOTOR', label: 'محرك الفيس 5 نجوم' },
-  { id: 'HYDRAULIC', label: 'المضخة والمجمع والـ YV' },
-];
+const CAMERA_PRESET_BUTTONS_BI: Record<
+  AppLocale,
+  { id: MachineCameraPresetId; label: string }[]
+> = {
+  ar: [
+    { id: 'ISOMETRIC', label: 'منظور 3D' },
+    { id: 'SIDE_MANUAL', label: 'مقطع الدليل' },
+    { id: 'CLAMPING', label: 'نظام الغلق الهيدرو-ميكانيكي' },
+    { id: 'INJECTION', label: 'وحدة الحقن' },
+    { id: 'RADIAL_MOTOR', label: 'محرك الفيس 5 نجوم' },
+    { id: 'HYDRAULIC', label: 'المضخة والمجمع والـ YV' },
+  ],
+  fr: [
+    { id: 'ISOMETRIC', label: 'Vue 3D' },
+    { id: 'SIDE_MANUAL', label: 'Coupe Manuel' },
+    { id: 'CLAMPING', label: 'Fermeture 140T' },
+    { id: 'INJECTION', label: 'Unité Injection' },
+    { id: 'RADIAL_MOTOR', label: 'Moteur 5 Étoiles' },
+    { id: 'HYDRAULIC', label: 'Pompe & Bloc YV' },
+  ],
+};
 
 export const MachineView: React.FC<MachineViewProps> = ({
+  locale = 'ar',
   inspectorOpen,
   onInspectorOpenChange,
+  externalJumpTarget,
+  onTelemetryChange,
+  onJumpToArmoire,
+  onJumpToCabling,
+  onOpenLiveIo,
   onOpenLubePumpView,
   onOpenRadialMotorView,
   onOpenBakeliteScrewView,
@@ -116,6 +166,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
   onOpenDistributorView,
   onOpenOilThermoregulatorView,
 }) => {
+  const isAr = locale === 'ar';
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<MachineSceneController | null>(null);
 
@@ -175,15 +226,26 @@ export const MachineView: React.FC<MachineViewProps> = ({
     [onInspectorOpenChange],
   );
 
+  const onTelemetryChangeRef = useRef(onTelemetryChange);
+  onTelemetryChangeRef.current = onTelemetryChange;
+
   const handleTelemetryUpdate = useCallback(
     (nextCtrl: MachineControlState, nextSnap: MachineKinematicSnapshot) => {
       controlStateRef.current = nextCtrl;
       telemetryRef.current = nextSnap;
       setControlState(nextCtrl);
       setTelemetry(nextSnap);
+      onTelemetryChangeRef.current?.(nextCtrl, nextSnap);
     },
     [],
   );
+
+  useEffect(() => {
+    onTelemetryChangeRef.current?.(
+      controlStateRef.current,
+      telemetryRef.current,
+    );
+  }, []);
 
   const callbacksRef = useRef({
     onSelectPart: handleSelectPart,
@@ -254,6 +316,33 @@ export const MachineView: React.FC<MachineViewProps> = ({
     });
   }, [selectedPartId, controlState.doorsMode, barrelCutaway, showWiringHarness, highlightGroup]);
 
+  // External bi-directional jump from Armoire / Cabling / Live I/O Matrix
+  useEffect(() => {
+    if (!externalJumpTarget) return;
+    setSelectedPartId(externalJumpTarget.partId);
+    setSelectedBoxFilter(externalJumpTarget.boxId ?? 'ALL');
+    setSelectedSensorXvCode(externalJumpTarget.sensorXvCode ?? null);
+    setDrawerTab(externalJumpTarget.drawerTab);
+    onInspectorOpenChange(true);
+    setActivePreset(externalJumpTarget.cameraPreset);
+    controllerRef.current?.focusPreset(externalJumpTarget.cameraPreset);
+
+    if (
+      (externalJumpTarget.partId === 'toggle_mechanism' ||
+        externalJumpTarget.partId === 'bakelite_mold' ||
+        externalJumpTarget.partId === 'moving_platen' ||
+        externalJumpTarget.partId === 'ejector_unit') &&
+      controlStateRef.current.doorsMode === 'CLOSED'
+    ) {
+      const nextCtrl = { ...controlStateRef.current, doorsMode: 'HIDDEN' as const };
+      controlStateRef.current = nextCtrl;
+      setControlState(nextCtrl);
+      controllerRef.current?.applyControlState(nextCtrl);
+      onTelemetryChangeRef.current?.(nextCtrl, telemetryRef.current);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalJumpTarget?.nonce]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -317,6 +406,35 @@ export const MachineView: React.FC<MachineViewProps> = ({
     [controlState, telemetry, blockedAlert, dismissedAutoAlertId],
   );
 
+  const activeTopAlertLoc = useMemo(
+    () =>
+      activeTopAlert
+        ? localizeMachineAlert(activeTopAlert, controlState, telemetry, locale)
+        : null,
+    [activeTopAlert, controlState, telemetry, locale],
+  );
+
+  const liveStatusText = useMemo(
+    () => formatMachineStatusText(telemetry, controlState, locale),
+    [telemetry, controlState, locale],
+  );
+
+  const bakeliteWarningText = useMemo(() => {
+    if (isAr) return telemetry.bakeliteWarningArabic;
+    switch (telemetry.bakeliteWarningCode) {
+      case 'HIGH_BACK_PRESSURE_CURE_RISK':
+        return 'Contre-pression élevée (> 22 Bar) : risque de prise en masse par échauffement excessif dans le fourreau !';
+      case 'SLOW_INJECTION_POLYMERIZATION_RISK':
+        return 'Débit d’injection trop lent (< 30%) : risque de polymérisation prématurée dans les canaux du moule.';
+      case 'FAST_INJECTION_BURN_RISK':
+        return 'Débit d’injection trop rapide (> 85%) : risque de brûlures (effet diesel) par cisaillement au seuil.';
+      case 'NOZZLE_HOT_MOLD_CURE_RISK':
+        return 'Buse maintenue contre le moule chaud (175°C) : reculez la buse (YV9) pour l’isolation thermique !';
+      default:
+        return '';
+    }
+  }, [isAr, telemetry.bakeliteWarningArabic, telemetry.bakeliteWarningCode]);
+
   const updateControl = useCallback(
     (
       updater: (prev: MachineControlState) => MachineControlState,
@@ -338,6 +456,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
       controlStateRef.current = next;
       setControlState(next);
       controllerRef.current?.applyControlState(next);
+      onTelemetryChangeRef.current?.(next, telemetryRef.current);
       setBlockedAlert(null);
     },
     [],
@@ -757,10 +876,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
       {/* WebGL Error Fallback */}
       {webglError && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0d1219] p-6">
+        <div
+          dir={isAr ? 'rtl' : 'ltr'}
+          className="absolute inset-0 z-30 flex items-center justify-center bg-[#0d1219] p-6"
+        >
           <div className="max-w-md p-6 rounded-xl bg-[#131b26] border border-slate-700 text-center space-y-2">
             <h2 className="text-base font-bold text-amber-300">
-              تعذّر تشغيل نموذج الآلة ثلاثي الأبعاد
+              {isAr
+                ? 'تعذّر تشغيل نموذج الآلة ثلاثي الأبعاد'
+                : 'Impossible de démarrer le modèle 3D de la machine'}
             </h2>
             <p className="text-sm text-slate-300">{webglError}</p>
           </div>
@@ -768,13 +892,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
       )}
 
       {/* Floating Samsung One UI 8 Alert & Guidance Capsule below Top Bar */}
-      {activeTopAlert && (
+      {activeTopAlert && activeTopAlertLoc && (
         <div
           role="alert"
           aria-live="polite"
           data-testid="machine-top-alert-capsule"
           data-alert-code={activeTopAlert.code}
           data-alert-severity={activeTopAlert.severity}
+          dir={isAr ? 'rtl' : 'ltr'}
           className="fixed top-[76px] inset-x-3 lg:inset-x-5 z-25 pointer-events-none flex justify-center"
         >
           <div
@@ -808,7 +933,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         : 'text-amber-800 dark:text-amber-200'
                     }`}
                   >
-                    {activeTopAlert.titleArabic}
+                    {activeTopAlertLoc.title}
                   </span>
                   <span
                     dir="ltr"
@@ -822,16 +947,16 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-700 dark:text-slate-300 leading-snug">
-                  <span>{activeTopAlert.causeArabic}</span>{' '}
+                  <span>{activeTopAlertLoc.cause}</span>{' '}
                   <span className="font-semibold text-slate-900 dark:text-slate-100">
-                    {activeTopAlert.guidanceArabic}
+                    {activeTopAlertLoc.guidance}
                   </span>
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0 self-end md:self-center">
-              {activeTopAlert.quickFixAction && activeTopAlert.quickFixLabel && (
+              {activeTopAlert.quickFixAction && activeTopAlertLoc.quickFixLabel && (
                 <button
                   type="button"
                   data-testid="machine-alert-quickfix-btn"
@@ -845,7 +970,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   }`}
                 >
                   <Wrench className="w-3 h-3 shrink-0" />
-                  <span>{activeTopAlert.quickFixLabel}</span>
+                  <span>{activeTopAlertLoc.quickFixLabel}</span>
                 </button>
               )}
 
@@ -854,7 +979,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   type="button"
                   data-testid="machine-alert-dismiss-btn"
                   onClick={() => handleQuickFixAlert('DISMISS')}
-                  aria-label="إغلاق التنبيه"
+                  aria-label={isAr ? 'إغلاق التنبيه' : 'Fermer l’alerte'}
                   className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-slate-900/[0.06] hover:bg-slate-900/[0.12] border border-slate-900/[0.1] text-slate-700 dark:bg-white/[0.08] dark:hover:bg-white/[0.16] dark:border-white/[0.12] dark:text-slate-200 cursor-pointer transition-all"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -868,6 +993,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
       {/* Floating Hover Tooltip */}
       {hoverInfo && hoveredPart && (
         <div
+          dir={isAr ? 'rtl' : 'ltr'}
           className="fixed z-30 pointer-events-none px-3 py-1.5 rounded-2xl oneui-floating-bar max-w-[330px]"
           style={{
             left: Math.min(hoverInfo.screenX + 14, window.innerWidth - 340),
@@ -889,24 +1015,44 @@ export const MachineView: React.FC<MachineViewProps> = ({
             />
             <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
               {hoverInfo.isPreventivePlaque
-                ? 'بطاقة الصيانة الوقائية BILLION (5–18)'
+                ? isAr
+                  ? 'بطاقة الصيانة الوقائية BILLION (5–18)'
+                  : 'Plaque Maintenance Préventive BILLION (5–18)'
                 : hoverInfo.workshopPropLabel
-                  ? hoverInfo.workshopPropLabel
+                  ? isAr
+                    ? hoverInfo.workshopPropLabel
+                    : 'Balance Industrielle (MAX 150 kg)'
                   : hoveredSensor
-                    ? `${hoveredSensor.xvCode} (${hoveredSensor.deviceCode}) · ${hoveredSensor.arabicName}`
+                    ? `${hoveredSensor.xvCode} (${hoveredSensor.deviceCode}) · ${
+                        isAr ? hoveredSensor.arabicName : hoveredSensor.frenchName
+                      }`
                     : hoveredBox
-                      ? hoveredBox.arabicTitle
-                      : hoveredPart.arabicTitle}
+                      ? isAr
+                        ? hoveredBox.arabicTitle
+                        : hoveredBox.frenchTitle
+                      : isAr
+                        ? hoveredPart.arabicTitle
+                        : hoveredPart.frenchName}
             </span>
           </div>
           <div
             className="text-[11px] text-slate-600 dark:text-slate-400 truncate mt-0.5 font-mono"
-            dir={hoverInfo.isPreventivePlaque || hoverInfo.workshopPropLabel ? 'rtl' : 'ltr'}
+            dir={
+              hoverInfo.isPreventivePlaque || hoverInfo.workshopPropLabel
+                ? isAr
+                  ? 'rtl'
+                  : 'ltr'
+                : 'ltr'
+            }
           >
             {hoverInfo.isPreventivePlaque
-              ? 'اضغط لفتح وثيقة الصيانة الوقائية وجدول الزيوت الكامل (1–36)'
+              ? isAr
+                ? 'اضغط لفتح وثيقة الصيانة الوقائية وجدول الزيوت الكامل (1–36)'
+                : 'Cliquez pour ouvrir le manuel préventif & graissage (1–36)'
               : hoverInfo.workshopPropLabel
-                ? 'ميزان أرضي إلكتروني · MAX 150 kg · جدار الورشة الأيمن'
+                ? isAr
+                  ? 'ميزان أرضي إلكتروني · MAX 150 kg · جدار الورشة الأيمن'
+                  : 'Balance au sol électronique · MAX 150 kg · Mur atelier droit'
                 : hoveredSensor
                   ? `${hoveredSensor.boxId} · IN:${hoveredSensor.wireIn.terminalCode} | OUT:${hoveredSensor.wireOut.terminalCode} → ${hoveredSensor.plcChannel}`
                   : hoveredBox
@@ -920,10 +1066,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
       <InspectorDrawerShell
         open={inspectorOpen}
         onClose={() => onInspectorOpenChange(false)}
+        locale={locale}
         testId="machine-inspector-panel"
-        ariaLabel="مفتش أجزاء آلة BILLION H 485/140"
+        ariaLabel={
+          isAr
+            ? 'مفتش أجزاء آلة BILLION H 485/140'
+            : 'Inspecteur Presse BILLION H 485/140'
+        }
         widthClass="w-[444px]"
-        title="آلة BILLION H 485/140"
+        title={isAr ? 'آلة BILLION H 485/140' : 'Presse BILLION H 485/140'}
         subtitle={`Hydro-Mechanical · 6 JB · ${MACHINE_FIELD_SENSORS.length} XV · ${MACHINE_SOLENOID_CIRCUITS.length} YV · ${MACHINE_POWER_CIRCUITS.length} PWR`}
         icon={<Cpu className="w-4 h-4" />}
         iconToneClass="bg-rose-500/12 text-rose-700 border-rose-500/25 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25"
@@ -932,29 +1083,61 @@ export const MachineView: React.FC<MachineViewProps> = ({
           setDrawerTab(id as 'TELEMETRY' | 'SENSORS' | 'PART' | 'TREE')
         }
         tabs={[
-          { id: 'TELEMETRY', label: 'PLC والضبط', testId: 'machine-tab-telemetry' },
+          {
+            id: 'TELEMETRY',
+            label: isAr ? 'PLC والضبط' : 'PLC & Réglages',
+            testId: 'machine-tab-telemetry',
+          },
           {
             id: 'SENSORS',
-            label: 'الصناديق والأسلاك',
+            label: isAr ? 'الصناديق والأسلاك' : 'Boîtes & Câbles',
             count: MACHINE_JUNCTION_BOXES.length,
             testId: 'machine-tab-sensors',
           },
-          { id: 'PART', label: 'فحص الجزء', testId: 'machine-tab-part' },
-          { id: 'TREE', label: 'الأجزاء', count: MACHINE_PARTS.length, testId: 'machine-tab-tree' },
+          {
+            id: 'PART',
+            label: isAr ? 'فحص الجزء' : 'Pièce 3D',
+            testId: 'machine-tab-part',
+          },
+          {
+            id: 'TREE',
+            label: isAr ? 'الأجزاء' : 'Arbre',
+            count: MACHINE_PARTS.length,
+            testId: 'machine-tab-tree',
+          },
         ]}
       >
         {drawerTab === 'TELEMETRY' && (
           <>
             {/* Live PLC I/O & Hydraulic Telemetry Card */}
             <InspectorSection
-              title="حالة PLC المباشرة (MC600AM)"
+              title={
+                isAr
+                  ? 'حالة PLC المباشرة (MC600AM)'
+                  : 'État PLC Temps Réel (MC600AM)'
+              }
               meta={`${Math.round(telemetry.barrelTempC)}°C · ${telemetry.systemPressureBar} Bar`}
               icon={<Cpu className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />}
             >
-
               <div className="text-xs text-slate-800 bg-slate-900/[0.04] border border-slate-900/[0.08] dark:text-slate-200 dark:bg-[#0d1420] dark:border-slate-800 rounded-lg px-2.5 py-1.5">
-                {telemetry.statusArabic}
+                {liveStatusText}
               </div>
+
+              {onOpenLiveIo && (
+                <button
+                  type="button"
+                  data-testid="machine-open-live-io-btn"
+                  onClick={onOpenLiveIo}
+                  className="w-full h-9 px-3 rounded-xl bg-sky-500/14 hover:bg-sky-500/22 border border-sky-500/40 text-xs font-bold text-sky-900 dark:bg-sky-500/18 dark:hover:bg-sky-500/28 dark:border-sky-400/50 dark:text-sky-100 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Activity className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {isAr
+                      ? 'فحص مداخل ومخارج MC600AM الحية (X00–Y32)'
+                      : 'Matrice Input / Output MC600AM Live (X00–Y32)'}
+                  </span>
+                </button>
+              )}
 
               {telemetry.alarmCode === 'ALM-EJECT' && (
                 <div
@@ -964,7 +1147,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 >
                   <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                   <span>
-                    إنذار أمان الطاردة X14 (ALM-EJECT): القالب محمي من الانطباق حتى تتراجع الطاردة بالكامل.
+                    {isAr
+                      ? 'إنذار أمان الطاردة X14 (ALM-EJECT): القالب محمي من الانطباق حتى تتراجع الطاردة بالكامل.'
+                      : 'Alarme Sécurité Éjecteur X14 (ALM-EJECT) : fermeture bloquée tant que les broches ne sont pas rentrées.'}
                   </span>
                 </div>
               )}
@@ -978,10 +1163,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                   <div className="space-y-1">
                     <div className="font-bold text-rose-800 dark:text-rose-200">
-                      خطر تهرّس القالب بالركبة (ALM-TOGGLE-CRUSH)
+                      {isAr
+                        ? 'خطر تهرّس القالب بالركبة (ALM-TOGGLE-CRUSH)'
+                        : 'Risque d’écrasement moule par genouillère (ALM-TOGGLE-CRUSH)'}
                     </div>
                     <p className="leading-relaxed text-rose-900/95 dark:text-rose-200/95">
-                      البارة L متقدمة أكثر من اللازم (+{controlState.lBarOffsetMm} mm) فأوقف FC_DEVER الفيران Plongeur مبكراً؛ فاصطدم القالب قبل استقامة الركبة FC1 بقوة ميكانيكية عمياء بينما BP03 = 0 Bar لا يراقب فيران الركبة!
+                      {isAr
+                        ? `البارة L متقدمة أكثر من اللازم (+${controlState.lBarOffsetMm} mm) فأوقف FC_DEVER الفيران Plongeur مبكراً؛ فاصطدم القالب قبل استقامة الركبة FC1 بقوة ميكانيكية عمياء بينما BP03 = 0 Bar لا يراقب فيران الركبة!`
+                        : `Barre L trop avancée (+${controlState.lBarOffsetMm} mm) : FC_DEVER a arrêté le Plongeur prématurément ; choc mécanique avant FC1 avec BP03 = 0 Bar !`}
                     </p>
                   </div>
                 </div>
@@ -995,7 +1184,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
-                  <span>FC1 الركبة</span>
+                  <span>{isAr ? 'FC1 الركبة' : 'FC1 Genouillère'}</span>
                   <span className="font-mono font-bold" dir="ltr">
                     {telemetry.fc1ToggleStraight ? '180° ON' : 'V-FOLD'}
                   </span>
@@ -1007,7 +1196,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
-                  <span>BP03 الضغط</span>
+                  <span>{isAr ? 'BP03 الضغط' : 'BP03 Pression'}</span>
                   <span className="font-mono font-bold" dir="ltr">
                     {telemetry.plungerPressureBar} Bar
                   </span>
@@ -1020,7 +1209,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
-                  <span>FC_VER (شمال/سد)</span>
+                  <span>
+                    {isAr ? 'FC_VER (شمال/سد)' : 'FC_VER (G/Verr.)'}
+                  </span>
                   <span className="font-mono font-bold" dir="ltr">
                     {telemetry.fcVerLocked ? 'LOCK ON' : 'OFF'}
                   </span>
@@ -1033,7 +1224,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
-                  <span>FC_DEVER (يمين/فتح)</span>
+                  <span>
+                    {isAr ? 'FC_DEVER (يمين/فتح)' : 'FC_DEVER (D/Ouv.)'}
+                  </span>
                   <span className="font-mono font-bold" dir="ltr">
                     {telemetry.fcDeverUnlocked ? 'OPEN ON' : 'OFF'}
                   </span>
@@ -1045,9 +1238,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-600 dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-400'
                   }`}
                 >
-                  <span>Clapet الإحكام</span>
+                  <span>{isAr ? 'Clapet الإحكام' : 'Clapet Piloté'}</span>
                   <span className="font-bold">
-                    {telemetry.pilotCheckValveLocked ? 'محكم (0 رايش)' : 'مفتوح'}
+                    {telemetry.pilotCheckValveLocked
+                      ? isAr
+                        ? 'محكم (0 رايش)'
+                        : 'VERROUILLÉ'
+                      : isAr
+                        ? 'مفتوح'
+                        : 'OUVERT'}
                   </span>
                 </div>
                 <div
@@ -1057,7 +1256,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-emerald-700 dark:bg-[#0d1420] dark:border-slate-800 dark:text-emerald-300'
                   }`}
                 >
-                  <span>FC2 أمان</span>
+                  <span>{isAr ? 'FC2 أمان' : 'FC2 Sécurité'}</span>
                   <span className="font-mono font-bold" dir="ltr">
                     {telemetry.fc2PlungerMaxLimit ? 'ALM-PLONG' : 'SAFE'}
                   </span>
@@ -1065,7 +1264,11 @@ export const MachineView: React.FC<MachineViewProps> = ({
               </div>
 
               <div className="rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 px-2.5 py-1.5 flex items-center justify-between text-[11px]">
-                <span className="text-slate-600 dark:text-slate-400">قوة الغلق الفعلية (Plongeur):</span>
+                <span className="text-slate-600 dark:text-slate-400">
+                  {isAr
+                    ? 'قوة الغلق الفعلية (Plongeur):'
+                    : 'Force de verrouillage (Plongeur) :'}
+                </span>
                 <span className="font-mono font-bold text-amber-700 dark:text-amber-300" dir="ltr">
                   {telemetry.clampingTonnageT} T / 140 T
                 </span>
@@ -1073,7 +1276,11 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div className="bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 rounded-lg p-2">
-                  <div className="text-slate-500 dark:text-slate-400 mb-1">مداخل PLC (X / FC / BP):</div>
+                  <div className="text-slate-500 dark:text-slate-400 mb-1">
+                    {isAr
+                      ? 'مداخل PLC (X / FC / BP):'
+                      : 'Entrées PLC (X / FC / BP) :'}
+                  </div>
                   <div className="font-mono text-emerald-700 dark:text-emerald-300 break-words" dir="ltr">
                     {telemetry.activeInputs.length > 0
                       ? telemetry.activeInputs.join(' · ')
@@ -1081,7 +1288,11 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   </div>
                 </div>
                 <div className="bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 rounded-lg p-2">
-                  <div className="text-slate-500 dark:text-slate-400 mb-1">بوبينات الصمامات (YV):</div>
+                  <div className="text-slate-500 dark:text-slate-400 mb-1">
+                    {isAr
+                      ? 'بوبينات الصمامات (YV):'
+                      : 'Bobines Électrovannes (YV) :'}
+                  </div>
                   <div className="font-mono text-amber-700 dark:text-amber-300 break-words" dir="ltr">
                     {telemetry.activeSolenoids.length > 0
                       ? telemetry.activeSolenoids.join(' · ')
@@ -1094,17 +1305,33 @@ export const MachineView: React.FC<MachineViewProps> = ({
             {/* Horizontal Inverted L-Bar (Barre en L à 4 vis) & Dual Plunger Switch Calibration Card */}
             <InspectorSection
               testId="lbar-calibration-card"
-              title="ضبط بارة حرف L (سمك القالب وشوط Plongeur)"
+              title={
+                isAr
+                  ? 'ضبط بارة حرف L (سمك القالب وشوط Plongeur)'
+                  : 'Réglage Barre en L (Épaisseur Moule & Plongeur)'
+              }
               meta={`${controlState.lBarOffsetMm > 0 ? '+' : ''}${controlState.lBarOffsetMm} mm`}
               icon={<Wrench className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />}
             >
               <div className="text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
-                البارة <span className="font-mono font-bold text-amber-700 dark:text-amber-300" dir="ltr">L</span> ثابتة بمشبك <strong className="text-slate-950 dark:text-slate-100">4 براغي</strong> خارج منطقة الخطر، بينما يتحرك القاطعان مع الفيران بشكل معكوس: <span className="text-emerald-700 dark:text-emerald-300 font-semibold">الشمال FC_VER للسد</span> و<span className="text-sky-700 dark:text-sky-300 font-semibold">اليمين FC_DEVER للفتح</span>.
+                {isAr ? (
+                  <>
+                    البارة <span className="font-mono font-bold text-amber-700 dark:text-amber-300" dir="ltr">L</span> ثابتة بمشبك <strong className="text-slate-950 dark:text-slate-100">4 براغي</strong> خارج منطقة الخطر، بينما يتحرك القاطعان مع الفيران بشكل معكوس: <span className="text-emerald-700 dark:text-emerald-300 font-semibold">الشمال FC_VER للسد</span> و<span className="text-sky-700 dark:text-sky-300 font-semibold">اليمين FC_DEVER للفتح</span>.
+                  </>
+                ) : (
+                  <>
+                    La barre <span className="font-mono font-bold text-amber-700 dark:text-amber-300" dir="ltr">L</span> est fixée par une bride <strong className="text-slate-950 dark:text-slate-100">4 vis</strong> hors zone de danger, tandis que les deux contacts voyagent avec le vérin : <span className="text-emerald-700 dark:text-emerald-300 font-semibold">Gauche FC_VER (fermeture)</span> et <span className="text-sky-700 dark:text-sky-300 font-semibold">Droite FC_DEVER (ouverture)</span>.
+                  </>
+                )}
               </div>
 
               <label className="block space-y-1 text-[11px]">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-700 dark:text-slate-300">إزاحة بارة حرف L عبر مشبك الـ 4 براغي</span>
+                  <span className="text-slate-700 dark:text-slate-300">
+                    {isAr
+                      ? 'إزاحة بارة حرف L عبر مشبك الـ 4 براغي'
+                      : 'Décalage Barre en L (bride 4 vis)'}
+                  </span>
                   <span
                     className={`font-mono font-bold ${
                       controlState.lBarOffsetMm > 12
@@ -1118,7 +1345,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     {controlState.lBarOffsetMm > 0 ? '+' : ''}
                     {controlState.lBarOffsetMm} mm
                     {telemetry.cycleStrokeSavedPct > 0 && controlState.lBarOffsetMm <= 12
-                      ? ` (-${telemetry.cycleStrokeSavedPct}% شوط)`
+                      ? ` (-${telemetry.cycleStrokeSavedPct}% ${isAr ? 'شوط' : 'course'})`
                       : ''}
                   </span>
                 </div>
@@ -1128,7 +1355,11 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   max={22}
                   step={1}
                   data-testid="lbar-offset-slider"
-                  aria-label="إزاحة بارة حرف L بالمليمتر"
+                  aria-label={
+                    isAr
+                      ? 'إزاحة بارة حرف L بالمليمتر'
+                      : 'Décalage Barre en L en mm'
+                  }
                   value={controlState.lBarOffsetMm}
                   onChange={(e) => handleUpdateLBarOffset(Number(e.target.value))}
                   className={`w-full cursor-pointer ${
@@ -1148,7 +1379,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       : 'bg-white/80 border-slate-900/[0.09] text-slate-700 hover:bg-white dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-300 dark:hover:bg-[#172233]'
                   }`}
                 >
-                  قالب سميك (-10 mm)
+                  {isAr ? 'قالب سميك (-10 mm)' : 'Moule épais (-10 mm)'}
                 </button>
                 <button
                   type="button"
@@ -1160,7 +1391,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       : 'bg-white/80 border-slate-900/[0.09] text-slate-700 hover:bg-white dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-300 dark:hover:bg-[#172233]'
                   }`}
                 >
-                  ضبط قياسي (0 mm)
+                  {isAr ? 'ضبط قياسي (0 mm)' : 'Réglage nominal (0 mm)'}
                 </button>
                 <button
                   type="button"
@@ -1172,7 +1403,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       : 'bg-white/80 border-slate-900/[0.09] text-slate-700 hover:bg-white dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-300 dark:hover:bg-[#172233]'
                   }`}
                 >
-                  ربح وقت وزيت (+8 mm)
+                  {isAr ? 'ربح وقت وزيت (+8 mm)' : 'Gain cycle & huile (+8 mm)'}
                 </button>
                 <button
                   type="button"
@@ -1184,7 +1415,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       : 'bg-rose-50/60 border-rose-500/30 text-rose-800 hover:bg-rose-50 dark:bg-[#0d1420] dark:border-rose-900/60 dark:text-rose-300 dark:hover:bg-rose-950/50'
                   }`}
                 >
-                  اختبار خطر الركبة (+18 mm)
+                  {isAr ? 'اختبار خطر الركبة (+18 mm)' : 'Test écrasement (+18 mm)'}
                 </button>
               </div>
 
@@ -1193,18 +1424,32 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   data-testid="lbar-danger-hint"
                   className="rounded-lg bg-rose-50 border border-rose-500/50 px-2.5 py-1.5 text-[11px] text-rose-900 dark:bg-rose-950/60 dark:border-rose-500/60 dark:text-rose-200 leading-relaxed"
                 >
-                  تحذير: تجاوز +12 mm يُبقي Plongeur متقدماً عند الفتح؛ عند الضغط على «غلق القالب» ستصطدم الركبة بالقالب قبل FC1 دون حماية BP03!
+                  {isAr
+                    ? 'تحذير: تجاوز +12 mm يُبقي Plongeur متقدماً عند الفتح؛ عند الضغط على «غلق القالب» ستصطدم الركبة بالقالب قبل FC1 دون حماية BP03!'
+                    : 'Attention : au-delà de +12 mm le Plongeur reste partiellement avancé ; à la fermeture la genouillère butera avant FC1 sans protection BP03 !'}
                 </div>
               )}
 
               <div className="rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800/90 p-2.5 space-y-1 text-[11px]">
                 <div className="font-bold text-amber-700 dark:text-amber-300">
-                  القاعدة الذهبية لريغلاج البارة L (3 خطوات أمان):
+                  {isAr
+                    ? 'القاعدة الذهبية لريغلاج البارة L (3 خطوات أمان):'
+                    : 'Règle d’or réglage Barre L (3 étapes sécurité) :'}
                 </div>
                 <ol className="list-decimal list-inside space-y-0.5 text-slate-700 dark:text-slate-300 leading-relaxed">
-                  <li>أرجِع Plongeur للخلف وافرد الركبة يدوياً حتى FC1 مع خلوص 2–5 mm بين القالبين.</li>
-                  <li>قدّم Plongeur ببطء حتى يتلامس القالب ويصل BP03 إلى 160 Bar (140T).</li>
-                  <li>أرخِ الـ 4 براغي من الخارج وادفع البارة L حتى تلمس FC_VER الشمال ثم أعد الشد.</li>
+                  {isAr ? (
+                    <>
+                      <li>أرجِع Plongeur للخلف وافرد الركبة يدوياً حتى FC1 مع خلوص 2–5 mm بين القالبين.</li>
+                      <li>قدّم Plongeur ببطء حتى يتلامس القالب ويصل BP03 إلى 160 Bar (140T).</li>
+                      <li>أرخِ الـ 4 براغي من الخارج وادفع البارة L حتى تلمس FC_VER الشمال ثم أعد الشد.</li>
+                    </>
+                  ) : (
+                    <>
+                      <li>Reculez le Plongeur et dépliez la genouillère à FC1 avec 2–5 mm de jeu moule.</li>
+                      <li>Avancez lentement le Plongeur jusqu’au contact moule à 160 Bar sur BP03 (140T).</li>
+                      <li>Desserrez les 4 vis extérieures, amenez la Barre L au contact de FC_VER puis resserrez.</li>
+                    </>
+                  )}
                 </ol>
               </div>
             </InspectorSection>
@@ -1212,11 +1457,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
             {/* Interactive Bakelite Injection Valves & Mechanical Réglettes Tuning Card */}
             <InspectorSection
               testId="bakelite-injection-tuning-card"
-              title="ضبط صمامات الحقن والمساطر (Bakelite)"
+              title={
+                isAr
+                  ? 'ضبط صمامات الحقن والمساطر (Bakelite)'
+                  : 'Réglage Vannes Injection & Réglettes (Bakélite)'
+              }
               meta={`${Math.round((controlState.injectionTuning.dosageStopPct / 100) * 485)} cm³`}
               icon={<SlidersHorizontal className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300 shrink-0" />}
             >
-
               {/* 4 Live Physical Contact Badges (Telemecanique ZCY45 on Screw & Carriage Réglettes) */}
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 <div
@@ -1274,7 +1522,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <label className="block space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-700 dark:text-slate-300">
-                      الضغط المعاكس (Contre-pression)
+                      {isAr
+                        ? 'الضغط المعاكس (Contre-pression)'
+                        : 'Contre-pression (Soupape)'}
                     </span>
                     <span
                       className={`font-mono font-bold ${
@@ -1293,7 +1543,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     max={35}
                     step={1}
                     data-testid="slider-back-pressure"
-                    aria-label="الضغط المعاكس Contre-pression"
+                    aria-label="Contre-pression"
                     value={controlState.injectionTuning.backPressureBar}
                     onChange={(e) =>
                       handleUpdateInjectionTuning({
@@ -1307,7 +1557,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <label className="block space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-700 dark:text-slate-300">
-                      سرعة وتدفق الحقن (Débit d’injection)
+                      {isAr
+                        ? 'سرعة وتدفق الحقن (Débit d’injection)'
+                        : 'Débit d’injection (Vitesse Vis)'}
                     </span>
                     <span
                       className={`font-mono font-bold ${
@@ -1327,7 +1579,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     max={100}
                     step={1}
                     data-testid="slider-injection-flow"
-                    aria-label="سرعة وتدفق الحقن Débit d'injection"
+                    aria-label="Débit d'injection"
                     value={controlState.injectionTuning.injectionFlowPct}
                     onChange={(e) =>
                       handleUpdateInjectionTuning({
@@ -1341,7 +1593,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <label className="block space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-700 dark:text-slate-300">
-                      سرعة دوران اللولب (Vitesse Vis)
+                      {isAr
+                        ? 'سرعة دوران اللولب (Vitesse Vis)'
+                        : 'Vitesse de rotation Vis (YV11)'}
                     </span>
                     <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300" dir="ltr">
                       {controlState.injectionTuning.screwRpmPct}%
@@ -1353,7 +1607,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     max={100}
                     step={1}
                     data-testid="slider-screw-rpm"
-                    aria-label="سرعة دوران اللولب Vitesse Vis"
+                    aria-label="Vitesse Vis"
                     value={controlState.injectionTuning.screwRpmPct}
                     onChange={(e) =>
                       handleUpdateInjectionTuning({
@@ -1367,7 +1621,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <label className="block space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-700 dark:text-slate-300">
-                      كامة التعبئة على المسطرة (Cale FC_DOS)
+                      {isAr
+                        ? 'كامة التعبئة على المسطرة (Cale FC_DOS)'
+                        : 'Position Cale Dosage (FC_DOS)'}
                     </span>
                     <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300" dir="ltr">
                       {controlState.injectionTuning.dosageStopPct}%
@@ -1379,7 +1635,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     max={100}
                     step={1}
                     data-testid="slider-dosage-stop"
-                    aria-label="كامة التعبئة Cale FC_DOS"
+                    aria-label="Cale FC_DOS"
                     value={controlState.injectionTuning.dosageStopPct}
                     onChange={(e) =>
                       handleUpdateInjectionTuning({
@@ -1391,14 +1647,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 </label>
               </div>
 
-              {telemetry.bakeliteWarningArabic && (
+              {bakeliteWarningText && (
                 <div
                   role="status"
                   data-testid="bakelite-process-warning"
                   className="rounded-lg bg-amber-50 border border-amber-500/60 px-2.5 py-2 text-[11px] text-amber-950 dark:bg-amber-950/70 dark:border-amber-500/70 dark:text-amber-200 leading-relaxed flex items-start gap-2"
                 >
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                  <span>{telemetry.bakeliteWarningArabic}</span>
+                  <span>{bakeliteWarningText}</span>
                 </div>
               )}
             </InspectorSection>
@@ -1409,8 +1665,12 @@ export const MachineView: React.FC<MachineViewProps> = ({
           <div data-testid="machine-sensors-panel" className="space-y-3">
             {/* 6 External IP65 Junction Boxes Selector & 3D Camera Zoom */}
             <InspectorSection
-              title="صناديق التجميع الخارجية IP65 (Boîtes à borniers)"
-              meta={`${MACHINE_JUNCTION_BOXES.length} صناديق · ${MACHINE_FIELD_SENSORS.length} XV · ${MACHINE_SOLENOID_CIRCUITS.length} YV · ${MACHINE_POWER_CIRCUITS.length} قدرة`}
+              title={
+                isAr
+                  ? 'صناديق التجميع الخارجية IP65 (Boîtes à borniers)'
+                  : 'Boîtes de Jonction IP65 Externes (Borniers)'
+              }
+              meta={`${MACHINE_JUNCTION_BOXES.length} ${isAr ? 'صناديق' : 'Boîtes'} · ${MACHINE_FIELD_SENSORS.length} XV · ${MACHINE_SOLENOID_CIRCUITS.length} YV · ${MACHINE_POWER_CIRCUITS.length} ${isAr ? 'قدرة' : 'PWR'}`}
               icon={<Cable className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />}
             >
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
@@ -1421,20 +1681,26 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     setSelectedBoxFilter('ALL');
                     setSelectedSensorXvCode(null);
                   }}
-                  className={`col-span-2 px-2.5 py-2 rounded-xl border text-right transition-colors cursor-pointer ${
+                  className={`col-span-2 px-2.5 py-2 rounded-xl border text-start transition-colors cursor-pointer ${
                     selectedBoxFilter === 'ALL'
                       ? 'bg-amber-500/15 border-amber-500/60 text-amber-950 dark:bg-amber-500/20 dark:border-amber-400/70 dark:text-amber-100 font-bold'
                       : 'bg-white/80 border-slate-900/[0.08] text-slate-700 hover:bg-white dark:bg-[#0d1420] dark:border-slate-800 dark:text-slate-300 dark:hover:bg-[#172233]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span>كل الدوائر: الحساسات والبوبينات والقدرة</span>
+                    <span>
+                      {isAr
+                        ? 'كل الدوائر: الحساسات والبوبينات والقدرة'
+                        : 'Tous Circuits : Capteurs, Bobines & Puissance'}
+                    </span>
                     <span className="font-mono text-[10px]" dir="ltr">
                       {MACHINE_FIELD_SENSORS.length} XV · {MACHINE_SOLENOID_CIRCUITS.length} YV · {MACHINE_POWER_CIRCUITS.length} PWR
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    {MACHINE_JUNCTION_BOXES.length} صناديق · حساسات IN/OUT · بوبينات YV (+V/-V) · قدرة 380V و 220V
+                    {isAr
+                      ? `${MACHINE_JUNCTION_BOXES.length} صناديق · حساسات IN/OUT · بوبينات YV (+V/-V) · قدرة 380V و 220V`
+                      : `${MACHINE_JUNCTION_BOXES.length} Boîtes · Capteurs IN/OUT · Bobines YV (+V/-V) · Puissance 380V & 220V`}
                   </div>
                 </button>
 
@@ -1449,8 +1715,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       : box.boxKind === 'POWER_380_220'
                         ? `${boxPowers.length} PWR`
                         : `${boxSensors.length} XV`;
-                  const shortCaption =
-                    box.id === 'JB-01'
+                  const shortCaption = isAr
+                    ? box.id === 'JB-01'
                       ? 'مؤخرة الآلة والركبة'
                       : box.id === 'JB-02'
                         ? 'مقدمة الطاولة والحقن'
@@ -1460,7 +1726,18 @@ export const MachineView: React.FC<MachineViewProps> = ({
                             ? 'الجانب الخلفي · صوندات K4/K5 وخزان الزيت'
                             : box.id === 'JB-05'
                               ? 'الجانب الخلفي · صفّان YV + تشحيم'
-                              : 'الجانب الخلفي · قدرة 380V (U·V·W) + 220V';
+                              : 'الجانب الخلفي · قدرة 380V (U·V·W) + 220V'
+                    : box.id === 'JB-01'
+                      ? 'Arrière & Genouillère'
+                      : box.id === 'JB-02'
+                        ? 'Avant Chariot & Injection'
+                        : box.id === 'JB-03'
+                          ? 'Hydraulique & Graissage XV'
+                          : box.id === 'JB-04'
+                            ? 'Face Arrière · Sondes K4/K5 & Huile'
+                            : box.id === 'JB-05'
+                              ? 'Face Arrière · 2 Rangées YV + Lube'
+                              : 'Face Arrière · Puissance 380V + 220V';
                   return (
                     <div
                       key={box.id}
@@ -1477,7 +1754,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                           setSelectedBoxFilter(box.id);
                           setSelectedSensorXvCode(null);
                         }}
-                        className="w-full text-right cursor-pointer"
+                        className="w-full text-start cursor-pointer"
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="flex items-center gap-1.5 font-mono font-bold text-slate-900 dark:text-slate-100" dir="ltr">
@@ -1505,7 +1782,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                         className="mt-1.5 w-full inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg bg-slate-900/[0.06] hover:bg-sky-500/15 text-[10px] font-semibold text-sky-800 dark:bg-slate-800/80 dark:hover:bg-sky-500/25 dark:text-sky-300 transition-colors cursor-pointer"
                       >
                         <Crosshair className="w-3 h-3" />
-                        <span>زوم 3D على {box.id}</span>
+                        <span>
+                          {isAr ? `زوم 3D على ${box.id}` : `Zoom 3D ${box.id}`}
+                        </span>
                       </button>
                     </div>
                   );
@@ -1513,38 +1792,74 @@ export const MachineView: React.FC<MachineViewProps> = ({
               </div>
 
               {/* Active Box Engineering Spec Banner */}
-              {activeBoxSpec && (
-                <div
-                  data-testid="active-jb-spec-card"
-                  className="rounded-xl bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 p-2.5 space-y-1.5 text-[11px]"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-slate-900 dark:text-slate-100">
-                      {activeBoxSpec.arabicTitle}
-                    </span>
-                    <span
-                      className="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold bg-slate-900/10 text-slate-800 dark:bg-slate-800 dark:text-amber-300 shrink-0"
-                      dir="ltr"
-                    >
-                      {activeBoxSpec.terminalCount} Bornes
-                    </span>
+              {activeBoxSpec && (() => {
+                const boxLoc = localizeJunctionBox(activeBoxSpec, locale);
+                const boxTarget = JUNCTION_BOX_TO_CABINET[activeBoxSpec.id];
+                return (
+                  <div
+                    data-testid="active-jb-spec-card"
+                    className="rounded-xl bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 p-2.5 space-y-1.5 text-[11px]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900 dark:text-slate-100">
+                        {boxLoc.title}
+                      </span>
+                      <span
+                        className="px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold bg-slate-900/10 text-slate-800 dark:bg-slate-800 dark:text-amber-300 shrink-0"
+                        dir="ltr"
+                      >
+                        {activeBoxSpec.terminalCount} Bornes
+                      </span>
+                    </div>
+                    <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {boxLoc.subtitle}
+                    </p>
+                    <div className="text-[10px] font-mono text-sky-700 dark:text-sky-300 break-words" dir="ltr">
+                      {activeBoxSpec.trunkCableSpec}
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                      {boxLoc.enclosureSpec}
+                    </div>
+                    {boxTarget && (onJumpToArmoire || onJumpToCabling) && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-900/[0.06] dark:border-slate-800">
+                        {onJumpToArmoire && (
+                          <button
+                            type="button"
+                            data-testid={`jb-jump-armoire-${activeBoxSpec.id}`}
+                            onClick={() => onJumpToArmoire(boxTarget)}
+                            className="h-7 px-2.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[10.5px] font-bold text-amber-900 dark:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <GitBranch className="w-3 h-3" />
+                            <span>
+                              {isAr ? 'تتبّع في الخزانة 3D' : 'Tracer Armoire 3D'}
+                            </span>
+                          </button>
+                        )}
+                        {onJumpToCabling && (
+                          <button
+                            type="button"
+                            data-testid={`jb-jump-cabling-${activeBoxSpec.id}`}
+                            onClick={() => onJumpToCabling(boxTarget)}
+                            className="h-7 px-2.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[10.5px] font-bold text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Cable className="w-3 h-3" />
+                            <span>
+                              {isAr ? 'فتح في محرر الكابلاج' : 'Éditeur Câblage'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {activeBoxSpec.subtitleArabic}
-                  </p>
-                  <div className="text-[10px] font-mono text-sky-700 dark:text-sky-300 break-words" dir="ltr">
-                    {activeBoxSpec.trunkCableSpec}
-                  </div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                    {activeBoxSpec.enclosureSpec}
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Workshop Reference Photos of Real IP65 DIN Terminal Boxes & Thermal Probes */}
               <div className="space-y-1.5 pt-1">
                 <div className="text-[10px] font-bold text-slate-600 dark:text-slate-400">
-                  مرجع صناديق التجميع والـ Borniers الفعلية بالورشة (اضغط للتكبير)
+                  {isAr
+                    ? 'مرجع صناديق التجميع والـ Borniers الفعلية بالورشة (اضغط للتكبير)'
+                    : 'Référence atelier boîtes de jonction & borniers DIN (cliquez pour zoom)'}
                 </div>
                 <div className="grid grid-cols-4 gap-1.5">
                   {JUNCTION_BOX_REFERENCE_PHOTOS.map((photo) => (
@@ -1553,17 +1868,17 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       type="button"
                       onClick={() =>
                         setLightboxPhoto({
-                          title: photo.titleArabic,
+                          title: isAr ? photo.titleArabic : photo.caption,
                           caption: photo.caption,
                           path: photo.path,
                         })
                       }
                       className="rounded-lg overflow-hidden border border-slate-900/[0.1] dark:border-slate-700 bg-white hover:ring-2 hover:ring-sky-500 transition-all cursor-pointer"
-                      title={photo.titleArabic}
+                      title={isAr ? photo.titleArabic : photo.caption}
                     >
                       <img
                         src={photo.path}
-                        alt={photo.titleArabic}
+                        alt={isAr ? photo.titleArabic : photo.caption}
                         loading="lazy"
                         decoding="async"
                         className="w-full h-14 object-cover"
@@ -1575,7 +1890,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
               <div className="space-y-1.5 pt-1" data-testid="thermal-probe-reference-photos">
                 <div className="text-[10px] font-bold text-rose-700 dark:text-rose-300">
-                  مرجع صوندات الحرارة بالورشة (PT100 خزان الزيت + Wzp-291 القوالب K4/K5)
+                  {isAr
+                    ? 'مرجع صوندات الحرارة بالورشة (PT100 خزان الزيت + Wzp-291 القوالب K4/K5)'
+                    : 'Référence atelier sondes thermiques (PT100 cuve huile + Wzp-291 moules K4/K5)'}
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {THERMAL_PROBE_REFERENCE_PHOTOS.map((photo) => (
@@ -1585,17 +1902,17 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       data-testid={`thermal-ref-${photo.id}`}
                       onClick={() =>
                         setLightboxPhoto({
-                          title: photo.titleArabic,
+                          title: isAr ? photo.titleArabic : photo.caption,
                           caption: photo.caption,
                           path: photo.path,
                         })
                       }
                       className="rounded-lg overflow-hidden border border-rose-500/25 dark:border-rose-400/35 bg-white hover:ring-2 hover:ring-rose-500 transition-all cursor-pointer"
-                      title={photo.titleArabic}
+                      title={isAr ? photo.titleArabic : photo.caption}
                     >
                       <img
                         src={photo.path}
-                        alt={photo.titleArabic}
+                        alt={isAr ? photo.titleArabic : photo.caption}
                         loading="lazy"
                         decoding="async"
                         className="w-full h-14 object-cover"
@@ -1611,19 +1928,19 @@ export const MachineView: React.FC<MachineViewProps> = ({
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-2.5 py-2 rounded-xl bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-800 text-[10px]">
                 <span className="inline-flex items-center gap-1 text-slate-900 dark:text-slate-100 font-semibold">
                   <span className="w-2.5 h-2.5 rounded-full bg-slate-950 ring-1 ring-slate-400/70 inline-block" />
-                  <span>XV IN أسود</span>
+                  <span>{isAr ? 'XV IN أسود' : 'XV IN Noir'}</span>
                 </span>
                 <span className="inline-flex items-center gap-1 text-amber-900 dark:text-yellow-300 font-semibold">
                   <span className="w-2.5 h-2.5 rounded-full bg-yellow-400 ring-1 ring-yellow-600/40 inline-block" />
-                  <span>XV OUT أصفر</span>
+                  <span>{isAr ? 'XV OUT أصفر' : 'XV OUT Jaune'}</span>
                 </span>
                 <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-400 font-semibold">
                   <span className="w-2.5 h-2.5 rounded-full bg-red-500 ring-1 ring-red-700/40 inline-block" />
-                  <span>YV +V أحمر</span>
+                  <span>{isAr ? 'YV +V أحمر' : 'YV +V Rouge'}</span>
                 </span>
                 <span className="inline-flex items-center gap-1 text-blue-700 dark:text-blue-400 font-semibold">
                   <span className="w-2.5 h-2.5 rounded-full bg-blue-500 ring-1 ring-blue-700/40 inline-block" />
-                  <span>YV -V أزرق</span>
+                  <span>{isAr ? 'YV -V أزرق' : 'YV -V Bleu'}</span>
                 </span>
                 <span className="inline-flex items-center gap-1 text-orange-800 dark:text-orange-300 font-semibold" dir="ltr">
                   <span className="w-2.5 h-2.5 rounded-full bg-orange-500 inline-block" />
@@ -1632,14 +1949,18 @@ export const MachineView: React.FC<MachineViewProps> = ({
               </div>
 
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   data-testid="sensor-xv-search-input"
                   value={sensorSearchQuery}
                   onChange={(e) => setSensorSearchQuery(e.target.value)}
-                  placeholder="بحث برمز XV أو YV3 أو YV-LUBE أو PWR-M1 أو 380V..."
-                  className="w-full pr-8 pl-3 py-1.5 rounded-xl text-xs bg-white/90 border border-slate-900/[0.12] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 dark:bg-[#0d1420] dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500"
+                  placeholder={
+                    isAr
+                      ? 'بحث برمز XV أو YV3 أو YV-LUBE أو PWR-M1 أو 380V...'
+                      : 'Rechercher XV, YV3, YV-LUBE, PWR-M1 ou 380V...'
+                  }
+                  className="w-full ps-8 pe-3 py-1.5 rounded-xl text-xs bg-white/90 border border-slate-900/[0.12] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/50 dark:bg-[#0d1420] dark:border-slate-700 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
             </div>
@@ -1651,6 +1972,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 const isMoving = sensor.kinematicMount !== 'STATIONARY';
                 const isSelected = selectedSensorXvCode === sensor.xvCode;
                 const parentBox = findJunctionBoxById(sensor.boxId);
+                const sensorLoc = localizeFieldSensor(sensor, locale);
+                const cabTarget = SENSOR_XV_TO_CABINET[sensor.xvCode];
                 return (
                   <div
                     key={sensor.xvCode}
@@ -1701,21 +2024,27 @@ export const MachineView: React.FC<MachineViewProps> = ({
                                 : 'bg-slate-900/[0.05] text-slate-600 dark:bg-slate-800/70 dark:text-slate-400'
                             }`}
                           >
-                            {isMoving ? 'غورجي مرن متحرك' : 'غورجي 90° ثابت'}
+                            {isMoving
+                              ? isAr
+                                ? 'غورجي مرن متحرك'
+                                : 'Gaine souple mobile'
+                              : isAr
+                                ? 'غورجي 90° ثابت'
+                                : 'Gaine 90° fixe'}
                           </span>
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-neutral-900/90 text-slate-100 border border-slate-700 text-[10px] font-medium">
                             <span
                               className="w-2 h-2 rounded-full shrink-0 ring-1 ring-white/40"
                               style={{ backgroundColor: sensor.conduitMarker.colorHex }}
                             />
-                            <span>{sensor.conduitMarker.colorNameAr}</span>
+                            <span>{sensorLoc.ringColor}</span>
                           </span>
                         </div>
                         <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-1 leading-snug">
-                          {sensor.arabicName}
+                          {sensorLoc.name}
                         </div>
                         <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">
-                          {sensor.frenchName} · PLC {sensor.plcChannel} ({sensor.contactType})
+                          {isAr ? `${sensor.frenchName} · ` : ''}PLC {sensor.plcChannel} ({sensor.contactType})
                         </div>
                       </div>
 
@@ -1736,7 +2065,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       <div className="rounded-lg bg-slate-900/[0.06] border border-slate-900/20 dark:bg-slate-950/85 dark:border-slate-700 px-2 py-1.5 space-y-0.5">
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-bold text-slate-900 dark:text-slate-100">
-                            سلك المدخل (IN)
+                            {isAr ? 'سلك المدخل (IN)' : 'Fil Entrée (IN)'}
                           </span>
                           <span
                             className="font-mono font-extrabold text-slate-800 dark:text-slate-200"
@@ -1756,14 +2085,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
                             className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-slate-400/70"
                             style={{ backgroundColor: sensor.wireIn.colorHex }}
                           />
-                          <span className="truncate">{sensor.wireIn.colorName}</span>
+                          <span className="truncate">{sensorLoc.wireInColor}</span>
                         </div>
                       </div>
 
                       <div className="rounded-lg bg-yellow-400/[0.14] border border-yellow-500/45 dark:bg-yellow-500/12 dark:border-yellow-500/40 px-2 py-1.5 space-y-0.5">
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-bold text-yellow-950 dark:text-yellow-200">
-                            سلك المخرج (OUT)
+                            {isAr ? 'سلك المخرج (OUT)' : 'Fil Sortie (OUT)'}
                           </span>
                           <span
                             className="font-mono font-extrabold text-yellow-900 dark:text-yellow-300"
@@ -1783,15 +2112,52 @@ export const MachineView: React.FC<MachineViewProps> = ({
                             className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-yellow-600/40"
                             style={{ backgroundColor: sensor.wireOut.colorHex }}
                           />
-                          <span className="truncate">{sensor.wireOut.colorName}</span>
+                          <span className="truncate">{sensorLoc.wireOutColor}</span>
                         </div>
                       </div>
                     </div>
 
                     {/* Physical Conduit Routing Note */}
                     <div className="text-[10px] text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-900/[0.06] dark:border-slate-800 pt-1.5">
-                      {sensor.routingNoteArabic}
+                      {sensorLoc.routingNote}
                     </div>
+
+                    {cabTarget && (onJumpToArmoire || onJumpToCabling) && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-900/[0.06] dark:border-slate-800">
+                        {onJumpToArmoire && (
+                          <button
+                            type="button"
+                            data-testid={`machine-xv-jump-armoire-${sensor.xvCode}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onJumpToArmoire(cabTarget);
+                            }}
+                            className="h-7 px-2.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[10.5px] font-bold text-amber-900 dark:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <GitBranch className="w-3 h-3" />
+                            <span>
+                              {isAr ? 'تتبّع في الخزانة 3D' : 'Tracer Armoire 3D'}
+                            </span>
+                          </button>
+                        )}
+                        {onJumpToCabling && (
+                          <button
+                            type="button"
+                            data-testid={`machine-xv-jump-cabling-${sensor.xvCode}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onJumpToCabling(cabTarget);
+                            }}
+                            className="h-7 px-2.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[10.5px] font-bold text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Cable className="w-3 h-3" />
+                            <span>
+                              {isAr ? 'فتح في محرر الكابلاج' : 'Éditeur Câblage'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1800,7 +2166,11 @@ export const MachineView: React.FC<MachineViewProps> = ({
               {filteredSolenoids.length > 0 && (
                 <div className="space-y-2 pt-1" data-testid="solenoid-yv-list">
                   <div className="flex items-center justify-between px-1 text-[11px] font-bold text-red-700 dark:text-red-300">
-                    <span>بوبينات الصمامات الكهربائية YV + بوبينة التشحيم (JB-05)</span>
+                    <span>
+                      {isAr
+                        ? 'بوبينات الصمامات الكهربائية YV + بوبينة التشحيم (JB-05)'
+                        : 'Bobines Électrovannes YV + Graissage (JB-05)'}
+                    </span>
                     <span className="font-mono text-[10px]" dir="ltr">
                       {filteredSolenoids.length} YV · +V / -V
                     </span>
@@ -1808,6 +2178,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   {filteredSolenoids.map((circuit) => {
                     const liveOn = isSolenoidCircuitLiveActive(circuit, telemetry);
                     const isLube = circuit.mountLocation === 'LUBE_PUMP_INTERNAL';
+                    const solLoc = localizeSolenoidCircuit(circuit, locale);
+                    const cabTarget = SOLENOID_YV_TO_CABINET[circuit.yvCode];
                     return (
                       <div
                         key={circuit.yvCode}
@@ -1841,7 +2213,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
                               </span>
                               {isLube && (
                                 <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
-                                  بوبينة داخلية — مضخة التشحيم
+                                  {isAr
+                                    ? 'بوبينة داخلية — مضخة التشحيم'
+                                    : 'Bobine interne — Graissage'}
                                 </span>
                               )}
                               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-neutral-900/90 text-slate-100 border border-slate-700 text-[10px] font-medium">
@@ -1849,15 +2223,17 @@ export const MachineView: React.FC<MachineViewProps> = ({
                                   className="w-2 h-2 rounded-full shrink-0 ring-1 ring-white/40"
                                   style={{ backgroundColor: circuit.conduitMarker.colorHex }}
                                 />
-                                <span>{circuit.conduitMarker.colorNameAr}</span>
+                                <span>{solLoc.ringColor}</span>
                               </span>
                             </div>
                             <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-1 leading-snug">
-                              {circuit.arabicName}
+                              {solLoc.name}
                             </div>
-                            <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">
-                              {circuit.frenchName}
-                            </div>
+                            {isAr && (
+                              <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">
+                                {circuit.frenchName}
+                              </div>
+                            )}
                           </div>
                           <span
                             className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold shrink-0 border ${
@@ -1875,7 +2251,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                           <div className="rounded-lg bg-red-500/[0.10] border border-red-500/35 dark:bg-red-500/12 dark:border-red-500/35 px-2 py-1.5 space-y-0.5">
                             <div className="flex items-center justify-between gap-1">
                               <span className="font-bold text-red-900 dark:text-red-200">
-                                سلك +V (أحمر)
+                                {isAr ? 'سلك +V (أحمر)' : 'Fil +V (Rouge)'}
                               </span>
                               <span className="font-mono font-extrabold text-red-700 dark:text-red-300" dir="ltr">
                                 {circuit.wirePlus.terminalCode}
@@ -1889,14 +2265,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
                                 className="w-2.5 h-2.5 rounded-full shrink-0"
                                 style={{ backgroundColor: circuit.wirePlus.colorHex }}
                               />
-                              <span className="truncate">{circuit.wirePlus.colorName}</span>
+                              <span className="truncate">{solLoc.plusColor}</span>
                             </div>
                           </div>
 
                           <div className="rounded-lg bg-blue-500/[0.10] border border-blue-500/35 dark:bg-blue-500/12 dark:border-blue-500/35 px-2 py-1.5 space-y-0.5">
                             <div className="flex items-center justify-between gap-1">
                               <span className="font-bold text-blue-900 dark:text-blue-200">
-                                سلك -V (أزرق)
+                                {isAr ? 'سلك -V (أزرق)' : 'Fil -V (Bleu)'}
                               </span>
                               <span className="font-mono font-extrabold text-blue-700 dark:text-blue-300" dir="ltr">
                                 {circuit.wireMinus.terminalCode}
@@ -1910,14 +2286,51 @@ export const MachineView: React.FC<MachineViewProps> = ({
                                 className="w-2.5 h-2.5 rounded-full shrink-0"
                                 style={{ backgroundColor: circuit.wireMinus.colorHex }}
                               />
-                              <span className="truncate">{circuit.wireMinus.colorName}</span>
+                              <span className="truncate">{solLoc.minusColor}</span>
                             </div>
                           </div>
                         </div>
 
                         <div className="text-[10px] text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-900/[0.06] dark:border-slate-800 pt-1.5">
-                          {circuit.routingNoteArabic}
+                          {solLoc.routingNote}
                         </div>
+
+                        {cabTarget && (onJumpToArmoire || onJumpToCabling) && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-900/[0.06] dark:border-slate-800">
+                            {onJumpToArmoire && (
+                              <button
+                                type="button"
+                                data-testid={`machine-yv-jump-armoire-${circuit.yvCode}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onJumpToArmoire(cabTarget);
+                                }}
+                                className="h-7 px-2.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[10.5px] font-bold text-amber-900 dark:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <GitBranch className="w-3 h-3" />
+                                <span>
+                                  {isAr ? 'تتبّع في الخزانة 3D' : 'Tracer Armoire 3D'}
+                                </span>
+                              </button>
+                            )}
+                            {onJumpToCabling && (
+                              <button
+                                type="button"
+                                data-testid={`machine-yv-jump-cabling-${circuit.yvCode}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onJumpToCabling(cabTarget);
+                                }}
+                                className="h-7 px-2.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[10.5px] font-bold text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Cable className="w-3 h-3" />
+                                <span>
+                                  {isAr ? 'فتح في محرر الكابلاج' : 'Éditeur Câblage'}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -1928,7 +2341,11 @@ export const MachineView: React.FC<MachineViewProps> = ({
               {filteredPowerCircuits.length > 0 && (
                 <div className="space-y-2 pt-1" data-testid="power-circuits-list">
                   <div className="flex items-center justify-between px-1 text-[11px] font-bold text-orange-700 dark:text-orange-300">
-                    <span>دوائر القدرة الكهربائية 380V ثلاثي الطور و 220V (JB-06)</span>
+                    <span>
+                      {isAr
+                        ? 'دوائر القدرة الكهربائية 380V ثلاثي الطور و 220V (JB-06)'
+                        : 'Circuits Puissance 380V Triphasé & 220V (JB-06)'}
+                    </span>
                     <span className="font-mono text-[10px]" dir="ltr">
                       {filteredPowerCircuits.length} PWR
                     </span>
@@ -1936,6 +2353,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   {filteredPowerCircuits.map((circuit) => {
                     const liveOn = isPowerCircuitLiveActive(circuit, telemetry);
                     const is380 = circuit.voltage === '380V_3PH';
+                    const pwrLoc = localizePowerCircuit(circuit, locale);
+                    const cabTarget = POWER_CIRCUIT_TO_CABINET[circuit.circuitId];
                     return (
                       <div
                         key={circuit.circuitId}
@@ -1973,12 +2392,12 @@ export const MachineView: React.FC<MachineViewProps> = ({
                               </span>
                               {circuit.kinematicMount === 'MOVING_PLATEN' && (
                                 <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
-                                  غورجي مرن متحرك
+                                  {isAr ? 'غورجي مرن متحرك' : 'Gaine souple mobile'}
                                 </span>
                               )}
                             </div>
                             <div className="text-xs font-bold text-slate-900 dark:text-slate-100 mt-1 leading-snug">
-                              {circuit.arabicName}
+                              {pwrLoc.name}
                             </div>
                             <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400" dir="ltr">
                               {circuit.armoireSource} · {circuit.cableSectionSpec}
@@ -2019,15 +2438,52 @@ export const MachineView: React.FC<MachineViewProps> = ({
                                   className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-slate-400/60"
                                   style={{ backgroundColor: wire.colorHex }}
                                 />
-                                <span className="truncate">{wire.colorName}</span>
+                                <span className="truncate">{pwrLoc.conductorColor(wire)}</span>
                               </div>
                             </div>
                           ))}
                         </div>
 
                         <div className="text-[10px] text-slate-600 dark:text-slate-400 leading-relaxed border-t border-slate-900/[0.06] dark:border-slate-800 pt-1.5">
-                          {circuit.routingNoteArabic}
+                          {pwrLoc.routingNote}
                         </div>
+
+                        {cabTarget && (onJumpToArmoire || onJumpToCabling) && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-900/[0.06] dark:border-slate-800">
+                            {onJumpToArmoire && (
+                              <button
+                                type="button"
+                                data-testid={`machine-pwr-jump-armoire-${circuit.circuitId}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onJumpToArmoire(cabTarget);
+                                }}
+                                className="h-7 px-2.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[10.5px] font-bold text-amber-900 dark:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <GitBranch className="w-3 h-3" />
+                                <span>
+                                  {isAr ? 'تتبّع في الخزانة 3D' : 'Tracer Armoire 3D'}
+                                </span>
+                              </button>
+                            )}
+                            {onJumpToCabling && (
+                              <button
+                                type="button"
+                                data-testid={`machine-pwr-jump-cabling-${circuit.circuitId}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onJumpToCabling(cabTarget);
+                                }}
+                                className="h-7 px-2.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-[10.5px] font-bold text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Cable className="w-3 h-3" />
+                                <span>
+                                  {isAr ? 'فتح في محرر الكابلاج' : 'Éditeur Câblage'}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -2038,311 +2494,396 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 filteredSolenoids.length === 0 &&
                 filteredPowerCircuits.length === 0 && (
                 <div className="rounded-xl bg-slate-900/[0.04] dark:bg-[#0d1420] p-4 text-center text-xs text-slate-500 dark:text-slate-400">
-                  لا توجد دائرة أو حساس يطابق البحث الحالي.
+                  {isAr
+                    ? 'لا توجد دائرة أو حساس يطابق البحث الحالي.'
+                    : 'Aucun circuit ou capteur trouvé pour cette recherche.'}
                 </div>
               )}
             </div>
           </div>
         )}
 
-        {drawerTab === 'PART' && (
-          <>
-            {/* Selected Part Engineering Card */}
-            {selectedPart ? (
-              <div className="rounded-[22px] oneui-soft-card p-3.5 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+        {drawerTab === 'PART' && (() => {
+          const partLoc = selectedPart ? localizeMachinePart(selectedPart, locale) : null;
+          const groupLoc = selectedGroupMeta
+            ? localizeMachineGroup(
+                selectedGroupMeta.id,
+                selectedGroupMeta.arabicTitle,
+                selectedGroupMeta.frenchTitle,
+                selectedGroupMeta.summary,
+                locale,
+              )
+            : null;
+          const partCabinetTarget = selectedPart
+            ? MACHINE_PART_TO_CABINET[selectedPart.id]
+            : undefined;
+          return (
+            <>
+              {/* Selected Part Engineering Card */}
+              {selectedPart && partLoc ? (
+                <div className="rounded-[22px] oneui-soft-card p-3.5 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="w-2.5 h-2.5 rounded-xs shrink-0"
+                          style={{ backgroundColor: selectedPart.accent }}
+                        />
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">
+                          {partLoc.title}
+                        </h3>
+                      </div>
+                      <p
+                        className="text-[11px] text-amber-700 dark:text-amber-300/90 font-mono mt-1"
+                        dir="ltr"
+                      >
+                        {selectedPart.frenchName}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono" dir="ltr">
+                        {selectedPart.englishName}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleFocusPreset(selectedPart.cameraPreset)}
+                      title={
+                        isAr
+                          ? 'تركيز الكاميرا على هذا المكون'
+                          : 'Centrer la caméra sur cet organe'
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-sky-500/12 hover:bg-sky-500/20 border border-sky-500/30 text-[11px] text-sky-700 dark:bg-[#1d2a3d] dark:hover:bg-[#263750] dark:border-slate-700 dark:text-sky-300 shrink-0 cursor-pointer"
+                    >
+                      <Crosshair className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'تركيز' : 'Focus'}</span>
+                    </button>
+                  </div>
+
+                  {selectedGroupMeta && (
+                    <div className="px-2.5 py-1.5 rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0e1520] dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {isAr ? 'مجموعة الحركة:' : 'Groupe Cinématique:'}
+                      </span>
                       <span
-                        className="w-2.5 h-2.5 rounded-xs shrink-0"
-                        style={{ backgroundColor: selectedPart.accent }}
-                      />
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">
-                        {selectedPart.arabicTitle}
-                      </h3>
+                        className="font-mono text-amber-700 dark:text-amber-300 truncate"
+                        dir="ltr"
+                        title={groupLoc?.title}
+                      >
+                        {selectedGroupMeta.threeGroupName}
+                      </span>
                     </div>
-                    <p
-                      className="text-[11px] text-amber-700 dark:text-amber-300/90 font-mono mt-1"
-                      dir="ltr"
-                    >
-                      {selectedPart.frenchName}
-                    </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono" dir="ltr">
-                      {selectedPart.englishName}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleFocusPreset(selectedPart.cameraPreset)}
-                    title="تركيز الكاميرا على هذا المكون"
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-sky-500/12 hover:bg-sky-500/20 border border-sky-500/30 text-[11px] text-sky-700 dark:bg-[#1d2a3d] dark:hover:bg-[#263750] dark:border-slate-700 dark:text-sky-300 shrink-0 cursor-pointer"
-                  >
-                    <Crosshair className="w-3.5 h-3.5" />
-                    <span>تركيز</span>
-                  </button>
-                </div>
-
-                {selectedGroupMeta && (
-                  <div className="px-2.5 py-1.5 rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0e1520] dark:border-slate-800 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-500 dark:text-slate-400">مجموعة الحركة:</span>
-                    <span className="font-mono text-amber-700 dark:text-amber-300" dir="ltr">
-                      {selectedGroupMeta.threeGroupName}
-                    </span>
-                  </div>
-                )}
-
-                <div className="space-y-1.5 text-xs">
-                  <div className="text-slate-500 dark:text-slate-400 font-semibold">المواصفات الميكانيكية</div>
-                  <p className="text-slate-800 dark:text-slate-200 leading-relaxed">{selectedPart.spec}</p>
-                </div>
-
-                <div className="space-y-1.5 text-xs">
-                  <div className="text-slate-500 dark:text-slate-400 font-semibold">
-                    الدور في حقن الباكيليت (Thermodur)
-                  </div>
-                  <p className="text-slate-800 dark:text-slate-200 leading-relaxed">
-                    {selectedPart.bakeliteRole}
-                  </p>
-                </div>
-
-                <div className="p-2.5 rounded-lg bg-sky-500/10 border border-sky-500/25 dark:bg-sky-950/35 dark:border-sky-800/50 space-y-1 text-xs">
-                  <div className="text-sky-700 dark:text-sky-300 font-semibold">
-                    الربط الكهربائي والحركي
-                  </div>
-                  <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-                    {selectedPart.phase2ReadyNote}
-                  </p>
-                </div>
-
-                {(selectedPart.id === 'field_sensors' ||
-                  selectedPart.id === 'toggle_mechanism' ||
-                  selectedPart.id === 'injection_reglettes') && (
-                  <div
-                    data-testid="telemecanique-reference-photos"
-                    className="rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-700/80 p-2.5 space-y-2"
-                  >
-                    <div className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300">
-                      مرجع قواطع Telemecanique الفعلية بالورشة
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
-                        <img
-                          src={TELEMECANIQUE_ZCP21_PHOTO_PATH}
-                          alt="Telemecanique ZCP21 Poussoir à roulette"
-                          loading="lazy"
-                          decoding="async"
-                          className="w-full h-32 object-contain p-1 bg-white"
-                        />
-                        <figcaption className="p-1.5 text-[10px] leading-snug">
-                          <div className="font-mono font-bold text-emerald-700 dark:text-emerald-300" dir="ltr">
-                            ZCP21 (Poussoir)
-                          </div>
-                          <div className="text-slate-700 dark:text-slate-300">
-                            للضغط المباشر (FC1 الركبة)
-                          </div>
-                        </figcaption>
-                      </figure>
-                      <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
-                        <img
-                          src={TELEMECANIQUE_ZCY45_PHOTO_PATH}
-                          alt="Telemecanique ZCY45 Levier à roulette réglable"
-                          loading="lazy"
-                          decoding="async"
-                          className="w-full h-32 object-contain p-1 bg-white"
-                        />
-                        <figcaption className="p-1.5 text-[10px] leading-snug">
-                          <div className="font-mono font-bold text-sky-700 dark:text-sky-300" dir="ltr">
-                            ZCY45 (Levier)
-                          </div>
-                          <div className="text-slate-700 dark:text-slate-300">
-                            للانزلاق (FC2 والمساطر)
-                          </div>
-                        </figcaption>
-                      </figure>
-                    </div>
-                  </div>
-                )}
-
-                {selectedPart.id === 'screw_hyd_motor' && (
-                  <div
-                    data-testid="radial-motor-reference-photos"
-                    className="rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-700/80 p-2.5 space-y-2"
-                  >
-                    <div className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300">
-                      مرجع محرك الفيس النجمي ذي الـ 5 مكابس (Moteur à pistons radiaux)
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
-                        <img
-                          src={RADIAL_MOTOR_EXTERIOR_PHOTO_PATH}
-                          alt="Moteur hydraulique à pistons radiaux INTERMOT 5 cylindres"
-                          loading="lazy"
-                          decoding="async"
-                          className="w-full h-28 object-contain p-1 bg-white"
-                        />
-                        <figcaption className="p-1.5 text-[10px] leading-snug">
-                          <div className="font-mono font-bold text-amber-700 dark:text-amber-300" dir="ltr">
-                            INTERMOT 5-Star
-                          </div>
-                          <div className="text-slate-700 dark:text-slate-300">
-                            5 أسطوانات شعاعية + موزع خلفي
-                          </div>
-                        </figcaption>
-                      </figure>
-                      <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
-                        <img
-                          src={RADIAL_MOTOR_CUTAWAY_PHOTO_PATH}
-                          alt="Coupe moteur à pistons radiaux: Admission rouge et Refoulement bleu"
-                          loading="lazy"
-                          decoding="async"
-                          className="w-full h-28 object-contain p-1 bg-white"
-                        />
-                        <figcaption className="p-1.5 text-[10px] leading-snug">
-                          <div className="font-mono font-bold text-sky-700 dark:text-sky-300" dir="ltr">
-                            Coupe Hydraulique
-                          </div>
-                          <div className="text-slate-700 dark:text-slate-300">
-                            ضغط أحمر · رجوع أزرق · Carter أصفر
-                          </div>
-                        </figcaption>
-                      </figure>
-                    </div>
-                    <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
-                      <img
-                        src={RADIAL_MOTOR_DIAGRAM_PHOTO_PATH}
-                        alt="Schéma Came excentrique, Bielle et Boisseau cylindrique"
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-40 object-contain p-1 bg-white"
-                      />
-                      <figcaption className="px-2 py-1 text-[10px] text-slate-700 dark:text-slate-300 flex items-center justify-between">
-                        <span>مقطع الكامة اللامركزية والبييلات والموزع</span>
-                        <span className="font-mono text-cyan-700 dark:text-cyan-300" dir="ltr">
-                          Came · Bielle · Boisseau
-                        </span>
-                      </figcaption>
-                    </figure>
-                  </div>
-                )}
-
-                {selectedPart.id === 'screw_hyd_motor' && onOpenRadialMotorView && (
-                  <button
-                    type="button"
-                    data-testid="machine-jump-radial-motor"
-                    onClick={onOpenRadialMotorView}
-                    className="w-full py-2 px-3 rounded-lg bg-sky-500/14 hover:bg-sky-500/22 border border-sky-500/45 text-xs font-bold text-sky-900 dark:bg-sky-600/25 dark:hover:bg-sky-600/35 dark:border-sky-400/65 dark:text-sky-100 transition-colors cursor-pointer"
-                  >
-                    فحص محرك الفيس النجمي 3D مستقلاً (المقطع والعزم واختبار Drain)
-                  </button>
-                )}
-
-                {selectedPart.id === 'barrel_hopper' && onOpenBakeliteScrewView && (
-                  <button
-                    type="button"
-                    data-testid="machine-jump-bakelite-screw"
-                    onClick={onOpenBakeliteScrewView}
-                    className="w-full py-2 px-3 rounded-lg bg-orange-500/14 hover:bg-orange-500/22 border border-orange-500/45 text-xs font-bold text-orange-900 dark:bg-orange-600/25 dark:hover:bg-orange-600/35 dark:border-orange-400/65 dark:text-orange-100 transition-colors cursor-pointer"
-                  >
-                    فحص لولب الباكيليت والكلابيط 3D مستقلاً (المناطق الثلاث واختبار التآكل)
-                  </button>
-                )}
-
-                {(selectedPart.id === 'hydraulic_power_pack' ||
-                  selectedPart.id === 'hydraulic_oil_tank') &&
-                  onOpenHydraulicCentralView && (
-                    <button
-                      type="button"
-                      data-testid="machine-jump-hydraulic-central"
-                      onClick={onOpenHydraulicCentralView}
-                      className="w-full py-2 px-3 rounded-lg bg-blue-500/14 hover:bg-blue-500/22 border border-blue-500/45 text-xs font-bold text-blue-900 dark:bg-blue-600/25 dark:hover:bg-blue-600/35 dark:border-blue-400/65 dark:text-blue-100 transition-colors cursor-pointer"
-                    >
-                      فتح استوديو المضخة الريشية وقارورة الآزوت 3D (تشريح + N2 + السحب)
-                    </button>
                   )}
 
-                {(selectedPart.id === 'hydraulic_manifold' ||
-                  selectedPart.id === 'manifold_solenoids') &&
-                  onOpenDistributorView && (
-                    <button
-                      type="button"
-                      data-testid="machine-jump-distributor"
-                      onClick={onOpenDistributorView}
-                      className="w-full py-2 px-3 rounded-lg bg-cyan-500/14 hover:bg-cyan-500/22 border border-cyan-500/45 text-xs font-bold text-cyan-900 dark:bg-cyan-600/25 dark:hover:bg-cyan-600/35 dark:border-cyan-400/65 dark:text-cyan-100 transition-colors cursor-pointer"
-                    >
-                      فتح استوديو الموزعات 4/2 و 4/3 والموزع الكبير 3D (تشريح + Tiroir + LEDs)
-                    </button>
-                  )}
-
-                {selectedPart.id === 'lubrication_unit' && onOpenLubePumpView && (
-                  <button
-                    type="button"
-                    data-testid="machine-jump-lube-pump"
-                    onClick={onOpenLubePumpView}
-                    className="w-full py-2 px-3 rounded-lg bg-emerald-500/14 hover:bg-emerald-500/22 border border-emerald-500/45 text-xs font-bold text-emerald-900 dark:bg-emerald-600/25 dark:hover:bg-emerald-600/35 dark:border-emerald-400/65 dark:text-emerald-100 transition-colors cursor-pointer"
-                  >
-                    فحص مجسم مضخة التشحيم 3D مستقلاً (مع العلبة الداخلية 83106)
-                  </button>
-                )}
-
-                {selectedPart.id === 'oil_thermoregulator' && onOpenOilThermoregulatorView && (
-                  <button
-                    type="button"
-                    data-testid="machine-jump-oil-thermo"
-                    onClick={onOpenOilThermoregulatorView}
-                    className="w-full py-2 px-3 rounded-lg bg-orange-500/14 hover:bg-orange-500/22 border border-orange-500/45 text-xs font-bold text-orange-900 dark:bg-orange-600/25 dark:hover:bg-orange-600/35 dark:border-orange-400/65 dark:text-orange-100 transition-colors cursor-pointer"
-                  >
-                    فتح استوديو مسخن الزيت 380V (العوّامة، الشوديير، السيرپونتان، الخراطيم)
-                  </button>
-                )}
-
-                {selectedPart.maintenancePoints.length > 0 && (
-                  <div className="space-y-2 pt-1 border-t border-slate-900/[0.08] dark:border-slate-800">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                      <Wrench className="w-3.5 h-3.5" />
-                      <span>نقاط الصيانة (دليل BILLION Feuillet 5–18)</span>
+                  <div className="space-y-1.5 text-xs">
+                    <div className="text-slate-500 dark:text-slate-400 font-semibold">
+                      {isAr ? 'المواصفات الميكانيكية' : 'Spécifications mécaniques'}
                     </div>
-                    <div className="space-y-1.5">
-                      {selectedPart.maintenancePoints.map((mp) => (
-                        <div
-                          key={`${selectedPart.id}-${mp.code}`}
-                          className="p-2 rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0f1622] dark:border-slate-800/90 text-[11px] space-y-1"
+                    <p className="text-slate-800 dark:text-slate-200 leading-relaxed">{partLoc.spec}</p>
+                  </div>
+
+                  <div className="space-y-1.5 text-xs">
+                    <div className="text-slate-500 dark:text-slate-400 font-semibold">
+                      {isAr
+                        ? 'الدور في حقن الباكيليت (Thermodur)'
+                        : 'Rôle Injection Bakélite (Thermodur)'}
+                    </div>
+                    <p className="text-slate-800 dark:text-slate-200 leading-relaxed">
+                      {partLoc.bakeliteRole}
+                    </p>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-sky-500/10 border border-sky-500/25 dark:bg-sky-950/35 dark:border-sky-800/50 space-y-1 text-xs">
+                    <div className="text-sky-700 dark:text-sky-300 font-semibold">
+                      {isAr ? 'الربط الكهربائي والحركي' : 'Liaison Électrique & Cinématique'}
+                    </div>
+                    <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
+                      {partLoc.phase2ReadyNote}
+                    </p>
+                  </div>
+
+                  {partCabinetTarget && (onJumpToArmoire || onJumpToCabling) && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {onJumpToArmoire && (
+                        <button
+                          type="button"
+                          data-testid="machine-part-jump-armoire-btn"
+                          onClick={() => onJumpToArmoire(partCabinetTarget)}
+                          className="flex-1 min-w-[140px] py-1.5 px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-[11px] font-bold text-amber-900 dark:bg-amber-500/18 dark:hover:bg-amber-500/28 dark:text-amber-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className="font-mono font-bold text-amber-700 dark:text-amber-300"
-                              dir="ltr"
-                            >
-                              نقطة #{mp.code}
-                            </span>
-                            <span className="text-slate-500 dark:text-slate-400">{mp.interval}</span>
-                          </div>
-                          <p className="text-slate-800 dark:text-slate-200 leading-relaxed">
-                            {mp.taskArabic}
-                          </p>
-                          {mp.lubricant && (
-                            <div
-                              className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300/90"
-                              dir="ltr"
-                            >
-                              Lubrifiant: {mp.lubricant}
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                          <Cpu className="w-3.5 h-3.5" />
+                          <span>{isAr ? 'تتبّع في الخزانة 3D' : 'Tracer dans Armoire 3D'}</span>
+                        </button>
+                      )}
+                      {onJumpToCabling && (
+                        <button
+                          type="button"
+                          data-testid="machine-part-jump-cabling-btn"
+                          onClick={() => onJumpToCabling(partCabinetTarget)}
+                          className="flex-1 min-w-[140px] py-1.5 px-2.5 rounded-lg bg-emerald-500/14 hover:bg-emerald-500/24 border border-emerald-500/40 text-[11px] font-bold text-emerald-900 dark:bg-emerald-500/18 dark:hover:bg-emerald-500/28 dark:text-emerald-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Cable className="w-3.5 h-3.5" />
+                          <span>{isAr ? 'فتح في محرر الكابلاج' : 'Ouvrir Éditeur Câblage'}</span>
+                        </button>
+                      )}
                     </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <InspectorSection>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  انقر على أي كتلة أو حساس أو بوبينة YV في النموذج ثلاثي الأبعاد أو اخترها
-                  من تبويب «الأجزاء» لعرض مواصفاتها الهندسية ونقاط الصيانة.
-                </p>
-              </InspectorSection>
-            )}
-          </>
-        )}
+                  )}
+
+                  {(selectedPart.id === 'field_sensors' ||
+                    selectedPart.id === 'toggle_mechanism' ||
+                    selectedPart.id === 'injection_reglettes') && (
+                    <div
+                      data-testid="telemecanique-reference-photos"
+                      className="rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-700/80 p-2.5 space-y-2"
+                    >
+                      <div className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300">
+                        {isAr
+                          ? 'مرجع قواطع Telemecanique الفعلية بالورشة'
+                          : 'Référence Fins de Course Telemecanique Atelier'}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
+                          <img
+                            src={TELEMECANIQUE_ZCP21_PHOTO_PATH}
+                            alt="Telemecanique ZCP21 Poussoir à roulette"
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-32 object-contain p-1 bg-white"
+                          />
+                          <figcaption className="p-1.5 text-[10px] leading-snug">
+                            <div className="font-mono font-bold text-emerald-700 dark:text-emerald-300" dir="ltr">
+                              ZCP21 (Poussoir)
+                            </div>
+                            <div className="text-slate-700 dark:text-slate-300">
+                              {isAr ? 'للضغط المباشر (FC1 الركبة)' : 'Appui direct (FC1 Genouillère)'}
+                            </div>
+                          </figcaption>
+                        </figure>
+                        <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
+                          <img
+                            src={TELEMECANIQUE_ZCY45_PHOTO_PATH}
+                            alt="Telemecanique ZCY45 Levier à roulette réglable"
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-32 object-contain p-1 bg-white"
+                          />
+                          <figcaption className="p-1.5 text-[10px] leading-snug">
+                            <div className="font-mono font-bold text-sky-700 dark:text-sky-300" dir="ltr">
+                              ZCY45 (Levier)
+                            </div>
+                            <div className="text-slate-700 dark:text-slate-300">
+                              {isAr ? 'للانزلاق (FC2 والمساطر)' : 'Came glissante (FC2 & Règles)'}
+                            </div>
+                          </figcaption>
+                        </figure>
+                      </div>
+                    </div>
+                  )}
+
+                  {selectedPart.id === 'screw_hyd_motor' && (
+                    <div
+                      data-testid="radial-motor-reference-photos"
+                      className="rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0d1420] dark:border-slate-700/80 p-2.5 space-y-2"
+                    >
+                      <div className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300">
+                        {isAr
+                          ? 'مرجع محرك الفيس النجمي ذي الـ 5 مكابس (Moteur à pistons radiaux)'
+                          : 'Référence Moteur à Pistons Radiaux 5 Étoiles'}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
+                          <img
+                            src={RADIAL_MOTOR_EXTERIOR_PHOTO_PATH}
+                            alt="Moteur hydraulique à pistons radiaux INTERMOT 5 cylindres"
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-28 object-contain p-1 bg-white"
+                          />
+                          <figcaption className="p-1.5 text-[10px] leading-snug">
+                            <div className="font-mono font-bold text-amber-700 dark:text-amber-300" dir="ltr">
+                              INTERMOT 5-Star
+                            </div>
+                            <div className="text-slate-700 dark:text-slate-300">
+                              {isAr ? '5 أسطوانات شعاعية + موزع خلفي' : '5 cylindres radiaux + distributeur'}
+                            </div>
+                          </figcaption>
+                        </figure>
+                        <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
+                          <img
+                            src={RADIAL_MOTOR_CUTAWAY_PHOTO_PATH}
+                            alt="Coupe moteur à pistons radiaux: Admission rouge et Refoulement bleu"
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-28 object-contain p-1 bg-white"
+                          />
+                          <figcaption className="p-1.5 text-[10px] leading-snug">
+                            <div className="font-mono font-bold text-sky-700 dark:text-sky-300" dir="ltr">
+                              Coupe Hydraulique
+                            </div>
+                            <div className="text-slate-700 dark:text-slate-300">
+                              {isAr
+                                ? 'ضغط أحمر · رجوع أزرق · Carter أصفر'
+                                : 'Pression rouge · Retour bleu · Carter jaune'}
+                            </div>
+                          </figcaption>
+                        </figure>
+                      </div>
+                      <figure className="rounded-md bg-white border border-slate-900/[0.08] dark:bg-[#131d2d] dark:border-slate-800 overflow-hidden">
+                        <img
+                          src={RADIAL_MOTOR_DIAGRAM_PHOTO_PATH}
+                          alt="Schéma Came excentrique, Bielle et Boisseau cylindrique"
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-40 object-contain p-1 bg-white"
+                        />
+                        <figcaption className="px-2 py-1 text-[10px] text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                          <span>
+                            {isAr
+                              ? 'مقطع الكامة اللامركزية والبييلات والموزع'
+                              : 'Coupe Came Excentrique, Bielles & Boisseau'}
+                          </span>
+                          <span className="font-mono text-cyan-700 dark:text-cyan-300" dir="ltr">
+                            Came · Bielle · Boisseau
+                          </span>
+                        </figcaption>
+                      </figure>
+                    </div>
+                  )}
+
+                  {selectedPart.id === 'screw_hyd_motor' && onOpenRadialMotorView && (
+                    <button
+                      type="button"
+                      data-testid="machine-jump-radial-motor"
+                      onClick={onOpenRadialMotorView}
+                      className="w-full py-2 px-3 rounded-lg bg-sky-500/14 hover:bg-sky-500/22 border border-sky-500/45 text-xs font-bold text-sky-900 dark:bg-sky-600/25 dark:hover:bg-sky-600/35 dark:border-sky-400/65 dark:text-sky-100 transition-colors cursor-pointer"
+                    >
+                      {isAr
+                        ? 'فحص محرك الفيس النجمي 3D مستقلاً (المقطع والعزم واختبار Drain)'
+                        : 'Studio Moteur Radiaux 3D (Coupe, Couple & Test Drain)'}
+                    </button>
+                  )}
+
+                  {selectedPart.id === 'barrel_hopper' && onOpenBakeliteScrewView && (
+                    <button
+                      type="button"
+                      data-testid="machine-jump-bakelite-screw"
+                      onClick={onOpenBakeliteScrewView}
+                      className="w-full py-2 px-3 rounded-lg bg-orange-500/14 hover:bg-orange-500/22 border border-orange-500/45 text-xs font-bold text-orange-900 dark:bg-orange-600/25 dark:hover:bg-orange-600/35 dark:border-orange-400/65 dark:text-orange-100 transition-colors cursor-pointer"
+                    >
+                      {isAr
+                        ? 'فحص لولب الباكيليت والكلابيط 3D مستقلاً (المناطق الثلاث واختبار التآكل)'
+                        : 'Studio Vis Bakélite & Clapet 3D (3 Zones & Usure)'}
+                    </button>
+                  )}
+
+                  {(selectedPart.id === 'hydraulic_power_pack' ||
+                    selectedPart.id === 'hydraulic_oil_tank') &&
+                    onOpenHydraulicCentralView && (
+                      <button
+                        type="button"
+                        data-testid="machine-jump-hydraulic-central"
+                        onClick={onOpenHydraulicCentralView}
+                        className="w-full py-2 px-3 rounded-lg bg-blue-500/14 hover:bg-blue-500/22 border border-blue-500/45 text-xs font-bold text-blue-900 dark:bg-blue-600/25 dark:hover:bg-blue-600/35 dark:border-blue-400/65 dark:text-blue-100 transition-colors cursor-pointer"
+                      >
+                        {isAr
+                          ? 'فتح استوديو المضخة الريشية وقارورة الآزوت 3D (تشريح + N2 + السحب)'
+                          : 'Studio Centrale Hydraulique & Accumulateur N2 3D'}
+                      </button>
+                    )}
+
+                  {(selectedPart.id === 'hydraulic_manifold' ||
+                    selectedPart.id === 'manifold_solenoids') &&
+                    onOpenDistributorView && (
+                      <button
+                        type="button"
+                        data-testid="machine-jump-distributor"
+                        onClick={onOpenDistributorView}
+                        className="w-full py-2 px-3 rounded-lg bg-cyan-500/14 hover:bg-cyan-500/22 border border-cyan-500/45 text-xs font-bold text-cyan-900 dark:bg-cyan-600/25 dark:hover:bg-cyan-600/35 dark:border-cyan-400/65 dark:text-cyan-100 transition-colors cursor-pointer"
+                      >
+                        {isAr
+                          ? 'فتح استوديو الموزعات 4/2 و 4/3 والموزع الكبير 3D (تشريح + Tiroir + LEDs)'
+                          : 'Studio Distributeurs 4/2 & 4/3 3D (Tiroirs & LEDs)'}
+                      </button>
+                    )}
+
+                  {selectedPart.id === 'lubrication_unit' && onOpenLubePumpView && (
+                    <button
+                      type="button"
+                      data-testid="machine-jump-lube-pump"
+                      onClick={onOpenLubePumpView}
+                      className="w-full py-2 px-3 rounded-lg bg-emerald-500/14 hover:bg-emerald-500/22 border border-emerald-500/45 text-xs font-bold text-emerald-900 dark:bg-emerald-600/25 dark:hover:bg-emerald-600/35 dark:border-emerald-400/65 dark:text-emerald-100 transition-colors cursor-pointer"
+                    >
+                      {isAr
+                        ? 'فحص مجسم مضخة التشحيم 3D مستقلاً (مع العلبة الداخلية 83106)'
+                        : 'Studio Pompe de Graissage 3D (Boîtier Interne 83106)'}
+                    </button>
+                  )}
+
+                  {selectedPart.id === 'oil_thermoregulator' && onOpenOilThermoregulatorView && (
+                    <button
+                      type="button"
+                      data-testid="machine-jump-oil-thermo"
+                      onClick={onOpenOilThermoregulatorView}
+                      className="w-full py-2 px-3 rounded-lg bg-orange-500/14 hover:bg-orange-500/22 border border-orange-500/45 text-xs font-bold text-orange-900 dark:bg-orange-600/25 dark:hover:bg-orange-600/35 dark:border-orange-400/65 dark:text-orange-100 transition-colors cursor-pointer"
+                    >
+                      {isAr
+                        ? 'فتح استوديو مسخن الزيت 380V (العوّامة، الشوديير، السيرپونتان، الخراطيم)'
+                        : 'Studio Thermorégulateur Huile 380V (Chaudière & Flexibles)'}
+                    </button>
+                  )}
+
+                  {selectedPart.maintenancePoints.length > 0 && (
+                    <div className="space-y-2 pt-1 border-t border-slate-900/[0.08] dark:border-slate-800">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                        <Wrench className="w-3.5 h-3.5" />
+                        <span>
+                          {isAr
+                            ? 'نقاط الصيانة (دليل BILLION Feuillet 5–18)'
+                            : 'Points de Maintenance (BILLION Feuillet 5–18)'}
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {selectedPart.maintenancePoints.map((mp, idx) => (
+                          <div
+                            key={`${selectedPart.id}-${mp.code}`}
+                            className="p-2 rounded-lg bg-slate-900/[0.04] border border-slate-900/[0.08] dark:bg-[#0f1622] dark:border-slate-800/90 text-[11px] space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className="font-mono font-bold text-amber-700 dark:text-amber-300"
+                                dir="ltr"
+                              >
+                                {isAr ? `نقطة #${mp.code}` : `Point #${mp.code}`}
+                              </span>
+                              <span className="text-slate-500 dark:text-slate-400">{mp.interval}</span>
+                            </div>
+                            <p className="text-slate-800 dark:text-slate-200 leading-relaxed">
+                              {partLoc.maintenancePoints[idx] ?? mp.taskArabic}
+                            </p>
+                            {mp.lubricant && (
+                              <div
+                                className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300/90"
+                                dir="ltr"
+                              >
+                                Lubrifiant: {mp.lubricant}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <InspectorSection>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {isAr
+                      ? 'انقر على أي كتلة أو حساس أو بوبينة YV في النموذج ثلاثي الأبعاد أو اخترها من تبويب «الأجزاء» لعرض مواصفاتها الهندسية ونقاط الصيانة.'
+                      : 'Cliquez sur un organe, capteur ou bobine YV dans la scène 3D ou choisissez-le depuis l’onglet «Organes» pour afficher ses spécifications et points de maintenance.'}
+                  </p>
+                </InspectorSection>
+              )}
+            </>
+          );
+        })()}
 
         {drawerTab === 'TREE' && (
           <div className="space-y-3">
@@ -2350,7 +2891,11 @@ export const MachineView: React.FC<MachineViewProps> = ({
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                <span>هيكل المجموعات المستقلة ({MACHINE_PARTS.length} جزءاً)</span>
+                <span>
+                  {isAr
+                    ? `هيكل المجموعات المستقلة (${MACHINE_PARTS.length} جزءاً)`
+                    : `Arbre Sous-Ensembles (${MACHINE_PARTS.length} pièces)`}
+                </span>
               </span>
               {highlightGroup !== 'ALL' && (
                 <button
@@ -2358,7 +2903,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   onClick={() => setHighlightGroup('ALL')}
                   className="text-[11px] text-amber-700 dark:text-amber-300 hover:underline cursor-pointer"
                 >
-                  إظهار الكل
+                  {isAr ? 'إظهار الكل' : 'Tout afficher'}
                 </button>
               )}
             </div>
@@ -2366,6 +2911,13 @@ export const MachineView: React.FC<MachineViewProps> = ({
               {MACHINE_GROUPS.map((group) => {
                 const groupParts = MACHINE_PARTS.filter((p) => p.groupId === group.id);
                 const isHighlighted = highlightGroup === group.id;
+                const groupLoc = localizeMachineGroup(
+                  group.id,
+                  group.arabicTitle,
+                  group.frenchTitle,
+                  group.summary,
+                  locale,
+                );
                 return (
                   <div
                     key={group.id}
@@ -2376,7 +2928,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                       onClick={() =>
                         setHighlightGroup(isHighlighted ? 'ALL' : group.id)
                       }
-                      className={`w-full px-3 py-2.5 text-right flex items-center justify-between gap-2 border-b border-slate-900/[0.08] dark:border-slate-800/80 transition-colors cursor-pointer ${
+                      className={`w-full px-3 py-2.5 text-start flex items-center justify-between gap-2 border-b border-slate-900/[0.08] dark:border-slate-800/80 transition-colors cursor-pointer ${
                         isHighlighted
                           ? 'bg-sky-500/10 dark:bg-[#1c293d]'
                           : 'bg-slate-900/[0.03] hover:bg-slate-900/[0.06] dark:bg-[#162030] dark:hover:bg-[#1a2638]'
@@ -2384,13 +2936,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                          {group.arabicTitle}
+                          {groupLoc.title}
                         </div>
                         <div
                           className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate"
                           dir="ltr"
                         >
-                          {group.threeGroupName} · {groupParts.length} أجزاء
+                          {group.threeGroupName} · {groupParts.length}{' '}
+                          {isAr ? 'أجزاء' : 'pièces'}
                         </div>
                       </div>
                       <span
@@ -2402,20 +2955,21 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     <div className="divide-y divide-slate-900/[0.06] dark:divide-slate-800/60">
                       {groupParts.map((part) => {
                         const active = selectedPartId === part.id;
+                        const pLoc = localizeMachinePart(part, locale);
                         return (
                           <button
                             key={part.id}
                             type="button"
                             data-testid={`machine-part-btn-${part.id}`}
                             onClick={() => handleSelectFromTree(part.id)}
-                            className={`w-full px-3 py-2 text-right flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            className={`w-full px-3 py-2 text-start flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                               active
                                 ? 'bg-amber-500/14 text-amber-950 dark:bg-amber-500/15 dark:text-amber-200'
                                 : 'hover:bg-slate-900/[0.04] text-slate-700 dark:hover:bg-[#1a2434] dark:text-slate-300'
                             }`}
                           >
                             <span className="text-xs font-medium truncate">
-                              {part.arabicTitle}
+                              {pLoc.title}
                             </span>
                             <span
                               className="text-[10px] font-mono text-slate-500 dark:text-slate-400 shrink-0"
@@ -2438,9 +2992,14 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
       {/* Unified Bottom Engineering Console (PLC Panel + Mechanical Actuators) */}
       <UnifiedControlDock
-        title="لوحة التحكم PLC والآلة BILLION H 485/140"
+        title={
+          isAr
+            ? 'لوحة التحكم PLC والآلة BILLION H 485/140'
+            : 'Pupitre PLC & Presse BILLION H 485/140'
+        }
         icon={<Cpu className="w-3.5 h-3.5" />}
         accentClass="text-amber-700 dark:text-amber-300"
+        locale={locale}
         collapsed={dockCollapsed}
         onToggleCollapsed={() => setDockCollapsed((v) => !v)}
         shortcutHint="H"
@@ -2515,7 +3074,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
               </span>
             </div>
             <span className="text-[11px] text-slate-600 dark:text-slate-300 max-w-[240px] truncate">
-              {telemetry.statusArabic}
+              {liveStatusText}
             </span>
           </>
         }
@@ -2524,16 +3083,16 @@ export const MachineView: React.FC<MachineViewProps> = ({
         {/* Row 1: PLC & Power | Mechanical Simulation Actuators */}
         <div className="grid grid-cols-1 xl:grid-cols-[auto_1fr] gap-2">
           <DockSection
-            label="لوحة PLC والطاقة"
+            label={isAr ? 'لوحة PLC والطاقة' : 'Automate & Énergie'}
             icon={<Cpu className="w-3.5 h-3.5" />}
             accentClass="text-amber-700 dark:text-amber-300"
           >
             <div className="oneui-capsule-track rounded-full p-0.5 inline-flex items-center gap-0.5">
               {(
                 [
-                  { id: 'MANUAL', label: 'يدوي' },
-                  { id: 'SEMI_AUTO', label: 'نصف أوتو' },
-                  { id: 'AUTO', label: 'أوتو' },
+                  { id: 'MANUAL', label: isAr ? 'يدوي' : 'Manuel' },
+                  { id: 'SEMI_AUTO', label: isAr ? 'نصف أوتو' : 'Semi-Auto' },
+                  { id: 'AUTO', label: isAr ? 'أوتو' : 'Auto' },
                 ] as const
               ).map((m) => (
                 <button
@@ -2562,12 +3121,12 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 {controlState.autoCycleActive ? (
                   <>
                     <Square className="w-3.5 h-3.5" />
-                    <span>إيقاف الدورة</span>
+                    <span>{isAr ? 'إيقاف الدورة' : 'Arrêter Cycle'}</span>
                   </>
                 ) : (
                   <>
                     <Play className="w-3.5 h-3.5" />
-                    <span>تشغيل الدورة</span>
+                    <span>{isAr ? 'تشغيل الدورة' : 'Démarrer Cycle'}</span>
                   </>
                 )}
               </DockButton>
@@ -2580,7 +3139,10 @@ export const MachineView: React.FC<MachineViewProps> = ({
               onClick={handleToggleMotor}
             >
               <Power className="w-3.5 h-3.5" />
-              <span>محرك 18.5kW {controlState.motorOn ? 'ON' : 'OFF'}</span>
+              <span>
+                {isAr ? 'محرك 18.5kW' : 'Moteur 18.5kW'}{' '}
+                {controlState.motorOn ? 'ON' : 'OFF'}
+              </span>
             </DockButton>
 
             <DockButton
@@ -2590,12 +3152,16 @@ export const MachineView: React.FC<MachineViewProps> = ({
               onClick={handleToggleHeater}
             >
               <Flame className="w-3.5 h-3.5" />
-              <span>سخانات {Math.round(telemetry.barrelTempC)}°C</span>
+              <span>
+                {isAr ? 'سخانات' : 'Chauffe'} {Math.round(telemetry.barrelTempC)}°C
+              </span>
             </DockButton>
           </DockSection>
 
           <DockSection
-            label="المحاكاة والتشغيل الميكانيكي"
+            label={
+              isAr ? 'المحاكاة والتشغيل الميكانيكي' : 'Cinématique & Simulation'
+            }
             icon={<Play className="w-3.5 h-3.5" />}
             accentClass="text-emerald-700 dark:text-emerald-300"
           >
@@ -2610,7 +3176,13 @@ export const MachineView: React.FC<MachineViewProps> = ({
             >
               <DoorOpen className="w-3.5 h-3.5" />
               <span>
-                {controlState.doorsMode === 'OPEN' ? 'غلق الباب' : 'فتح الباب'}
+                {isAr
+                  ? controlState.doorsMode === 'OPEN'
+                    ? 'غلق الباب'
+                    : 'فتح الباب'
+                  : controlState.doorsMode === 'OPEN'
+                    ? 'Fermer Porte'
+                    : 'Ouvrir Porte'}
               </span>
             </DockButton>
 
@@ -2627,7 +3199,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
-                إغلاق القالب
+                {isAr ? 'إغلاق القالب' : 'Fermer Moule'}
               </button>
               <button
                 type="button"
@@ -2639,7 +3211,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
-                فتح القالب
+                {isAr ? 'فتح القالب' : 'Ouvrir Moule'}
               </button>
             </div>
 
@@ -2649,9 +3221,13 @@ export const MachineView: React.FC<MachineViewProps> = ({
               onClick={handleNozzleToggle}
             >
               <span>
-                {controlState.nozzleTarget === 'ADVANCED'
-                  ? 'تراجع الفوهة'
-                  : 'تقدم الفوهة'}
+                {isAr
+                  ? controlState.nozzleTarget === 'ADVANCED'
+                    ? 'تراجع الفوهة'
+                    : 'تقدم الفوهة'
+                  : controlState.nozzleTarget === 'ADVANCED'
+                    ? 'Reculer Buse'
+                    : 'Avancer Buse'}
               </span>
             </DockButton>
 
@@ -2660,7 +3236,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
               variant={controlState.screwTarget === 'INJECTED' ? 'cutaway' : 'default'}
               onClick={handleInject}
             >
-              <span>حقن (Inject)</span>
+              <span>{isAr ? 'حقن (Inject)' : 'Injecter'}</span>
             </DockButton>
 
             <DockButton
@@ -2669,7 +3245,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
               onClick={handleCharge}
             >
               <RotateCw className="w-3.5 h-3.5" />
-              <span>تعبئة (Charge)</span>
+              <span>{isAr ? 'تعبئة (Charge)' : 'Dosage'}</span>
             </DockButton>
 
             <DockButton
@@ -2678,9 +3254,13 @@ export const MachineView: React.FC<MachineViewProps> = ({
               onClick={handleEjectToggle}
             >
               <span>
-                {controlState.ejectorTarget === 'ADVANCED'
-                  ? 'تراجع القاذف'
-                  : 'قذف (Eject)'}
+                {isAr
+                  ? controlState.ejectorTarget === 'ADVANCED'
+                    ? 'تراجع القاذف'
+                    : 'قذف (Eject)'
+                  : controlState.ejectorTarget === 'ADVANCED'
+                    ? 'Rentrer Éject.'
+                    : 'Éjection'}
               </span>
             </DockButton>
 
@@ -2690,7 +3270,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
               onClick={handleTriggerDegassing}
             >
               <Wind className="w-3.5 h-3.5" />
-              <span>تنفيس يدوي</span>
+              <span>{isAr ? 'تنفيس يدوي' : 'Dégazage'}</span>
             </DockButton>
           </DockSection>
         </div>
@@ -2698,7 +3278,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
         {/* Row 2: Cutaway & Safety | Standardized Camera Rail */}
         <div className="grid grid-cols-1 xl:grid-cols-[auto_1fr] gap-2">
           <DockSection
-            label="المقاطع والأمان"
+            label={isAr ? 'المقاطع والأمان' : 'Coupes & Sécurité'}
             icon={<Scissors className="w-3.5 h-3.5" />}
             accentClass="text-sky-700 dark:text-sky-300"
           >
@@ -2709,7 +3289,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
               onClick={() => setBarrelCutaway((v) => !v)}
             >
               <Scissors className="w-3.5 h-3.5" />
-              <span>مقطع البريمة</span>
+              <span>{isAr ? 'مقطع البريمة' : 'Coupe Fourreau'}</span>
             </DockButton>
 
             <DockButton
@@ -2728,7 +3308,13 @@ export const MachineView: React.FC<MachineViewProps> = ({
                 <EyeOff className="w-3.5 h-3.5" />
               )}
               <span>
-                {controlState.doorsMode === 'HIDDEN' ? 'إظهار الباب' : 'إخفاء الباب'}
+                {isAr
+                  ? controlState.doorsMode === 'HIDDEN'
+                    ? 'إظهار الباب'
+                    : 'إخفاء الباب'
+                  : controlState.doorsMode === 'HIDDEN'
+                    ? 'Afficher Porte'
+                    : 'Masquer Porte'}
               </span>
             </DockButton>
 
@@ -2740,7 +3326,13 @@ export const MachineView: React.FC<MachineViewProps> = ({
             >
               <Cable className="w-3.5 h-3.5" />
               <span>
-                {showWiringHarness ? 'إخفاء الأسلاك والعلب' : 'إظهار الأسلاك والعلب'}
+                {isAr
+                  ? showWiringHarness
+                    ? 'إخفاء الأسلاك والعلب'
+                    : 'إظهار الأسلاك والعلب'
+                  : showWiringHarness
+                    ? 'Masquer Câbles & JB'
+                    : 'Afficher Câbles & JB'}
               </span>
             </DockButton>
 
@@ -2754,7 +3346,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
               onClick={handleTriggerFc2SafetyTest}
             >
               <ShieldAlert className="w-3.5 h-3.5 text-rose-600 dark:text-rose-300" />
-              <span>اختبار أمان FC2</span>
+              <span>{isAr ? 'اختبار أمان FC2' : 'Test Sécurité FC2'}</span>
             </DockButton>
 
             <DockButton
@@ -2762,14 +3354,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
               onClick={() => setManualModalOpen(true)}
             >
               <BookOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
-              <span>دليل 5–18</span>
+              <span>{isAr ? 'دليل 5–18' : 'Manuel 5–18'}</span>
             </DockButton>
           </DockSection>
 
           <DockCameraRail
-            label="زوايا الكاميرا"
+            locale={locale}
+            label={isAr ? 'زوايا الكاميرا' : 'Vues Caméra'}
             accentClass="text-amber-700 dark:text-amber-300"
-            options={CAMERA_PRESET_BUTTONS.map((btn) => ({
+            options={CAMERA_PRESET_BUTTONS_BI[locale].map((btn) => ({
               id: btn.id,
               label: btn.label,
               testId: `machine-preset-${btn.id}`,
@@ -2783,6 +3376,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
       {/* Authentic BILLION Preventive Maintenance Document Modal (Feuillet 5-18 + Real Machine Plaque) */}
       {manualModalOpen && (
         <PreventiveMaintenanceModal
+          locale={locale}
           onClose={() => setManualModalOpen(false)}
           onFocusPart={(pid) => {
             handleSelectPart(pid);
@@ -2800,6 +3394,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label={lightboxPhoto.title}
+          dir={isAr ? 'rtl' : 'ltr'}
           onClick={() => setLightboxPhoto(null)}
           className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
         >
@@ -2819,7 +3414,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
               <button
                 type="button"
                 onClick={() => setLightboxPhoto(null)}
-                aria-label="إغلاق الصورة"
+                aria-label={isAr ? 'إغلاق الصورة' : 'Fermer l’image'}
                 className="p-1.5 rounded-full hover:bg-slate-900/10 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
               >
                 <X className="w-4 h-4" />
