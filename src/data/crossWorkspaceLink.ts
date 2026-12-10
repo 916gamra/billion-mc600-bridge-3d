@@ -394,6 +394,18 @@ export const MACHINE_PART_TO_CABINET: Partial<Record<MachinePartId, CabinetTarge
     wireId: 'w_x00',
     armoirePreset: 'OVERVIEW',
   },
+  rear_enclosure: {
+    componentId: 'mc600am',
+    pinId: 'mc_x15',
+    wireId: 'w_x15',
+    armoirePreset: 'CONTROL',
+  },
+  plunger_lock_cylinder: {
+    componentId: 'mc600am',
+    pinId: 'mc_y17',
+    wireId: 'w_y17',
+    armoirePreset: 'CONTROL',
+  },
   toggle_mechanism: {
     componentId: 'mc600am',
     pinId: 'mc_x03',
@@ -446,7 +458,7 @@ const CABINET_PIN_TO_MACHINE: Record<string, MachineTargetRef> = {
     labelFr: 'Porte de Sécurité Arrière 2 (LS4 · X16)',
   },
   'mc600am:mc_x02': {
-    partId: 'toggle_mechanism',
+    partId: 'plunger_lock_cylinder',
     sensorXvCode: 'XV-02',
     boxId: 'JB-01',
     drawerTab: 'SENSORS',

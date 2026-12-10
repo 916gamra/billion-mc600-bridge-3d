@@ -54,25 +54,20 @@ import {
 } from '../three/hydraulicCentralScene';
 import { IsoHydraulicSchematic } from './IsoHydraulicSchematic';
 
+import {
+  HYDRAULIC_CENTRAL_PRESETS_I18N,
+  HYDRAULIC_DEMAND_I18N,
+  SUB_ASSEMBLY_COMMON_I18N,
+  SUB_ASSEMBLY_HEADERS_I18N,
+  localizeSubAssemblyPart,
+} from '../data/subAssembliesI18n';
+import type { AppLocale } from '../utils/workspaceLocales';
+
 interface HydraulicCentralViewProps {
+  locale?: AppLocale;
   inspectorOpen: boolean;
   onInspectorOpenChange: (open: boolean) => void;
 }
-
-const PRESET_BUTTONS: { id: HydraulicCentralCameraPresetId; label: string }[] = [
-  { id: 'ISOMETRIC', label: 'منظور 3D' },
-  { id: 'BLOC_POMPE_DISTRIB', label: 'كتلة المضخة والموزع P/T/A/B' },
-  { id: 'ACCUMULATOR_CUTAWAY', label: 'قارورة الآزوت N2' },
-  { id: 'VANE_PUMP_CUTAWAY', label: 'مضخة الريش والقارنة' },
-  { id: 'SUCTION_INTERLOCK', label: 'فانة السحب + FC' },
-  { id: 'TANK_COOLER_BLEED', label: 'الخزان SG-127 + الرادياتير والفلتر' },
-];
-
-const DEMAND_BUTTONS: { id: HydraulicDemandMode; label: string; testId: string }[] = [
-  { id: 'IDLE', label: 'استعداد/شحن', testId: 'hyd-demand-IDLE' },
-  { id: 'CLAMP_FAST', label: 'إغلاق سريع', testId: 'hyd-demand-CLAMP_FAST' },
-  { id: 'INJECT_BURST', label: 'حقن فائق', testId: 'hyd-demand-INJECT_BURST' },
-];
 
 const HydMetricCard: React.FC<{
   label: string;
@@ -125,9 +120,15 @@ const HydFaultSlider: React.FC<{
 );
 
 export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
+  locale = 'ar',
   inspectorOpen,
   onInspectorOpenChange,
 }) => {
+  const isFr = locale === 'fr';
+  const commonCopy = SUB_ASSEMBLY_COMMON_I18N[locale];
+  const headerCopy = SUB_ASSEMBLY_HEADERS_I18N[locale];
+  const presetButtons = HYDRAULIC_CENTRAL_PRESETS_I18N[locale];
+  const demandButtons = HYDRAULIC_DEMAND_I18N[locale];
   const [motorRunning, setMotorRunning] = useState(
     INITIAL_HYDRAULIC_CENTRAL_STATE.motorRunning,
   );
@@ -265,7 +266,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
     initialDrawerTab: 'INSPECT',
     inspectTab: 'INSPECT',
     initialSelectedPartId: 'n2_accumulator',
-    webglErrorMessage: 'تعذّر تشغيل العرض ثلاثي الأبعاد للمحطة الهيدروليكية على هذا الجهاز.',
+    webglErrorMessage: commonCopy.webglErrorGeneric,
     onInspectorOpenChange,
     createController: (mountEl, initState, cbs) =>
       new HydraulicCentralSceneController(mountEl, initState, cbs),
@@ -294,49 +295,55 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
       testId: 'fault-ruptured-vessie',
       active: rupturedBladderFault,
       activeClass: 'bg-rose-500/14 border-rose-500/50 text-rose-900 dark:bg-rose-500/25 dark:border-rose-400/70 dark:text-rose-100',
-      label: 'تمزق الكيس (Vessie)',
+      label: isFr ? 'Vessie Percée (N2)' : 'تمزق الكيس (Vessie)',
       onClick: () => setRupturedBladderFault((v) => !v),
     },
     {
       testId: 'fault-cavitation-dp',
       active: cavitationDemoFault,
       activeClass: 'bg-amber-500/16 border-amber-500/50 text-amber-950 dark:bg-amber-500/25 dark:border-amber-400/70 dark:text-amber-100',
-      label: 'تكهّف السحب',
+      label: isFr ? 'Cavitation Aspiration' : 'تكهّف السحب',
       onClick: () => setCavitationDemoFault((v) => !v),
     },
     {
       testId: 'fault-filter-clogged',
       active: filterCloggedFault,
       activeClass: 'bg-rose-500/14 border-rose-500/50 text-rose-900 dark:bg-rose-500/25 dark:border-rose-400/70 dark:text-rose-100',
-      label: 'اختناق فلتر الرجوع',
+      label: isFr ? 'Colmatage Filtre Retour' : 'اختناق فلتر الرجوع',
       onClick: () => setFilterCloggedFault((v) => !v),
     },
     {
       testId: 'fault-circuit-blocked',
       active: circuitBlockedFault,
       activeClass: 'bg-rose-500/14 border-rose-500/50 text-rose-900 dark:bg-rose-500/25 dark:border-rose-400/70 dark:text-rose-100',
-      label: `انسداد الدائرة (${reliefSetpointBar}B)`,
+      label: isFr ? `Circuit Bloqué (${reliefSetpointBar}B)` : `انسداد الدائرة (${reliefSetpointBar}B)`,
       onClick: () => setCircuitBlockedFault((v) => !v),
     },
     {
       testId: 'fault-hp-filter',
       active: hpFilterCloggedFault,
       activeClass: 'bg-amber-500/16 border-amber-500/50 text-amber-950 dark:bg-amber-500/25 dark:border-amber-400/70 dark:text-amber-100',
-      label: 'اختناق فلتر HP',
+      label: isFr ? 'Colmatage Filtre HP' : 'اختناق فلتر HP',
       onClick: () => setHpFilterCloggedFault((v) => !v),
     },
     {
       testId: 'fault-air-bleeder',
       active: airInCylindersFault,
       activeClass: 'bg-orange-500/16 border-orange-500/50 text-orange-950 dark:bg-orange-500/25 dark:border-orange-400/70 dark:text-orange-100',
-      label: airInCylindersFault ? 'تنفيس Purgeur' : 'حقن هواء (Broutage)',
+      label: isFr
+        ? airInCylindersFault
+          ? 'Purger Purgeur'
+          : 'Air Circuit (Broutage)'
+        : airInCylindersFault
+          ? 'تنفيس Purgeur'
+          : 'حقن هواء (Broutage)',
       onClick: () => setAirInCylindersFault((v) => !v),
     },
     {
       testId: 'fault-coil-burnt',
       active: distributorCoilFault,
       activeClass: 'bg-rose-500/14 border-rose-500/50 text-rose-900 dark:bg-rose-500/25 dark:border-rose-400/70 dark:text-rose-100',
-      label: 'عطل بوبينة الموزع 24V',
+      label: isFr ? 'Bobine 24V HS' : 'عطل بوبينة الموزع 24V',
       onClick: () => setDistributorCoilFault((v) => !v),
     },
     {
@@ -344,7 +351,13 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
       active: manualOverrideActive,
       ariaPressed: manualOverrideActive,
       activeClass: 'bg-amber-500/16 border-amber-500/50 text-amber-950 dark:bg-amber-500/25 dark:border-amber-400/70 dark:text-amber-100 font-bold',
-      label: manualOverrideActive ? 'إفلات الدفع اليدوي' : 'دفع يدوي طارئ (Clé Allen)',
+      label: isFr
+        ? manualOverrideActive
+          ? 'Relâcher Manuel'
+          : 'Poussée Manuelle (Clé Allen)'
+        : manualOverrideActive
+          ? 'إفلات الدفع اليدوي'
+          : 'دفع يدوي طارئ (Clé Allen)',
       onClick: () => {
         setManualOverrideActive((v) => !v);
         handleFocusPreset('BLOC_POMPE_DISTRIB');
@@ -379,6 +392,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
       className="relative w-full h-full bg-[#0d1219]"
     >
       <StudioCanvasStage
+        locale={locale}
         canvasMountRef={canvasMountRef}
         canvasTestId="hydraulic-central-canvas"
         webglError={webglError}
@@ -388,13 +402,14 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
 
       {/* Organized One UI 8 Slide-Out Engineering Inspector Drawer */}
       <InspectorDrawerShell
+        locale={locale}
         open={inspectorOpen}
         onClose={() => onInspectorOpenChange(false)}
         testId="hydraulic-central-inspector"
-        ariaLabel="مفتش المضخة وقارورة الآزوت والخزان"
+        ariaLabel={headerCopy.hydAria}
         widthClass="w-[416px]"
-        title="المضخة الرئيسية وقارورة N2"
-        subtitle="Pompe à palettes · Vessie N2 · SFERALOCK · SG-127"
+        title={headerCopy.hydTitle}
+        subtitle={headerCopy.hydSubtitle}
         icon={<Gauge className="w-4 h-4" />}
         iconToneClass="bg-blue-500/12 text-blue-700 border-blue-500/25 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-400/25"
         activeTab={drawerTab}
@@ -402,11 +417,11 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
           setDrawerTab(id as 'INSPECT' | 'ISO' | 'FAULTS' | 'PARTS' | 'PHOTOS')
         }
         tabs={[
-          { id: 'INSPECT', label: 'القياسات', testId: 'hyd-tab-inspect' },
-          { id: 'ISO', label: 'الشيمه ISO', testId: 'hyd-tab-iso' },
-          { id: 'FAULTS', label: 'الأعطال', testId: 'hyd-tab-faults' },
-          { id: 'PARTS', label: 'المكونات', count: HYDRAULIC_CENTRAL_PARTS.length, testId: 'hyd-tab-parts' },
-          { id: 'PHOTOS', label: 'الصور', count: HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length, testId: 'hyd-tab-photos' },
+          { id: 'INSPECT', label: isFr ? 'Mesures' : 'القياسات', testId: 'hyd-tab-inspect' },
+          { id: 'ISO', label: isFr ? 'Schéma ISO' : 'الشيمه ISO', testId: 'hyd-tab-iso' },
+          { id: 'FAULTS', label: isFr ? 'Défauts' : 'الأعطال', testId: 'hyd-tab-faults' },
+          { id: 'PARTS', label: commonCopy.tabParts, count: HYDRAULIC_CENTRAL_PARTS.length, testId: 'hyd-tab-parts' },
+          { id: 'PHOTOS', label: commonCopy.tabPhotos, count: HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length, testId: 'hyd-tab-photos' },
         ]}
       >
         {drawerTab === 'INSPECT' && (
@@ -474,16 +489,25 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               </div>
             </InspectorSection>
 
-            {selectedPart && (
-              <StudioPartInspectCard
-                title={selectedPart.arabicTitle}
-                frenchName={selectedPart.frenchName}
-                frenchNameClass="text-blue-700 dark:text-blue-300"
-                bodyText={selectedPart.roleArabic}
-                noteText={selectedPart.safetyNoteArabic}
-                onFocus={() => handleFocusPreset(selectedPart.cameraPreset)}
-              />
-            )}
+            {selectedPart && (() => {
+              const loc = localizeSubAssemblyPart({
+                ...selectedPart,
+                spec: selectedPart.roleArabic,
+                maintenanceNote: selectedPart.safetyNoteArabic,
+              }, locale);
+              return (
+                <StudioPartInspectCard
+                  title={loc.title}
+                  frenchName={loc.secondaryTitle}
+                  focusLabel={commonCopy.focusBtn}
+                  frenchNameClass="text-blue-700 dark:text-blue-300"
+                  bodyText={loc.spec}
+                  noteTitle={commonCopy.maintenanceNoteTitle}
+                  noteText={loc.note}
+                  onFocus={() => handleFocusPreset(selectedPart.cameraPreset)}
+                />
+              );
+            })()}
           </>
         )}
 
@@ -591,8 +615,9 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
         )}
 
         {drawerTab === 'PARTS' && (
-          <InspectorSection title="مكونات الدائرة الهيدروليكية">
+          <InspectorSection title={isFr ? 'Organes Circuit Hydraulique' : 'مكونات الدائرة الهيدروليكية'}>
             <StudioPartsList
+              locale={locale}
               parts={HYDRAULIC_CENTRAL_PARTS}
               selectedPartId={selectedPartId}
               subtitleKey="none"
@@ -609,7 +634,11 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
         {drawerTab === 'PHOTOS' && (
           <InspectorSection
             testId="hyd-reference-gallery"
-            title={`المراجع الواقعية (${HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length} صورة)`}
+            title={
+              isFr
+                ? `Références Atelier (${HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length} photos)`
+                : `المراجع الواقعية (${HYDRAULIC_CENTRAL_REFERENCE_ASSETS.length} صورة)`
+            }
             icon={<ImageIcon className="w-3.5 h-3.5 text-cyan-700 dark:text-cyan-300 shrink-0" />}
           >
             <div className="grid grid-cols-2 gap-2.5">
@@ -633,6 +662,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
                     slotTestId={`empty-ref-slot-${ref.id}`}
                     title={ref.title}
                     subtitle={ref.subtitle}
+                    emptySlotLabel={commonCopy.emptyPhotoSlot}
                   />
                 ),
               )}
@@ -643,7 +673,8 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
 
       {/* Unified Bottom Hydraulic Central Control Dock */}
       <UnifiedControlDock
-        title="المركزية الهيدروليكية (مضخة الريش + قارورة الآزوت N2)"
+        locale={locale}
+        title={headerCopy.hydDockTitle}
         icon={<Gauge className="w-3.5 h-3.5" />}
         accentClass="text-blue-700 dark:text-blue-300"
         collapsed={dockCollapsed}
@@ -716,7 +747,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
       >
         <div className="grid grid-cols-1 xl:grid-cols-[1.2fr_1fr] gap-2">
           <DockSection
-            label="التشغيل والأمان والطلب"
+            label={isFr ? 'Marche, Sécurité & Demande' : 'التشغيل والأمان والطلب'}
             icon={<Power className="w-3.5 h-3.5" />}
             accentClass="text-emerald-700 dark:text-emerald-300"
           >
@@ -728,11 +759,17 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
             >
               <Power className="w-3.5 h-3.5" />
               <span>
-                {telemetry.motorRunning
-                  ? 'المحرك 18.5 kW ON'
-                  : telemetry.motorLockedOutReasonAr
-                    ? 'مقفل إنترلوك!'
-                    : 'المحرك متوقف'}
+                {isFr
+                  ? telemetry.motorRunning
+                    ? 'Moteur 18.5 kW ON'
+                    : telemetry.motorLockedOutReasonAr
+                      ? 'Verrouillé Interlock !'
+                      : 'Moteur Arrêté'
+                  : telemetry.motorRunning
+                    ? 'المحرك 18.5 kW ON'
+                    : telemetry.motorLockedOutReasonAr
+                      ? 'مقفل إنترلوك!'
+                      : 'المحرك متوقف'}
               </span>
             </DockButton>
 
@@ -744,7 +781,13 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
             >
               <ShieldAlert className="w-3.5 h-3.5" />
               <span>
-                {suctionValveOpenPct >= 95 ? 'السحب OPEN' : 'السحب CLOSED'}
+                {isFr
+                  ? suctionValveOpenPct >= 95
+                    ? 'Aspiration OPEN'
+                    : 'Aspiration CLOSED'
+                  : suctionValveOpenPct >= 95
+                    ? 'السحب OPEN'
+                    : 'السحب CLOSED'}
               </span>
             </DockButton>
 
@@ -755,7 +798,15 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               onClick={() => setAccumIsolated((v) => !v)}
             >
               <ShieldAlert className="w-3.5 h-3.5" />
-              <span>{accumIsolated ? 'عزل N2 مغلق' : 'عزل N2'}</span>
+              <span>
+                {isFr
+                  ? accumIsolated
+                    ? 'N2 Isolé (Fermé)'
+                    : 'Isoler N2'
+                  : accumIsolated
+                    ? 'عزل N2 مغلق'
+                    : 'عزل N2'}
+              </span>
             </DockButton>
 
             <DockButton
@@ -765,19 +816,27 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               onClick={() => setAccumSafetyPurged((v) => !v)}
             >
               <Wind className="w-3.5 h-3.5" />
-              <span>{accumSafetyPurged ? 'Purge (0B)' : 'تفريغ Purge'}</span>
+              <span>
+                {isFr
+                  ? accumSafetyPurged
+                    ? 'Purge (0B)'
+                    : 'Purge Sécurité'
+                  : accumSafetyPurged
+                    ? 'Purge (0B)'
+                    : 'تفريغ Purge'}
+              </span>
             </DockButton>
 
             <StudioSegmentedCapsules
-              ariaLabel="طلب الدورة الهيدروليكية"
-              options={DEMAND_BUTTONS}
+              ariaLabel={isFr ? 'Demande cycle hydraulique' : 'طلب الدورة الهيدروليكية'}
+              options={demandButtons}
               activeId={demandMode}
               onSelect={setDemandMode}
             />
           </DockSection>
 
           <DockSection
-            label="المقاطع والتشخيص"
+            label={isFr ? 'Coupes & Diagnostic' : 'المقاطع والتشخيص'}
             icon={<Scissors className="w-3.5 h-3.5" />}
             accentClass="text-amber-700 dark:text-amber-300"
           >
@@ -788,7 +847,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               onClick={() => setAccumCutaway((v) => !v)}
             >
               <Scissors className="w-3.5 h-3.5" />
-              <span>مقطع الآزوت</span>
+              <span>{isFr ? 'Coupe N2' : 'مقطع الآزوت'}</span>
             </DockButton>
 
             <DockButton
@@ -798,7 +857,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               onClick={() => setPumpCutaway((v) => !v)}
             >
               <Scissors className="w-3.5 h-3.5" />
-              <span>مقطع الريش</span>
+              <span>{isFr ? 'Coupe Palettes' : 'مقطع الريش'}</span>
             </DockButton>
 
             <DockButton
@@ -811,7 +870,15 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               }}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>{motorExplodedView ? 'تجميع القارنة' : 'تفكيك القارنة'}</span>
+              <span>
+                {isFr
+                  ? motorExplodedView
+                    ? 'Assembler Accoupl.'
+                    : 'Éclater Accoupl.'
+                  : motorExplodedView
+                    ? 'تجميع القارنة'
+                    : 'تفكيك القارنة'}
+              </span>
             </DockButton>
 
             <DockButton
@@ -825,7 +892,15 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               }}
             >
               <Wrench className="w-3.5 h-3.5" />
-              <span>{pumpCartridgeExploded ? 'تركيب الكارطوش' : 'فك الكارطوش'}</span>
+              <span>
+                {isFr
+                  ? pumpCartridgeExploded
+                    ? 'Monter Cartouche'
+                    : 'Déposer Cartouche'
+                  : pumpCartridgeExploded
+                    ? 'تركيب الكارطوش'
+                    : 'فك الكارطوش'}
+              </span>
             </DockButton>
 
             <DockButton
@@ -838,7 +913,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               }}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>الشيمه ISO</span>
+              <span>{isFr ? 'Schéma ISO' : 'الشيمه ISO'}</span>
             </DockButton>
 
             <DockButton
@@ -848,7 +923,7 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               onClick={() => setCoolerWaterOn((v) => !v)}
             >
               <Droplets className="w-3.5 h-3.5" />
-              <span>المبرد {coolerWaterOn ? 'ON' : 'OFF'}</span>
+              <span>{isFr ? `Échangeur ${coolerWaterOn ? 'ON' : 'OFF'}` : `المبرد ${coolerWaterOn ? 'ON' : 'OFF'}`}</span>
             </DockButton>
 
             <DockButton
@@ -858,14 +933,23 @@ export const HydraulicCentralView: React.FC<HydraulicCentralViewProps> = ({
               onClick={() => setAirInCylindersFault((v) => !v)}
             >
               <Zap className="w-3.5 h-3.5" />
-              <span>{airInCylindersFault ? 'نزع الهواء' : 'Broutage'}</span>
+              <span>
+                {isFr
+                  ? airInCylindersFault
+                    ? 'Purger Air'
+                    : 'Broutage'
+                  : airInCylindersFault
+                    ? 'نزع الهواء'
+                    : 'Broutage'}
+              </span>
             </DockButton>
           </DockSection>
         </div>
 
         <DockCameraRail
-          label="زوايا الكاميرا والوحدات"
-          options={PRESET_BUTTONS.map((p) => ({
+          locale={locale}
+          label={commonCopy.cameraAnglesLabel}
+          options={presetButtons.map((p) => ({
             id: p.id,
             label: p.label,
             testId: `hyd-preset-${p.id}`,

@@ -42,22 +42,29 @@ import {
   LubePumpSceneController,
 } from '../three/lubePumpScene';
 
+import {
+  LUBE_PUMP_PRESETS_I18N,
+  SUB_ASSEMBLY_COMMON_I18N,
+  SUB_ASSEMBLY_HEADERS_I18N,
+  localizeSubAssemblyPart,
+} from '../data/subAssembliesI18n';
+import type { AppLocale } from '../utils/workspaceLocales';
+
 interface LubricationPumpViewProps {
+  locale?: AppLocale;
   inspectorOpen: boolean;
   onInspectorOpenChange: (open: boolean) => void;
 }
 
-const PRESET_BUTTONS: { id: LubePumpCameraPresetId; label: string }[] = [
-  { id: 'ISOMETRIC', label: 'منظور 3D' },
-  { id: 'TANK_FLOAT', label: 'الخزان والعوامة X10' },
-  { id: 'MANOMETER_MOTOR', label: 'المانومتر والمحرك' },
-  { id: 'JUNCTION_BOX', label: 'العلبة الداخلية 83106' },
-];
-
 export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
+  locale = 'ar',
   inspectorOpen,
   onInspectorOpenChange,
 }) => {
+  const isFr = locale === 'fr';
+  const commonCopy = SUB_ASSEMBLY_COMMON_I18N[locale];
+  const headerCopy = SUB_ASSEMBLY_HEADERS_I18N[locale];
+  const presetButtons = LUBE_PUMP_PRESETS_I18N[locale];
   const [pumpRunning, setPumpRunning] = useState(false);
   const [junctionBoxOpen, setJunctionBoxOpen] = useState(false);
   const [lowOilFault, setLowOilFault] = useState(false);
@@ -96,7 +103,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
     initialPreset: 'ISOMETRIC',
     initialDrawerTab: 'INSPECT',
     inspectTab: 'INSPECT',
-    webglErrorMessage: 'تعذّر تشغيل العرض ثلاثي الأبعاد لمضخة التشحيم على هذا الجهاز.',
+    webglErrorMessage: commonCopy.webglErrorGeneric,
     onInspectorOpenChange,
     createController: (mountEl, initState, cbs) =>
       new LubePumpSceneController(mountEl, initState, cbs),
@@ -138,6 +145,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
       className="relative w-full h-full bg-[#0d1219]"
     >
       <StudioCanvasStage
+        locale={locale}
         canvasMountRef={canvasMountRef}
         canvasTestId="lube-pump-canvas-container"
         webglError={webglError}
@@ -149,27 +157,28 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
 
       {/* Organized One UI 8 Slide-Out Engineering Inspector Drawer */}
       <InspectorDrawerShell
+        locale={locale}
         open={inspectorOpen}
         onClose={() => onInspectorOpenChange(false)}
         testId="lube-pump-inspector"
-        ariaLabel="مفتش مكونات مضخة التشحيم المركزية 3L"
+        ariaLabel={headerCopy.lubeAria}
         widthClass="w-[404px]"
-        title="مضخة التشحيم المركزي 3L"
-        subtitle="MC600AM OIL → EK112T X07 → R3 220V AC"
+        title={headerCopy.lubeTitle}
+        subtitle={headerCopy.lubeSubtitle}
         icon={<Droplets className="w-4 h-4" />}
         iconToneClass="bg-emerald-500/12 text-emerald-700 border-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25"
         activeTab={drawerTab}
         onTabChange={(id) => setDrawerTab(id as 'INSPECT' | 'PARTS' | 'PHOTOS')}
         tabs={[
-          { id: 'INSPECT', label: 'القياسات والفحص', testId: 'lube-tab-inspect' },
-          { id: 'PARTS', label: 'المكونات', count: LUBE_PUMP_PARTS.length, testId: 'lube-tab-parts' },
-          { id: 'PHOTOS', label: 'الصور', count: LUBE_PUMP_REFERENCE_ASSETS.length, testId: 'lube-tab-photos' },
+          { id: 'INSPECT', label: commonCopy.tabInspect, testId: 'lube-tab-inspect' },
+          { id: 'PARTS', label: commonCopy.tabParts, count: LUBE_PUMP_PARTS.length, testId: 'lube-tab-parts' },
+          { id: 'PHOTOS', label: commonCopy.tabPhotos, count: LUBE_PUMP_REFERENCE_ASSETS.length, testId: 'lube-tab-photos' },
         ]}
       >
         {drawerTab === 'INSPECT' && (
           <>
             <InspectorSection
-              title="سلسلة التغذية والإنذار بالورشة"
+              title={isFr ? 'Chaîne d’alimentation & alarme' : 'سلسلة التغذية والإنذار بالورشة'}
               meta={`${telemetry.pressureKgCm2.toFixed(1)} kg/cm²`}
               icon={<Zap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300 shrink-0" />}
             >
@@ -187,41 +196,44 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <InspectorMetricCell
-                  label="محرك 220V + YV"
+                  label={isFr ? 'Moteur 220V + YV' : 'محرك 220V + YV'}
                   value={pumpRunning ? 'ON (P1/N)' : 'OFF'}
                   valueClass={pumpRunning ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}
                 />
                 <InspectorMetricCell
-                  label="عوامة X10"
+                  label={isFr ? 'Flotteur X10' : 'عوامة X10'}
                   value={telemetry.x10LowOilActive ? 'ALARM' : 'OK'}
                   valueClass={telemetry.x10LowOilActive ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'}
                 />
                 <InspectorMetricCell
-                  label="ضغط X11"
+                  label={isFr ? 'Pression X11' : 'ضغط X11'}
                   value={telemetry.x11PressureOk ? 'PRESS OK' : 'LOW'}
                   valueClass={telemetry.x11PressureOk ? 'text-sky-700 dark:text-sky-300' : 'text-slate-500 dark:text-slate-400'}
                 />
               </div>
             </InspectorSection>
 
-            {selectedPart ? (
-              <StudioPartInspectCard
-                title={selectedPart.arabicTitle}
-                frenchName={selectedPart.frenchName}
-                contextLabel="المسار الكهربائي/الميكانيكي"
-                contextValue={selectedPart.electricalPath}
-                contextValueClass="font-mono text-emerald-700 dark:text-emerald-300"
-                contextLtr
-                bodyText={selectedPart.spec}
-                noteTitle="توصية الصيانة بالورشة"
-                noteText={selectedPart.maintenanceNote}
-                onFocus={() => handleFocusPreset(selectedPart.cameraPreset)}
-              />
-            ) : (
+            {selectedPart ? (() => {
+              const loc = localizeSubAssemblyPart(selectedPart, locale);
+              return (
+                <StudioPartInspectCard
+                  title={loc.title}
+                  frenchName={loc.secondaryTitle}
+                  focusLabel={commonCopy.focusBtn}
+                  contextLabel={commonCopy.contextPathLabel}
+                  contextValue={selectedPart.electricalPath}
+                  contextValueClass="font-mono text-emerald-700 dark:text-emerald-300"
+                  contextLtr
+                  bodyText={loc.spec}
+                  noteTitle={commonCopy.maintenanceNoteTitle}
+                  noteText={loc.note}
+                  onFocus={() => handleFocusPreset(selectedPart.cameraPreset)}
+                />
+              );
+            })() : (
               <InspectorSection>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  انقر على أي جزء في المجسم ثلاثي الأبعاد (الخزان الشفاف، الغطاء الأصفر،
-                  المانومتر، العوامة X10، أو علبة التوصيل الداخلية) أو اختره من تبويب «المكونات» لعرض مواصفاته الهندسية.
+                  {commonCopy.clickToInspectHint}
                 </p>
               </InspectorSection>
             )}
@@ -230,10 +242,15 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
 
         {drawerTab === 'PARTS' && (
           <InspectorSection
-            title={`المكونات المعيارية للمضخة (${LUBE_PUMP_PARTS.length} أجزاء)`}
+            title={
+              isFr
+                ? `Organes Pompe (${LUBE_PUMP_PARTS.length})`
+                : `المكونات المعيارية للمضخة (${LUBE_PUMP_PARTS.length} أجزاء)`
+            }
             icon={<Box className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />}
           >
             <StudioPartsList
+              locale={locale}
               parts={LUBE_PUMP_PARTS}
               selectedPartId={selectedPartId}
               activeClassName="bg-emerald-500/14 border border-emerald-500/45 text-emerald-950 dark:bg-emerald-500/18 dark:border-emerald-400/50 dark:text-emerald-100"
@@ -251,7 +268,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
 
         {drawerTab === 'PHOTOS' && (
           <InspectorSection
-            title="صور الورشة المرجعية (Offline)"
+            title={isFr ? 'Photos Référence Atelier (Offline)' : 'صور الورشة المرجعية (Offline)'}
             icon={<ImageIcon className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />}
           >
             <div className="grid grid-cols-2 gap-2.5">
@@ -273,7 +290,8 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
 
       {/* Unified Bottom Control Dock */}
       <UnifiedControlDock
-        title="مختبر مضخة التشحيم 3L · 220V AC"
+        locale={locale}
+        title={headerCopy.lubeDockTitle}
         icon={<Droplets className="w-3.5 h-3.5" />}
         accentClass="text-emerald-700 dark:text-emerald-300"
         collapsed={dockCollapsed}
@@ -305,7 +323,7 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
       >
         <div className="grid grid-cols-1 xl:grid-cols-[1.25fr_1fr] gap-2">
           <DockSection
-            label="التشغيل والأعطال والعلبة"
+            label={isFr ? 'Commande, Défaut & Boîtier' : 'التشغيل والأعطال والعلبة'}
             icon={<Power className="w-3.5 h-3.5" />}
             accentClass="text-emerald-700 dark:text-emerald-300"
           >
@@ -317,7 +335,13 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
             >
               <Power className="w-3.5 h-3.5" />
               <span>
-                {pumpRunning ? 'إيقاف نبضة 220V (R3)' : 'تشغيل نبضة 220V (R3)'}
+                {isFr
+                  ? pumpRunning
+                    ? 'Arrêt Impulsion 220V (R3)'
+                    : 'Démarrer 220V (R3)'
+                  : pumpRunning
+                    ? 'إيقاف نبضة 220V (R3)'
+                    : 'تشغيل نبضة 220V (R3)'}
               </span>
             </DockButton>
 
@@ -328,7 +352,15 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
               onClick={() => setLowOilFault((v) => !v)}
             >
               <AlertTriangle className="w-3.5 h-3.5" />
-              <span>{lowOilFault ? 'إعادة تعبئة الزيت' : 'نقص الزيت X10'}</span>
+              <span>
+                {isFr
+                  ? lowOilFault
+                    ? 'Appoint Huile OK'
+                    : 'Niveau Bas X10'
+                  : lowOilFault
+                    ? 'إعادة تعبئة الزيت'
+                    : 'نقص الزيت X10'}
+              </span>
             </DockButton>
 
             <DockButton
@@ -339,14 +371,21 @@ export const LubricationPumpView: React.FC<LubricationPumpViewProps> = ({
             >
               <Wrench className="w-3.5 h-3.5" />
               <span>
-                {junctionBoxOpen ? 'إغلاق علبة Domino' : 'علبة التوصيل (Domino)'}
+                {isFr
+                  ? junctionBoxOpen
+                    ? 'Fermer Boîtier Domino'
+                    : 'Ouvrir Domino 83106'
+                  : junctionBoxOpen
+                    ? 'إغلاق علبة Domino'
+                    : 'علبة التوصيل (Domino)'}
               </span>
             </DockButton>
           </DockSection>
 
           <DockCameraRail
-            label="زوايا الكاميرا والوحدات"
-            options={PRESET_BUTTONS.map((btn) => ({
+            locale={locale}
+            label={commonCopy.cameraAnglesLabel}
+            options={presetButtons.map((btn) => ({
               id: btn.id,
               label: btn.label,
               testId: `lube-preset-${btn.id}`,

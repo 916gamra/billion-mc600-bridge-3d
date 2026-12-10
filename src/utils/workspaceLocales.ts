@@ -18,17 +18,48 @@ export interface WorkspaceLocalesState {
 }
 
 export const WORKSPACE_LOCALES_STORAGE_KEY = 'billion_h485_workspace_locales_v1';
+export const GLOBAL_LOCALE_STORAGE_KEY = 'billion_h485_global_locale_v2';
 
 export const DEFAULT_WORKSPACE_LOCALES: WorkspaceLocalesState = {
   armoire: 'ar',
   machine: 'ar',
-  cabling: 'fr',
+  cabling: 'ar',
   subAssembly: 'ar',
 };
 
 function parseLocale(raw: unknown, fallback: AppLocale): AppLocale {
   if (raw === 'fr' || raw === 'ar') return raw;
   return fallback;
+}
+
+export function resolveInitialGlobalLocale(): AppLocale {
+  if (typeof window === 'undefined') return 'ar';
+  try {
+    const rawGlobal = window.localStorage.getItem(GLOBAL_LOCALE_STORAGE_KEY);
+    if (rawGlobal === 'fr' || rawGlobal === 'ar') return rawGlobal;
+    const raw = window.localStorage.getItem(WORKSPACE_LOCALES_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<Record<LocalePageKey, unknown>>;
+      if (parsed.armoire === 'fr' || parsed.machine === 'fr') return 'fr';
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'ar';
+}
+
+export function persistGlobalLocale(locale: AppLocale): void {
+  persistCablingLocale(locale);
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(GLOBAL_LOCALE_STORAGE_KEY, locale);
+    window.localStorage.setItem(
+      WORKSPACE_LOCALES_STORAGE_KEY,
+      JSON.stringify(setAllWorkspaceLocales(locale)),
+    );
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function resolveInitialWorkspaceLocales(): WorkspaceLocalesState {
@@ -45,6 +76,10 @@ export function resolveInitialWorkspaceLocales(): WorkspaceLocalesState {
   }
 
   try {
+    const rawGlobal = window.localStorage.getItem(GLOBAL_LOCALE_STORAGE_KEY);
+    if (rawGlobal === 'fr' || rawGlobal === 'ar') {
+      return setAllWorkspaceLocales(rawGlobal);
+    }
     const raw = window.localStorage.getItem(WORKSPACE_LOCALES_STORAGE_KEY);
     if (!raw) {
       return {

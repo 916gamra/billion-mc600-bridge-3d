@@ -46,44 +46,31 @@ import {
   BakeliteScrewSceneController,
 } from '../three/bakeliteScrewScene';
 
+import {
+  BAKELITE_SCREW_PHASES_I18N,
+  BAKELITE_SCREW_PRESETS_I18N,
+  SUB_ASSEMBLY_COMMON_I18N,
+  SUB_ASSEMBLY_HEADERS_I18N,
+  localizeSubAssemblyPart,
+} from '../data/subAssembliesI18n';
+import type { AppLocale } from '../utils/workspaceLocales';
+
 interface BakeliteScrewViewProps {
+  locale?: AppLocale;
   inspectorOpen: boolean;
   onInspectorOpenChange: (open: boolean) => void;
 }
 
-const PRESET_BUTTONS: { id: BakeliteScrewCameraPresetId; label: string }[] = [
-  { id: 'ISOMETRIC', label: 'منظور 3D' },
-  { id: 'ZONES_SIDE', label: 'المناطق الثلاث' },
-  { id: 'CLAPET_CLOSEUP', label: 'مقطع الكلابيط' },
-  { id: 'OIL_JACKET', label: 'أنابيب الزيت 90°' },
-];
-
-const PHASE_OPTIONS: ReadonlyArray<{
-  id: BakeliteScrewPhase;
-  testId: string;
-  label: string;
-}> = [
-  { id: 'DOSAGE', testId: 'screw-phase-dosage', label: '1. تعمار' },
-  { id: 'INJECTION', testId: 'screw-phase-injection', label: '2. حقن' },
-  { id: 'MAINTIEN', testId: 'screw-phase-maintien', label: '3. ضغط' },
-  { id: 'PURGE_AIR', testId: 'screw-phase-purge', label: '4. تفريغ' },
-  { id: 'EJECTION', testId: 'screw-phase-ejection', label: '5. قذف' },
-];
-
-const PHASE_LABELS: Record<BakeliteScrewPhase, string> = {
-  IDLE: 'توقف / استعداد',
-  DOSAGE: 'تعمار وتلدين (Dosage)',
-  INJECTION: 'حقن داخل القالب (Injection)',
-  MAINTIEN: 'ضغط مستمر (Maintien)',
-  CURE_HOLD: 'تصلّب داخل القالب 175°C',
-  PURGE_AIR: 'تفريغ في الهواء (Purge à l’air)',
-  EJECTION: 'قذف بالطاردة والروسورات (Éjection)',
-};
-
 export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
+  locale = 'ar',
   inspectorOpen,
   onInspectorOpenChange,
 }) => {
+  const isFr = locale === 'fr';
+  const commonCopy = SUB_ASSEMBLY_COMMON_I18N[locale];
+  const headerCopy = SUB_ASSEMBLY_HEADERS_I18N[locale];
+  const presetButtons = BAKELITE_SCREW_PRESETS_I18N[locale];
+  const phaseCopy = BAKELITE_SCREW_PHASES_I18N[locale];
   const [phase, setPhase] = useState<BakeliteScrewPhase>('DOSAGE');
   const [autoCycle, setAutoCycle] = useState(false);
   const [cutawayOpen, setCutawayOpen] = useState(true);
@@ -156,7 +143,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
     initialPreset: 'ISOMETRIC',
     initialDrawerTab: 'INSPECT',
     inspectTab: 'INSPECT',
-    webglErrorMessage: 'تعذّر تشغيل العرض ثلاثي الأبعاد للولب الباكيليت على هذا الجهاز.',
+    webglErrorMessage: commonCopy.webglErrorGeneric,
     onInspectorOpenChange,
     onStateSync: handleStateSync,
     createController: (mountEl, initState, cbs) =>
@@ -203,21 +190,37 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
 
   const oilBandStatus =
     telemetry.thermalCureSeizure
-      ? 'خطر التصلّب النهائي (ALM-CURE)'
+      ? isFr
+        ? 'Risque Prise Chimique (ALM-CURE)'
+        : 'خطر التصلّب النهائي (ALM-CURE)'
       : cooldown50Mode
-        ? 'وضع التبريد الآمن للتوقف (50°C)'
+        ? isFr
+          ? 'Refroidissement Arrêt Sécurité (50°C)'
+          : 'وضع التبريد الآمن للتوقف (50°C)'
         : oilTempSetpointC < BAKELITE_THERMAL_LIMITS.minSafeOilC
-          ? 'بارد (< 80°C · عجن صعب)'
+          ? isFr
+            ? 'Froid (< 80°C · malaxage dur)'
+            : 'بارد (< 80°C · عجن صعب)'
           : oilTempSetpointC > BAKELITE_THERMAL_LIMITS.maxSafeOilC
-            ? 'حار (> 100°C · خطر التصلّب)'
-            : 'مثالي للباكيليت (80–100°C)';
+            ? isFr
+              ? 'Chaud (> 100°C · risque polymérisation)'
+              : 'حار (> 100°C · خطر التصلّب)'
+            : isFr
+              ? 'Nominal Bakélite (80–100°C)'
+              : 'مثالي للباكيليت (80–100°C)';
 
-  const clapetStatusArabic =
+  const clapetStatusText =
     telemetry.clapetState === 'OPEN_DOSAGE'
-      ? 'مفتوح للأمام (مرور المادة)'
+      ? isFr
+        ? 'Ouvert Avant (Passage matière)'
+        : 'مفتوح للأمام (مرور المادة)'
       : telemetry.clapetState === 'LEAKING_WORN'
-        ? 'تسريب خلفي (تآكل الكلابيط!)'
-        : 'مغلق 100% على Siège (مكبس إبرة)';
+        ? isFr
+          ? 'Fuite Arrière (Clapet usé !)'
+          : 'تسريب خلفي (تآكل الكلابيط!)'
+        : isFr
+          ? 'Étanche 100% sur Siège'
+          : 'مغلق 100% على Siège (مكبس إبرة)';
 
   return (
     <div
@@ -236,6 +239,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
       className="relative w-full h-full bg-[#0d1219]"
     >
       <StudioCanvasStage
+        locale={locale}
         canvasMountRef={canvasMountRef}
         canvasTestId="bakelite-screw-canvas-container"
         webglError={webglError}
@@ -247,38 +251,39 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
 
       {/* Organized One UI 8 Slide-Out Engineering Inspector Drawer */}
       <InspectorDrawerShell
+        locale={locale}
         open={inspectorOpen}
         onClose={() => onInspectorOpenChange(false)}
         testId="bakelite-screw-inspector"
-        ariaLabel="مفتش لولب التلدين والكلابيط المانع للرجوع"
+        ariaLabel={headerCopy.screwAria}
         widthClass="w-[412px]"
-        title="لولب الحقن والكلابيط"
-        subtitle="Bakélite Thermodur · Huile 80–100°C · Clapet Bague/Siège"
+        title={headerCopy.screwTitle}
+        subtitle={headerCopy.screwSubtitle}
         icon={<Flame className="w-4 h-4" />}
         iconToneClass="bg-orange-500/12 text-orange-700 border-orange-500/25 dark:bg-orange-500/15 dark:text-orange-300 dark:border-orange-400/25"
         activeTab={drawerTab}
         onTabChange={(id) => setDrawerTab(id as 'INSPECT' | 'PARTS' | 'PHOTOS')}
         tabs={[
-          { id: 'INSPECT', label: 'الحرارة والفحص', testId: 'screw-tab-inspect' },
-          { id: 'PARTS', label: 'المكونات', count: BAKELITE_SCREW_PARTS.length, testId: 'screw-tab-parts' },
-          { id: 'PHOTOS', label: 'المخططات', count: BAKELITE_SCREW_REFERENCE_ASSETS.length, testId: 'screw-tab-photos' },
+          { id: 'INSPECT', label: isFr ? 'Thermique & Diag.' : 'الحرارة والفحص', testId: 'screw-tab-inspect' },
+          { id: 'PARTS', label: commonCopy.tabParts, count: BAKELITE_SCREW_PARTS.length, testId: 'screw-tab-parts' },
+          { id: 'PHOTOS', label: isFr ? 'Schémas' : 'المخططات', count: BAKELITE_SCREW_REFERENCE_ASSETS.length, testId: 'screw-tab-photos' },
         ]}
       >
         {drawerTab === 'INSPECT' && (
           <>
             <InspectorSection
-              title={PHASE_LABELS[telemetry.phase]}
+              title={phaseCopy.labels[telemetry.phase]}
               meta={`${telemetry.meltTempC.toFixed(1)}°C`}
               icon={<Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />}
             >
               <div className="grid grid-cols-3 gap-2">
                 <InspectorMetricCell
-                  label="الوسادة Matelas"
+                  label={isFr ? 'Matelas' : 'الوسادة Matelas'}
                   value={`${Math.round(telemetry.meltCushionNorm * 120)} mm`}
                   valueClass="text-amber-700 dark:text-amber-300"
                 />
                 <InspectorMetricCell
-                  label="القالب 175°C"
+                  label={isFr ? 'Moule 175°C' : 'القالب 175°C'}
                   value={`${Math.round(telemetry.moldFillNorm * 100)}%`}
                   valueClass={
                     wornClapetFault && telemetry.moldFillNorm > 0.1
@@ -287,7 +292,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                   }
                 />
                 <InspectorMetricCell
-                  label="الضغط"
+                  label={isFr ? 'Pression' : 'الضغط'}
                   value={`${telemetry.hydraulicPressureBar.toFixed(0)} Bar`}
                   valueClass="text-sky-700 dark:text-sky-300"
                 />
@@ -303,8 +308,8 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                         : 'bg-amber-50 border-amber-300 text-amber-900 dark:bg-amber-500/12 dark:border-amber-400/35 dark:text-amber-100'
                   }`}
                 >
-                  <span className="font-semibold">الكلابيط (Clapet):</span>
-                  <span>{clapetStatusArabic}</span>
+                  <span className="font-semibold">Clapet :</span>
+                  <span>{clapetStatusText}</span>
                 </div>
 
                 <div
@@ -314,18 +319,20 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                       : 'bg-slate-900/[0.04] border-slate-900/[0.08] text-slate-800 dark:bg-black/25 dark:border-white/[0.07] dark:text-slate-200'
                   }`}
                 >
-                  <span className="text-slate-500 dark:text-slate-400">زيت التسخين:</span>
+                  <span className="text-slate-500 dark:text-slate-400">
+                    {isFr ? 'Huile Fourreau :' : 'زيت التسخين:'}
+                  </span>
                   <span>{oilBandStatus}</span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <InspectorMetricCell
-                    label="مضخة الزيت"
+                    label={isFr ? 'Pompe Huile' : 'مضخة الزيت'}
                     value={`${telemetry.oilFlowLpm.toFixed(1)} L/m`}
                     valueClass="text-orange-700 dark:text-orange-300"
                   />
                   <InspectorMetricCell
-                    label="دوران اللولب"
+                    label={isFr ? 'Rotation Vis' : 'دوران اللولب'}
                     value={
                       telemetry.screwMotorRpm === 0
                         ? '0 (ARRÊT)'
@@ -334,13 +341,21 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                     valueClass={telemetry.screwMotorRpm < 0 ? 'text-sky-700 dark:text-sky-300' : 'text-slate-500 dark:text-slate-400'}
                   />
                   <InspectorMetricCell
-                    label="فصل الفوهة"
-                    value={telemetry.nozzleRetracted ? 'معزول' : 'ملتصق 175°'}
+                    label={isFr ? 'Recul Buse' : 'فصل الفوهة'}
+                    value={
+                      telemetry.nozzleRetracted
+                        ? isFr
+                          ? 'Reculée'
+                          : 'معزول'
+                        : isFr
+                          ? 'Contact 175°'
+                          : 'ملتصق 175°'
+                    }
                     valueClass={telemetry.nozzleRetracted ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'}
                     ltr={false}
                   />
                   <InspectorMetricCell
-                    label="الطاردة Éjection"
+                    label={isFr ? 'Éjection' : 'الطاردة Éjection'}
                     value={`${Math.round(telemetry.ejectorNorm * 100)}%`}
                     valueClass="text-sky-700 dark:text-sky-300"
                   />
@@ -349,37 +364,41 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
 
               {telemetry.thermalCureSeizure && (
                 <div className="rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 dark:bg-rose-500/18 dark:border-rose-400/55 px-3 py-2 text-[11px] dark:text-rose-100 leading-relaxed">
-                  إنذار حرج (ALM-CURE): تجاوزت عجينة الباكيليت 116°C فتصلّبت كيميائياً
-                  داخل الأنبوب! أوقف التدوير في المكان نفسه، فعّل التبريد 50°C واخفض حرارة
-                  الزيت إلى 80–100°C مع إجراء Purge à l’air.
+                  {isFr
+                    ? 'ALM-CURE : la Bakélite a dépassé 116°C et polymérise dans le fourreau ! Arrêt rotation, activer refroidissement 50°C et Purge à l’air.'
+                    : 'إنذار حرج (ALM-CURE): تجاوزت عجينة الباكيليت 116°C فتصلّبت كيميائياً داخل الأنبوب! أوقف التدوير في المكان نفسه، فعّل التبريد 50°C واخفض حرارة الزيت إلى 80–100°C مع إجراء Purge à l’air.'}
                 </div>
               )}
 
               {wornClapetFault && (
                 <div className="rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 dark:bg-amber-500/15 dark:border-amber-400/50 px-3 py-2 text-[11px] dark:text-amber-100 leading-relaxed">
-                  عطل الكلابيط نشط: لاحظ تسريب المادة للخلف بين الـ Bague والـ Siège،
-                  وهبوط الوسادة (Matelas) حتى الصفر مع خروج القطعة ناقصة (Short-Shot ≈ 66%)!
+                  {isFr
+                    ? 'Clapet usé actif : fuite matière vers l’arrière entre Bague et Siège, chute Matelas à 0 et pièce incomplète (Short-Shot ≈ 66%) !'
+                    : 'عطل الكلابيط نشط: لاحظ تسريب المادة للخلف بين الـ Bague والـ Siège، وهبوط الوسادة (Matelas) حتى الصفر مع خروج القطعة ناقصة (Short-Shot ≈ 66%)!'}
                 </div>
               )}
             </InspectorSection>
 
-            {selectedPart ? (
-              <StudioPartInspectCard
-                title={selectedPart.arabicTitle}
-                frenchName={selectedPart.frenchName}
-                contextLabel="الدور الحراري والميكانيكي"
-                contextValue={selectedPart.thermalMechanicalRole}
-                contextValueClass="text-amber-800 dark:text-amber-200"
-                bodyText={selectedPart.spec}
-                noteTitle="توصية التشغيل والصيانة"
-                noteText={selectedPart.maintenanceNote}
-                onFocus={() => handleFocusPreset(selectedPart.cameraPreset)}
-              />
-            ) : (
+            {selectedPart ? (() => {
+              const loc = localizeSubAssemblyPart(selectedPart, locale);
+              return (
+                <StudioPartInspectCard
+                  title={loc.title}
+                  frenchName={loc.secondaryTitle}
+                  focusLabel={commonCopy.focusBtn}
+                  contextLabel={isFr ? 'Rôle Thermique & Mécanique' : 'الدور الحراري والميكانيكي'}
+                  contextValue={selectedPart.thermalMechanicalRole}
+                  contextValueClass="text-amber-800 dark:text-amber-200"
+                  bodyText={loc.spec}
+                  noteTitle={commonCopy.maintenanceNoteTitle}
+                  noteText={loc.note}
+                  onFocus={() => handleFocusPreset(selectedPart.cameraPreset)}
+                />
+              );
+            })() : (
               <InspectorSection>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  انقر على أي جزء في المجسم ثلاثي الأبعاد (القمع، الأنبوب، لفائف النحاس،
-                  اللولب، الكلابيط الذهبي، أو القالب الساخن) لعرض شرحه الهندسي.
+                  {commonCopy.clickToInspectHint}
                 </p>
               </InspectorSection>
             )}
@@ -388,10 +407,15 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
 
         {drawerTab === 'PARTS' && (
           <InspectorSection
-            title={`المكونات المعيارية للولب (${BAKELITE_SCREW_PARTS.length} أجزاء)`}
+            title={
+              isFr
+                ? `Organes Vis (${BAKELITE_SCREW_PARTS.length})`
+                : `المكونات المعيارية للولب (${BAKELITE_SCREW_PARTS.length} أجزاء)`
+            }
             icon={<Box className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />}
           >
             <StudioPartsList
+              locale={locale}
               parts={BAKELITE_SCREW_PARTS}
               selectedPartId={selectedPartId}
               activeClassName="bg-orange-500/14 border border-orange-500/45 text-orange-950 dark:bg-orange-500/18 dark:border-orange-400/50 dark:text-orange-100"
@@ -415,7 +439,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
         {drawerTab === 'PHOTOS' && (
           <InspectorSection
             testId="screw-reference-photos"
-            title="المخططات المرجعية المحلية (Offline)"
+            title={isFr ? 'Schémas Référence (Offline)' : 'المخططات المرجعية المحلية (Offline)'}
             icon={<ImageIcon className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />}
           >
             <div className="grid grid-cols-2 gap-2.5">
@@ -437,7 +461,8 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
 
       {/* Unified Bottom Interactive Bakelite Plasticizing Control Dock */}
       <UnifiedControlDock
-        title="مختبر لولب الباكيليت والكلابيط (Vis + Clapet)"
+        locale={locale}
+        title={headerCopy.screwDockTitle}
         icon={<Flame className="w-3.5 h-3.5" />}
         accentClass="text-amber-700 dark:text-amber-300"
         collapsed={dockCollapsed}
@@ -466,7 +491,7 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
       >
         <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-2">
           <DockSection
-            label="مراحل الحقن والمحاكاة"
+            label={isFr ? 'Phases d’injection & Simulation' : 'مراحل الحقن والمحاكاة'}
             icon={<Play className="w-3.5 h-3.5" />}
             accentClass="text-amber-700 dark:text-amber-300"
           >
@@ -484,12 +509,20 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
               }}
             >
               <Play className="w-3.5 h-3.5" />
-              <span>{autoCycle ? 'دورة أوتو ON' : 'دورة كاملة'}</span>
+              <span>
+                {isFr
+                  ? autoCycle
+                    ? 'Cycle Auto ON'
+                    : 'Cycle Complet'
+                  : autoCycle
+                    ? 'دورة أوتو ON'
+                    : 'دورة كاملة'}
+              </span>
             </DockButton>
 
             <StudioSegmentedCapsules
-              ariaLabel="مراحل لولب الباكيليت"
-              options={PHASE_OPTIONS}
+              ariaLabel={isFr ? 'Phases vis Bakélite' : 'مراحل لولب الباكيليت'}
+              options={phaseCopy.options}
               activeId={phase}
               onSelect={handleSetPhase}
             />
@@ -500,12 +533,20 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
               variant={nozzleRetracted ? 'success' : 'default'}
               onClick={() => setNozzleRetracted((v) => !v)}
             >
-              <span>{nozzleRetracted ? 'Recul Buse: معزولة' : 'Recul Buse: ملتصقة'}</span>
+              <span>
+                {isFr
+                  ? nozzleRetracted
+                    ? 'Recul Buse : Isolée'
+                    : 'Recul Buse : Contact'
+                  : nozzleRetracted
+                    ? 'Recul Buse: معزولة'
+                    : 'Recul Buse: ملتصقة'}
+              </span>
             </DockButton>
           </DockSection>
 
           <DockSection
-            label="المقاطع والأعطال"
+            label={isFr ? 'Coupes & Défauts' : 'المقاطع والأعطال'}
             icon={<Scissors className="w-3.5 h-3.5" />}
             accentClass="text-sky-700 dark:text-sky-300"
           >
@@ -516,7 +557,15 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
               onClick={() => setCutawayOpen((v) => !v)}
             >
               <Scissors className="w-3.5 h-3.5" />
-              <span>{cutawayOpen ? 'مقطع مفتوح' : 'مغلق'}</span>
+              <span>
+                {isFr
+                  ? cutawayOpen
+                    ? 'Coupe Ouverte'
+                    : 'Fermé'
+                  : cutawayOpen
+                    ? 'مقطع مفتوح'
+                    : 'مغلق'}
+              </span>
             </DockButton>
 
             <DockButton
@@ -545,7 +594,15 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                 });
               }}
             >
-              <span>{cooldown50Mode ? 'تبريد 50°C ON' : 'تبريد 50°C'}</span>
+              <span>
+                {isFr
+                  ? cooldown50Mode
+                    ? 'Refroid. 50°C ON'
+                    : 'Refroid. 50°C'
+                  : cooldown50Mode
+                    ? 'تبريد 50°C ON'
+                    : 'تبريد 50°C'}
+              </span>
             </DockButton>
 
             <DockButton
@@ -555,7 +612,15 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
               onClick={() => setWornClapetFault((v) => !v)}
             >
               <AlertTriangle className="w-3.5 h-3.5" />
-              <span>{wornClapetFault ? 'استبدال الكلابيط' : 'تآكل الكلابيط'}</span>
+              <span>
+                {isFr
+                  ? wornClapetFault
+                    ? 'Changer Clapet'
+                    : 'Clapet Usé'
+                  : wornClapetFault
+                    ? 'استبدال الكلابيط'
+                    : 'تآكل الكلابيط'}
+              </span>
             </DockButton>
 
             <DockButton
@@ -574,14 +639,22 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                 });
               }}
             >
-              <span>{idleSpinFault ? 'إيقاف الخطر!' : 'تدوير في مكانه'}</span>
+              <span>
+                {isFr
+                  ? idleSpinFault
+                    ? 'Stop Danger !'
+                    : 'Rotation Sur Place'
+                  : idleSpinFault
+                    ? 'إيقاف الخطر!'
+                    : 'تدوير في مكانه'}
+              </span>
             </DockButton>
           </DockSection>
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-2">
           <DockSection
-            label="ضبط الحرارة والضغط المعاكس"
+            label={isFr ? 'Réglage Huile & Contre-Pression' : 'ضبط الحرارة والضغط المعاكس'}
             icon={<Sliders className="w-3.5 h-3.5" />}
             accentClass="text-orange-700 dark:text-orange-300"
           >
@@ -590,8 +663,8 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                 compact
                 id="screw-oil-temp-slider"
                 testId="screw-oil-temp-slider"
-                label="حرارة الزيت (80–100°C)"
-                ariaLabel="درجة حرارة زيت تسخين الأسطوانة"
+                label={isFr ? 'Temp. Huile (80–100°C)' : 'حرارة الزيت (80–100°C)'}
+                ariaLabel={isFr ? 'Température huile chauffage' : 'درجة حرارة زيت تسخين الأسطوانة'}
                 icon={<Thermometer className="w-3.5 h-3.5" />}
                 readout={`${oilTempSetpointC}°C`}
                 readoutTone={
@@ -620,8 +693,8 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
                 compact
                 id="screw-backpressure-slider"
                 testId="screw-backpressure-slider"
-                label="الضغط المعاكس"
-                ariaLabel="الضغط المعاكس أثناء التعمار"
+                label={isFr ? 'Contre-Pression' : 'الضغط المعاكس'}
+                ariaLabel={isFr ? 'Contre-pression dosage' : 'الضغط المعاكس أثناء التعمار'}
                 icon={<Sliders className="w-3.5 h-3.5" />}
                 readout={`${backPressureBar} Bar`}
                 min={5}
@@ -639,8 +712,9 @@ export const BakeliteScrewView: React.FC<BakeliteScrewViewProps> = ({
           </DockSection>
 
           <DockCameraRail
-            label="زوايا الكاميرا والوحدات"
-            options={PRESET_BUTTONS.map((btn) => ({
+            locale={locale}
+            label={commonCopy.cameraAnglesLabel}
+            options={presetButtons.map((btn) => ({
               id: btn.id,
               label: btn.label,
               testId: `screw-preset-${btn.id}`,

@@ -57,6 +57,7 @@ import {
   CablingSpreadsheetTab,
   SpreadsheetFilters,
 } from './CablingSpreadsheetTab';
+import { CABLING_WORKSPACE_I18N } from '../data/cablingI18n';
 
 export type CablingWorkspaceTab = 'COMPONENT' | 'SPREADSHEET' | 'AUDIT';
 
@@ -103,6 +104,7 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
   onJumpToMachine,
 }) => {
   const isAr = locale === 'ar';
+  const copy = CABLING_WORKSPACE_I18N[locale];
   const catalog = useMemo(() => getEditableCablingCatalog(), []);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -388,19 +390,19 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
               [
                 {
                   id: 'COMPONENT',
-                  label: isAr ? 'حسب المكوّن' : 'Par Composant',
+                  label: copy.tabComponent,
                   icon: Cpu,
                   testId: 'cabling-mode-component',
                 },
                 {
                   id: 'SPREADSHEET',
-                  label: isAr ? 'الجدول السريع' : 'Tableau',
+                  label: copy.tabSpreadsheet,
                   icon: Table2,
                   testId: 'cabling-mode-spreadsheet',
                 },
                 {
                   id: 'AUDIT',
-                  label: isAr ? 'العقد والتدقيق' : 'Nœuds & Audit',
+                  label: copy.tabAudit,
                   icon: ShieldCheck,
                   testId: 'cabling-mode-audit',
                 },
@@ -442,17 +444,11 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
           <div className="flex flex-wrap items-center gap-1.5">
             <span
               data-testid="ws-empty-ref-badge"
-              title={
-                isAr
-                  ? 'الخزانة 3D في وضع المحرر تبقى خالية من أسلاك المرجع مع حفظ المرجع كاملاً لوضع الخزانة 3D.'
-                  : "L'armoire 3D reste vierge dans l'éditeur ; les 89 fils de référence restent préservés pour le mode Armoire 3D."
-              }
+              title={copy.subtitle}
               className="h-8 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 bg-emerald-500/12 border border-emerald-500/35 text-emerald-800 dark:bg-emerald-400/15 dark:border-emerald-400/35 dark:text-emerald-200 whitespace-nowrap"
             >
               <EyeOff className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {isAr ? 'خزانة فارغة · 0 مرجع' : 'Armoire vierge · 0 réf.'}
-              </span>
+              <span>{copy.emptyCabinetBadge}</span>
             </span>
 
             <button
@@ -471,15 +467,7 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
               ) : (
                 <Play className="w-3.5 h-3.5" />
               )}
-              <span>
-                {isAr
-                  ? simulationRunning
-                    ? 'إيقاف'
-                    : 'محاكاة'
-                  : simulationRunning
-                    ? 'Pause'
-                    : 'Simuler'}
-              </span>
+              <span>{simulationRunning ? copy.pauseSim : copy.playSim}</span>
             </button>
 
             <button
@@ -648,13 +636,7 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
                 <Maximize2 className="w-3.5 h-3.5" />
               )}
               <span className="hidden sm:inline">
-                {isAr
-                  ? fullscreenTable
-                    ? 'إظهار 3D'
-                    : 'توسيع الجدول'
-                  : fullscreenTable
-                    ? 'Vue 3D'
-                    : 'Agrandir'}
+                {fullscreenTable ? copy.collapseTable : copy.expandTable}
               </span>
             </button>
           </div>
@@ -771,39 +753,34 @@ export const CablingWorkspaceView: React.FC<CablingWorkspaceViewProps> = ({
             {cablingDoc.links.length > 0 &&
               (confirmClearAll ? (
                 <span className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDocumentChange(createEmptyCablingDocument());
+                        setConfirmClearAll(false);
+                        showToast('ok', copy.toastResetDone);
+                      }}
+                      className="text-rose-700 dark:text-rose-300 font-bold underline cursor-pointer"
+                    >
+                      {copy.confirmResetBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearAll(false)}
+                      className="text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                    >
+                      {copy.cancelBtn}
+                    </button>
+                  </span>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => {
-                      onDocumentChange(createEmptyCablingDocument());
-                      setConfirmClearAll(false);
-                      showToast(
-                        'ok',
-                        isAr
-                          ? 'تم مسح جميع الروابط المخصصة.'
-                          : 'Toutes les liaisons personnalisées ont été effacées.',
-                      );
-                    }}
-                    className="text-rose-700 dark:text-rose-300 font-bold underline cursor-pointer"
+                    onClick={() => setConfirmClearAll(true)}
+                    className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
                   >
-                    {isAr ? 'تأكيد المسح' : 'Confirmer'}
+                    {copy.resetBtn}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClearAll(false)}
-                    className="text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
-                  >
-                    {isAr ? 'إلغاء' : 'Annuler'}
-                  </button>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmClearAll(true)}
-                  className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
-                >
-                  {isAr ? 'تفريغ الجدول' : 'Vider'}
-                </button>
-              ))}
+                ))}
           </div>
         </div>
 

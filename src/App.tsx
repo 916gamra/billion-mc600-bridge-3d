@@ -63,13 +63,8 @@ import {
 } from './utils/workspaceNotice';
 import {
   AppLocale,
-  LocalePageKey,
-  WorkspaceLocalesState,
-  getLocaleForWorkspace,
-  persistWorkspaceLocales,
-  resolveInitialWorkspaceLocales,
-  setAllWorkspaceLocales,
-  toggleWorkspacePageLocale,
+  persistGlobalLocale,
+  resolveInitialGlobalLocale,
 } from './utils/workspaceLocales';
 import {
   CabinetTargetRef,
@@ -207,26 +202,22 @@ export default function App() {
   );
   const [cablingPickSlot, setCablingPickSlot] = useState<CablingPickSlot>(null);
   const [cablingFullscreenTable, setCablingFullscreenTable] = useState(false);
-  const [workspaceLocales, setWorkspaceLocales] = useState<WorkspaceLocalesState>(
-    () => resolveInitialWorkspaceLocales(),
+  const [globalLocale, setGlobalLocale] = useState<AppLocale>(() =>
+    resolveInitialGlobalLocale(),
   );
 
   useEffect(() => {
-    persistWorkspaceLocales(workspaceLocales);
-  }, [workspaceLocales]);
+    persistGlobalLocale(globalLocale);
+  }, [globalLocale]);
 
-  const activeLocale = getLocaleForWorkspace(workspaceLocales, activeWorkspace);
-  const armoireLocale = workspaceLocales.armoire;
-  const machineLocale = workspaceLocales.machine;
-  const cablingLocale = workspaceLocales.cabling;
-  const subAssemblyLocale = workspaceLocales.subAssembly;
-
-  const handleTogglePageLocale = useCallback((page: LocalePageKey) => {
-    setWorkspaceLocales((prev) => toggleWorkspacePageLocale(prev, page));
-  }, []);
+  const activeLocale = globalLocale;
+  const armoireLocale = globalLocale;
+  const machineLocale = globalLocale;
+  const cablingLocale = globalLocale;
+  const subAssemblyLocale = globalLocale;
 
   const handleSetAllLocales = useCallback((nextLocale: AppLocale) => {
-    setWorkspaceLocales(setAllWorkspaceLocales(nextLocale));
+    setGlobalLocale(nextLocale);
   }, []);
 
   const [liveIoOpen, setLiveIoOpen] = useState(false);
@@ -827,8 +818,7 @@ export default function App() {
     ],
   );
 
-  const liveIoModalLocale: AppLocale =
-    activeWorkspace === 'MACHINE' ? machineLocale : armoireLocale;
+  const liveIoModalLocale: AppLocale = globalLocale;
   const machineCycleHint = formatMachineStatusText(
     machineLiveSnapshot,
     machineLiveControl,
@@ -884,6 +874,7 @@ export default function App() {
     <div
       data-testid="armoire-app"
       data-ui-theme={uiTheme}
+      data-global-locale={globalLocale}
       data-active-workspace={activeWorkspace}
       data-cycle-step={cycleState.step}
       data-cycle-status={cycleState.status}
@@ -1045,6 +1036,7 @@ export default function App() {
           ) : activeWorkspace === 'LUBE_PUMP' ? (
             <div className="absolute inset-0 w-full h-full">
               <LubricationPumpView
+                locale={subAssemblyLocale}
                 inspectorOpen={lubeInspectorOpen}
                 onInspectorOpenChange={setLubeInspectorOpen}
               />
@@ -1052,6 +1044,7 @@ export default function App() {
           ) : activeWorkspace === 'RADIAL_MOTOR' ? (
             <div className="absolute inset-0 w-full h-full">
               <RadialMotorView
+                locale={subAssemblyLocale}
                 inspectorOpen={radialMotorInspectorOpen}
                 onInspectorOpenChange={setRadialMotorInspectorOpen}
               />
@@ -1059,6 +1052,7 @@ export default function App() {
           ) : activeWorkspace === 'BAKELITE_SCREW' ? (
             <div className="absolute inset-0 w-full h-full">
               <BakeliteScrewView
+                locale={subAssemblyLocale}
                 inspectorOpen={bakeliteScrewInspectorOpen}
                 onInspectorOpenChange={setBakeliteScrewInspectorOpen}
               />
@@ -1066,6 +1060,7 @@ export default function App() {
           ) : activeWorkspace === 'HYDRAULIC_CENTRAL' ? (
             <div className="absolute inset-0 w-full h-full">
               <HydraulicCentralView
+                locale={subAssemblyLocale}
                 inspectorOpen={hydraulicCentralInspectorOpen}
                 onInspectorOpenChange={setHydraulicCentralInspectorOpen}
               />
@@ -1073,6 +1068,7 @@ export default function App() {
           ) : activeWorkspace === 'DISTRIBUTOR' ? (
             <div className="absolute inset-0 w-full h-full">
               <DistributorView
+                locale={subAssemblyLocale}
                 inspectorOpen={distributorInspectorOpen}
                 onInspectorOpenChange={setDistributorInspectorOpen}
               />
@@ -1080,6 +1076,7 @@ export default function App() {
           ) : (
             <div className="absolute inset-0 w-full h-full">
               <OilThermoregulatorView
+                locale={subAssemblyLocale}
                 inspectorOpen={oilThermoInspectorOpen}
                 onInspectorOpenChange={setOilThermoInspectorOpen}
               />
@@ -1115,8 +1112,6 @@ export default function App() {
         onChangeCameraSensitivity={handleChangeCameraSensitivity}
         onResetCameraSensitivity={handleResetCameraSensitivity}
         activeLocale={activeLocale}
-        workspaceLocales={workspaceLocales}
-        onTogglePageLocale={handleTogglePageLocale}
         onSetAllLocales={handleSetAllLocales}
         onOpenLiveIo={handleOpenLiveIo}
       />

@@ -1271,6 +1271,8 @@ export function buildRadialPistonMotorAssembly(
     false,
   );
   b5Bracket.position.set(0.2, 0.16, 0);
+  b5Bracket.userData.sensorXvCode = 'XV-15';
+  b5Bracket.userData.junctionBoxId = 'JB-02';
 
   const b5Probe = addMesh(
     distHousingGroup,
@@ -1281,6 +1283,8 @@ export function buildRadialPistonMotorAssembly(
     false,
   );
   b5Probe.position.set(0.23, 0.13, 0);
+  b5Probe.userData.sensorXvCode = 'XV-15';
+  b5Probe.userData.junctionBoxId = 'JB-02';
 
   const b5LedMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -1299,6 +1303,8 @@ export function buildRadialPistonMotorAssembly(
     false,
   );
   b5LedCap.position.set(0.23, 0.195, 0);
+  b5LedCap.userData.sensorXvCode = 'XV-15';
+  b5LedCap.userData.junctionBoxId = 'JB-02';
 
   // ═══════════════════════════════════════════════════════════════════════════
   // 5. SUB-PART HIGHLIGHT & LIVE KINEMATIC / HYDRAULIC PRESSURE UPDATE

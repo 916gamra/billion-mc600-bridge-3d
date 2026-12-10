@@ -1982,14 +1982,14 @@ function createLrs350FaceplateTexture(
   ctx.fillText('请务必做好接地保护', 0, 42);
   ctx.restore();
 
-  // 5. Lower Perforated Horizontal Cooling Louvers (matching photo)
-  const louverY0 = toV(-0.56);
+  // 5. Lower Perforated Horizontal Cooling Louvers (compact band above nameplate)
+  const louverY0 = toV(-0.42);
   for (let row = 0; row < 3; row++) {
-    const ly = louverY0 + row * 28;
+    const ly = louverY0 + row * 24;
     for (const lx of [toU(-0.68), toU(0.08)]) {
       ctx.fillStyle = '#1e293b';
       ctx.beginPath();
-      ctx.roundRect(lx, ly, toW(0.6), 17, 8);
+      ctx.roundRect(lx, ly, toW(0.6), 14, 7);
       ctx.fill();
       ctx.strokeStyle = '#64748b';
       ctx.lineWidth = 2;
@@ -1997,53 +1997,106 @@ function createLrs350FaceplateTexture(
     }
   }
 
-  // 6. Authentic Bottom "MW MEAN WELL LRS-350-24" High-Contrast Silver Nameplate
-  const npX = toU(-0.92);
-  const npY = toV(-0.83);
-  const npW = toW(1.84);
-  const npH = toH(0.32);
-  ctx.fillStyle = '#cbd5e1';
+  // 6. Authentic Bottom "MW MEAN WELL LRS-350-24" High-Contrast Silver Nameplate + Ruled Terminal Legend
+  // Starts at ly = -0.64 and ends at ly = -1.16 (strictly above the physical barrier strip at -1.18)
+  const npX = toU(-0.94);
+  const npY = toV(-0.64);
+  const npW = toW(1.88);
+  const npH = toH(0.52);
+  ctx.fillStyle = '#d5dde6';
   ctx.fillRect(npX, npY, npW, npH);
   ctx.strokeStyle = '#1e293b';
   ctx.lineWidth = 4;
   ctx.strokeRect(npX, npY, npW, npH);
 
-  // Red MW Logo Box
+  // Red MW Logo Box & Compliance Marks (left column)
   ctx.fillStyle = '#b91c1c';
-  ctx.fillRect(npX + 18, npY + 14, 78, 40);
+  ctx.fillRect(npX + 16, npY + 14, 78, 38);
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 30px "IBM Plex Mono", sans-serif';
+  ctx.font = '900 28px "IBM Plex Mono", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('MW', npX + 57, npY + 35);
+  ctx.fillText('MW', npX + 55, npY + 34);
 
   ctx.fillStyle = '#111827';
-  ctx.font = '900 28px "IBM Plex Mono", sans-serif';
+  ctx.font = '900 26px "IBM Plex Mono", sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('CE UK', npX + 18, npY + 86);
+  ctx.fillText('CE UK', npX + 16, npY + 78);
   ctx.font = 'bold 20px "IBM Plex Mono", sans-serif';
-  ctx.fillText('CA', npX + 76, npY + 112);
+  ctx.fillText('CA', npX + 74, npY + 104);
 
-  // Model & Electrical Ratings
+  // Model & Electrical Ratings (middle/right of upper nameplate)
   ctx.fillStyle = '#0f172a';
   ctx.font = '900 32px "IBM Plex Mono", monospace';
-  ctx.fillText('LRS-350-24', npX + 195, npY + 34);
+  ctx.fillText('LRS-350-24', npX + 184, npY + 32);
   ctx.font = 'bold 20px "IBM Plex Mono", monospace';
-  ctx.fillText('INPUT : 100-120V~ 6.8A / 200-240V~ 3.4A', npX + 195, npY + 68);
-  ctx.fillStyle = '#0f172a';
+  ctx.fillText('INPUT : 100-120V~ 6.8A / 200-240V~ 3.4A', npX + 184, npY + 66);
   ctx.font = '900 23px "IBM Plex Mono", monospace';
-  ctx.fillText('OUTPUT: 24V ⎓ 14.6A (350.4W)', npX + 195, npY + 98);
+  ctx.fillText('OUTPUT: 24V ⎓ 14.6A (350.4W)', npX + 184, npY + 98);
 
-  // +V ADJ & DC OK legend
-  ctx.fillStyle = '#334155';
-  ctx.font = 'bold 17px "IBM Plex Mono", monospace';
-  ctx.fillText('+V ADJ   DC OK', npX + 18, npY + 138);
-
-  // 7. Bottom 9-Screw Terminal Legend Strip aligned 1:1 with comp.pins!
-  const termBarY = toV(-1.14);
-  const termBarH = toH(0.11);
+  // DC OK badge positioned at far-right top corner of nameplate (clear of LED & screws)
   ctx.fillStyle = '#0f172a';
-  ctx.fillRect(npX, termBarY, npW, termBarH);
+  ctx.font = 'bold 17px "IBM Plex Mono", monospace';
+  ctx.fillText('DC OK', npX + npW - 118, npY + 32);
+
+  // 7. Authentic Ruled Terminal Strip Grid (1:1 aligned directly above the 9 terminal screws!)
+  const gridTop = toV(-0.96);
+  const gridMid = toV(-1.06);
+  const gridBot = toV(-1.16);
+  const groupBarH = gridMid - gridTop;
+  const pinBarH = gridBot - gridMid;
+
+  // Group cells matching MEAN WELL LRS-350-24 real sticker:
+  // [+V ADJ] | [ +V (3 screws) ] | [ -V (3 screws) ] | [ ⏚ PE ] | [ N ] | [ L ]
+  const groupCells: Array<{
+    x0: number;
+    x1: number;
+    label: string;
+    bg: string;
+    fg: string;
+  }> = [
+    { x0: -0.94, x1: -0.81, label: '+V ADJ', bg: '#cbd5e1', fg: '#0f172a' },
+    { x0: -0.81, x1: -0.27, label: '+V', bg: '#fef08a', fg: '#854d0e' },
+    { x0: -0.27, x1: 0.27, label: '-V', bg: '#e2e8f0', fg: '#0f172a' },
+    { x0: 0.27, x1: 0.45, label: '⏚', bg: '#dcfce7', fg: '#166534' },
+    { x0: 0.45, x1: 0.63, label: 'N', bg: '#dbeafe', fg: '#1e3a8a' },
+    { x0: 0.63, x1: 0.85, label: 'L', bg: '#fee2e2', fg: '#991b1b' },
+  ];
+
+  for (const cell of groupCells) {
+    const cx0 = toU(cell.x0);
+    const cw = toU(cell.x1) - cx0;
+    ctx.fillStyle = cell.bg;
+    ctx.fillRect(cx0, gridTop, cw, groupBarH);
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(cx0, gridTop, cw, groupBarH);
+
+    ctx.fillStyle = cell.fg;
+    ctx.font = cell.label === '+V ADJ'
+      ? '900 15px "IBM Plex Mono", monospace'
+      : '900 24px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(cell.label, cx0 + cw / 2, gridTop + groupBarH * 0.52);
+  }
+
+  // Individual dark terminal header strip directly over each physical screw (1..9)
+  const stripLeft = toU(-0.81);
+  const stripW = toU(0.85) - stripLeft;
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(stripLeft, gridMid, stripW, pinBarH);
+
+  // Subtle trimmer rotation arrow in left +V ADJ lower cell
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(toU(-0.875), gridMid + pinBarH * 0.52, 11, Math.PI * 0.9, Math.PI * 2.15);
+  ctx.stroke();
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 14px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('+', toU(-0.845), gridMid + pinBarH * 0.54);
 
   for (const pin of comp.pins) {
     const cx = toU(pin.offset[0]);
@@ -2056,9 +2109,9 @@ function createLrs350FaceplateTexture(
             ? '#f87171'
             : pin.code === 'AC N'
               ? '#60a5fa'
-              : '#cbd5e1';
+              : '#e2e8f0';
     ctx.fillStyle = color;
-    ctx.font = 'bold 21px "IBM Plex Mono", monospace';
+    ctx.font = '900 20px "IBM Plex Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const shortLbl = pin.code.startsWith('+V')
@@ -2066,11 +2119,11 @@ function createLrs350FaceplateTexture(
       : pin.code.startsWith('-V')
         ? '-V'
         : pin.code === 'PE ⏚'
-          ? '⏚'
+          ? 'PE⏚'
           : pin.code === 'AC N'
             ? 'N'
             : 'L';
-    ctx.fillText(shortLbl, cx, termBarY + termBarH * 0.52);
+    ctx.fillText(shortLbl, cx, gridMid + pinBarH * 0.54);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -3277,30 +3330,30 @@ export function buildCabinetHardware(
         group.add(spoke);
       }
 
-      // 3. Bottom Recessed Black 9-Screw Terminal Barrier Strip
+      // 3. Bottom Recessed Black 9-Screw Terminal Barrier Strip (top edge at -1.18, strictly below nameplate legend)
       const lrsBotBarrier = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(1.74, 0.18, 0.18)),
+        trackGeo(new THREE.BoxGeometry(1.74, 0.16, 0.18)),
         blackBarrierMat,
       );
       lrsBotBarrier.position.set(0, -1.26, sz / 2 - 0.02);
       group.add(lrsBotBarrier);
 
-      // 4. Brass +V ADJ Potentiometer & Dual-State Green DC OK / Red Fault Protection LED
+      // 4. Brass +V ADJ Potentiometer (far left below +V ADJ cell) & Dual-State DC OK LED (far right next to DC OK badge)
       const vAdj = new THREE.Mesh(
         trackGeo(new THREE.CylinderGeometry(0.044, 0.044, 0.045, 12)),
         emcCopperMat,
       );
       vAdj.rotation.x = Math.PI / 2;
-      vAdj.position.set(-0.76, -1.03, sz / 2 + 0.026);
+      vAdj.position.set(-0.875, -1.22, sz / 2 + 0.028);
       group.add(vAdj);
 
-      // Dark bezel collar around LRS-350-24 DC OK / Overload Protection LED for crisp visibility
+      // Dark bezel collar around LRS-350-24 DC OK / Overload Protection LED placed beside top-right DC OK label
       const dcOkBezel = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.072, 0.076, 0.022, 16)),
+        trackGeo(new THREE.CylinderGeometry(0.062, 0.066, 0.022, 16)),
         blackBarrierMat,
       );
       dcOkBezel.rotation.x = Math.PI / 2;
-      dcOkBezel.position.set(-0.56, -1.03, sz / 2 + 0.022);
+      dcOkBezel.position.set(0.87, -0.71, sz / 2 + 0.022);
       group.add(dcOkBezel);
 
       const dcOkMat = trackMat(
@@ -3312,11 +3365,11 @@ export function buildCabinetHardware(
         }),
       );
       const dcOkLed = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.054, 0.054, 0.032, 16)),
+        trackGeo(new THREE.CylinderGeometry(0.046, 0.046, 0.032, 16)),
         dcOkMat,
       );
       dcOkLed.rotation.x = Math.PI / 2;
-      dcOkLed.position.set(-0.56, -1.03, sz / 2 + 0.032);
+      dcOkLed.position.set(0.87, -0.71, sz / 2 + 0.032);
       group.add(dcOkLed);
       ledMeshes.set('dc_ok', dcOkMat);
     } else if (isPlc) {
@@ -4607,7 +4660,7 @@ export function buildCabinetHardware(
 
     // --- 6. Interactive 3D Terminal Pins, Screws & Precision Status LEDs ---
     const glandCollarGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.074, 0.12, 12));
-    const lrsDividerGeo = trackGeo(new THREE.BoxGeometry(0.016, 0.18, 0.19));
+    const lrsDividerGeo = trackGeo(new THREE.BoxGeometry(0.016, 0.16, 0.19));
     const cjxWellGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.068, 0.04, 14));
     const cjxScrewGeo = trackGeo(new THREE.CylinderGeometry(0.042, 0.042, 0.055, 12));
     const dpxLugScrewGeo = trackGeo(new THREE.CylinderGeometry(0.058, 0.058, 0.09, 6));

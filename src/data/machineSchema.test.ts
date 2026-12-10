@@ -40,7 +40,7 @@ import {
   solveRadialPistonMotor,
 } from '../three/assemblies/radialPistonMotorKinematics';
 
-test('defines all 3 independent kinematic groups with 21 sub-assemblies including Bakelite valves, réglettes, field sensors, YV coils, and oil boiler', () => {
+test('defines all 3 independent kinematic groups with 23 sub-assemblies including plunger_lock_cylinder, rear_enclosure, Bakelite valves, réglettes, field sensors, YV coils, and oil boiler', () => {
   const ids = MACHINE_GROUPS.map((g) => g.id);
   assert.deepEqual(ids, ['baseGroup', 'clampingGroup', 'injectionGroup']);
   for (const id of ids) {
@@ -48,10 +48,13 @@ test('defines all 3 independent kinematic groups with 21 sub-assemblies includin
     assert.ok(parts.length >= 3, `Expected >= 3 assemblies in ${id}`);
   }
 
-  assert.equal(MACHINE_PARTS.length, 21);
+  assert.equal(MACHINE_PARTS.length, 23);
   const uniqueIds = new Set(MACHINE_PARTS.map((p) => p.id));
   assert.equal(uniqueIds.size, MACHINE_PARTS.length);
 
+  assert.ok(findMachinePartById('rear_enclosure'));
+  assert.ok(findMachinePartById('plunger_lock_cylinder'));
+  assert.ok(findMachinePartById('toggle_mechanism'));
   assert.ok(findMachinePartById('injection_valves'));
   assert.ok(findMachinePartById('injection_reglettes'));
   assert.ok(findMachinePartById('field_sensors'));

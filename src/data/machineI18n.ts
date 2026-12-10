@@ -164,15 +164,28 @@ export const MACHINE_PART_FR: Record<
   },
   safety_doors: {
     specFr:
-      'Portes coulissantes Rouge BILLION · Vitres polycarbonate · Double sécurité : LS1–LS4 (X00/X01/X15/X16) + Distributeur hydraulique à came mécanique',
+      'Porte avant Rouge BILLION à grande vitre · Porte arrière asymétrique carénage sombre + verrou maintenance · Rails acier fixes & 4 galets coulissants/porte · Double sécurité LS1–LS4 & came hydraulique',
     bakeliteRoleFr:
-      'Sécurité redondante : l’ouverture relâche mécaniquement le distributeur à came et coupe l’hydraulique même en cas de défaut automate.',
+      'Sécurité redondante : guidage fluide sur galets et rails fixes, et l’ouverture de la porte avant relâche le distributeur à came pour couper l’hydraulique.',
     kinematicRoleFr:
-      'Portes avant/arrière coulissantes (ou masquables pour inspection) actionnant la came mécanique.',
+      'Portes et galets coulissent (ou se masquent) tandis que les rails acier restent fixés sur le bâti.',
     phase2ReadyNoteFr:
       'Couplées aux fins de course X00/X01 (avant) et X15/X16 (arrière) + matrice Live I/O MC600AM.',
     maintenancePointsFr: [
-      'Contrôler quotidiennement le coulissement et les contacts LS1–LS4 / came hydraulique.',
+      'Contrôler quotidiennement les galets coulissants, la propreté des rails et les contacts LS1–LS4.',
+    ],
+  },
+  rear_enclosure: {
+    specFr:
+      'Capotage complet en tôle gris anthracite (#222730) couvrant l’arrière du vérin plongeur 140T et le flanc arrière avec deux capots supérieurs BILLION',
+    bakeliteRoleFr:
+      'Protège opérateurs et organes arrière contre projections d’huile et chaleur tout en laissant un accès dégagé à l’accumulateur N2, boîtes JB-04..06 et porte arrière.',
+    kinematicRoleFr:
+      'Carénage fixe sur châssis, masquable indépendamment des portes de sécurité.',
+    phase2ReadyNoteFr:
+      'Bouton dédié « Masquer Carénage Arrière » permettant d’inspecter librement le vérin 140T ou les portes.',
+    maintenancePointsFr: [
+      'Vérifier mensuellement la fixation des tôles arrière et le dégagement avec la porte coulissante arrière.',
     ],
   },
   moving_platen: {
@@ -188,18 +201,32 @@ export const MACHINE_PART_FR: Record<
       'Graisser les 8 graisseurs du plateau mobile (avant/arrière) toutes les 300h au MOBILUX EP1.',
     ],
   },
+  plunger_lock_cylinder: {
+    specFr:
+      'Vérin Plongeur arrière 140T (YV4/YV18) à purgeurs d’air · Palier joints bronze · Piston chromé Ø0,46 & plaque de poussée 4 bagues · Clapet anti-retour piloté',
+    bakeliteRoleFr:
+      'Applique la force de verrouillage 140T après dépliage FC1 et maintient la pression 160 Bar (BP03) via le clapet piloté pour interdire tout décollement pendant l’injection.',
+    kinematicRoleFr:
+      'Translate solidairement avec la plaque de poussée et porte les contacteurs mobiles FC_VER / FC_DEVER face à la Barre L fixe.',
+    phase2ReadyNoteFr:
+      'Sélectionnable indépendamment de la genouillère V ; lié à YV4/YV18, BP03, FC_VER, FC_DEVER et FC2.',
+    maintenancePointsFr: [
+      'Contrôler l’étanchéité des joints bronze du plongeur, purger l’air et vérifier le clapet piloté toutes les 300h.',
+      'Tester mensuellement le fin de course sécurité FC2 avant sortie des joints.',
+    ],
+  },
   toggle_mechanism: {
     specFr:
-      'Vérin d’approche rapide (YV3/YV10) + Genouillère V jusqu’à FC1 · Vérin Plongeur 140T avec purgeurs d’air · Barre L réglable 4 vis entre FC_VER (gauche) & FC_DEVER (droite) · Clapet piloté · BP03 (160 Bar) · FC2',
+      'Vérin d’approche rapide (YV3/YV10) · Bras de genouillère V forgés & axe central · Fin de course direct ZCP21 (FC1)',
     bakeliteRoleFr:
-      'Cinématique inversée : la Barre L est fixe sur le sommier tandis que FC_VER et FC_DEVER voyagent avec le plongeur. Attention : si Barre L > +12 mm, le recul incomplet provoque un écrasement mécanique avant FC1 (BP03 = 0 Bar) !',
+      'Déplie rapidement le plateau mobile jusqu’à l’alignement complet FC1 ; si la Barre L est trop avancée (+12 mm), le choc mécanique survient avant FC1 sans surveillance BP03.',
     kinematicRoleFr:
-      'Séquence fermeture YV3→FC1→YV4→FC_VER/BP03 et ouverture YV18→FC_DEVER→YV10 avec alarmes ALM-TOGGLE-CRUSH / FC2 / X14.',
+      'Sous-ensemble indépendant pour le vérin d’approche rapide et les bras articulés en V jusqu’à FC1.',
     phase2ReadyNoteFr:
-      'Réglage d’or Barre L : genouillère dépliée à FC1 avec jeu 2–5 mm, avance lente plongeur jusqu’à 160 Bar BP03, puis positionnement de la Barre L au contact de FC_VER.',
+      'Réglage d’or Barre L : genouillère dépliée à FC1 avec jeu 2–5 mm, puis réglage 4 vis au contact de FC_VER.',
     maintenancePointsFr: [
-      'Graisser tous les axes de genouillère (repères 6, 8–10) au MOBILUX EP1 toutes les 300h.',
-      'À chaque changement de moule, régler la Barre L via la bride 4 vis et vérifier FC_VER / FC_DEVER.',
+      'Graisser les axes de genouillère et le plateau d’embiellage (repères 6, 8–10) au MOBILUX EP1 toutes les 300h.',
+      'À chaque changement de moule, vérifier l’alignement FC1 et la bride 4 vis de la Barre L.',
     ],
   },
   bakelite_mold: {

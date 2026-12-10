@@ -3,6 +3,7 @@ import {
   MACHINE_DIMENSIONS as D,
   MachinePartId,
 } from '../data/machineSchema';
+import type { JunctionBoxId } from '../data/machineSensorWiring';
 import { WORLD_BOUNDS_CONFIGS } from './worldBounds';
 
 import { solveHydroMechanicalClamping } from './assemblies/hydroMechanicalKinematics';
@@ -65,6 +66,7 @@ export interface MachineBuildResult {
 
   // Phase-2/3 kinematic & inspection sub-groups
   safetyDoorsGroup: THREE.Group;
+  rearEnclosureGroup: THREE.Group;
   frontSafetyDoor: THREE.Group;
   rearSafetyDoor: THREE.Group;
   movingPlatenGroup: THREE.Group;
@@ -1042,6 +1044,15 @@ export function buildBillionMachine(
     return mesh;
   };
 
+  const tagSensorMesh = (
+    mesh: THREE.Object3D,
+    xvCode: string,
+    junctionBoxId: JunctionBoxId,
+  ) => {
+    mesh.userData.sensorXvCode = xvCode;
+    mesh.userData.junctionBoxId = junctionBoxId;
+  };
+
   const rootGroup = new THREE.Group();
   rootGroup.name = 'BILLION_H_485_140_Machine';
 
@@ -1753,6 +1764,7 @@ export function buildBillionMachine(
     sensorBodyDarkMat,
   );
   sectorielBox.position.set(0, 0.24, 0);
+  tagSensorMesh(sectorielBox, 'XV-25', 'JB-03');
   suctionValveGroup.add(sectorielBox);
 
   const sectorielDomeMat = trackMat(
@@ -1771,6 +1783,7 @@ export function buildBillionMachine(
     false,
   );
   sectorielDome.position.set(0, 0.325, 0);
+  tagSensorMesh(sectorielDome, 'XV-25', 'JB-03');
   suctionValveGroup.add(sectorielDome);
 
   // Bloc de pompe (world ~2.43, 0.94, 0.60): Limiteur de pression général + Clapet anti-retour + Filtre HP + Électrovanne mise à vide + Pressostat
@@ -2080,6 +2093,7 @@ export function buildBillionMachine(
     sensorBodyDarkMat,
   );
   sightFrame.position.set(0.76, 0.5, 1.01);
+  tagSensorMesh(sightFrame, 'XV-26', 'JB-03');
   oilTankGroup.add(sightFrame);
 
   for (const by of [0.71, 0.29]) {
@@ -2090,6 +2104,7 @@ export function buildBillionMachine(
       false,
     );
     sgHexBolt.position.set(0.76, by, 1.045);
+    tagSensorMesh(sgHexBolt, 'XV-26', 'JB-03');
     oilTankGroup.add(sgHexBolt);
   }
 
@@ -2100,6 +2115,7 @@ export function buildBillionMachine(
     false,
   );
   oilColumn.position.set(0.76, 0.49, 1.035);
+  tagSensorMesh(oilColumn, 'XV-26', 'JB-03');
   oilTankGroup.add(oilColumn);
 
   const sgThermoCapillary = makeMesh(
@@ -2109,6 +2125,7 @@ export function buildBillionMachine(
     false,
   );
   sgThermoCapillary.position.set(0.76, 0.48, 1.038);
+  tagSensorMesh(sgThermoCapillary, 'XV-26', 'JB-03');
   oilTankGroup.add(sgThermoCapillary);
 
   // Integrated PT100 Temperature Sonde & NO->NC Level Contact Box beside SG-127
@@ -2119,6 +2136,7 @@ export function buildBillionMachine(
     false,
   );
   sgContactBox.position.set(0.91, 0.68, 1.01);
+  tagSensorMesh(sgContactBox, 'XV-26', 'JB-03');
   oilTankGroup.add(sgContactBox);
 
   const sgContactLed = makeMesh(
@@ -2128,6 +2146,7 @@ export function buildBillionMachine(
     false,
   );
   sgContactLed.position.set(0.91, 0.68, 1.055);
+  tagSensorMesh(sgContactLed, 'XV-26', 'JB-03');
   oilTankGroup.add(sgContactLed);
 
   // Dedicated PT100 Immersion Thermal Probe (`XV-31 · SONDE_HUILE`):
@@ -2439,6 +2458,7 @@ export function buildBillionMachine(
     false,
   );
   filterInternalBladderMesh.position.set(1.22, 0.59, 1.12);
+  tagSensorMesh(filterInternalBladderMesh, 'XV-27', 'JB-03');
   oilTankGroup.add(filterInternalBladderMesh);
 
   const filterBypassPoppet = makeMesh(
@@ -2457,6 +2477,7 @@ export function buildBillionMachine(
     false,
   );
   filterInternalFcSwitch.position.set(1.24, 0.67, 1.11);
+  tagSensorMesh(filterInternalFcSwitch, 'XV-27', 'JB-03');
   oilTankGroup.add(filterInternalFcSwitch);
 
   // --- 1E. Side Hydraulic Distribution Manifold (الموزع الكبير · 6 Double-Solenoid CETOP 4/3 Stations) ---
@@ -2497,12 +2518,17 @@ export function buildBillionMachine(
     manifoldGroup.add(leg);
   }
 
-  // Top compression collar bosses matching the 7 exact rigid pipe risers in machinePipingAssembly.ts (z_local=+0.14, y_local=+0.26)
-  // Includes YV8 (-1.77) & YV9 (-1.61) for the Twin Carriage-Shift Cylinders (`Vérins d'approche pontet / BUSE`)
+  // Top compression collar bosses matching the 9 rigid pipe risers in machinePipingAssembly.ts
+  // Stations 1–5 use z_local=+0.14; Station 6 (YV14/YV15 Éjecteur) uses z_local=-0.06 to clear sysGauge cleanly!
   const topBossGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.032, 0.036, 0.032, 6));
   for (const bx of [-0.67, -0.49, -0.19, -0.01, 0.18, 0.34, 0.53]) {
     const boss = makeMesh('hydraulic_manifold', topBossGeo, manifoldBrassMat, false);
     boss.position.set(bx, 0.26, 0.14);
+    manifoldGroup.add(boss);
+  }
+  for (const bx of [0.62, 0.78]) {
+    const boss = makeMesh('hydraulic_manifold', topBossGeo, manifoldBrassMat, false);
+    boss.position.set(bx, 0.26, -0.06);
     manifoldGroup.add(boss);
   }
 
@@ -2835,6 +2861,7 @@ export function buildBillionMachine(
     sensorMetalMat,
   );
   prsHex.position.set(-0.74, 0.32, 0.04);
+  tagSensorMesh(prsHex, 'XV-24', 'JB-03');
   manifoldGroup.add(prsHex);
   const prsDin = makeMesh(
     'field_sensors',
@@ -2842,17 +2869,20 @@ export function buildBillionMachine(
     dinPlugMat,
   );
   prsDin.position.set(-0.74, 0.42, 0.04);
+  tagSensorMesh(prsDin, 'XV-24', 'JB-03');
   manifoldGroup.add(prsDin);
 
   // BP01 (Pression générale 1), BP02 (Pression de gava), BP03 (Contrôle verrouillage) pressure switches
   const bpGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.036, 0.036, 0.13, 12));
   const bpCapGeo = trackGeo(tracker, new THREE.BoxGeometry(0.05, 0.052, 0.05));
   for (const bx of [0.14, 0.3, 0.46]) {
-    const bpStem = makeMesh('manifold_solenoids', bpGeo, sensorMetalMat, false);
+    const bpStem = makeMesh('field_sensors', bpGeo, sensorMetalMat, false);
     bpStem.position.set(bx, 0.31, -0.02);
+    tagSensorMesh(bpStem, 'XV-23', 'JB-03');
     manifoldGroup.add(bpStem);
-    const bpCap = makeMesh('manifold_solenoids', bpCapGeo, sensorBodyDarkMat, false);
+    const bpCap = makeMesh('field_sensors', bpCapGeo, sensorBodyDarkMat, false);
     bpCap.position.set(bx, 0.39, -0.02);
+    tagSensorMesh(bpCap, 'XV-23', 'JB-03');
     manifoldGroup.add(bpCap);
   }
 
@@ -3018,7 +3048,7 @@ export function buildBillionMachine(
     }
   }
 
-  // --- 1I. BILLION Red Sliding Safety Doors (Front & Rear) ---
+  // --- 1I. Asymmetric BILLION Safety Doors, Stationary Slide Rails, Roller Carriages & Charcoal Rear Enclosure ---
   const safetyDoorsGroup = new THREE.Group();
   safetyDoorsGroup.name = 'SafetyDoorsGroup';
   baseGroup.add(safetyDoorsGroup);
@@ -3033,10 +3063,25 @@ export function buildBillionMachine(
     roughness: 0.35,
     metalness: 0.78,
   });
+  const doorChromeSlideMat = createPartMat('safety_doors', {
+    color: 0xe2e8f0,
+    roughness: 0.14,
+    metalness: 0.94,
+  });
+  const doorRollerBronzeMat = createPartMat('safety_doors', {
+    color: 0xd97706,
+    roughness: 0.24,
+    metalness: 0.86,
+  });
   const doorHandleMat = createPartMat('safety_doors', {
     color: 0x0f172a,
     roughness: 0.55,
     metalness: 0.25,
+  });
+  const rearDoorCladdingMat = createPartMat('safety_doors', {
+    color: 0x222730,
+    roughness: 0.52,
+    metalness: 0.28,
   });
   const polycarbonateMat = createPartMat('safety_doors', {
     color: 0xbfe6ff,
@@ -3048,43 +3093,122 @@ export function buildBillionMachine(
     side: THREE.DoubleSide,
   });
 
-  // Top & bottom stationary guide rails spanning the clamping bay
+  // Stationary top & bottom C-channel rails + chrome guide shafts anchored directly onto baseGroup
+  // (stay permanently mounted when sliding doors open or hide!)
   const railSpan = 5.45;
   const railCenterX = -2.4;
+  const topSlideRodGeo = trackGeo(
+    tracker,
+    new THREE.CylinderGeometry(0.02, 0.02, railSpan, 14).rotateZ(Math.PI / 2),
+  );
+  const botSlideRodGeo = trackGeo(
+    tracker,
+    new THREE.CylinderGeometry(0.018, 0.018, railSpan, 12).rotateZ(Math.PI / 2),
+  );
   for (const side of [-1, 1]) {
     const railZ = side * D.safetyDoorZ;
     const topRail = makeMesh(
       'safety_doors',
-      trackGeo(tracker, new THREE.BoxGeometry(railSpan, 0.08, 0.09)),
+      trackGeo(tracker, new THREE.BoxGeometry(railSpan, 0.085, 0.1)),
       doorRailMat,
       false,
     );
-    topRail.position.set(railCenterX, D.axisY + 1.18, railZ);
-    safetyDoorsGroup.add(topRail);
+    topRail.position.set(railCenterX, D.axisY + 1.21, railZ);
+    baseGroup.add(topRail);
+
+    const topSlideRod = makeMesh(
+      'safety_doors',
+      topSlideRodGeo,
+      doorChromeSlideMat,
+      false,
+    );
+    topSlideRod.position.set(railCenterX, D.axisY + 1.155, railZ);
+    baseGroup.add(topSlideRod);
 
     const botRail = makeMesh(
       'safety_doors',
-      trackGeo(tracker, new THREE.BoxGeometry(railSpan, 0.08, 0.09)),
+      trackGeo(tracker, new THREE.BoxGeometry(railSpan, 0.075, 0.1)),
       doorRailMat,
       false,
     );
-    botRail.position.set(railCenterX, D.baseTopY + 0.06, railZ);
-    safetyDoorsGroup.add(botRail);
+    botRail.position.set(railCenterX, D.baseTopY + 0.055, railZ);
+    baseGroup.add(botRail);
+
+    const botSlideRod = makeMesh(
+      'safety_doors',
+      botSlideRodGeo,
+      doorChromeSlideMat,
+      false,
+    );
+    botSlideRod.position.set(railCenterX, D.baseTopY + 0.105, railZ);
+    baseGroup.add(botSlideRod);
   }
 
-  const buildSlidingDoorLeaf = (name: string, zPos: number): THREE.Group => {
+  // Rear stationary upper rail support brackets bolting the rear rail cleanly onto the frame
+  const rearRailGussetGeo = trackGeo(tracker, new THREE.BoxGeometry(0.11, 0.08, 0.18));
+  for (const gx of [-4.95, -2.45, 0.05]) {
+    const gusset = makeMesh('safety_doors', rearRailGussetGeo, doorRailMat, false);
+    gusset.position.set(gx, D.axisY + 1.21, -D.safetyDoorZ + 0.09);
+    baseGroup.add(gusset);
+  }
+
+  // Signature BILLION Red top protective header hood anchored on baseGroup along front rail
+  const doorHeaderTrim = makeMesh(
+    'safety_doors',
+    trackGeo(tracker, new THREE.BoxGeometry(railSpan, 0.075, 0.12)),
+    billionRedMat,
+    false,
+  );
+  doorHeaderTrim.position.set(railCenterX, D.axisY + 1.285, D.safetyDoorZ);
+  baseGroup.add(doorHeaderTrim);
+
+  // Reusable 4-carriage linear roller assembly (`منزلقات الأبواب`) mounted inside each door leaf
+  const topBogieBlockGeo = trackGeo(tracker, new THREE.BoxGeometry(0.22, 0.08, 0.09));
+  const botSlipperBlockGeo = trackGeo(tracker, new THREE.BoxGeometry(0.18, 0.065, 0.09));
+  const rollerSheaveGeo = trackGeo(
+    tracker,
+    new THREE.CylinderGeometry(0.03, 0.03, 0.032, 14).rotateX(Math.PI / 2),
+  );
+  const attachDoorRollerCarriages = (
+    door: THREE.Group,
+    doorW: number,
+    doorBotY: number,
+    doorTopY: number,
+  ) => {
+    const xOffsets = [-doorW * 0.5 + 0.28, doorW * 0.5 - 0.28];
+    for (const cx of xOffsets) {
+      // Top heavy dual-sheave roller carriage (`منزلقة علوية`) engaging topSlideRod
+      const topBogie = makeMesh('safety_doors', topBogieBlockGeo, doorRailMat, false);
+      topBogie.position.set(cx, doorTopY + 0.03, 0);
+      door.add(topBogie);
+      for (const sx of [-0.058, 0.058]) {
+        const wheel = makeMesh('safety_doors', rollerSheaveGeo, doorRollerBronzeMat, false);
+        wheel.position.set(cx + sx, doorTopY + 0.015, 0);
+        door.add(wheel);
+      }
+
+      // Bottom guide roller shoe (`منزلقة سفلية`) hugging botSlideRod
+      const botSlipper = makeMesh('safety_doors', botSlipperBlockGeo, doorRailMat, false);
+      botSlipper.position.set(cx, doorBotY - 0.015, 0);
+      door.add(botSlipper);
+      const botWheel = makeMesh('safety_doors', rollerSheaveGeo, doorRollerBronzeMat, false);
+      botWheel.position.set(cx, doorBotY - 0.015, 0);
+      door.add(botWheel);
+    }
+  };
+
+  const buildFrontOperatorDoor = (): THREE.Group => {
     const door = new THREE.Group();
-    door.name = name;
-    door.position.set(-1.35, 0, zPos);
+    door.name = 'FrontSafetyDoor';
+    door.position.set(-1.35, 0, D.safetyDoorZ);
 
     const doorW = 2.68;
-    const doorBotY = D.baseTopY + 0.1;
+    const doorBotY = D.baseTopY + 0.12;
     const doorTopY = D.axisY + 1.14;
     const doorH = doorTopY - doorBotY;
     const frameW = 0.22;
     const depth = 0.065;
 
-    // Top & bottom red steel rails
     const topBar = makeMesh(
       'safety_doors',
       trackGeo(tracker, new THREE.BoxGeometry(doorW, frameW, depth)),
@@ -3101,7 +3225,6 @@ export function buildBillionMachine(
     botBar.position.set(0, doorBotY + (frameW + 0.12) * 0.5, 0);
     door.add(botBar);
 
-    // Left & right red stiles
     const innerH = doorH - frameW - (frameW + 0.12);
     const innerCenterY = doorBotY + frameW + 0.12 + innerH * 0.5;
     for (const sx of [-1, 1]) {
@@ -3114,13 +3237,10 @@ export function buildBillionMachine(
       door.add(stile);
     }
 
-    // Clear polycarbonate viewing pane
+    // Wide front polycarbonate operator viewing pane
     const pane = makeMesh(
       'safety_doors',
-      trackGeo(
-        tracker,
-        new THREE.BoxGeometry(doorW - frameW * 2, innerH, 0.018),
-      ),
+      trackGeo(tracker, new THREE.BoxGeometry(doorW - frameW * 2, innerH, 0.018)),
       polycarbonateMat,
       false,
       false,
@@ -3128,33 +3248,255 @@ export function buildBillionMachine(
     pane.position.set(0, innerCenterY, 0);
     door.add(pane);
 
-    // Ergonomic black vertical grab handle on outer face
-    const outSign = Math.sign(zPos);
+    // Ergonomic black vertical grab handle on outer front face
     const handle = makeMesh(
       'safety_doors',
-      trackGeo(tracker, new THREE.CylinderGeometry(0.026, 0.026, 0.48, 12)),
+      trackGeo(tracker, new THREE.CylinderGeometry(0.026, 0.026, 0.52, 12)),
       doorHandleMat,
       false,
     );
-    handle.position.set(doorW * 0.5 - 0.11, innerCenterY, outSign * 0.09);
+    handle.position.set(doorW * 0.5 - 0.11, innerCenterY, 0.09);
     door.add(handle);
 
+    // Striker flange on right edge engaging FrontDoorMechanicalCamValve & LS1/LS3
+    const striker = makeMesh(
+      'safety_doors',
+      trackGeo(tracker, new THREE.BoxGeometry(0.12, 0.14, 0.08)),
+      doorHandleMat,
+      false,
+    );
+    striker.position.set(doorW * 0.5 - 0.08, doorBotY + 0.09, -0.05);
+    door.add(striker);
+
+    attachDoorRollerCarriages(door, doorW, doorBotY, doorTopY);
     return door;
   };
 
-  const frontSafetyDoor = buildSlidingDoorLeaf('FrontSafetyDoor', D.safetyDoorZ);
-  const rearSafetyDoor = buildSlidingDoorLeaf('RearSafetyDoor', -D.safetyDoorZ);
+  // Asymmetric Rear Maintenance Door: matte dark charcoal lower & side cladding with BILLION red border + narrower high window + flush latch
+  const buildRearMaintenanceDoor = (): THREE.Group => {
+    const door = new THREE.Group();
+    door.name = 'RearSafetyDoor';
+    door.position.set(-1.35, 0, -D.safetyDoorZ);
+
+    const doorW = 2.68;
+    const doorBotY = D.baseTopY + 0.12;
+    const doorTopY = D.axisY + 1.14;
+    const depth = 0.065;
+
+    // Red top safety header band + red outer perimeter rim
+    const topBar = makeMesh(
+      'safety_doors',
+      trackGeo(tracker, new THREE.BoxGeometry(doorW, 0.2, depth)),
+      billionRedMat,
+    );
+    topBar.position.set(0, doorTopY - 0.1, 0);
+    door.add(topBar);
+
+    // Tall solid matte-charcoal lower armor cladding panel (`doorBotY .. 2.80`)
+    const lowerPanelH = 1.12;
+    const lowerPanel = makeMesh(
+      'safety_doors',
+      trackGeo(tracker, new THREE.BoxGeometry(doorW - 0.18, lowerPanelH, depth)),
+      rearDoorCladdingMat,
+    );
+    lowerPanel.position.set(0, doorBotY + lowerPanelH * 0.5, 0);
+    door.add(lowerPanel);
+
+    // Red side trim strips flanking the charcoal body
+    for (const sx of [-1, 1]) {
+      const sideStrip = makeMesh(
+        'safety_doors',
+        trackGeo(tracker, new THREE.BoxGeometry(0.12, doorTopY - doorBotY - 0.2, depth)),
+        billionRedMat,
+      );
+      sideStrip.position.set(
+        sx * (doorW * 0.5 - 0.06),
+        doorBotY + (doorTopY - doorBotY - 0.2) * 0.5,
+        0,
+      );
+      door.add(sideStrip);
+    }
+
+    // Wide charcoal jamb mullions flanking the narrower high inspection window
+    const winH = doorTopY - 0.2 - (doorBotY + lowerPanelH);
+    const winCenterY = doorBotY + lowerPanelH + winH * 0.5;
+    const winW = 1.54;
+    const sidePadW = (doorW - 0.24 - winW) * 0.5;
+    for (const sx of [-1, 1]) {
+      const sideFill = makeMesh(
+        'safety_doors',
+        trackGeo(tracker, new THREE.BoxGeometry(sidePadW, winH, depth)),
+        rearDoorCladdingMat,
+      );
+      sideFill.position.set(sx * (winW * 0.5 + sidePadW * 0.5), winCenterY, 0);
+      door.add(sideFill);
+    }
+
+    // Narrower high polycarbonate maintenance inspection window
+    const rearPane = makeMesh(
+      'safety_doors',
+      trackGeo(tracker, new THREE.BoxGeometry(winW, winH, 0.018)),
+      polycarbonateMat,
+      false,
+      false,
+    );
+    rearPane.position.set(0, winCenterY, 0);
+    door.add(rearPane);
+
+    // Recessed flush latch pocket + dark cam bar on outer (-Z) maintenance face
+    const flushLatch = makeMesh(
+      'safety_doors',
+      trackGeo(tracker, new THREE.BoxGeometry(0.14, 0.26, 0.045)),
+      doorHandleMat,
+      false,
+    );
+    flushLatch.position.set(doorW * 0.5 - 0.22, doorBotY + lowerPanelH * 0.72, -0.048);
+    door.add(flushLatch);
+
+    attachDoorRollerCarriages(door, doorW, doorBotY, doorTopY);
+    return door;
+  };
+
+  const frontSafetyDoor = buildFrontOperatorDoor();
+  const rearSafetyDoor = buildRearMaintenanceDoor();
   safetyDoorsGroup.add(frontSafetyDoor, rearSafetyDoor);
 
-  // Signature BILLION Red top protective hood trim framing the safety door rails cleanly
-  const doorHeaderTrim = makeMesh(
-    'safety_doors',
-    trackGeo(tracker, new THREE.BoxGeometry(railSpan, 0.07, 0.11)),
-    billionRedMat,
+  // --- 1I-bis. Full Charcoal Rear Clamping Enclosure & Twin Overhead Hood Boxes (`rear_enclosure`) ---
+  // Styled after the factory Billion H-series rear dark charcoal cladding + twin top hood boxes,
+  // maintaining 100% clearance around RearSafetyDoor (z = -1.32), JB-04..JB-06 (y < 1.18),
+  // Rear Blue N2 Accumulator (y < 1.15), and Overhead Approach Cylinder Flexibles (x ∈ [-5.08, -4.68])!
+  const rearEnclosureGroup = new THREE.Group();
+  rearEnclosureGroup.name = 'RearEnclosureGroup';
+  baseGroup.add(rearEnclosureGroup);
+
+  const rearCharcoalMat = createPartMat('rear_enclosure', {
+    color: 0x222730,
+    roughness: 0.52,
+    metalness: 0.26,
+  });
+  const rearAcousticInsetMat = createPartMat('rear_enclosure', {
+    color: 0x151921,
+    roughness: 0.68,
+    metalness: 0.18,
+  });
+  const rearTrimSteelMat = createPartMat('rear_enclosure', {
+    color: 0x64748b,
+    roughness: 0.34,
+    metalness: 0.72,
+  });
+  const rearTrimRedMat = createPartMat('rear_enclosure', {
+    color: 0xb91c1c,
+    roughness: 0.36,
+    metalness: 0.2,
+  });
+
+  // 1. Continuous Rear Clamping Acoustic Housing Wall (`x ∈ [-4.95, +0.25]`, `y ∈ [1.58, 3.88]`, `z = -1.16`, strictly inside RearSafetyDoor `-1.2875` & above `JB-04..06`!)
+  const rearClampingWall = makeMesh(
+    'rear_enclosure',
+    trackGeo(tracker, new THREE.BoxGeometry(5.2, 2.3, 0.075)),
+    rearCharcoalMat,
+  );
+  rearClampingWall.position.set(-2.35, 2.73, -1.16);
+  rearEnclosureGroup.add(rearClampingWall);
+
+  // Brushed structural corner mullions + dark acoustic grille inset + red lower safety stripe on rear wall
+  for (const px of [-4.95, -2.35, 0.22]) {
+    const mullion = makeMesh(
+      'rear_enclosure',
+      trackGeo(tracker, new THREE.BoxGeometry(0.11, 2.32, 0.11)),
+      rearTrimSteelMat,
+      false,
+    );
+    mullion.position.set(px, 2.73, -1.16);
+    rearEnclosureGroup.add(mullion);
+  }
+  const rearAcousticPanel = makeMesh(
+    'rear_enclosure',
+    trackGeo(tracker, new THREE.BoxGeometry(2.1, 1.48, 0.024)),
+    rearAcousticInsetMat,
     false,
   );
-  doorHeaderTrim.position.set(railCenterX, D.axisY + 1.24, D.safetyDoorZ);
-  safetyDoorsGroup.add(doorHeaderTrim);
+  rearAcousticPanel.position.set(-3.65, 2.74, -1.202);
+  rearEnclosureGroup.add(rearAcousticPanel);
+
+  const rearLowerStripe = makeMesh(
+    'rear_enclosure',
+    trackGeo(tracker, new THREE.BoxGeometry(5.16, 0.055, 0.025)),
+    rearTrimRedMat,
+    false,
+  );
+  rearLowerStripe.position.set(-2.35, 1.66, -1.202);
+  rearEnclosureGroup.add(rearLowerStripe);
+
+  // 2. Full Wrap-Around 140T Cylinder Rear Housing (`x ∈ [-6.78, -4.95]`, `y ∈ [1.58, 3.88]`)
+  const rearCylWall = makeMesh(
+    'rear_enclosure',
+    trackGeo(tracker, new THREE.BoxGeometry(1.84, 2.3, 0.075)),
+    rearCharcoalMat,
+  );
+  rearCylWall.position.set(-5.86, 2.73, -1.14);
+  rearEnclosureGroup.add(rearCylWall);
+
+  const rearEndWall = makeMesh(
+    'rear_enclosure',
+    trackGeo(tracker, new THREE.BoxGeometry(0.085, 2.3, 2.16)),
+    rearCharcoalMat,
+  );
+  rearEndWall.position.set(-6.78, 2.73, -0.1);
+  rearEnclosureGroup.add(rearEndWall);
+
+  // Circular hydraulic inspection port cover on rear end wall (aligned with clamping centerline)
+  const rearEndPortCover = makeMesh(
+    'rear_enclosure',
+    trackGeo(tracker, new THREE.CylinderGeometry(0.32, 0.34, 0.06, 22).rotateZ(Math.PI / 2)),
+    rearTrimSteelMat,
+    false,
+  );
+  rearEndPortCover.position.set(-6.83, D.axisY, 0);
+  rearEnclosureGroup.add(rearEndPortCover);
+
+  // Front lower protective apron on left bay (`y ∈ [1.58, 2.48]`, strictly BELOW cylinder front hydraulic ports at y=2.94!)
+  const cylFrontLowerApron = makeMesh(
+    'rear_enclosure',
+    trackGeo(tracker, new THREE.BoxGeometry(1.76, 0.88, 0.075)),
+    rearCharcoalMat,
+  );
+  cylFrontLowerApron.position.set(-5.86, 2.02, 0.94);
+  rearEnclosureGroup.add(cylFrontLowerApron);
+
+  // 3. Twin Top Rectangular Charcoal Hood Boxes (`Billion H1180/300` silhouette)
+  // Left Top Hood (`x ∈ [-6.78, -5.12]`, `y ∈ [3.90, 4.40]` -> cleanly left of YV3/YV10 overhead hoses at x = -5.04/-4.86!)
+  const leftTopHood = makeMesh(
+    'rear_enclosure',
+    trackGeo(tracker, new THREE.BoxGeometry(1.66, 0.5, 2.18)),
+    rearCharcoalMat,
+  );
+  leftTopHood.position.set(-5.95, 4.15, -0.09);
+  rearEnclosureGroup.add(leftTopHood);
+
+  // Center Clamping Bay Top Hood (`x ∈ [-4.65, +0.25]` -> rear upper cornice + front upper fascia + top cross-ribs, leaving central recess clear of moving hoses & V-knuckle!)
+  const centerRearHood = makeMesh(
+    'rear_enclosure',
+    trackGeo(tracker, new THREE.BoxGeometry(4.9, 0.5, 0.72)),
+    rearCharcoalMat,
+  );
+  centerRearHood.position.set(-2.2, 4.15, -0.82);
+  rearEnclosureGroup.add(centerRearHood);
+
+  const centerFrontFasciaHood = makeMesh(
+    'rear_enclosure',
+    trackGeo(tracker, new THREE.BoxGeometry(4.9, 0.38, 0.32)),
+    rearCharcoalMat,
+  );
+  centerFrontFasciaHood.position.set(-2.2, 4.19, 0.9);
+  rearEnclosureGroup.add(centerFrontFasciaHood);
+
+  const hoodBridgeGeo = trackGeo(tracker, new THREE.BoxGeometry(0.32, 0.16, 1.48));
+  for (const bx of [-4.45, -2.25, 0.05]) {
+    const bridge = makeMesh('rear_enclosure', hoodBridgeGeo, rearTrimSteelMat, false);
+    bridge.position.set(bx, 4.34, 0.06);
+    rearEnclosureGroup.add(bridge);
+  }
 
   // --- 1J. Mounted Physical Field Sensors (LS1/LS3 Front Door, LS2/LS4 Rear Door, AD1 Clamping Ruler, AD2 Injection Ruler) ---
   const addDoorLimitSwitch = (
@@ -3163,6 +3505,8 @@ export function buildBillionMachine(
     y: number,
     z: number,
     pinCodes: [string, string],
+    xvCode: string,
+    boxId: JunctionBoxId,
   ) => {
     const swGroup = new THREE.Group();
     swGroup.name = name;
@@ -3174,6 +3518,7 @@ export function buildBillionMachine(
       trackGeo(tracker, new THREE.BoxGeometry(0.12, 0.16, 0.09)),
       sensorBodyYellowMat,
     );
+    tagSensorMesh(body, xvCode, boxId);
     swGroup.add(body);
 
     const head = makeMesh(
@@ -3182,6 +3527,7 @@ export function buildBillionMachine(
       sensorBodyDarkMat,
     );
     head.position.set(0, 0.11, 0);
+    tagSensorMesh(head, xvCode, boxId);
     swGroup.add(head);
 
     // Roller lever arm touching door cam
@@ -3193,6 +3539,7 @@ export function buildBillionMachine(
     );
     roller.rotation.x = Math.PI / 2;
     roller.position.set(-0.04, 0.16, 0);
+    tagSensorMesh(roller, xvCode, boxId);
     swGroup.add(roller);
 
     for (let idx = 0; idx < pinCodes.length; idx++) {
@@ -3213,6 +3560,7 @@ export function buildBillionMachine(
         false,
       );
       led.position.set(-0.025 + idx * 0.05, 0.02, z > 0 ? 0.05 : -0.05);
+      tagSensorMesh(led, xvCode, boxId);
       swGroup.add(led);
     }
   };
@@ -3224,6 +3572,8 @@ export function buildBillionMachine(
     D.baseTopY + 0.12,
     D.safetyDoorZ - 0.05,
     ['X00', 'X01'],
+    'XV-07',
+    'JB-01',
   );
   // Rear safety door dual switches LS2 (X15) & LS4 (X16)
   addDoorLimitSwitch(
@@ -3232,6 +3582,8 @@ export function buildBillionMachine(
     D.baseTopY + 0.12,
     -D.safetyDoorZ + 0.05,
     ['X15', 'X16'],
+    'XV-08',
+    'JB-01',
   );
 
   // Redundant Mechanical Cam Hydraulic Safety Valve (Distributeur à came) on Front Safety Door Rail
@@ -3293,6 +3645,7 @@ export function buildBillionMachine(
     rulerTrackMat,
   );
   ad1Track.position.set(-3.05, D.baseTopY + 0.16, 0.94);
+  tagSensorMesh(ad1Track, 'XV-09', 'JB-01');
   baseGroup.add(ad1Track);
 
   for (const endX of [-3.05 - ad1TrackLen * 0.5, -3.05 + ad1TrackLen * 0.5]) {
@@ -3302,6 +3655,7 @@ export function buildBillionMachine(
       sensorBodyDarkMat,
     );
     endBlk.position.set(endX, D.baseTopY + 0.16, 0.94);
+    tagSensorMesh(endBlk, 'XV-09', 'JB-01');
     baseGroup.add(endBlk);
   }
 
@@ -3314,6 +3668,7 @@ export function buildBillionMachine(
     trackGeo(tracker, new THREE.BoxGeometry(0.16, 0.11, 0.13)),
     sensorBodyYellowMat,
   );
+  tagSensorMesh(ad1WiperSlider, 'XV-09', 'JB-01');
   ad1WiperGroup.add(ad1WiperSlider);
   const ad1LinkArm = makeMesh(
     'field_sensors',
@@ -3322,6 +3677,7 @@ export function buildBillionMachine(
     false,
   );
   ad1LinkArm.position.set(0, 0.04, -0.15);
+  tagSensorMesh(ad1LinkArm, 'XV-09', 'JB-01');
   ad1WiperGroup.add(ad1LinkArm);
 
   // AD2 Linear Potentiometer Ruler mounted along rear injection carriage bed (clear of Carriage Réglette at x = 3.10..4.06)
@@ -3332,6 +3688,7 @@ export function buildBillionMachine(
     rulerTrackMat,
   );
   ad2Track.position.set(4.79, D.baseTopY + 0.24, 0.94);
+  tagSensorMesh(ad2Track, 'XV-16', 'JB-02');
   baseGroup.add(ad2Track);
 
   const ad2WiperGroup = new THREE.Group();
@@ -3343,6 +3700,7 @@ export function buildBillionMachine(
     trackGeo(tracker, new THREE.BoxGeometry(0.15, 0.11, 0.13)),
     sensorBodyYellowMat,
   );
+  tagSensorMesh(ad2WiperSlider, 'XV-16', 'JB-02');
   ad2WiperGroup.add(ad2WiperSlider);
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -3447,12 +3805,25 @@ export function buildBillionMachine(
     movingPlatenGroup.add(brk);
   }
 
-  // Twin Stationary Hydraulic Brass Ports (YV14 Sortie / YV15 Rentrée) atop fixed cylinder barrel
+  // Twin Stationary Hydraulic Brass Ports + Machined 90° Elbows (YV14 Sortie / YV15 Rentrée) atop fixed cylinder barrel
   const ejPortGeo = trackGeo(tracker, new THREE.CylinderGeometry(0.026, 0.026, 0.07, 8));
+  const ejElbowBlockGeo = trackGeo(tracker, new THREE.BoxGeometry(0.048, 0.048, 0.048));
+  const ejElbowHexGeo = trackGeo(
+    tracker,
+    new THREE.CylinderGeometry(0.022, 0.022, 0.056, 6).rotateX(Math.PI / 2),
+  );
   for (const px of [-0.88, -0.6]) {
     const port = makeMesh('ejector_unit', ejPortGeo, bronzeBushingMat, false);
     port.position.set(px, 0.145, 0);
     movingPlatenGroup.add(port);
+
+    const elbowBlk = makeMesh('ejector_unit', ejElbowBlockGeo, bronzeBushingMat, false);
+    elbowBlk.position.set(px, 0.195, 0);
+    movingPlatenGroup.add(elbowBlk);
+
+    const elbowHex = makeMesh('ejector_unit', ejElbowHexGeo, bronzeBushingMat, false);
+    elbowHex.position.set(px, 0.195, 0.036);
+    movingPlatenGroup.add(elbowHex);
   }
 
   // Twin Stationary Machined Bronze Platen Bushing Sleeves (`Fourreaux`) at y = ±0.17 where ONLY chrome push-rods pass through platen!
@@ -3519,6 +3890,7 @@ export function buildBillionMachine(
     sensorBodyYellowMat,
   );
   x14Body.position.set(-0.54, -0.22, 0.28);
+  tagSensorMesh(x14Body, 'XV-06', 'JB-01');
   movingPlatenGroup.add(x14Body);
 
   const x14LedMat = trackMat(
@@ -3538,6 +3910,7 @@ export function buildBillionMachine(
     false,
   );
   x14Led.position.set(-0.54, -0.19, 0.325);
+  tagSensorMesh(x14Led, 'XV-06', 'JB-01');
   movingPlatenGroup.add(x14Led);
 
   // --- 2C. Split Bakelite Mold (Thermal Insulation Plates + Tasseaux + Internal Ejector Battery + Return Springs) ---
@@ -5530,6 +5903,7 @@ export function buildBillionMachine(
     clampingGroup,
     injectionGroup,
     safetyDoorsGroup,
+    rearEnclosureGroup,
     frontSafetyDoor,
     rearSafetyDoor,
     movingPlatenGroup,

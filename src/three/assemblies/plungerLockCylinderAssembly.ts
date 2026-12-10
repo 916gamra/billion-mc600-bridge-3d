@@ -229,43 +229,43 @@ export function buildPlungerLockCylinderAssembly(
     return m;
   };
 
-  // Materials
-  const castSteelMat = registerMat('toggle_mechanism', {
+  // Materials — isolated per MachinePartId so selecting the 140T plunger never bleeds into toggle_mechanism or field_sensors!
+  const castSteelMat = registerMat('plunger_lock_cylinder', {
     color: 0x334155,
     roughness: 0.38,
     metalness: 0.78,
   });
-  const machinedSteelMat = registerMat('toggle_mechanism', {
+  const machinedSteelMat = registerMat('plunger_lock_cylinder', {
     color: 0x4b5b70,
     roughness: 0.28,
     metalness: 0.84,
   });
-  const bronzeSealMat = registerMat('toggle_mechanism', {
+  const bronzeSealMat = registerMat('plunger_lock_cylinder', {
     color: 0xd97706,
     roughness: 0.25,
     metalness: 0.86,
   });
-  const chromeRamMat = registerMat('toggle_mechanism', {
+  const chromeRamMat = registerMat('plunger_lock_cylinder', {
     color: 0xeff5fc,
     roughness: 0.11,
     metalness: 0.96,
   });
-  const wiperSealMat = registerMat('toggle_mechanism', {
+  const wiperSealMat = registerMat('plunger_lock_cylinder', {
     color: 0x111827,
     roughness: 0.72,
     metalness: 0.12,
   });
-  const cautionRedMat = registerMat('toggle_mechanism', {
+  const cautionRedMat = registerMat('plunger_lock_cylinder', {
     color: 0xdc2626,
     roughness: 0.35,
     metalness: 0.3,
   });
-  const valveBlockMat = registerMat('toggle_mechanism', {
+  const valveBlockMat = registerMat('plunger_lock_cylinder', {
     color: 0x1e293b,
     roughness: 0.32,
     metalness: 0.8,
   });
-  const brassFittingMat = registerMat('toggle_mechanism', {
+  const brassFittingMat = registerMat('plunger_lock_cylinder', {
     color: 0xeab308,
     roughness: 0.28,
     metalness: 0.85,
@@ -274,6 +274,36 @@ export function buildPlungerLockCylinderAssembly(
     color: 0x1e293b,
     roughness: 0.4,
     metalness: 0.65,
+  });
+  const sensorMachinedMat = registerMat('field_sensors', {
+    color: 0x4b5b70,
+    roughness: 0.28,
+    metalness: 0.84,
+  });
+  const sensorCastMat = registerMat('field_sensors', {
+    color: 0x334155,
+    roughness: 0.38,
+    metalness: 0.78,
+  });
+  const sensorChromeMat = registerMat('field_sensors', {
+    color: 0xeff5fc,
+    roughness: 0.11,
+    metalness: 0.96,
+  });
+  const sensorBrassMat = registerMat('field_sensors', {
+    color: 0xeab308,
+    roughness: 0.28,
+    metalness: 0.85,
+  });
+  const sensorBronzeMat = registerMat('field_sensors', {
+    color: 0xd97706,
+    roughness: 0.25,
+    metalness: 0.86,
+  });
+  const sensorRedMat = registerMat('field_sensors', {
+    color: 0xdc2626,
+    roughness: 0.35,
+    metalness: 0.3,
   });
 
   // Live indicator LED materials (unregistered from generic highlight so their live state color stays true)
@@ -310,7 +340,7 @@ export function buildPlungerLockCylinderAssembly(
     new THREE.CylinderGeometry(0.36, 0.36, housingLen, 30),
   );
   cylBarrelGeo.rotateZ(Math.PI / 2);
-  const cylBarrel = makeMesh('toggle_mechanism', cylBarrelGeo, castSteelMat);
+  const cylBarrel = makeMesh('plunger_lock_cylinder', cylBarrelGeo, castSteelMat);
   cylBarrel.position.set(housingMidX, D.axisY, 0);
   housingGroup.add(cylBarrel);
 
@@ -318,14 +348,14 @@ export function buildPlungerLockCylinderAssembly(
   const ribGeo = trackGeo(bag, new THREE.CylinderGeometry(0.39, 0.39, 0.08, 28));
   ribGeo.rotateZ(Math.PI / 2);
   for (const rx of [housingMidX - 0.34, housingMidX + 0.34]) {
-    const rib = makeMesh('toggle_mechanism', ribGeo, machinedSteelMat, false);
+    const rib = makeMesh('plunger_lock_cylinder', ribGeo, machinedSteelMat, false);
     rib.position.set(rx, D.axisY, 0);
     housingGroup.add(rib);
   }
 
   // Heavy rear end cap + front flange bolted onto Rear Platen
   const rearCap = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     trackGeo(bag, new THREE.BoxGeometry(0.16, 0.92, 0.92)),
     machinedSteelMat,
   );
@@ -333,7 +363,7 @@ export function buildPlungerLockCylinderAssembly(
   housingGroup.add(rearCap);
 
   const frontFlange = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     trackGeo(bag, new THREE.BoxGeometry(0.13, 0.92, 0.92)),
     machinedSteelMat,
   );
@@ -350,11 +380,11 @@ export function buildPlungerLockCylinderAssembly(
   nutGeo.rotateZ(Math.PI / 2);
   for (const sy of [-0.36, 0.36]) {
     for (const sz of [-0.36, 0.36]) {
-      const bolt = makeMesh('toggle_mechanism', tieBoltGeo, chromeRamMat, false);
+      const bolt = makeMesh('plunger_lock_cylinder', tieBoltGeo, chromeRamMat, false);
       bolt.position.set(housingMidX, D.axisY + sy, sz);
       housingGroup.add(bolt);
 
-      const nut = makeMesh('toggle_mechanism', nutGeo, machinedSteelMat, false);
+      const nut = makeMesh('plunger_lock_cylinder', nutGeo, machinedSteelMat, false);
       nut.position.set(D.clampingCylinderRearX - 0.1, D.axisY + sy, sz);
       housingGroup.add(nut);
     }
@@ -366,15 +396,15 @@ export function buildPlungerLockCylinderAssembly(
   const purgeCapGeo = trackGeo(bag, new THREE.CylinderGeometry(0.024, 0.024, 0.045, 12));
   const purgeNippleGeo = trackGeo(bag, new THREE.CylinderGeometry(0.011, 0.014, 0.03, 10));
   for (const px of [-6.26, -5.32]) {
-    const seat = makeMesh('toggle_mechanism', purgeSeatGeo, brassFittingMat, false);
+    const seat = makeMesh('plunger_lock_cylinder', purgeSeatGeo, brassFittingMat, false);
     seat.position.set(px, D.axisY + 0.385, 0);
     housingGroup.add(seat);
 
-    const cap = makeMesh('toggle_mechanism', purgeCapGeo, chromeRamMat, false);
+    const cap = makeMesh('plunger_lock_cylinder', purgeCapGeo, chromeRamMat, false);
     cap.position.set(px, D.axisY + 0.425, 0);
     housingGroup.add(cap);
 
-    const nipple = makeMesh('toggle_mechanism', purgeNippleGeo, brassFittingMat, false);
+    const nipple = makeMesh('plunger_lock_cylinder', purgeNippleGeo, brassFittingMat, false);
     nipple.position.set(px, D.axisY + 0.46, 0);
     housingGroup.add(nipple);
   }
@@ -387,7 +417,7 @@ export function buildPlungerLockCylinderAssembly(
   );
   glandFlangeGeo.rotateZ(Math.PI / 2);
   const glandFlange = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     glandFlangeGeo,
     bronzeSealMat,
   );
@@ -400,7 +430,7 @@ export function buildPlungerLockCylinderAssembly(
     new THREE.TorusGeometry(0.242, 0.022, 12, 28),
   );
   wiperGeo.rotateY(Math.PI / 2);
-  const wiperRing = makeMesh('toggle_mechanism', wiperGeo, wiperSealMat, false);
+  const wiperRing = makeMesh('plunger_lock_cylinder', wiperGeo, wiperSealMat, false);
   wiperRing.position.set(C.sealGlandFrontX + 0.008, D.axisY, 0);
   housingGroup.add(wiperRing);
 
@@ -412,7 +442,7 @@ export function buildPlungerLockCylinderAssembly(
   glandBoltGeo.rotateZ(Math.PI / 2);
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const gb = makeMesh('toggle_mechanism', glandBoltGeo, chromeRamMat, false);
+    const gb = makeMesh('plunger_lock_cylinder', glandBoltGeo, chromeRamMat, false);
     gb.position.set(
       C.sealGlandFrontX + 0.015,
       D.axisY + Math.cos(a) * 0.295,
@@ -429,7 +459,7 @@ export function buildPlungerLockCylinderAssembly(
 
   // Machined hydraulic manifold block for Clapet anti-retour piloté (left)
   const clapetBlock = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     trackGeo(bag, new THREE.BoxGeometry(0.36, 0.22, 0.26)),
     valveBlockMat,
   );
@@ -438,7 +468,7 @@ export function buildPlungerLockCylinderAssembly(
 
   // Brass check-cartridge hex plug + pilot port tube
   const cartridgeHex = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     trackGeo(bag, new THREE.CylinderGeometry(0.052, 0.052, 0.1, 6)),
     brassFittingMat,
     false,
@@ -451,7 +481,7 @@ export function buildPlungerLockCylinderAssembly(
     new THREE.CylinderGeometry(0.026, 0.026, 0.26, 12),
   );
   for (const px of [-0.3, -0.14]) {
-    const pipe = makeMesh('toggle_mechanism', feedPipeGeo, chromeRamMat, false);
+    const pipe = makeMesh('plunger_lock_cylinder', feedPipeGeo, chromeRamMat, false);
     pipe.position.set(px, -0.16, -0.06);
     clapetGroup.add(pipe);
   }
@@ -471,7 +501,7 @@ export function buildPlungerLockCylinderAssembly(
     new THREE.MeshBasicMaterial({ map: clapetBadgeTex }),
   );
   const clapetPlaque = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     trackGeo(bag, new THREE.PlaneGeometry(0.3, 0.13)),
     clapetBadgeMat,
     false,
@@ -481,7 +511,7 @@ export function buildPlungerLockCylinderAssembly(
 
   // Glowing CLAPET LOCK LED atop the check valve
   const clapetLed = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     trackGeo(bag, new THREE.CylinderGeometry(0.034, 0.034, 0.055, 14)),
     clapetLedMat,
     false,
@@ -489,14 +519,19 @@ export function buildPlungerLockCylinderAssembly(
   clapetLed.position.set(-0.08, 0.13, 0.08);
   clapetGroup.add(clapetLed);
 
-  // Pressure Switch BP03 (Pressostat 160 Bar) with live circular dial & needle (right)
+  // Pressure Switch BP03 (Pressostat 160 Bar · XV-05) with live circular dial & needle (right)
+  const tagBp03 = (m: THREE.Object3D) => {
+    m.userData.sensorXvCode = 'XV-05';
+    m.userData.junctionBoxId = 'JB-01';
+  };
   const bp03Stem = makeMesh(
     'field_sensors',
     trackGeo(bag, new THREE.CylinderGeometry(0.042, 0.048, 0.22, 12)),
-    brassFittingMat,
+    sensorBrassMat,
     false,
   );
   bp03Stem.position.set(0.2, -0.06, 0.04);
+  tagBp03(bp03Stem);
   clapetGroup.add(bp03Stem);
 
   const bp03Body = makeMesh(
@@ -505,6 +540,7 @@ export function buildPlungerLockCylinderAssembly(
     sensorDarkMat,
   );
   bp03Body.position.set(0.2, 0.04, 0.04);
+  tagBp03(bp03Body);
   clapetGroup.add(bp03Body);
 
   // Circular Pressure Gauge Bezel facing operator (+Z)
@@ -516,10 +552,11 @@ export function buildPlungerLockCylinderAssembly(
   const gaugeBezel = makeMesh(
     'field_sensors',
     gaugeBezelGeo,
-    chromeRamMat,
+    sensorChromeMat,
     false,
   );
   gaugeBezel.position.set(0.2, 0.23, 0.09);
+  tagBp03(gaugeBezel);
   clapetGroup.add(gaugeBezel);
 
   const bp03DialTex = createBp03DialTexture(bag, maxAnisotropy);
@@ -534,6 +571,7 @@ export function buildPlungerLockCylinderAssembly(
     false,
   );
   dialFace.position.set(0.2, 0.23, 0.128);
+  tagBp03(dialFace);
   clapetGroup.add(dialFace);
 
   // Rotating live needle pivot inside BP03 dial
@@ -543,10 +581,11 @@ export function buildPlungerLockCylinderAssembly(
   const needleMesh = makeMesh(
     'field_sensors',
     trackGeo(bag, new THREE.BoxGeometry(0.014, 0.095, 0.006)),
-    cautionRedMat,
+    sensorRedMat,
     false,
   );
   needleMesh.position.set(0, 0.038, 0);
+  tagBp03(needleMesh);
   bp03NeedlePivot.add(needleMesh);
 
   // Live BP03 LED dome
@@ -557,6 +596,7 @@ export function buildPlungerLockCylinderAssembly(
     false,
   );
   bp03Led.position.set(0.35, 0.11, 0.08);
+  tagBp03(bp03Led);
   clapetGroup.add(bp03Led);
 
   // ─── 4. Stationary Over-Travel Safety Limit Switch FC2 (Authentic Telemecanique ZCY45 Roller-Lever) ───
@@ -593,7 +633,7 @@ export function buildPlungerLockCylinderAssembly(
   const fc2PedestalFoot = makeMesh(
     'field_sensors',
     trackGeo(bag, new THREE.BoxGeometry(0.22, 0.038, 0.2)),
-    machinedSteelMat,
+    sensorMachinedMat,
     false,
   );
   fc2PedestalFoot.position.set(C.fc2SwitchX, D.baseTopY + 0.019, 0.94);
@@ -602,7 +642,7 @@ export function buildPlungerLockCylinderAssembly(
   const fc2FootBoltGeo = trackGeo(bag, new THREE.CylinderGeometry(0.014, 0.014, 0.028, 6));
   for (const bx of [-0.075, 0.075]) {
     for (const bz of [-0.065, 0.065]) {
-      const fBolt = makeMesh('field_sensors', fc2FootBoltGeo, chromeRamMat, false);
+      const fBolt = makeMesh('field_sensors', fc2FootBoltGeo, sensorChromeMat, false);
       fBolt.position.set(C.fc2SwitchX + bx, D.baseTopY + 0.044, 0.94 + bz);
       housingGroup.add(fBolt);
     }
@@ -624,7 +664,7 @@ export function buildPlungerLockCylinderAssembly(
   const fc2MountingShelf = makeMesh(
     'field_sensors',
     trackGeo(bag, new THREE.BoxGeometry(0.18, 0.045, 0.22)),
-    machinedSteelMat,
+    sensorMachinedMat,
   );
   fc2MountingShelf.position.set(C.fc2SwitchX, fc2ShelfY, 0.99);
   housingGroup.add(fc2MountingShelf);
@@ -642,7 +682,7 @@ export function buildPlungerLockCylinderAssembly(
   const clampStandoff = makeMesh(
     'field_sensors',
     trackGeo(bag, new THREE.BoxGeometry(0.11, 0.22, 0.22)),
-    machinedSteelMat,
+    sensorMachinedMat,
   );
   clampStandoff.position.set(clampBracketX, lBarArmY, lBarRollerZ - 0.14);
   housingGroup.add(clampStandoff);
@@ -651,7 +691,7 @@ export function buildPlungerLockCylinderAssembly(
   const clampBase = makeMesh(
     'field_sensors',
     trackGeo(bag, new THREE.BoxGeometry(0.28, 0.2, 0.05)),
-    machinedSteelMat,
+    sensorMachinedMat,
   );
   clampBase.position.set(clampBracketX, lBarArmY, lBarRollerZ - 0.048);
   housingGroup.add(clampBase);
@@ -660,7 +700,7 @@ export function buildPlungerLockCylinderAssembly(
   const clampPlate = makeMesh(
     'field_sensors',
     trackGeo(bag, new THREE.BoxGeometry(0.28, 0.17, 0.03)),
-    castSteelMat,
+    sensorCastMat,
   );
   clampPlate.position.set(clampBracketX, lBarArmY, lBarRollerZ + 0.038);
   housingGroup.add(clampPlate);
@@ -681,7 +721,7 @@ export function buildPlungerLockCylinderAssembly(
       const washer = makeMesh(
         'field_sensors',
         clampWasherGeo,
-        brassFittingMat,
+        sensorBrassMat,
         false,
       );
       washer.position.set(
@@ -694,7 +734,7 @@ export function buildPlungerLockCylinderAssembly(
       const bolt = makeMesh(
         'field_sensors',
         clampBoltGeo,
-        chromeRamMat,
+        sensorChromeMat,
         false,
       );
       bolt.position.set(
@@ -752,7 +792,7 @@ export function buildPlungerLockCylinderAssembly(
   const lBarArm = makeMesh(
     'field_sensors',
     trackGeo(bag, new THREE.BoxGeometry(lBarArmLen, 0.056, 0.044)),
-    bronzeSealMat,
+    sensorBronzeMat,
   );
   lBarArm.position.set(lBarArmCenterX, lBarArmY, lBarRollerZ);
   lBarGroup.add(lBarArm);
@@ -775,7 +815,7 @@ export function buildPlungerLockCylinderAssembly(
       bag,
       new THREE.BoxGeometry(C.lBarTipHalfWidth * 2, lBarLegHeight, 0.052),
     ),
-    brassFittingMat,
+    sensorBrassMat,
   );
   lBarLeg.position.set(
     C.lBarTipBaseX,
@@ -790,7 +830,7 @@ export function buildPlungerLockCylinderAssembly(
     const impactCheek = makeMesh(
       'field_sensors',
       cheekStripGeo,
-      chromeRamMat,
+      sensorChromeMat,
       false,
     );
     impactCheek.position.set(
@@ -815,7 +855,7 @@ export function buildPlungerLockCylinderAssembly(
     new THREE.CylinderGeometry(0.23, 0.23, ramTotalLen, 32),
   );
   ramGeo.rotateZ(Math.PI / 2);
-  const ramMesh = makeMesh('toggle_mechanism', ramGeo, chromeRamMat);
+  const ramMesh = makeMesh('plunger_lock_cylinder', ramGeo, chromeRamMat);
   ramMesh.position.set(C.thrustPlateRearBaseX - ramTotalLen * 0.5 + 0.04, D.axisY, 0);
   plungerCarrierGroup.add(ramMesh);
 
@@ -826,7 +866,7 @@ export function buildPlungerLockCylinderAssembly(
   );
   cautionBandGeo.rotateZ(Math.PI / 2);
   const cautionBand = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     cautionBandGeo,
     cautionRedMat,
     false,
@@ -838,7 +878,7 @@ export function buildPlungerLockCylinderAssembly(
   // Spans across ALL 4 chrome tie-bars (1.64 x 1.64) so the V-Toggle train NEVER floats in air!
   const thrustPlateCenterX = C.thrustPlateRearBaseX + 0.08; // -4.48 (= rearLugBaseX)
   const thrustPlate = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     trackGeo(bag, new THREE.BoxGeometry(0.2, 1.62, 1.64)),
     castSteelMat,
   );
@@ -859,7 +899,7 @@ export function buildPlungerLockCylinderAssembly(
   for (const sy of [-D.tieBarHalfY, D.tieBarHalfY]) {
     for (const sz of [-D.tieBarHalfZ, D.tieBarHalfZ]) {
       const bushing = makeMesh(
-        'toggle_mechanism',
+        'plunger_lock_cylinder',
         guideBushingGeo,
         bronzeSealMat,
       );
@@ -869,7 +909,7 @@ export function buildPlungerLockCylinderAssembly(
       // Front & rear stepped dust-seal collars on each bronze tie-bar sleeve
       for (const cx of [-0.145, 0.145]) {
         const collar = makeMesh(
-          'toggle_mechanism',
+          'plunger_lock_cylinder',
           guideCollarGeo,
           machinedSteelMat,
           false,
@@ -886,12 +926,12 @@ export function buildPlungerLockCylinderAssembly(
     const legGeo = trackGeo(bag, new THREE.BoxGeometry(0.22, shoeDropH, 0.24));
     const padGeo = trackGeo(bag, new THREE.BoxGeometry(0.32, 0.065, 0.3));
     for (const sz of [-0.64, 0.64]) {
-      const leg = makeMesh('toggle_mechanism', legGeo, machinedSteelMat);
+      const leg = makeMesh('plunger_lock_cylinder', legGeo, machinedSteelMat);
       leg.position.set(thrustPlateCenterX, D.baseTopY + shoeDropH * 0.5, sz);
       plungerCarrierGroup.add(leg);
 
       const bronzePad = makeMesh(
-        'toggle_mechanism',
+        'plunger_lock_cylinder',
         padGeo,
         bronzeSealMat,
         false,
@@ -904,7 +944,7 @@ export function buildPlungerLockCylinderAssembly(
   // Twin Rear V-Toggle Clevis Ears bolted directly to the front face of Thrust Plate
   const earGeo = trackGeo(bag, new THREE.BoxGeometry(0.28, 0.34, 0.13));
   for (const zOff of [-0.5, 0.5]) {
-    const ear = makeMesh('toggle_mechanism', earGeo, machinedSteelMat);
+    const ear = makeMesh('plunger_lock_cylinder', earGeo, machinedSteelMat);
     ear.position.set(C.rearLugBaseX + 0.06, D.axisY, zOff);
     plungerCarrierGroup.add(ear);
   }
@@ -913,7 +953,7 @@ export function buildPlungerLockCylinderAssembly(
     new THREE.CylinderGeometry(0.076, 0.076, 1.14, 20),
   );
   rearPinGeo.rotateX(Math.PI / 2);
-  const rearPin = makeMesh('toggle_mechanism', rearPinGeo, bronzeSealMat);
+  const rearPin = makeMesh('plunger_lock_cylinder', rearPinGeo, bronzeSealMat);
   rearPin.position.set(C.rearLugBaseX, D.axisY, 0);
   plungerCarrierGroup.add(rearPin);
 
@@ -924,7 +964,7 @@ export function buildPlungerLockCylinderAssembly(
   //   - FC2 Max Piston Over-Travel (shift 0.538): cam front reaches -3.860 -> physically deflects FC2 red roller!
   const fc2CamTipBaseX = C.fc2SwitchX - C.fc2OvertravelThreshold * C.plungerMaxStroke;
   const strikerArm = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     trackGeo(bag, new THREE.BoxGeometry(0.11, 0.068, 0.28)),
     machinedSteelMat,
     false,
@@ -933,7 +973,7 @@ export function buildPlungerLockCylinderAssembly(
   plungerCarrierGroup.add(strikerArm);
 
   const strikerCam = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     trackGeo(bag, new THREE.BoxGeometry(0.14, 0.074, 0.085)),
     cautionRedMat,
     false,
@@ -1002,7 +1042,7 @@ export function buildPlungerLockCylinderAssembly(
   const dualRailStrut = makeMesh(
     'field_sensors',
     trackGeo(bag, new THREE.BoxGeometry(0.18, 0.085, 0.34)),
-    machinedSteelMat,
+    sensorMachinedMat,
   );
   dualRailStrut.position.set(thrustPlateCenterX - 0.02, dualRailY, 0.94);
   plungerCarrierGroup.add(dualRailStrut);
@@ -1012,7 +1052,7 @@ export function buildPlungerLockCylinderAssembly(
   const upperBridgeY = D.axisY + D.tieBarHalfY + 0.2; // 3.62 (clears upper tie-bars cleanly!)
   const rearUprightH = upperBridgeY - (D.axisY - 0.38);
   const rearUpright = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     trackGeo(bag, new THREE.BoxGeometry(0.2, rearUprightH, 0.16)),
     machinedSteelMat,
   );
@@ -1027,7 +1067,7 @@ export function buildPlungerLockCylinderAssembly(
   const railSpan = 1.62;
   const railStartX = thrustPlateCenterX - 0.06;
   const overheadSpine = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     trackGeo(bag, new THREE.BoxGeometry(railSpan, 0.14, 0.22)),
     castSteelMat,
   );
@@ -1038,7 +1078,7 @@ export function buildPlungerLockCylinderAssembly(
   const trunnionLocalX = C.rearLugBaseX + C.approachPivotOffsetX;
   const trunnionLocalY = C.lugY + C.approachPivotOffsetY;
   const trunnionArm = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     trackGeo(bag, new THREE.BoxGeometry(0.28, 0.14, 0.72)),
     machinedSteelMat,
   );
@@ -1048,7 +1088,7 @@ export function buildPlungerLockCylinderAssembly(
   const cheekDropH = upperBridgeY - trunnionLocalY + 0.1;
   const cheekGeo = trackGeo(bag, new THREE.BoxGeometry(0.22, cheekDropH, 0.07));
   for (const cz of [-0.17, 0.17]) {
-    const cheek = makeMesh('toggle_mechanism', cheekGeo, machinedSteelMat, false);
+    const cheek = makeMesh('plunger_lock_cylinder', cheekGeo, machinedSteelMat, false);
     cheek.position.set(
       trunnionLocalX,
       trunnionLocalY + cheekDropH * 0.5 - 0.04,
@@ -1063,7 +1103,7 @@ export function buildPlungerLockCylinderAssembly(
   );
   trunnionPinGeo.rotateX(Math.PI / 2);
   const trunnionPin = makeMesh(
-    'toggle_mechanism',
+    'plunger_lock_cylinder',
     trunnionPinGeo,
     bronzeSealMat,
     false,

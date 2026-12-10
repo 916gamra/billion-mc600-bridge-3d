@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Crosshair, Image as ImageIcon, Wrench } from 'lucide-react';
 import { InspectorSection } from './InspectorShell';
+import type { AppLocale } from '../utils/workspaceLocales';
 
 export interface StudioHoverPayload<TPartId extends string> {
   partId: TPartId;
@@ -204,6 +205,7 @@ export interface StudioCanvasStageProps<TPartId extends string> {
   } | null;
   tooltipMaxWidthClass?: string;
   tooltipRightClamp?: number;
+  locale?: AppLocale;
 }
 
 export function StudioCanvasStage<TPartId extends string>({
@@ -216,6 +218,7 @@ export function StudioCanvasStage<TPartId extends string>({
   hoveredPart,
   tooltipMaxWidthClass = 'max-w-[290px]',
   tooltipRightClamp = 300,
+  locale = 'ar',
 }: StudioCanvasStageProps<TPartId>) {
   return (
     <>
@@ -227,7 +230,9 @@ export function StudioCanvasStage<TPartId extends string>({
         >
           <div className="max-w-md p-6 rounded-xl bg-[#131b26] border border-slate-700 text-center space-y-2">
             <h2 className="text-base font-bold text-amber-300">
-              تعذّر تشغيل المشهد ثلاثي الأبعاد
+              {locale === 'fr'
+                ? 'Impossible d’initialiser la scène 3D'
+                : 'تعذّر تشغيل المشهد ثلاثي الأبعاد'}
             </h2>
             <p className="text-sm text-slate-300">{webglError}</p>
           </div>
@@ -248,11 +253,11 @@ export function StudioCanvasStage<TPartId extends string>({
               style={{ backgroundColor: hoveredPart.accent }}
             />
             <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-              {hoveredPart.arabicTitle}
+              {locale === 'fr' ? hoveredPart.frenchName : hoveredPart.arabicTitle}
             </span>
           </div>
           <div className="text-[11px] text-slate-600 dark:text-slate-400 font-mono truncate mt-0.5" dir="ltr">
-            {hoveredPart.frenchName}
+            {locale === 'fr' ? hoveredPart.arabicTitle : hoveredPart.frenchName}
           </div>
         </div>
       )}
@@ -272,6 +277,7 @@ export interface StudioPartInspectCardProps {
   contextValue?: string;
   contextValueClass?: string;
   contextLtr?: boolean;
+  focusLabel?: string;
 }
 
 export const StudioPartInspectCard: React.FC<StudioPartInspectCardProps> = ({
@@ -286,6 +292,7 @@ export const StudioPartInspectCard: React.FC<StudioPartInspectCardProps> = ({
   contextValue,
   contextValueClass = 'text-sky-700 dark:text-sky-300 font-medium',
   contextLtr = false,
+  focusLabel = 'تركيز',
 }) => (
   <InspectorSection
     title={title}
@@ -296,7 +303,7 @@ export const StudioPartInspectCard: React.FC<StudioPartInspectCardProps> = ({
         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/[0.06] hover:bg-slate-900/[0.12] border border-slate-900/[0.1] text-[11px] font-semibold text-sky-700 dark:bg-white/[0.08] dark:hover:bg-white/[0.15] dark:border-white/[0.1] dark:text-sky-300 shrink-0 cursor-pointer"
       >
         <Crosshair className="w-3.5 h-3.5" />
-        <span>تركيز</span>
+        <span>{focusLabel}</span>
       </button>
     }
   >
@@ -339,6 +346,7 @@ export interface StudioPartsListProps<TPart extends StudioPartsListItem<string>>
   activeClassName: string;
   getTestId?: (part: TPart) => string | undefined;
   subtitleKey?: 'englishName' | 'frenchName' | 'none';
+  locale?: AppLocale;
 }
 
 export function StudioPartsList<TPart extends StudioPartsListListItemConstraint>({
@@ -348,13 +356,21 @@ export function StudioPartsList<TPart extends StudioPartsListListItemConstraint>
   activeClassName,
   getTestId,
   subtitleKey = 'englishName',
+  locale = 'ar',
 }: StudioPartsListProps<TPart>) {
+  const isFr = locale === 'fr';
   return (
     <div className="space-y-1.5">
       {parts.map((part) => {
         const active = selectedPartId === part.id;
-        const subtitle =
-          subtitleKey === 'englishName'
+        const displayTitle = isFr
+          ? part.frenchName ?? part.englishName ?? part.arabicTitle
+          : part.arabicTitle;
+        const subtitle = isFr
+          ? part.englishName && part.englishName !== displayTitle
+            ? part.englishName
+            : undefined
+          : subtitleKey === 'englishName'
             ? part.englishName
             : subtitleKey === 'frenchName'
               ? part.frenchName
@@ -365,12 +381,14 @@ export function StudioPartsList<TPart extends StudioPartsListListItemConstraint>
             type="button"
             data-testid={getTestId?.(part)}
             onClick={() => onSelect(part)}
-            className={`w-full px-3 py-2.5 rounded-2xl text-right flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+            className={`w-full px-3 py-2.5 rounded-2xl ${
+              isFr ? 'text-left' : 'text-right'
+            } flex items-center justify-between gap-2 cursor-pointer transition-colors ${
               active ? activeClassName : 'oneui-soft-row text-slate-800 dark:text-slate-200'
             }`}
           >
             <div className="min-w-0">
-              <div className="text-xs font-semibold truncate">{part.arabicTitle}</div>
+              <div className="text-xs font-semibold truncate">{displayTitle}</div>
               {subtitle && (
                 <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate mt-0.5" dir="ltr">
                   {subtitle}
@@ -489,7 +507,8 @@ export const StudioEmptyPhotoPlaceholder: React.FC<{
   slotTestId?: string;
   title: string;
   subtitle?: string;
-}> = ({ cardTestId, slotTestId, title, subtitle }) => (
+  emptySlotLabel?: string;
+}> = ({ cardTestId, slotTestId, title, subtitle, emptySlotLabel = 'مكان فارغ للصورة' }) => (
   <button
     type="button"
     data-testid={cardTestId}
@@ -501,7 +520,7 @@ export const StudioEmptyPhotoPlaceholder: React.FC<{
       className="w-full h-24 bg-slate-100/80 border-b border-dashed border-slate-300 dark:bg-[#0b1119] dark:border-slate-800 flex flex-col items-center justify-center gap-1 text-slate-500"
     >
       <ImageIcon className="w-5 h-5 opacity-60" />
-      <span className="text-[10px] font-medium">مكان فارغ للصورة</span>
+      <span className="text-[10px] font-medium">{emptySlotLabel}</span>
     </div>
     <div className="p-2 text-[10.5px] leading-snug">
       <div className="font-bold text-slate-900 dark:text-slate-100 truncate">{title}</div>

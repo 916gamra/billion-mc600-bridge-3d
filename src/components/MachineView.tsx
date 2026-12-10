@@ -172,6 +172,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
   const [selectedPartId, setSelectedPartId] = useState<MachinePartId | null>(null);
   const [hoverInfo, setHoverInfo] = useState<MachineHoverInfo | null>(null);
+  const [rearFrameVisible, setRearFrameVisible] = useState(true);
   const [barrelCutaway, setBarrelCutaway] = useState(false);
   const [showWiringHarness, setShowWiringHarness] = useState(true);
   const [highlightGroup, setHighlightGroup] = useState<MachineAssemblyGroupId | 'ALL'>('ALL');
@@ -207,6 +208,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
   const handleSelectPart = useCallback(
     (partId: MachinePartId | null) => {
       setSelectedPartId(partId);
+      setSelectedSensorXvCode(null);
       if (partId) {
         setDrawerTab('PART');
         onInspectorOpenChange(true);
@@ -271,7 +273,9 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
     const initialVisual: MachineSceneVisualState = {
       selectedPartId: null,
+      selectedSensorXvCode: null,
       doorsMode: INITIAL_MACHINE_CONTROL_STATE.doorsMode,
+      rearFrameVisible: true,
       barrelCutaway: false,
       showWiringHarness: true,
       highlightGroup: 'ALL',
@@ -305,16 +309,37 @@ export const MachineView: React.FC<MachineViewProps> = ({
     }
   }, []);
 
-  // Push visual selection / cutaway / wiring visibility / doors mode into WebGL controller
+  // Push visual selection / cutaway / wiring visibility / doors & rear enclosure mode into WebGL controller
   useEffect(() => {
     controllerRef.current?.applyState({
       selectedPartId,
+      selectedSensorXvCode,
       doorsMode: controlState.doorsMode,
+      rearFrameVisible,
       barrelCutaway,
       showWiringHarness,
       highlightGroup,
     });
-  }, [selectedPartId, controlState.doorsMode, barrelCutaway, showWiringHarness, highlightGroup]);
+  }, [
+    selectedPartId,
+    selectedSensorXvCode,
+    controlState.doorsMode,
+    rearFrameVisible,
+    barrelCutaway,
+    showWiringHarness,
+    highlightGroup,
+  ]);
+
+  // Smoothly scroll the selected sensor card into view when picked directly in the 3D scene
+  useEffect(() => {
+    if (drawerTab !== 'SENSORS' || !selectedSensorXvCode) return;
+    const cardEl = document.querySelector(
+      `[data-testid="sensor-card-${selectedSensorXvCode}"]`,
+    );
+    if (cardEl && typeof cardEl.scrollIntoView === 'function') {
+      cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [drawerTab, selectedSensorXvCode]);
 
   // External bi-directional jump from Armoire / Cabling / Live I/O Matrix
   useEffect(() => {
@@ -328,7 +353,8 @@ export const MachineView: React.FC<MachineViewProps> = ({
     controllerRef.current?.focusPreset(externalJumpTarget.cameraPreset);
 
     if (
-      (externalJumpTarget.partId === 'toggle_mechanism' ||
+      (externalJumpTarget.partId === 'plunger_lock_cylinder' ||
+        externalJumpTarget.partId === 'toggle_mechanism' ||
         externalJumpTarget.partId === 'bakelite_mold' ||
         externalJumpTarget.partId === 'moving_platen' ||
         externalJumpTarget.partId === 'ejector_unit') &&
@@ -801,13 +827,15 @@ export const MachineView: React.FC<MachineViewProps> = ({
 
   const handleSelectFromTree = (partId: MachinePartId) => {
     setSelectedPartId(partId);
+    setSelectedSensorXvCode(null);
     setDrawerTab('PART');
     const part = findMachinePartById(partId);
     if (part) {
       setActivePreset(part.cameraPreset);
       controllerRef.current?.focusPreset(part.cameraPreset);
       if (
-        (part.id === 'toggle_mechanism' ||
+        (part.id === 'plunger_lock_cylinder' ||
+          part.id === 'toggle_mechanism' ||
           part.id === 'bakelite_mold' ||
           part.id === 'moving_platen' ||
           part.id === 'ejector_unit') &&
@@ -825,9 +853,11 @@ export const MachineView: React.FC<MachineViewProps> = ({
     <div
       data-testid="machine-3d-view"
       data-doors-mode={controlState.doorsMode}
+      data-rear-frame-visible={rearFrameVisible ? 'true' : 'false'}
       data-barrel-cutaway={barrelCutaway ? 'true' : 'false'}
       data-wiring-visible={showWiringHarness ? 'true' : 'false'}
       data-selected-machine-part={selectedPartId ?? 'none'}
+      data-selected-sensor-xv={selectedSensorXvCode ?? 'none'}
       data-plc-mode={controlState.plcMode}
       data-motor-on={controlState.motorOn ? 'true' : 'false'}
       data-heater-on={controlState.heaterOn ? 'true' : 'false'}
@@ -2628,6 +2658,7 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   )}
 
                   {(selectedPart.id === 'field_sensors' ||
+                    selectedPart.id === 'plunger_lock_cylinder' ||
                     selectedPart.id === 'toggle_mechanism' ||
                     selectedPart.id === 'injection_reglettes') && (
                     <div
@@ -3315,6 +3346,28 @@ export const MachineView: React.FC<MachineViewProps> = ({
                   : controlState.doorsMode === 'HIDDEN'
                     ? 'Afficher Porte'
                     : 'Masquer Porte'}
+              </span>
+            </DockButton>
+
+            <DockButton
+              data-testid="machine-rear-frame-toggle"
+              variant={!rearFrameVisible ? 'active' : 'default'}
+              aria-pressed={!rearFrameVisible}
+              onClick={() => setRearFrameVisible((v) => !v)}
+            >
+              {!rearFrameVisible ? (
+                <Eye className="w-3.5 h-3.5" />
+              ) : (
+                <EyeOff className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {isAr
+                  ? rearFrameVisible
+                    ? 'إخفاء الكادر'
+                    : 'إظهار الكادر'
+                  : rearFrameVisible
+                    ? 'Masquer Carter Ar.'
+                    : 'Afficher Carter Ar.'}
               </span>
             </DockButton>
 

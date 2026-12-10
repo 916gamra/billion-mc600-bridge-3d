@@ -47,22 +47,29 @@ import {
   RadialMotorSceneController,
 } from '../three/radialMotorScene';
 
+import {
+  RADIAL_MOTOR_PRESETS_I18N,
+  SUB_ASSEMBLY_COMMON_I18N,
+  SUB_ASSEMBLY_HEADERS_I18N,
+  localizeSubAssemblyPart,
+} from '../data/subAssembliesI18n';
+import type { AppLocale } from '../utils/workspaceLocales';
+
 interface RadialMotorViewProps {
+  locale?: AppLocale;
   inspectorOpen: boolean;
   onInspectorOpenChange: (open: boolean) => void;
 }
 
-const PRESET_BUTTONS: { id: RadialMotorCameraPresetId; label: string }[] = [
-  { id: 'ISOMETRIC', label: 'منظور 3D' },
-  { id: 'STAR_CUTAWAY', label: 'المقطع النجمي' },
-  { id: 'ECCENTRIC_PISTONS', label: 'الكامة والمكابس' },
-  { id: 'DISTRIBUTOR_PORTS', label: 'الموزّع وحساس B5' },
-];
-
 export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
+  locale = 'ar',
   inspectorOpen,
   onInspectorOpenChange,
 }) => {
+  const isFr = locale === 'fr';
+  const commonCopy = SUB_ASSEMBLY_COMMON_I18N[locale];
+  const headerCopy = SUB_ASSEMBLY_HEADERS_I18N[locale];
+  const presetButtons = RADIAL_MOTOR_PRESETS_I18N[locale];
   const [motorRunning, setMotorRunning] = useState(false);
   const [direction, setDirection] = useState<RadialMotorDirection>('REVERSE_CHARGE');
   const [cutawayOpen, setCutawayOpen] = useState(false);
@@ -111,7 +118,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
     initialPreset: 'ISOMETRIC',
     initialDrawerTab: 'INSPECT',
     inspectTab: 'INSPECT',
-    webglErrorMessage: 'تعذّر تشغيل العرض ثلاثي الأبعاد لمحرك الفيس النجمي على هذا الجهاز.',
+    webglErrorMessage: commonCopy.webglErrorGeneric,
     onInspectorOpenChange,
     createController: (mountEl, initState, cbs) =>
       new RadialMotorSceneController(mountEl, initState, cbs),
@@ -166,6 +173,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
       className="relative w-full h-full bg-[#0d1219]"
     >
       <StudioCanvasStage
+        locale={locale}
         canvasMountRef={canvasMountRef}
         canvasTestId="radial-motor-canvas-container"
         webglError={webglError}
@@ -175,43 +183,44 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
 
       {/* Organized One UI 8 Slide-Out Engineering Inspector Drawer */}
       <InspectorDrawerShell
+        locale={locale}
         open={inspectorOpen}
         onClose={() => onInspectorOpenChange(false)}
         testId="radial-motor-inspector"
-        ariaLabel="مفتش مكونات محرك الفيس الهيدروليكي النجمي"
+        ariaLabel={headerCopy.radialAria}
         widthClass="w-[408px]"
-        title="محرك الفيس النجمي 5 مكابس"
+        title={headerCopy.radialTitle}
         subtitle="INTERMOT · 485 cc/tr · YV11 (Y03) · B5 (X05)"
         icon={<Gauge className="w-4 h-4" />}
         iconToneClass="bg-sky-500/12 text-sky-700 border-sky-500/25 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-400/25"
         activeTab={drawerTab}
         onTabChange={(id) => setDrawerTab(id as 'INSPECT' | 'PARTS' | 'PHOTOS')}
         tabs={[
-          { id: 'INSPECT', label: 'القياسات والأطوار', testId: 'radial-tab-inspect' },
-          { id: 'PARTS', label: 'المكونات', count: RADIAL_MOTOR_PARTS.length, testId: 'radial-tab-parts' },
-          { id: 'PHOTOS', label: 'الصور', count: RADIAL_MOTOR_REFERENCE_ASSETS.length, testId: 'radial-tab-photos' },
+          { id: 'INSPECT', label: commonCopy.tabInspect, testId: 'radial-tab-inspect' },
+          { id: 'PARTS', label: commonCopy.tabParts, count: RADIAL_MOTOR_PARTS.length, testId: 'radial-tab-parts' },
+          { id: 'PHOTOS', label: commonCopy.tabPhotos, count: RADIAL_MOTOR_REFERENCE_ASSETS.length, testId: 'radial-tab-photos' },
         ]}
       >
         {drawerTab === 'INSPECT' && (
           <>
             <InspectorSection
-              title="القياسات الهيدروليكية الحية"
+              title={isFr ? 'Mesures Hydrauliques Live' : 'القياسات الهيدروليكية الحية'}
               meta={`${telemetry.torqueNm.toFixed(0)} N·m`}
               icon={<Zap className="w-3.5 h-3.5 text-sky-600 dark:text-sky-300 shrink-0" />}
             >
               <div className="grid grid-cols-3 gap-2">
                 <InspectorMetricCell
-                  label="الضغط A/B"
+                  label={isFr ? 'Pression A/B' : 'الضغط A/B'}
                   value={`${telemetry.supplyPressureBar.toFixed(0)} Bar`}
                   valueClass="text-rose-600 dark:text-rose-300"
                 />
                 <InspectorMetricCell
-                  label="سرعة الفيس"
+                  label={isFr ? 'Vitesse Vis' : 'سرعة الفيس'}
                   value={`${telemetry.rpm.toFixed(1)} RPM`}
                   valueClass="text-sky-700 dark:text-sky-300"
                 />
                 <InspectorMetricCell
-                  label="تصريف Drain"
+                  label={isFr ? 'Drain Carter' : 'تصريف Drain'}
                   value={`${telemetry.carterDrainBar.toFixed(1)} Bar`}
                   valueClass={drainDanger ? 'text-rose-600 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300'}
                 />
@@ -219,14 +228,15 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
 
               {drainDanger && (
                 <div className="rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 dark:bg-rose-500/15 dark:border-rose-400/45 px-3 py-2 text-[11px] dark:text-rose-100 leading-snug">
-                  تحذير حرج: ضغط تصريف العلبة تجاوز 3 Bar (انسداد خط Drain) — خطر انفجار
-                  مانع التسرب الأمامي (Joint Spy)!
+                  {isFr
+                    ? 'Alerte critique : pression Drain > 3 Bar (bouchage Drain) — risque éclatement Joint Spy !'
+                    : 'تحذير حرج: ضغط تصريف العلبة تجاوز 3 Bar (انسداد خط Drain) — خطر انفجار مانع التسرب الأمامي (Joint Spy)!'}
                 </div>
               )}
 
               <div className="space-y-1.5 pt-1">
                 <div className="flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400">
-                  <span>طور الأسطوانات الخمس (72°):</span>
+                  <span>{isFr ? 'Phase 5 cylindres (72°) :' : 'طور الأسطوانات الخمس (72°):'}</span>
                   <span className="font-mono text-slate-700 dark:text-slate-300" dir="ltr">
                     B5 (X05): {telemetry.b5PulseActive ? 'PULSE ON' : 'LOW'}
                   </span>
@@ -257,22 +267,25 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
               </div>
             </InspectorSection>
 
-            {selectedPart ? (
-              <StudioPartInspectCard
-                title={selectedPart.arabicTitle}
-                frenchName={selectedPart.frenchName}
-                contextLabel="الدائرة الهيدروليكية/الكهربائية"
-                contextValue={selectedPart.hydraulicCircuit}
-                bodyText={selectedPart.spec}
-                noteTitle="توصية الصيانة والتشخيص"
-                noteText={selectedPart.maintenanceNote}
-                onFocus={() => handleFocusPreset(selectedPart.cameraPreset)}
-              />
-            ) : (
+            {selectedPart ? (() => {
+              const loc = localizeSubAssemblyPart(selectedPart, locale);
+              return (
+                <StudioPartInspectCard
+                  title={loc.title}
+                  frenchName={loc.secondaryTitle}
+                  focusLabel={commonCopy.focusBtn}
+                  contextLabel={isFr ? 'Circuit Hydraulique / Électrique' : 'الدائرة الهيدروليكية/الكهربائية'}
+                  contextValue={selectedPart.hydraulicCircuit}
+                  bodyText={loc.spec}
+                  noteTitle={isFr ? 'Diagnostic & Maintenance' : 'توصية الصيانة والتشخيص'}
+                  noteText={loc.note}
+                  onFocus={() => handleFocusPreset(selectedPart.cameraPreset)}
+                />
+              );
+            })() : (
               <InspectorSection>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  انقر على أي جزء في المحرك ثلاثي الأبعاد (الأسطوانات الخمس، الموزّع الخلفي،
-                  حساس B5، أو افتح المقطع النجمي للكامة والمكابس) لعرض مواصفاته الهندسية.
+                  {commonCopy.clickToInspectHint}
                 </p>
               </InspectorSection>
             )}
@@ -281,10 +294,15 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
 
         {drawerTab === 'PARTS' && (
           <InspectorSection
-            title={`المكونات المعيارية للمحرك (${RADIAL_MOTOR_PARTS.length} أجزاء)`}
+            title={
+              isFr
+                ? `Organes Moteur (${RADIAL_MOTOR_PARTS.length})`
+                : `المكونات المعيارية للمحرك (${RADIAL_MOTOR_PARTS.length} أجزاء)`
+            }
             icon={<Box className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />}
           >
             <StudioPartsList
+              locale={locale}
               parts={RADIAL_MOTOR_PARTS}
               selectedPartId={selectedPartId}
               activeClassName="bg-sky-500/14 border border-sky-500/45 text-sky-950 dark:bg-sky-500/18 dark:border-sky-400/50 dark:text-sky-100"
@@ -311,7 +329,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
         {drawerTab === 'PHOTOS' && (
           <InspectorSection
             testId="standalone-motor-reference-photos"
-            title="المراجع الهندسية والصور المحلية (Offline)"
+            title={isFr ? 'Plans & Photos Locales (Offline)' : 'المراجع الهندسية والصور المحلية (Offline)'}
             icon={<ImageIcon className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />}
           >
             <div className="grid grid-cols-2 gap-2.5">
@@ -337,7 +355,8 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
 
       {/* Unified Bottom Interactive Hydraulic Test Bench Dock */}
       <UnifiedControlDock
-        title="مختبر محرك الفيس النجمي 5×72° (INTERMOT 485 cc)"
+        locale={locale}
+        title={headerCopy.radialDockTitle}
         icon={<Gauge className="w-3.5 h-3.5" />}
         accentClass="text-sky-700 dark:text-sky-300"
         collapsed={dockCollapsed}
@@ -369,7 +388,7 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
       >
         <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-2">
           <DockSection
-            label="التشغيل والمحاكاة"
+            label={isFr ? 'Commande & Simulation' : 'التشغيل والمحاكاة'}
             icon={<Power className="w-3.5 h-3.5" />}
             accentClass="text-emerald-700 dark:text-emerald-300"
           >
@@ -380,7 +399,15 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
               onClick={() => setMotorRunning((v) => !v)}
             >
               <Power className="w-3.5 h-3.5" />
-              <span>{motorRunning ? 'إيقاف YV11 (ON)' : 'تشغيل صمام YV11'}</span>
+              <span>
+                {isFr
+                  ? motorRunning
+                    ? 'Arrêter YV11 (ON)'
+                    : 'Activer Vanne YV11'
+                  : motorRunning
+                    ? 'إيقاف YV11 (ON)'
+                    : 'تشغيل صمام YV11'}
+              </span>
             </DockButton>
 
             <DockButton
@@ -394,9 +421,13 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
             >
               <RefreshCw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
               <span>
-                {direction === 'REVERSE_CHARGE'
-                  ? 'تعمير باكيليت ↺'
-                  : 'تفريغ عكسي ↻'}
+                {isFr
+                  ? direction === 'REVERSE_CHARGE'
+                    ? 'Dosage Bakélite ↺'
+                    : 'Purge Inverse ↻'
+                  : direction === 'REVERSE_CHARGE'
+                    ? 'تعمير باكيليت ↺'
+                    : 'تفريغ عكسي ↻'}
               </span>
             </DockButton>
 
@@ -406,12 +437,12 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
               variant={slowMotion ? 'active' : 'default'}
               onClick={() => setSlowMotion((v) => !v)}
             >
-              <span>بطيء 0.25×</span>
+              <span>{isFr ? 'Ralenti 0.25×' : 'بطيء 0.25×'}</span>
             </DockButton>
           </DockSection>
 
           <DockSection
-            label="المقاطع والأعطال"
+            label={isFr ? 'Coupes & Défauts' : 'المقاطع والأعطال'}
             icon={<Scissors className="w-3.5 h-3.5" />}
             accentClass="text-amber-700 dark:text-amber-300"
           >
@@ -422,7 +453,15 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
               onClick={handleToggleCutaway}
             >
               <Scissors className="w-3.5 h-3.5" />
-              <span>{cutawayOpen ? 'إغلاق المقطع' : 'مقطع نجمي 3D'}</span>
+              <span>
+                {isFr
+                  ? cutawayOpen
+                    ? 'Fermer Coupe'
+                    : 'Coupe Étoile 3D'
+                  : cutawayOpen
+                    ? 'إغلاق المقطع'
+                    : 'مقطع نجمي 3D'}
+              </span>
             </DockButton>
 
             <DockButton
@@ -432,14 +471,22 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
               onClick={() => setDrainBlockedFault((v) => !v)}
             >
               <AlertTriangle className="w-3.5 h-3.5" />
-              <span>{drainBlockedFault ? 'إصلاح Drain' : 'انسداد Drain'}</span>
+              <span>
+                {isFr
+                  ? drainBlockedFault
+                    ? 'Débloquer Drain'
+                    : 'Drain Bouché'
+                  : drainBlockedFault
+                    ? 'إصلاح Drain'
+                    : 'انسداد Drain'}
+              </span>
             </DockButton>
           </DockSection>
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-[1.35fr_1fr] gap-2">
           <DockSection
-            label="منظّم التدفق (Vitesse Vis · 0–10)"
+            label={isFr ? 'Régulateur de Débit (Vitesse Vis · 0–10)' : 'منظّم التدفق (Vitesse Vis · 0–10)'}
             icon={<Sliders className="w-3.5 h-3.5" />}
             accentClass="text-sky-700 dark:text-sky-300"
           >
@@ -447,8 +494,8 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
               compact
               id="radial-flow-slider"
               testId="radial-flow-slider"
-              label="تدريج صمام التدفق (P / T / Drain)"
-              ariaLabel="منظم التدفق 0 إلى 10 لسرعة اللولب"
+              label={isFr ? 'Grad. Valve Débit (P / T / Drain)' : 'تدريج صمام التدفق (P / T / Drain)'}
+              ariaLabel={isFr ? 'Régulateur débit 0 à 10' : 'منظم التدفق 0 إلى 10 لسرعة اللولب'}
               icon={<Sliders className="w-3.5 h-3.5" />}
               readout={`${(flowValvePct / 10).toFixed(1)} · ${flowValvePct}%`}
               min={20}
@@ -465,8 +512,9 @@ export const RadialMotorView: React.FC<RadialMotorViewProps> = ({
           </DockSection>
 
           <DockCameraRail
-            label="زوايا الكاميرا والوحدات"
-            options={PRESET_BUTTONS.map((btn) => ({
+            locale={locale}
+            label={commonCopy.cameraAnglesLabel}
+            options={presetButtons.map((btn) => ({
               id: btn.id,
               label: btn.label,
               testId: `radial-preset-${btn.id}`,

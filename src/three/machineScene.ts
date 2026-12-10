@@ -49,7 +49,9 @@ import { solveInjectionUnitKinematics } from './assemblies/injectionUnitKinemati
 
 export interface MachineSceneVisualState {
   selectedPartId: MachinePartId | null;
+  selectedSensorXvCode?: string | null;
   doorsMode: SafetyDoorsMode;
+  rearFrameVisible: boolean;
   barrelCutaway: boolean;
   showWiringHarness: boolean;
   highlightGroup: MachineAssemblyGroupId | 'ALL';
@@ -130,6 +132,13 @@ export class MachineSceneController {
   private clapetOpenNorm = 1;
 
   private hoveredPartId: MachinePartId | null = null;
+  private hoveredSensorXvCode: string | null = null;
+  private readonly sensorObjectsByXv = new Map<string, THREE.Object3D[]>();
+  private readonly selectedSensorBox = new THREE.Box3();
+  private readonly hoveredSensorBox = new THREE.Box3();
+  private readonly scratchSensorBox = new THREE.Box3();
+  private readonly selectedSensorHelper: THREE.Box3Helper;
+  private readonly hoveredSensorHelper: THREE.Box3Helper;
   private cameraGoal: CameraGoal | null = null;
 
   private pointerDownPos = { x: 0, y: 0 };
@@ -260,6 +269,7 @@ export class MachineSceneController {
           this.machine.lubricationPump.rootGroup,
           this.machine.pumpShaftGroup,
           this.machine.safetyDoorsGroup,
+          this.machine.rearEnclosureGroup,
           this.machine.doorCamSpoolGroup,
           this.machine.ad1WiperGroup,
           this.machine.ad2WiperGroup,
@@ -269,6 +279,7 @@ export class MachineSceneController {
           this.machine.workshopLogistics.rootGroup,
         ]),
       },
+      { root: this.machine.rearEnclosureGroup },
       { root: this.machine.frontSafetyDoor },
       { root: this.machine.rearSafetyDoor },
       {
@@ -331,6 +342,48 @@ export class MachineSceneController {
       }
     });
     this.staticBatches = optimizeRigidSubtrees(rigidSpecs);
+
+    // Index physical sensor hardware meshes by sensorXvCode (excluding 4m conduit harness tubes so the 3D reticle wraps only the sensor body!)
+    const harnessRoot = this.machine.machineSensorHarnessAssembly.rootGroup;
+    const isUnderHarness = (obj: THREE.Object3D): boolean => {
+      let cur: THREE.Object3D | null = obj;
+      while (cur) {
+        if (cur === harnessRoot) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+    const fallbackHarnessByXv = new Map<string, THREE.Object3D[]>();
+    for (const obj of this.machine.interactables) {
+      const xv = obj.userData.sensorXvCode as string | undefined;
+      if (!xv) continue;
+      if (isUnderHarness(obj)) {
+        const list = fallbackHarnessByXv.get(xv) ?? [];
+        list.push(obj);
+        fallbackHarnessByXv.set(xv, list);
+      } else {
+        const list = this.sensorObjectsByXv.get(xv) ?? [];
+        list.push(obj);
+        this.sensorObjectsByXv.set(xv, list);
+      }
+    }
+    for (const [xv, list] of fallbackHarnessByXv) {
+      if (!this.sensorObjectsByXv.has(xv)) {
+        this.sensorObjectsByXv.set(xv, list);
+      }
+    }
+
+    this.selectedSensorHelper = new THREE.Box3Helper(this.selectedSensorBox, 0x38bdf8);
+    this.selectedSensorHelper.visible = false;
+    this.selectedSensorHelper.frustumCulled = false;
+    this.selectedSensorHelper.renderOrder = 20;
+    this.scene.add(this.selectedSensorHelper);
+
+    this.hoveredSensorHelper = new THREE.Box3Helper(this.hoveredSensorBox, 0xf59e0b);
+    this.hoveredSensorHelper.visible = false;
+    this.hoveredSensorHelper.frustumCulled = false;
+    this.hoveredSensorHelper.renderOrder = 19;
+    this.scene.add(this.hoveredSensorHelper);
 
     if (!this.isSoftwareGl) {
       this.renderer.shadowMap.autoUpdate = false;
@@ -468,8 +521,11 @@ export class MachineSceneController {
 
     const hit = this.pickHit(e);
     const partId = hit?.partId ?? null;
-    const changed = partId !== this.hoveredPartId;
+    const sensorXvCode = hit?.sensorXvCode ?? null;
+    const changed =
+      partId !== this.hoveredPartId || sensorXvCode !== this.hoveredSensorXvCode;
     this.hoveredPartId = partId;
+    this.hoveredSensorXvCode = sensorXvCode;
     this.renderer.domElement.style.cursor = partId ? 'pointer' : 'grab';
 
     if (hit) {
@@ -493,8 +549,9 @@ export class MachineSceneController {
   };
 
   private onPointerLeave = (): void => {
-    if (this.hoveredPartId !== null) {
+    if (this.hoveredPartId !== null || this.hoveredSensorXvCode !== null) {
       this.hoveredPartId = null;
+      this.hoveredSensorXvCode = null;
       this.callbacks.onHoverPart(null);
       this.syncVisualHighlights();
       this.requestRender();
@@ -507,6 +564,9 @@ export class MachineSceneController {
 
     // Safety doors visibility (CLOSED & OPEN visible, HIDDEN hidden)
     this.machine.safetyDoorsGroup.visible = next.doorsMode !== 'HIDDEN';
+
+    // Independent Rear Charcoal Clamping Enclosure visibility
+    this.machine.rearEnclosureGroup.visible = next.rearFrameVisible;
 
     // Wiring harness & IP65 junction boxes visibility mode (clean mechanical inspection toggle)
     this.machine.machineSensorHarnessAssembly.rootGroup.visible = next.showWiringHarness;
@@ -705,6 +765,7 @@ export class MachineSceneController {
     this.machine.machinePipingAssembly.update({
       carriageShiftX: injSol.carriageShiftX,
       screwShiftX: injSol.screwShiftX,
+      movingPlatenX: sol.movingPlatenX,
       approachCylPivot: sol.approachCylPivot,
       approachCylAngle: sol.approachCylAngle,
     });
@@ -786,16 +847,61 @@ export class MachineSceneController {
       this.callbacks.onTelemetryUpdate?.(control, snapshot);
     }
 
+    this.syncSensorHelperBoxes();
     return moving;
   }
 
+  private computeSensorWorldBox(xvCode: string | null | undefined, targetBox: THREE.Box3): boolean {
+    if (!xvCode) return false;
+    const objs = this.sensorObjectsByXv.get(xvCode);
+    if (!objs || objs.length === 0) return false;
+    targetBox.makeEmpty();
+    let found = false;
+    for (const obj of objs) {
+      if (!this.isEffectivelyVisible(obj)) continue;
+      obj.updateWorldMatrix(true, false);
+      this.scratchSensorBox.setFromObject(obj);
+      if (!this.scratchSensorBox.isEmpty()) {
+        targetBox.union(this.scratchSensorBox);
+        found = true;
+      }
+    }
+    if (found) {
+      targetBox.expandByScalar(0.024);
+    }
+    return found;
+  }
+
+  private syncSensorHelperBoxes(): void {
+    const selXv = this.visualState.selectedSensorXvCode ?? null;
+    this.selectedSensorHelper.visible = this.computeSensorWorldBox(
+      selXv,
+      this.selectedSensorBox,
+    );
+
+    const hovXv =
+      this.hoveredSensorXvCode && this.hoveredSensorXvCode !== selXv
+        ? this.hoveredSensorXvCode
+        : null;
+    this.hoveredSensorHelper.visible = this.computeSensorWorldBox(
+      hovXv,
+      this.hoveredSensorBox,
+    );
+  }
+
   private syncVisualHighlights(): void {
-    const { selectedPartId, highlightGroup } = this.visualState;
+    const { selectedPartId, selectedSensorXvCode, highlightGroup } = this.visualState;
+    const singleSensorSelected = Boolean(selectedSensorXvCode);
+    const singleSensorHovered = Boolean(this.hoveredSensorXvCode);
 
     for (const [partId, handle] of this.machine.partHandles) {
       const spec = findMachinePartById(partId);
-      const isSelected = partId === selectedPartId;
-      const isHovered = partId === this.hoveredPartId;
+      const isSelected =
+        partId === selectedPartId &&
+        !(partId === 'field_sensors' && singleSensorSelected);
+      const isHovered =
+        partId === this.hoveredPartId &&
+        !(partId === 'field_sensors' && singleSensorHovered);
       const isGroupHighlighted =
         highlightGroup !== 'ALL' && spec?.groupId === highlightGroup;
 
@@ -818,6 +924,8 @@ export class MachineSceneController {
         }
       }
     }
+
+    this.syncSensorHelperBoxes();
   }
 
   private handleResize(): void {
@@ -994,6 +1102,8 @@ export class MachineSceneController {
 
     this.disposeOrbitPrecision();
     this.controls.dispose();
+    this.selectedSensorHelper.dispose();
+    this.hoveredSensorHelper.dispose();
     this.studioBay.dispose();
     this.staticBatches.dispose();
     this.machine.dispose();

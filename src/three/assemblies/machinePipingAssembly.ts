@@ -14,6 +14,8 @@ export interface MachinePipingKinematics {
   carriageShiftX: number;
   /** Linear X shift of the Bakelite Screw & Moving Motor Crosshead relative to Carriage (`-1.12` = injected, `0` = dosed) */
   screwShiftX: number;
+  /** Live world X of the Moving Platen carrying the Hydraulic Ejector barrel */
+  movingPlatenX: number;
   /** Live world pivot of the small pivoting V-Toggle Approach Cylinder */
   approachCylPivot: { x: number; y: number };
   /** Live Z-angle (radians) of the pivoting V-Toggle Approach Cylinder */
@@ -543,7 +545,7 @@ export function buildMachinePipingAssembly(
   // Machined steel port bosses welded onto 140T Rear Plunger Cylinder front wall (+Z)
   const cylPortBossGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.11, 0.12));
   for (const bx of [-6.26, -5.32]) {
-    const boss = addMesh('toggle_mechanism', cylPortBossGeo, stauffPlateMat, true);
+    const boss = addMesh('plunger_lock_cylinder', cylPortBossGeo, stauffPlateMat, true);
     boss.position.set(bx, 2.94, 0.31);
   }
 
@@ -638,6 +640,63 @@ export function buildMachinePipingAssembly(
   }
   // Vertical green Stauff twin-pipe clamp anchoring YV3 & YV10 riser lines to Rear Platen outer flank
   addStauffClamp('hydraulic_manifold', -4.95, 2.74, frontBusZ, 0.24, 0.08, 0.09);
+
+  // Station 6 (YV14 Sortie / YV15 Rentrée Éjecteur): exits behind HYD P1 sysGauge (z = 0.92),
+  // clears existing front bus & Stauff covers cleanly at y = 1.97 / 2.04 along frontBusZ = 1.10
+  // into Fixed Ejector Bed Raccord Block at x = -3.24, y = 2.005, z = 1.04!
+  addRigid90Pipe(
+    'hydraulic_manifold',
+    [
+      { x: -1.33, y: 1.19, z: 0.92 },
+      { x: -1.33, y: 1.44, z: 0.92 },
+      { x: -1.33, y: 1.44, z: 1.21 },
+      { x: -1.33, y: 1.97, z: 1.21 },
+      { x: -1.33, y: 1.97, z: frontBusZ },
+      { x: -3.32, y: 1.97, z: frontBusZ },
+      { x: -3.32, y: 1.97, z: 1.04 },
+    ],
+    0.017,
+    rigidSteelPipeMat,
+    0.045,
+  );
+  addRigid90Pipe(
+    'hydraulic_manifold',
+    [
+      { x: -1.17, y: 1.19, z: 0.92 },
+      { x: -1.17, y: 1.5, z: 0.92 },
+      { x: -1.17, y: 1.5, z: 1.24 },
+      { x: -1.17, y: 2.04, z: 1.24 },
+      { x: -1.17, y: 2.04, z: frontBusZ },
+      { x: -3.16, y: 2.04, z: frontBusZ },
+      { x: -3.16, y: 2.04, z: 1.04 },
+    ],
+    0.017,
+    rigidSteelPipeMat,
+    0.045,
+  );
+  addStauffClamp('hydraulic_manifold', -2.15, 2.005, frontBusZ, 0.08, 0.14, 0.09);
+
+  // Stationary Fixed Ejector Bed Stanchion & Brass Raccord Manifold Block bolted to base deck (x = -3.24, z = 1.04)
+  const ejectorStanchion = addMesh(
+    'ejector_unit',
+    trackGeo(new THREE.BoxGeometry(0.11, 0.44, 0.08)),
+    stauffPlateMat,
+    true,
+  );
+  ejectorStanchion.position.set(-3.24, 1.76, 1.04);
+
+  const ejectorBedRaccordBlock = addMesh(
+    'ejector_unit',
+    trackGeo(new THREE.BoxGeometry(0.3, 0.12, 0.095)),
+    stauffPlateMat,
+    true,
+  );
+  ejectorBedRaccordBlock.position.set(-3.24, 2.005, 1.04);
+
+  for (const rx of [-3.32, -3.16]) {
+    const ejBedUnion = addMesh('ejector_unit', smallUnionGeo, brassUnionMat, false);
+    ejBedUnion.position.set(rx, 2.09, 1.04);
+  }
 
   // =========================================================================
   // 2. STRICT 90° PARALLEL MAIN HYDRAULIC BUS (Power Pack Filter & Accumulator <-> Manifold <-> Tank)
@@ -1103,6 +1162,31 @@ export function buildMachinePipingAssembly(
     transformLocalDirXY(initAngle, 0, 0.78, 0.62),
   );
 
+  // D2b & D2c: Fixed Ejector Bed Raccord Block (-3.32 / -3.16, 2.10, 1.04)
+  //            -> Twin 90° Brass Elbows atop Moving Platen Hydraulic Ejector Cylinder (YV14 Sortie / YV15 Rentrée)
+  const ejectorFlexYv14 = addDynamicBraidedFlexible(
+    'ejector_unit',
+    0.017,
+    braidedHydHoseMat,
+    -0.08,
+    0.16,
+    { x: -3.32, y: 2.1, z: 1.04 },
+    { x: D.movingPlatenOpenX - 0.88, y: D.axisY + 0.195, z: 0.055 },
+    { x: 0.18, y: 0.98, z: -0.06 },
+    { x: 0, y: 0.16, z: 0.98 },
+  );
+  const ejectorFlexYv15 = addDynamicBraidedFlexible(
+    'ejector_unit',
+    0.017,
+    braidedHydHoseMat,
+    -0.06,
+    0.12,
+    { x: -3.16, y: 2.1, z: 1.04 },
+    { x: D.movingPlatenOpenX - 0.6, y: D.axisY + 0.195, z: 0.055 },
+    { x: 0.18, y: 0.98, z: -0.06 },
+    { x: 0, y: 0.16, z: 0.98 },
+  );
+
   // D3–D5: Fixed Bed Raccord Block atop topDeck (3.54..3.82, 1.71, 1.00)
   //        -> Lower Carriage Raccord Block bottom brass raccords (4.38..4.78 + carriageShiftX, 1.81, 0.86)
   //        -> Rigid vertical steel risers into Injection Valve Block!
@@ -1314,7 +1398,13 @@ export function buildMachinePipingAssembly(
   );
 
   const update = (kinematics: MachinePipingKinematics) => {
-    const { carriageShiftX, screwShiftX, approachCylPivot, approachCylAngle } = kinematics;
+    const {
+      carriageShiftX,
+      screwShiftX,
+      movingPlatenX,
+      approachCylPivot,
+      approachCylAngle,
+    } = kinematics;
 
     // 1. Update pivoting + translating V-Toggle Approach Cylinder braided hoses (YV3 / YV10)
     const portDir = transformLocalDirXY(approachCylAngle, 0, 0.78, 0.62);
@@ -1343,6 +1433,20 @@ export function buildMachinePipingAssembly(
       ),
       toggleBulkheadOutDir,
       portDir,
+    );
+
+    // 1B. Update live Hydraulic Ejector Cylinder braided hoses (YV14 Sortie / YV15 Rentrée)
+    ejectorFlexYv14.updateEndpoints(
+      { x: -3.32, y: 2.1, z: 1.04 },
+      { x: movingPlatenX - 0.88, y: D.axisY + 0.195, z: 0.055 },
+      { x: 0.18, y: 0.98, z: -0.06 },
+      { x: 0, y: 0.16, z: 0.98 },
+    );
+    ejectorFlexYv15.updateEndpoints(
+      { x: -3.16, y: 2.1, z: 1.04 },
+      { x: movingPlatenX - 0.6, y: D.axisY + 0.195, z: 0.055 },
+      { x: 0.18, y: 0.98, z: -0.06 },
+      { x: 0, y: 0.16, z: 0.98 },
     );
 
     // 2. Update fixed Bed Bulkhead -> Moving Injection Valve Block flexibles

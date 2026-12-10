@@ -419,7 +419,11 @@ export function buildLubricationPumpAssembly(
     mesh.castShadow = castShadow;
     mesh.receiveShadow = true;
     mesh.userData = embeddedPartId
-      ? { partId: embeddedPartId, lubeSubPartId: subPartId }
+      ? {
+          partId: embeddedPartId,
+          machinePartId: embeddedPartId,
+          lubeSubPartId: subPartId,
+        }
       : { lubePartId: subPartId };
     interactables.push(mesh);
     return mesh;
@@ -693,7 +697,11 @@ export function buildLubricationPumpAssembly(
   }
   chainInst.instanceMatrix.needsUpdate = true;
   chainInst.userData = embeddedPartId
-    ? { partId: embeddedPartId, lubeSubPartId: 'filler_cap_strainer' }
+    ? {
+        partId: embeddedPartId,
+        machinePartId: embeddedPartId,
+        lubeSubPartId: 'filler_cap_strainer',
+      }
     : { lubePartId: 'filler_cap_strainer' };
   interactables.push(chainInst);
   rootGroup.add(chainInst);
@@ -745,6 +753,10 @@ export function buildLubricationPumpAssembly(
     }),
   );
 
+  const tagX10Float = (m: THREE.Object3D) => {
+    m.userData.sensorXvCode = 'XV-21';
+    m.userData.junctionBoxId = 'JB-03';
+  };
   const floatX = -0.11;
   const floatZ = 0.11;
   const floatRodH = tankH - 0.07;
@@ -755,6 +767,7 @@ export function buildLubricationPumpAssembly(
     false,
   );
   floatRod.position.set(floatX, flangeY - floatRodH / 2, floatZ);
+  tagX10Float(floatRod);
   rootGroup.add(floatRod);
 
   // Sliding magnetic float assembly driven by state.oilLevelNorm
@@ -768,6 +781,7 @@ export function buildLubricationPumpAssembly(
     floatBobMat,
     false,
   );
+  tagX10Float(floatBob);
   floatBobGroup.add(floatBob);
 
   const floatAccentRing = attachMesh(
@@ -776,6 +790,7 @@ export function buildLubricationPumpAssembly(
     floatRingMat,
     false,
   );
+  tagX10Float(floatAccentRing);
   floatBobGroup.add(floatAccentRing);
 
   // Lower limit E-clip stop on float rod
@@ -786,6 +801,7 @@ export function buildLubricationPumpAssembly(
     false,
   );
   floatStop.position.set(floatX, footH + 0.06, floatZ);
+  tagX10Float(floatStop);
   rootGroup.add(floatStop);
 
   // ── 4. Internal Submerged Piston Pump + Relief Valve + Steel Pickup ──────
@@ -927,7 +943,11 @@ export function buildLubricationPumpAssembly(
   }
   finsInst.instanceMatrix.needsUpdate = true;
   finsInst.userData = embeddedPartId
-    ? { partId: embeddedPartId, lubeSubPartId: 'ac_motor_220v' }
+    ? {
+        partId: embeddedPartId,
+        machinePartId: embeddedPartId,
+        lubeSubPartId: 'ac_motor_220v',
+      }
     : { lubePartId: 'ac_motor_220v' };
   interactables.push(finsInst);
   rootGroup.add(finsInst);
@@ -1424,6 +1444,10 @@ export function buildLubricationPumpAssembly(
   jboxGroup.add(blueCap);
 
   // 9c. Black Crouzet 83106 Micro-Switch (XV-22 / X11 Pressure Switch, middle-left below YV coil)
+  const tagX11Pressure = (m: THREE.Object3D) => {
+    m.userData.sensorXvCode = 'XV-22';
+    m.userData.junctionBoxId = 'JB-03';
+  };
   const swX = -0.054;
   const swY = -0.018;
   const swZ = -jbD / 2 + wallT + 0.014;
@@ -1433,12 +1457,14 @@ export function buildLubricationPumpAssembly(
     microswitchMat,
   );
   microswitch.position.set(swX, swY, swZ);
+  tagX11Pressure(microswitch);
   jboxGroup.add(microswitch);
 
   // Two silver mounting screws & brass spade terminals on 83106
   for (const mx of [-0.016, 0.016]) {
     const ms = attachMesh('junction_box_internal', dominoScrewGeo, screwBrassMat, false);
     ms.position.set(swX + mx, swY, swZ + 0.011);
+    tagX11Pressure(ms);
     jboxGroup.add(ms);
   }
   for (const ty of [-0.006, 0.006]) {
@@ -1449,6 +1475,7 @@ export function buildLubricationPumpAssembly(
       false,
     );
     lug.position.set(swX + 0.037, swY + ty, swZ);
+    tagX11Pressure(lug);
     jboxGroup.add(lug);
   }
 
